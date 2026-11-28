@@ -2,11 +2,15 @@
 # captura a janela e fecha essa instância. Não toca em janelas do usuário.
 # Pré-requisito: cargo build -p coss-gpui-docs
 # Uso: shot.ps1 -Name default-dark -Page Button -Anchor 'Default' -Theme dark
+#      -Open <id> abre já de início o Menu/Popover/Tooltip com esse id;
+#      -Focus <id> foca o campo cujo estado tem esse id.
 param(
     [Parameter(Mandatory)][string]$Name,
     [string]$Page = 'Button',
     [string]$Anchor = '',
     [ValidateSet('light', 'dark')][string]$Theme = 'dark',
+    [string]$Open = '',
+    [string]$Focus = '',
     [string]$OutDir = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -18,7 +22,10 @@ if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs
 
 $env:COSS_DOCS_PAGE = $Page
 $env:COSS_DOCS_THEME = $Theme
+$env:COSS_DOCS_OFFSCREEN = "1"
 if ($Anchor) { $env:COSS_DOCS_ANCHOR = $Anchor } else { Remove-Item Env:COSS_DOCS_ANCHOR -ErrorAction SilentlyContinue }
+if ($Open) { $env:COSS_DOCS_OPEN = $Open } else { Remove-Item Env:COSS_DOCS_OPEN -ErrorAction SilentlyContinue }
+if ($Focus) { $env:COSS_DOCS_FOCUS = $Focus } else { Remove-Item Env:COSS_DOCS_FOCUS -ErrorAction SilentlyContinue }
 try {
     $p = Start-Process -FilePath $exe -WorkingDirectory $root -PassThru
     Start-Sleep -Seconds 3
@@ -27,5 +34,5 @@ try {
     [void]$p.CloseMainWindow()
     $p.WaitForExit(5000) | Out-Null
 } finally {
-    Remove-Item Env:COSS_DOCS_PAGE, Env:COSS_DOCS_THEME, Env:COSS_DOCS_ANCHOR -ErrorAction SilentlyContinue
+    Remove-Item Env:COSS_DOCS_PAGE, Env:COSS_DOCS_THEME, Env:COSS_DOCS_ANCHOR, Env:COSS_DOCS_OPEN, Env:COSS_DOCS_FOCUS, Env:COSS_DOCS_OFFSCREEN -ErrorAction SilentlyContinue
 }
