@@ -1,6 +1,6 @@
 ---
 name: coss-parity
-description: Portar um componente do coss ui (coss.com/ui) para o coss-gpui e provar que ficou pixel perfect contra o site, medindo no Chrome e nas capturas do app de documentação. Use ao criar ou alterar qualquer componente, token de tema, fonte ou página da documentação do coss-gpui, e sempre que alguém notar diferença visual entre o coss-gpui e o coss ui.
+description: Portar um componente do coss ui (coss.com/ui) para o coss-gpui convertendo o código-fonte (.tsx, particles dos exemplos, comportamento do Base UI) classe por classe, montar os exemplos da documentação só com componentes já portados e provar que ficou pixel perfect contra o site, medindo no Chrome e nas capturas do app de documentação. Use ao criar ou alterar qualquer componente, exemplo, token de tema, fonte ou página da documentação do coss-gpui, e sempre que alguém notar diferença visual ou de comportamento entre o coss-gpui e o coss ui.
 ---
 
 # Paridade com o coss ui
@@ -10,15 +10,78 @@ comportamento vêm do código-fonte do coss ui. "Parece igual" não basta; cada
 valor é conferido com o que o Chrome calcula e com os pixels que o GPUI pinta.
 Caminhos relativos à raiz do repositório coss-gpui.
 
+## 0. Regras do porte (não negociáveis)
+
+Decisão do usuário (28/11/2026), depois de uma rodada de bugs que vieram de
+recriar componentes olhando o site em vez de converter o código:
+
+1. **Converta o `.tsx`, não o que aparece na tela.** Antes de escrever, abra o
+   componente e o particle do exemplo (passo 1) e converta **classe por
+   classe**, inclusive as que só valem num estado: `hover:`, `active:`,
+   `data-pressed:`, `data-checked:`, `has-*`, `in-*`, `focus-visible:`,
+   `dark:`, `before:`/`after:`, `not-*`, `sm:`. Nenhuma classe some sem virar
+   código ou item de "Not ported".
+2. **Transições e animações fazem parte do porte.** Converta propriedade,
+   duração, atraso e curva: `transition-*` do Tailwind = 150 ms com
+   `cubic-bezier(.4,0,.2,1)` (`style::ease`); `[transition:translate_.15s,…]`
+   sem curva = `ease` do CSS (`style::css_ease`). Use `style::Transition`
+   (volta do valor atual se o alvo muda no meio, pede quadros só enquanto anda).
+   Sem `transition` no original, nada anima (o `MenuPopup` não tem fade).
+3. **Exemplos da documentação são portes dos particles**
+   (`registry/default/particles/p-<nome>-N.tsx`): mesmos componentes, props,
+   textos, ícones, larguras (`max-w-*`, `w-64`) e comportamento (o
+   `p-skeleton-1` troca o skeleton pelo cartão depois de 3 s).
+4. **Monte com os componentes já portados.** Onde o original usa `<Button>`,
+   `<Separator>`, `<Badge>`, `<Switch>`, `ScrollArea`, use os do coss-gpui;
+   nunca uma `div` desenhada à mão, rolagem própria ou indicador próprio. Se o
+   componente portado não aceita o que o exemplo precisa (o `<Badge>` dentro
+   do `<Button>`), **amplie o componente**, não contorne no exemplo. Peças
+   repetidas entre componentes ficam num lugar só (o trilho do Switch em
+   `switch::switch_parts`, usado também pelo `MenuCheckboxItem variant="switch"`).
+5. **Ícones e SVGs vêm do fonte.** O coss tem traços próprios (o "✓" de
+   Menu/Checkbox/Select é `M5.252 12.7 10.2 18.63 18.748 5.37`, não o `check`
+   da Lucide); ícones Lucide novos vêm do `lucide-static` da mesma versão.
+6. **`className` segue o `tailwind-merge`.** Uma classe passada pelo exemplo
+   substitui a do componente *e* as que conflitam com ela: `text-base` no
+   `PopoverTitle` troca o `text-lg` e também derruba o `leading-none` (linha
+   de 24 px).
+7. **Comportamento padrão do Base UI conta**, mesmo sem classe: Menu é modal
+   (clique fora só fecha; nada por baixo reage nem rola), `sideOffset` 4,
+   `collisionPadding` 5, `data-pressed` no gatilho aberto, abrir pelo teclado
+   destaca o primeiro item (↑: o último), foco acompanha o hover entre níveis,
+   Esc fecha só o submenu mais fundo, atrasos de hover. Confira na
+   documentação do Base UI quando o `.tsx` não disser.
+8. **O navegador também é fonte.** O que o CSS não declara mas o Chrome faz
+   precisa existir: a alça de redimensionar do `<textarea>` (`resize: vertical`
+   do preflight), a barra de rolagem nativa de `overflow-y-auto` (aqui:
+   `ScrollArea` com `.vertical(true)`/`.scrollbar_gutter(true)`, ao lado do
+   conteúdo), `<label>` que foca o campo, texto que quebra na largura.
+9. **"Not ported" sempre em dia.** Toda página tem a seção; tudo o que não foi
+   convertido está lá, e o que passou a ser convertido sai de lá na mesma
+   mudança.
+10. **Prove com o mesmo gesto nos dois lados.** Cada exemplo interativo: o
+    mesmo roteiro em `run-script.ps1` e no Chrome (passo 4), e comparação de
+    pixels com zoom (`computer` `zoom` no Chrome, recorte ampliado da captura).
+    Estados que o mouse não alcança no site (foco, `:active`) se forçam com a
+    ferramenta de JavaScript (`el.focus()`).
+
+Para revisar vários componentes de uma vez, mande agentes só de leitura
+comparar `.tsx` + particles com o `.rs` e a página (achados com arquivo:linha
+e a classe original), e confira cada achado antes de corrigir.
+
 ## 1. Ler a fonte original (nunca de memória)
 
-Repositório `cosscom/ui`, via `gh api repos/cosscom/ui/contents/<caminho>`:
+Repositório `cosscom/ui`, via `gh api repos/cosscom/ui/contents/<caminho>` ou
+um clone raso numa pasta temporária (`git clone --depth 1`; apague ao
+terminar), que permite buscar em tudo (`grep`) de uma vez:
 
 | O quê | Caminho |
 |---|---|
 | Componente | `apps/ui/registry/default/ui/<nome>.tsx` |
 | Página da documentação (ordem das seções, textos, tabela de API) | `apps/ui/content/docs/components/<nome>.mdx` |
-| Exemplos `p-<nome>-N` citados no `.mdx` | `apps/ui/public/r/p-<nome>-N.json` (campo `files[].content`) |
+| Exemplos `p-<nome>-N` citados no `.mdx` | `apps/ui/registry/default/particles/p-<nome>-N.tsx` (ou `apps/ui/public/r/p-<nome>-N.json`, campo `files[].content`) |
+| Peças do chat (sem página de docs; vitrine em coss.com/ui/chat) | `apps/ui/registry/default/chat/*.tsx`, `apps/ui/app/chat/*` |
+| Keyframes (`animate-skeleton`, …) | `packages/ui/src/styles/globals.css` |
 | Tema (cores, raios) | `packages/ui/src/styles/globals.css` |
 | Layout das páginas de docs | `apps/ui/app/docs/layout.tsx`, `apps/ui/components/docs-*.tsx`, `component-preview-tabs.tsx` |
 
@@ -42,6 +105,17 @@ ferramenta de JavaScript. Ele só lê a página e devolve:
 - `fonts`/`files`: famílias e arquivos de fonte carregados (o site usa Cal Sans
   `calsans-cossui`; o preset `@coss/style` para apps usa Inter).
 
+Para componentes compostos (Input Group, Menu, Scroll Area), use
+`tools/parity/chrome-probe-tree.js`: descreve cada elemento com `data-slot`,
+`input`, `textarea`, `svg` e `kbd` de cada preview, com caixas relativas à raiz
+do exemplo (defina `window.__probeOnly = [índices]` para limitar). A
+ferramenta de JavaScript trunca respostas longas: guarde o resultado numa
+variável da página e leia em fatias de ~900 caracteres.
+
+A largura de cada exemplo vem do registro do coss (`meta.className` em
+`apps/ui/registry/__index__.tsx`, por exemplo `**:data-[slot=preview]:max-w-64`);
+na documentação ela vira `Preview::width`.
+
 Rode nos temas claro e escuro (o site alterna pelo botão do cabeçalho). Feche a
 aba ao terminar. Não clique em nada além do necessário para trocar de tema.
 
@@ -50,9 +124,11 @@ aba ao terminar. Não clique em nada além do necessário para trocar de tema.
 - Medidas em `const fn metrics()` por tamanho, cores em `Theme` (`src/theme.rs`),
   um campo por variável CSS, com o nome da variável no comentário.
 - Componente em `src/<nome>.rs`, com o caminho do `.tsx` original no topo.
-- Página em `docs/src/pages/<nome>.rs`, na mesma ordem do `.mdx`: título,
-  preview, Installation, Usage, API Reference e **todos** os exemplos, cada um
-  com o código Rust na aba Code. Registre em `docs/src/page.rs` (`PageId`, `NAV`).
+- Página em `docs/src/pages/<nome>.rs`, na mesma ordem do `.mdx`: título e
+  descrição do `.mdx`, preview, Installation, Usage, API Reference, **todos**
+  os exemplos (portes dos particles, regras 3 e 4) com o código Rust na aba
+  Code igual ao que o exemplo desenha, e "Not ported". Registre em
+  `docs/src/page.rs` (`PageId`, `NAV`).
 - Atualize a tabela de componentes do `README.md`.
 
 ## 4. Conferir no app (sem tocar no desktop do usuário)
@@ -60,7 +136,36 @@ aba ao terminar. Não clique em nada além do necessário para trocar de tema.
 Compile `cargo build -p coss-gpui-docs`. Os scripts abrem **instâncias próprias**
 da documentação, capturam só a janela delas (`PrintWindow`) e as fecham. Nunca
 capture a tela inteira, mova o mouse ou feche janelas que não foram abertas
-pelos scripts. Saída em `target/parity/`.
+pelos scripts. Saída em `target/parity/`. As janelas abrem **fora da tela, sem
+foco e sem botão na barra de tarefas** (`COSS_DOCS_OFFSCREEN=1`, definido pelos
+scripts): a pessoa continua usando o computador enquanto os testes rodam. Não
+minimize (o Windows para de desenhar) nem abra a documentação sem esses
+scripts durante testes.
+
+Comportamento (hover, clique fora, rolagem, teclado, submenus) se testa com
+entrada simulada, nunca com o mouse real: `run-script.ps1` roda um roteiro de
+`COSS_DOCS_SCRIPT` (`docs/src/script.rs`) e captura a área cliente a cada
+`shot` (pixel da imagem / 2 = pixel lógico a 200%). O passo `focus` imprime se
+algum elemento tem o foco. O cursor de texto não aparece nas capturas: a janela
+de teste nunca fica ativa.
+
+```powershell
+tools/parity/run-script.ps1 -Page Menu -Script 'click 687 472; wait 300; move 640 427; wait 300; shot submenu'
+tools/parity/run-script.ps1 -Page 'Scroll Area' -Anchor Examples -Script 'wheel 690 470 -120; shot wheel'
+```
+
+`wheel` manda deltas em pixels (touchpad, sem animação); `notch X Y N` manda
+N cliques de roda de mouse (negativo desce), que animam. Com
+`COSS_DOCS_TRACE_SCROLL=1` a coluna principal imprime `scroll ms offset` a cada
+quadro, a primeira área da página Scroll Area imprime `area ms offset` e o
+roteiro imprime `notch ms N`; com `ZED_MEASUREMENTS=1` o GPUI
+imprime no stderr o tempo de cada quadro. A janela fora da tela é limitada a
+~30 quadros/s pelo Windows; o que importa é o tempo por quadro (cabe em 6,9 ms
+para 144 Hz).
+
+Para cada componente interativo, compare o comportamento com o site no Chrome
+(o mesmo gesto em coss.com/ui): abrir, hover, clique fora, Esc, roda do mouse
+dentro e fora, foco e Tab.
 
 ```powershell
 tools/parity/shot.ps1 -Name default-dark -Page Button -Anchor 'Default' -Theme dark
@@ -72,7 +177,16 @@ tools/parity/measure.ps1 crop   -Path target/parity/default-dark.png -X 1223 -Y 
 ```
 
 O app aceita `COSS_DOCS_PAGE`, `COSS_DOCS_ANCHOR` (título do "On This Page";
-o último, se repetido) e `COSS_DOCS_THEME`; `shot.ps1` usa essas variáveis.
+o último, se repetido), `COSS_DOCS_THEME` e `COSS_DOCS_OPEN` (id de um Menu,
+Popover ou Tooltip que abre já de início, para conferir camadas flutuantes sem
+mouse); `shot.ps1` usa essas variáveis (`-Open <id>`).
+
+Para medidas exatas, `tools/parity/profile.ps1` lista cada trecho de cor de uma
+linha ou coluna (bordas, alturas, sombras) e `tools/parity/inkbox.ps1` dá a
+caixa da tinta numa região. Meça onde um texto começa com `inkbox.ps1`, nunca
+com uma linha só: no meio de um "S" a tinta começa bem depois da borda da letra.
+A posição esperada é a origem do texto mais o recuo esquerdo da letra
+(`hmtx` da fonte, por exemplo com fontTools).
 Capturas estão em pixels físicos (janela 1440 × 900 a 200%: divida por 2 para
 px lógicos). Uma âncora no fim da página não sobe até o topo; capture a página
 inteira e recorte.
@@ -97,6 +211,16 @@ Quando o CSS usa algo que o GPUI desenha diferente, compense no componente e
 **registre na página "Browser vs GPUI"** (`docs/src/pages/rendering.rs`) e no
 comentário do código. Já resolvidas:
 
+- **Anéis (`ring-*`, `0 0 0 Npx`)**: o fork desenha uma sombra sem desfoque
+  nem deslocamento como borda oca, com o raio crescido pelo `spread` como no
+  CSS; use `BoxShadow` normal. Antes da correção o GPUI mantinha o raio do
+  elemento (anel apertado) e pintava por dentro de fundos translúcidos.
+- **Outras sombras externas sob fundo translúcido** (com desfoque ou
+  deslocamento): o GPUI ainda pinta a forma inteira por baixo do elemento. O
+  reflexo de 1 px é a borda de um filho absoluto (`style::edge_highlight`).
+- **Popups que não cabem**: o posicionador do `gpui-base` só empurra para
+  dentro da janela; `popup::Flip` vira o lado e limita a altura como o Base UI
+  (`collisionPadding` 5 px, `--available-height`).
 - **Opacidade de grupo** (`opacity`, `disabled:opacity-64`): o GPUI aplica a
   cada camada; calcule as cores finais com `theme::group_opacity` e pinte
   opaco (`Button::surface` quando a superfície não é `--background`).
@@ -104,7 +228,27 @@ comentário do código. Já resolvidas:
   `TextRenderingMode::Grayscale`.
 - **Pseudo-elementos `before:`/`after:`**: sem equivalente; aproxime com sombra
   interna de 1 px e documente a diferença.
-- **Anel de foco `ring-N ring-offset-M`**: duas sombras externas com `spread`.
+- **Anel de foco `ring-N ring-offset-M`**: duas sombras externas com `spread`
+  (a de `--background` por último, por cima). Nos campos, `transition-shadow`
+  faz o anel crescer de 0 a 3 px em 150 ms (`field::focus_progress`).
+- **`z-index`**: o GPUI pinta na ordem da árvore. Para "por cima dos vizinhos"
+  (`*:has-focus-visible:z-1`, separador `z-2`) use `deferred` com prioridade
+  (`field::GROUP_RING_PRIORITY`), abaixo de `base::POPUP_PRIORITY`.
+- **Layout de bloco**: num `div` sem `flex`, o filho ocupa a largura toda; um
+  `<button>` (`inline-flex`) no navegador fica do tamanho dele. Ponha o botão
+  numa linha `flex`.
+- **Texto que deve quebrar** num contêiner flex ou rolável: o tamanho mínimo
+  de um texto no GPUI é a linha inteira; dê largura definida ao conteúdo
+  (`min_w_0`, `ScrollArea::vertical(true)`), senão ele é cortado.
+- **Raio maior que a metade do lado** (`rounded-full` = 9999 px) em
+  `paint_quad`: não desenha nada. Limite à metade do lado menor, como o CSS.
+- **Imagem sem id** (`img(...)` sem `.id`) não guarda o estado de
+  carregamento e nunca mostra o `with_loading`; use id estável (a mesma
+  `Arc<Image>` a cada quadro) e `.loading_delay(Duration::ZERO)` quando o
+  original mostra o substituto de imediato.
+- **`transform: scale`** não existe no GPUI: entradas/saídas com `scale-98`
+  ficam só na opacidade; o `scale-x-110` do Switch é feito na largura e na
+  posição do polegar.
 - **Fonte variável**: o GPUI original não aplica eixos e o DirectWrite escolhe
   sozinho uma instância nomeada. O coss-gpui usa um GPUI modificado com
   `FontVariations` (README, "GPUI modificado"); aplique

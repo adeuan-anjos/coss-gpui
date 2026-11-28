@@ -1,6 +1,6 @@
 ---
 name: gpui-anjos
-description: Corrigir algo no próprio GPUI ou atualizar o GPUI usado pelo coss-gpui e pelo Zapzap. O GPUI vem do fork privado github.com/adeuan-anjos/gpui-anjos (gpui-pre e gpui-pre-windows com as nossas correções), ligado por [patch.crates-io]. Use quando um bug ou limitação estiver no GPUI e não no coss-gpui, quando o GPUI Kit pedir outra versão do gpui-pre, ou quando o Cargo reclamar do patch.
+description: Corrigir algo no próprio GPUI ou atualizar o GPUI usado pelo coss-gpui e pelo Zapzap. O GPUI vem do fork privado github.com/adeuan-anjos/gpui-anjos (gpui-pre, gpui-pre-windows e gpui-base, as primitivas do GPUI Kit, com as nossas correções), ligado por [patch.crates-io]. Use quando um bug ou limitação estiver no GPUI e não no coss-gpui, quando o GPUI Kit pedir outra versão do gpui-pre, ou quando o Cargo reclamar do patch.
 ---
 
 # gpui-anjos: o nosso GPUI
@@ -22,6 +22,7 @@ nesse fork**. Não abra PR, issue nem discussão no Zed.
   [patch.crates-io]
   gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
   gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+  gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
   ```
 
   O commit exato fica no `Cargo.lock`. Repositório privado: o Cargo baixa com as
@@ -37,7 +38,11 @@ um commit sumir, quem tiver o lock antigo não compila mais.
 
 Primeiro confirme que o problema não se resolve no coss-gpui (cor, opacidade,
 medidas, composição ficam lá). Vai para o fork o que for comportamento do
-próprio GPUI: texto, fontes, layout, renderização, plataforma. Meça antes e
+próprio GPUI: texto, fontes, layout, renderização, plataforma. Exemplos que já
+foram para lá: o raio dos anéis de `box-shadow`, a rolagem aninhada, a espera
+do `img`. Quando o GPUI desenha diferente do CSS em todos os componentes, a
+correção é no fork, não um contorno repetido em cada componente; consulte a
+lista do README do fork antes de compensar algo no coss-gpui. Meça antes e
 depois (skill `coss-parity`: probe no Chrome, `COSS_DOCS_MEASURE`,
 `tools/parity/*.ps1`).
 
@@ -53,22 +58,23 @@ depois (skill `coss-parity`: probe no Chrome, `COSS_DOCS_MEASURE`,
    coss-gpui (`docs/src/pages/rendering.rs`).
 5. `cargo clippy --workspace -- -D warnings` e as medições do coss-gpui.
 6. `git push origin main`, volte o `[patch]` para `git = ...`, rode
-   `cargo update -p gpui-pre -p gpui-pre-windows` em **cada** projeto que usa o
+   `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base` em **cada** projeto que usa o
    fork (coss-gpui e `zapzap/frontend`) e apague o clone.
 
 ## Atualizar o GPUI (merge de uma versão nova)
 
-Quando o GPUI Kit pedir outra versão do `gpui-pre` (o Cargo acusa que o patch
-`=0.3.x` não serve mais):
+Quando o GPUI Kit pedir outra versão do `gpui-pre` ou do `gpui-base` (o Cargo
+acusa que o patch não serve mais):
 
 1. Clone o fork numa pasta temporária.
 2. Num projeto, suba a versão do `gpui-kit` e rode `cargo fetch` para baixar os
-   pacotes novos em `~/.cargo/registry/src/*/gpui-pre-<versão>` e
-   `gpui-pre-windows-<versão>` (o erro do patch é esperado até o passo 5).
-3. `git checkout upstream`. Apague o conteúdo de `gpui-pre/` e
-   `gpui-pre-windows/`, copie os pacotes novos para lá, remova
+   pacotes novos em `~/.cargo/registry/src/*/gpui-pre-<versão>`,
+   `gpui-pre-windows-<versão>` e `gpui-base-<versão>` (o erro do patch é
+   esperado até o passo 5).
+3. `git checkout upstream`. Apague o conteúdo de `gpui-pre/`,
+   `gpui-pre-windows/` e `gpui-base/`, copie os pacotes novos para lá, remova
    `.cargo_vcs_info.json` e `.cargo-ok`, e faça o commit
-   `Base: gpui-pre e gpui-pre-windows <versão>`. Nenhuma alteração nossa aqui.
+   `Base: <pacotes> <versão>`. Nenhuma alteração nossa aqui.
 4. `git checkout main` e `git merge upstream`.
 5. Conflitos: resolva mantendo a intenção de cada correção nossa (README do
    fork). Se o GPUI oficial passou a resolver um dos problemas, fique com a
@@ -78,7 +84,7 @@ Quando o GPUI Kit pedir outra versão do `gpui-pre` (o Cargo acusa que o patch
    referência dos botões a 200%: 140/112/132/148/168 px físicos; rótulos do
    Button a no máximo ~0,3 px do Chrome com `COSS_DOCS_MEASURE=1`.
 7. `git push origin main upstream`, volte o `[patch]` para `git = ...`, rode
-   `cargo update -p gpui-pre -p gpui-pre-windows` em cada projeto e apague o
+   `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base` em cada projeto e apague o
    clone.
 
 ## Problemas comuns
