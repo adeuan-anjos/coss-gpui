@@ -5,6 +5,63 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.2.3 — 2026-11-28
+
+### Componentes novos
+
+- Frame (`Frame`, `FramePanel`, `FrameHeader`, `FrameTitle`,
+  `FrameDescription`, `FrameFooter`), portado do `frame.tsx`.
+- Sidebar: por enquanto só o `SidebarMenuAction` (botão de ação de 20 px de
+  uma linha de menu), com `show_on_hover` (o `showOnHover` do coss) e
+  `slide_in` (extensão: abre o próprio espaço em 150 ms).
+- Item (`Item`, `ItemContent`, `ItemMedia`, `ItemGroup`): **não existe no
+  coss ui**. Linha com mídia, título, descrição e ações, montada só com peças
+  portadas (superfície do FramePanel, fundo do Frame, textos do Frame,
+  destaque do Menu, anel do Button). `title_end`/`description_end` para o
+  horário e os indicadores, `title_action` para a ação revelada no hover,
+  `action_control`, `selected`.
+- `HoverGroup`: o `group/<nome>` do Tailwind (hover, foco do teclado e menu
+  aberto de uma linha), para os filhos reagirem ao estado dela.
+- Página do Spinner na documentação.
+- Ícones: BadgeCheck, BellOff, ExternalLink, Inbox,
+  MessageSquareDot, ShieldAlert.
+
+### Correções (auditorias Astra e Neon)
+
+- Peças copiadas à mão passaram a usar os componentes portados: separadores
+  do ToggleGroup e do Menu (Separator), rótulo do Switch e cartão do exemplo
+  "Card Style" (Label), anel de foco de Badge, Switch, ScrollArea e Toggle
+  (uma função só em `style.rs`).
+- Opacidade aplicada duas vezes (`with_alpha(x, x.a * f)`) no ToggleGroup,
+  na Toggle e no Segmented Control.
+- Texto sozinho centralizado ~0,5 px à esquerda (o GPUI arredonda a largura
+  medida): Badge, Kbd e iniciais do Avatar agora centram por `text_center`.
+- `.hover()`/`.group_hover()` sem id não redesenhavam (Label, separador do
+  ToggleGroup).
+- Label: `id`, `html_for` (clicar foca o campo, no clique completo), estilos
+  e `hover`. Group: `gap`, itens avulsos (`plain`) e estilos. Separator aceita
+  filhos.
+- Menu: `on_open_change` com vários ouvintes, avisado também pelo hover
+  (depois do quadro); largura mínima só sem largura dada; separador dentro
+  das margens.
+- Segmented Control: movimento reduzido, papéis de rádio e navegação e nome
+  do grupo (`accessibility_label`).
+- Botão `icon-xs` dentro de Input Group com ícone de 16 px
+  (`in_input_group`).
+- Exemplos: Tooltip agrupado com ToggleGroup, Input com botão no Group,
+  botões de copiar que copiam e mostram o ✓; o "With Number Field" saiu (o
+  NumberField não foi portado).
+- Seções "Not ported" em todas as páginas, sem itens falsos.
+
+### Trava
+
+- `tests/origin.rs` (no `cargo test`): origem declarada em todo módulo,
+  extensões sem superfície própria, sem conteúdo de outra biblioteca na
+  documentação, anel de foco só em `style.rs`, linhas de 1 px pela Separator,
+  sem opacidade dupla e hover sempre com id.
+
+Sem quebra de API. O fork do GPUI continua em `fd33a08`.
+
 ## v0.2.2 — 2026-11-28
 
 ### Ícones
