@@ -1,0 +1,24 @@
+[package]
+name = "coss-gpui"
+version = "0.1.0"
+edition = "2024"
+description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
+license = "MIT"
+repository = "https://github.com/adeuan-anjos/coss-gpui"
+publish = false
+
+[dependencies]
+# Re-exportado como `coss_gpui::kit`: o app usa o mesmo GPUI que os componentes.
+gpui-kit = { version = "=0.11.0", default-features = false }
+
+[workspace]
+members = [".", "docs"]
+resolver = "3"
+
+[profile.dev]
+debug = 0
+
+# GPUI modificado (eixos de fonte variável etc.): ver README, "GPUI modificado".
+[patch.crates-io]
+gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
