@@ -12,10 +12,13 @@ pub mod button;
 pub mod chat;
 mod composite;
 mod field;
+pub mod frame;
 pub mod group;
+pub mod hover_group;
 pub mod icon;
 pub mod input;
 pub mod input_group;
+pub mod item;
 pub mod kbd;
 pub mod label;
 pub mod menu;
@@ -24,6 +27,7 @@ mod popup;
 pub mod scroll_area;
 pub mod segmented_control;
 pub mod separator;
+pub mod sidebar;
 pub mod skeleton;
 pub mod spinner;
 pub mod style;
@@ -42,10 +46,13 @@ pub use chat::{
     ChatJumpToLatestButton, ChatMessage, ChatMessageText, ChatTypingIndicator, ChatUnreadDivider,
     DeliveryStatus,
 };
+pub use frame::{Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle};
 pub use group::{Group, GroupText, Segment};
+pub use hover_group::HoverGroup;
 pub use icon::{Icon, IconName};
 pub use input::{Input, InputSize};
 pub use input_group::{AddonAlign, InputGroup, InputGroupAddon, InputGroupText};
+pub use item::{Item, ItemContent, ItemGroup, ItemMedia, ItemSize, ItemVariant};
 pub use kbd::{Kbd, KbdGroup};
 /// Estados de texto do `gpui-base` usados pelo [`Input`] e pelo [`Textarea`].
 pub use kit::base::input::{InputState, TextareaState};
@@ -61,6 +68,7 @@ pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
 };
 pub use separator::{Orientation, Separator};
+pub use sidebar::SidebarMenuAction;
 pub use skeleton::Skeleton;
 pub use spinner::Spinner;
 pub use switch::{Switch, SwitchLabel};

@@ -68,6 +68,8 @@ pub struct Theme {
     pub sidebar_accent_foreground: Hsla,
     /// `--sidebar-border`
     pub sidebar_border: Hsla,
+    /// `--sidebar-ring` (`neutral-400` nos dois temas)
+    pub sidebar_ring: Hsla,
     /// `--code`
     pub code: Hsla,
 }
@@ -223,6 +225,7 @@ impl Theme {
             sidebar_accent: alpha(false, 0.04),
             sidebar_accent_foreground: solid(NEUTRAL_800),
             sidebar_border: alpha(false, 0.06),
+            sidebar_ring: solid(NEUTRAL_400),
             code: solid(WHITE),
         }
     }
@@ -264,6 +267,7 @@ impl Theme {
             sidebar_accent: alpha(true, 0.04),
             sidebar_accent_foreground: solid(NEUTRAL_100),
             sidebar_border: alpha(true, 0.05),
+            sidebar_ring: solid(NEUTRAL_400),
             code: mix(background, 0.98, white),
         }
     }
