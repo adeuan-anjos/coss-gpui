@@ -8,13 +8,14 @@ use coss_gpui::{
 };
 
 use crate::page::{Block, Preview};
-use crate::pages::util::{input, input_with_value, textarea};
+use crate::pages::util::{CopyToClipboard, input, input_with_value, textarea};
 
 fn info_popover(id: &'static str, text: &'static str) -> Popover {
     Popover::new(
         id,
         Button::new((id, 0u32))
             .size(ButtonSize::IconXs)
+            .in_input_group()
             .variant(ButtonVariant::Ghost)
             .icon(IconName::Info)
             .accessibility_label("More information"),
@@ -220,6 +221,7 @@ InputGroup::new("password")
     .addon(InputGroupAddon::inline_end().trigger(
         Popover::new("requirements", Button::new("info")
             .size(ButtonSize::IconXs)
+            .in_input_group()
             .variant(ButtonVariant::Ghost)
             .icon(IconName::Info))
             .open_on_hover(true)
@@ -255,6 +257,7 @@ InputGroup::new("password")
     .addon(InputGroupAddon::inline_end().trigger(
         Tooltip::new("copy", Button::new("copy")
             .size(ButtonSize::IconXs)
+            .in_input_group()
             .variant(ButtonVariant::Ghost)
             .icon(IconName::Copy)
             .on_click(move |_, _, cx| {
@@ -264,7 +267,12 @@ InputGroup::new("password")
     ))"#,
         render: |_, window, cx| {
             let state = input_with_value("ig-icon-button-state", "https://coss.com", window, cx);
-            let copy_from = state.clone();
+            let copy = CopyToClipboard::new("ig-icon-button-copy", window, cx);
+            let icon = if copy.is_copied() {
+                IconName::Check
+            } else {
+                IconName::Copy
+            };
             InputGroup::new("ig-icon-button-group")
                 .input(Input::new(&state).accessibility_label("Url"))
                 .addon(
@@ -273,15 +281,11 @@ InputGroup::new("password")
                             "ig-icon-button-tooltip",
                             Button::new("ig-icon-button-copy")
                                 .size(ButtonSize::IconXs)
+                                .in_input_group()
                                 .variant(ButtonVariant::Ghost)
-                                .icon(IconName::Copy)
+                                .icon(icon)
                                 .accessibility_label("Copy")
-                                .on_click(move |_, _, cx| {
-                                    let text = copy_from.read(cx).value().to_string();
-                                    cx.write_to_clipboard(
-                                        coss_gpui::kit::ClipboardItem::new_string(text),
-                                    );
-                                }),
+                                .on_click(copy.handler(state.clone())),
                         )
                         .content("Copy to clipboard"),
                     ),
@@ -422,6 +426,7 @@ InputGroup::new("password")
     .addon(InputGroupAddon::inline_end().button(
         Button::new("subscribe")
             .size(ButtonSize::IconXs)
+            .in_input_group()
             .variant(ButtonVariant::Ghost)
             .icon(IconName::ArrowRight)
             .disabled(true),
@@ -438,6 +443,7 @@ InputGroup::new("password")
                     InputGroupAddon::inline_end().button(
                         Button::new("ig-disabled-subscribe")
                             .size(ButtonSize::IconXs)
+                            .in_input_group()
                             .variant(ButtonVariant::Ghost)
                             .icon(IconName::ArrowRight)
                             .accessibility_label("Subscribe")
@@ -459,32 +465,6 @@ InputGroup::new("password")
             InputGroup::new("ig-loading-group")
                 .input(Input::new(&state).disabled(true))
                 .addon(InputGroupAddon::inline_end().spinner())
-                .into_any_element()
-        },
-    }),
-    Block::H3("With Number Field"),
-    Block::Preview(Preview {
-        id: "ig-number",
-        width: Some(256.),
-        code: r#"let amount = window.use_keyed_state("amount", cx, |window, cx| {
-    InputState::new(window, cx)
-        .default_value("10")
-        .validate(|text, _| text.chars().all(|c| c.is_ascii_digit() || c == '.'))
-});
-InputGroup::new("amount")
-    .input(Input::new(&amount))
-    .addon(InputGroupAddon::new().text(InputGroupText::new("€")))
-    .addon(InputGroupAddon::inline_end().text(InputGroupText::new("EUR")))"#,
-        render: |_, window, cx| {
-            let state = window.use_keyed_state("ig-number-state", cx, |window, cx| {
-                InputState::new(window, cx)
-                    .default_value("10")
-                    .validate(|text, _| text.chars().all(|c| c.is_ascii_digit() || c == '.'))
-            });
-            InputGroup::new("ig-number-group")
-                .input(Input::new(&state).accessibility_label("Enter the amount"))
-                .addon(InputGroupAddon::new().text(InputGroupText::new("€")))
-                .addon(InputGroupAddon::inline_end().text(InputGroupText::new("EUR")))
                 .into_any_element()
         },
     }),
@@ -556,4 +536,6 @@ InputGroup::new("amount")
                 .into_any_element()
         },
     }),
+    Block::H2("Not ported"),
+    Block::Bullets(&["\"With Number Field\" (p-input-group-6): NumberField is not ported yet."]),
 ];

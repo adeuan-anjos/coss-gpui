@@ -49,7 +49,12 @@ pub const BLOCKS: &[Block] = &[
             .item(MenuItem::new("Soft Rock"))
             .item(MenuItem::new("Classic Rock"))
             .separator()
-            .item(MenuItem::new("Metal")))
+            .item(MenuItem::new("Metal"))
+            .item(MenuItem::new("Punk"))
+            .item(MenuItem::new("Grunge"))
+            .item(MenuItem::new("Alternative"))
+            .item(MenuItem::new("Indie"))
+            .item(MenuItem::new("Electronic")))
         .item(MenuItem::new("Pop")))
     .separator()
     .item(MenuItem::new("Delete").icon(IconName::Trash).shortcut("⌘⌫").destructive())"#,
@@ -375,5 +380,7 @@ pub const BLOCKS: &[Block] = &[
         "More than nine nested submenus: GPUI limits nested floating layers to ten.",
         "Right-to-left layouts: submenus always open to the right (`inline-end` in the original), since the crate has no RTL support yet.",
         "MenuShortcut's `tracking-widest`: GPUI has no letter-spacing, so each character gets a 0.1em margin instead.",
+        "The disabled state for assistive technology: disabled items, checkbox items, radio items and submenus are dimmed and ignore the pointer and keyboard, but are not announced as disabled (`aria-disabled` / `data-disabled` in Base UI).",
+        "`MenuGroup` and `MenuGroupLabel` semantics: a label is plain text above its items, not associated with them as a labelled group (`role=\"group\"` with `aria-labelledby` in Base UI).",
     ]),
 ];

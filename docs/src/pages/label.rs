@@ -1,6 +1,6 @@
 //! Página Label — mesmo roteiro de coss.com/ui/docs/components/label.
 
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _};
+use coss_gpui::kit::{Focusable as _, IntoElement, ParentElement as _, Styled as _};
 use coss_gpui::{Input, Label};
 
 use crate::page::{Block, Preview};
@@ -19,13 +19,17 @@ pub const BLOCKS: &[Block] = &[
     .flex_col()
     .items_start()
     .gap(px(8.))
-    .child(Label::new("Email"))
+    .child(Label::new("Email").id("label").html_for(email.read(cx).focus_handle(cx)))
     .child(Input::new(&email).accessibility_label("Email"))"#,
         render: |_, window, cx| {
             let state = input("label-hero-state", "you@example.com", window, cx);
             col(8.)
                 .items_start()
-                .child(Label::new("Email"))
+                .child(
+                    Label::new("Email")
+                        .id("label-hero-label")
+                        .html_for(state.read(cx).focus_handle(cx)),
+                )
                 .child(Input::new(&state).accessibility_label("Email"))
                 .into_any_element()
         },
@@ -59,4 +63,9 @@ pub const BLOCKS: &[Block] = &[
             ],
         ],
     },
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "\"With Checkbox\" (checkbox-demo): Checkbox is not ported yet.",
+        "`htmlFor` takes the field's focus handle (`html_for`); there is no id-based association.",
+    ]),
 ];

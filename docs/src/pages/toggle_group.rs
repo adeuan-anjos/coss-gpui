@@ -180,6 +180,7 @@ pub const BLOCKS: &[Block] = &[
         id: "toggle-group-outline",
         width: None,
         code: r#"ToggleGroup::new("format")
+    .default_value(["bold"])
     .variant(ToggleVariant::Outline)
     .item(ToggleGroupItem::new("bold").icon(IconName::Bold))
     .separator()
@@ -215,6 +216,7 @@ pub const BLOCKS: &[Block] = &[
         id: "toggle-group-disabled-item",
         width: None,
         code: r#"ToggleGroup::new("format")
+    .default_value(["bold"])
     .item(ToggleGroupItem::new("bold").icon(IconName::Bold))
     .item(ToggleGroupItem::new("italic").icon(IconName::Italic).disabled(true))
     .item(ToggleGroupItem::new("underline").icon(IconName::Underline))"#,
@@ -256,6 +258,7 @@ pub const BLOCKS: &[Block] = &[
         id: "toggle-group-tooltips",
         width: None,
         code: r#"ToggleGroup::new("format")
+    .default_value(["bold"])
     .multiple(true)
     .item(ToggleGroupItem::new("bold").icon(IconName::Bold).tooltip("Bold"))
     .item(ToggleGroupItem::new("italic").icon(IconName::Italic).tooltip("Italic"))

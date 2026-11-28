@@ -8,7 +8,7 @@ use crate::page::{Block, Preview};
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Separator",
-        description: "A separator element accessible to screen readers.",
+        description: "A 1 px line that visually divides content.",
     },
     Block::Preview(Preview {
         id: "separator-hero",
@@ -80,6 +80,6 @@ pub const BLOCKS: &[Block] = &[
     },
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The `separator` role and `aria-orientation`: GPUI's accessibility roles have no separator.",
+        "Screen-reader semantics: the original is \"a separator element accessible to screen readers\" (`role=\"separator\"` and `aria-orientation`); here the line is a plain element that assistive technology does not announce, since GPUI's accessibility roles have no separator.",
     ]),
 ];

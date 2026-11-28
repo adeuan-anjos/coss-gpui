@@ -87,3 +87,53 @@ pub fn opened(id: &str) -> bool {
 pub fn focused(id: &str) -> bool {
     std::env::var("COSS_DOCS_FOCUS").is_ok_and(|value| value == id)
 }
+
+/// `useCopyToClipboard` do coss (`hooks/use-copy-to-clipboard.ts`): copia o
+/// texto do campo (se não estiver vazio) e devolve se o ícone deve ser o ✓,
+/// que volta ao de copiar 2 s depois. Guardado no elemento `id`.
+pub struct CopyToClipboard {
+    copied_at: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
+}
+
+const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(2);
+
+impl CopyToClipboard {
+    pub fn new(id: &str, window: &mut Window, cx: &mut Context<DocsApp>) -> Self {
+        let copied_at = window
+            .use_keyed_state(format!("{id}-copied"), cx, |_, _| {
+                std::rc::Rc::new(std::cell::Cell::new(None))
+            })
+            .read(cx)
+            .clone();
+        Self { copied_at }
+    }
+
+    pub fn is_copied(&self) -> bool {
+        self.copied_at
+            .get()
+            .is_some_and(|at| at.elapsed() < COPIED_FOR)
+    }
+
+    /// O `onClick`: copia o valor atual de `state` e redesenha ao fim dos 2 s.
+    pub fn handler(
+        &self,
+        state: Entity<InputState>,
+    ) -> impl Fn(&coss_gpui::kit::ClickEvent, &mut Window, &mut coss_gpui::kit::App) + 'static {
+        let copied_at = self.copied_at.clone();
+        move |_, window, cx| {
+            let text = state.read(cx).value().to_string();
+            if text.is_empty() {
+                return;
+            }
+            cx.write_to_clipboard(coss_gpui::kit::ClipboardItem::new_string(text));
+            copied_at.set(Some(std::time::Instant::now()));
+            window.refresh();
+            let handle = window.window_handle();
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(COPIED_FOR).await;
+                handle.update(cx, |_, window, _| window.refresh()).ok();
+            })
+            .detach();
+        }
+    }
+}

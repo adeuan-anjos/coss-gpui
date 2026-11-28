@@ -14,7 +14,32 @@ pub const BLOCKS: &[Block] = &[
     Block::Preview(Preview {
         id: "kbd-hero",
         width: None,
-        code: r#"KbdGroup::new().key(Kbd::new("⌘")).key(Kbd::new("K"))"#,
+        code: r#"// caption(text): 14 px `--muted-foreground` text with `mb(px(8.))`
+div()
+    .flex()
+    .flex_col()
+    .gap(px(16.))
+    .child(
+        div().child(caption("Single keys:")).child(
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(Kbd::new("K"))
+                .child(Kbd::new("⌘"))
+                .child(Kbd::new("⌃"))
+                .child(Kbd::new("⇧")),
+        ),
+    )
+    .child(
+        div().child(caption("Key combinations:")).child(
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(KbdGroup::new().key(Kbd::new("⌘")).key(Kbd::new("K")))
+                .child(KbdGroup::new().key(Kbd::new("⌘")).key(Kbd::new("Shift")).key(Kbd::new("P")))
+                .child(KbdGroup::new().key(Kbd::new("Ctrl")).key(Kbd::new("Alt")).key(Kbd::new("Delete"))),
+        ),
+    )"#,
         render: |_, _, cx| {
             let muted = cx.theme().muted_foreground;
             let caption = |text: &'static str| {
@@ -115,4 +140,10 @@ pub const BLOCKS: &[Block] = &[
                 .into_any_element()
         },
     }),
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "The `<kbd>` element's semantics: Kbd and KbdGroup are plain elements, so assistive technology does not announce them as keyboard input.",
+        "`className` on Kbd and KbdGroup: neither takes style refinements, so sizes, colors and spacing cannot be overridden per use.",
+        "`[&_svg:not([class*='size-'])]:size-3` as an override: icons in a key are always 12 px.",
+    ]),
 ];

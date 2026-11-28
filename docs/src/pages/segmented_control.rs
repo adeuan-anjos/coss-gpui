@@ -10,6 +10,7 @@ use crate::page::{Block, Preview};
 fn billing(id: &'static str, size: SegmentedControlSize) -> SegmentedControl {
     SegmentedControl::new(id)
         .behavior(SegmentedBehavior::RadioGroup)
+        .accessibility_label("Billing period")
         .size(size)
         .default_value("monthly")
         .item(SegmentedControlItem::new("monthly").label("Monthly").grow())
@@ -20,6 +21,7 @@ fn billing(id: &'static str, size: SegmentedControlSize) -> SegmentedControl {
 fn sections(id: &'static str, size: SegmentedControlSize) -> SegmentedControl {
     SegmentedControl::new(id)
         .behavior(SegmentedBehavior::Navigation)
+        .accessibility_label("Project sections")
         .size(size)
         .default_value("#overview")
         .item(SegmentedControlItem::new("#overview").label("Overview"))
@@ -226,7 +228,6 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "The `render` prop: behavior is picked with `SegmentedBehavior` instead of passing a Base UI primitive.",
         "Related content (Tabs sharing the segmented look): Tabs is not ported yet.",
-        "`motion-reduce:transition-none`: GPUI does not expose the reduced-motion setting yet, so the indicator always slides.",
         "Links: Navigation items call `on_change` on click; there is no URL or browser history in GPUI.",
     ]),
 ];

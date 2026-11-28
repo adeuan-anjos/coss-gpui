@@ -1,8 +1,7 @@
 //! Página Switch — mesmo roteiro de coss.com/ui/docs/components/switch.
 
 use coss_gpui::kit::{
-    FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px,
+    FontWeight, IntoElement, ParentElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use coss_gpui::{Label, Switch, theme::ActiveTheme as _, theme::radius, theme::with_alpha};
 
@@ -101,7 +100,8 @@ pub const BLOCKS: &[Block] = &[
             .child(switch)
             .child(div().flex().flex_col().gap(px(4.))
                 .child(label.wrap(Label::new("Marketing emails")))
-                .child(div().text_xs().text_color(muted).child("By enabling marketing emails, you agree to receive emails.")))
+                .child(div().text_size(px(12.)).line_height(px(16.)).text_color(muted)
+                    .child("By enabling marketing emails, you agree to receive emails.")))
             .into_any_element()
     })"#,
         render: |_, _, cx| {
@@ -140,10 +140,11 @@ pub const BLOCKS: &[Block] = &[
     Block::Preview(Preview {
         id: "switch-size",
         width: None,
-        code: r#"Switch::new("small").thumb_size(12.)"#,
+        code: r#"Switch::new("small").thumb_size(12.).accessibility_label("Notifications")"#,
         render: |_, _, _| {
             Switch::new("switch-size-switch")
                 .thumb_size(12.)
+                .accessibility_label("Notifications")
                 .into_any_element()
         },
     }),
@@ -157,14 +158,16 @@ pub const BLOCKS: &[Block] = &[
     .accessibility_label("Enable notifications")
     .label_layout(move |switch, label, checked| {
         label.wrap(
-            div().flex().items_center().gap(px(24.)).rounded(px(10.)).border_1().p(px(12.))
+            Label::empty().gap(px(24.)).rounded(px(10.)).border_1().p(px(12.))
                 // `hover:bg-accent/50 has-data-checked:border-primary/48 has-data-checked:bg-accent/50`
                 .border_color(if checked { with_alpha(primary, 0.48) } else { border })
                 .when(checked, |this| this.bg(with_alpha(accent, 0.5)))
-                .hover(|s| s.bg(with_alpha(accent, 0.5)))
+                .hover(move |s| s.bg(with_alpha(accent, 0.5)))
                 .child(div().flex().flex_col().gap(px(4.))
                     .child("Enable notifications")
-                    .child(div().text_xs().text_color(muted).child("You can enable or disable notifications at any time.")))
+                    .child(div().font_weight(FontWeight::NORMAL).text_size(px(12.)).line_height(px(16.))
+                        .text_color(muted)
+                        .child("You can enable or disable notifications at any time.")))
                 .child(switch),
         )
     })"#,
@@ -175,11 +178,12 @@ pub const BLOCKS: &[Block] = &[
                 .default_checked(true)
                 .accessibility_label("Enable notifications")
                 .label_layout(move |switch, label, checked| {
+                    // `<Label className="flex items-center gap-6 rounded-lg border p-3
+                    // hover:bg-accent/50 has-data-checked:border-primary/48
+                    // has-data-checked:bg-accent/50">`.
                     label.wrap(
-                        div()
-                            .id("switch-card-box")
-                            .flex()
-                            .items_center()
+                        Label::empty()
+                            .id("switch-card-label")
                             .gap(px(24.))
                             .rounded(px(radius::LG))
                             .border_1()
@@ -189,11 +193,8 @@ pub const BLOCKS: &[Block] = &[
                                 theme.border
                             })
                             .when(checked, |this| this.bg(with_alpha(theme.accent, 0.5)))
-                            .hover(|s| s.bg(with_alpha(theme.accent, 0.5)))
+                            .hover(move |s| s.bg(with_alpha(theme.accent, 0.5)))
                             .p(px(12.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(14.))
-                            .line_height(px(16.))
                             .child(
                                 div()
                                     .flex()
@@ -220,7 +221,6 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Not ported"),
     Block::Bullets(&[
         "`<Label htmlFor>`: GPUI has no label association, so `Switch::label` and `Switch::label_layout` build the clickable label together with the switch.",
-        "The thumb's squash while pressed (`active:scale-x-110`).",
         "Form Integration: `Form` and `Field` are not ported yet.",
     ]),
 ];

@@ -224,4 +224,11 @@ div().flex().w_full().max_w(px(368.)).flex_col().gap(px(24.))
                 .into_any_element()
         },
     }),
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "The see-through background: GPUI paints two-stop gradients only, so the block and its shine are painted opaque over `surface` and match the original only on a plain surface, not over images or gradients.",
+        "Overriding `--skeleton-highlight`: the shine is always white at 64% (4% in dark mode).",
+        "Children: the original is a `<div>` that can hold content; Skeleton is a leaf block.",
+        "The mobile sizes of the examples (`h-7 w-19` below `sm`): only the desktop sizes are ported.",
+    ]),
 ];

@@ -251,6 +251,10 @@ ChatDeliveryIndicator::new("failed", DeliveryStatus::Failed, "Failed to send")"#
     Block::Bullets(&[
         "`ChatDatePill` blurs what scrolls behind it (`backdrop-blur-xs`); GPUI has no backdrop blur, so the pill is 90% opaque without blur.",
         "Bubble entrance and attention animations scale the bubble; GPUI cannot scale elements.",
+        "`ChatDatePill`'s `sticky top-4`: the pill scrolls away with the messages instead of staying 16 px from the top of the conversation.",
+        "`ChatTypingIndicator`'s `role=\"status\"`: assistive technology does not announce the typing notice.",
+        "`ChatTypingIndicator`'s `visible` and its enter/exit transition (height and opacity over 200 ms, bubble scale from 92%): the indicator appears and disappears at once, wherever it is placed.",
+        "`ChatTypingIndicator` under reduced motion: the original stops the dots; here they keep bouncing.",
         "Reaction chip and picker, reply preview, message actions and the composer editor (`ui/composer.tsx`) are not ported yet.",
     ]),
 ];

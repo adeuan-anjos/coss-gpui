@@ -1,14 +1,14 @@
 //! Página Group — mesmo roteiro de coss.com/ui/docs/components/group.
 
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _, div};
+use coss_gpui::kit::{Focusable as _, IntoElement, ParentElement as _, Styled as _, div};
 use coss_gpui::{
     Align, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Group, GroupText, IconName,
-    Input, InputGroup, InputGroupAddon, Menu, MenuItem, Orientation, Popover, PopoverDescription,
-    PopoverTitle, Tooltip, theme::ActiveTheme as _, theme::with_alpha,
+    Input, InputGroup, InputGroupAddon, Label, Menu, MenuItem, Orientation, Popover,
+    PopoverDescription, PopoverTitle, Tooltip, theme::ActiveTheme as _, theme::with_alpha,
 };
 
 use crate::page::{Block, Preview};
-use crate::pages::util::{input, input_with_value, opened};
+use crate::pages::util::{CopyToClipboard, input, input_with_value, opened};
 
 /// Os três botões do exemplo principal, no tamanho pedido.
 fn file_actions(
@@ -171,18 +171,26 @@ pub const BLOCKS: &[Block] = &[
         .content("Copy to clipboard"))"#,
         render: |_, window, cx| {
             let state = input_with_value("group-input-state", "https://coss.com", window, cx);
+            let copy = CopyToClipboard::new("group-input-copy", window, cx);
+            let icon = if copy.is_copied() {
+                IconName::Check
+            } else {
+                IconName::Copy
+            };
+            let on_copy = copy.handler(state.clone());
             Group::new("group-input-group")
                 .accessibility_label("Url input")
                 .input(Input::new(&state).accessibility_label("Url"))
                 .separator()
-                .custom(|segment| {
+                .custom(move |segment| {
                     Tooltip::new(
                         "group-input-tooltip",
                         Button::new("group-input-copy")
                             .size(ButtonSize::Icon)
                             .variant(ButtonVariant::Outline)
-                            .icon(IconName::Copy)
+                            .icon(icon)
                             .accessibility_label("Copy")
+                            .on_click(on_copy)
                             .segment(segment),
                     )
                     .content("Copy to clipboard")
@@ -269,14 +277,20 @@ Group::new("file-actions")
         id: "group-start-text",
         width: None,
         code: r#"Group::new("domain")
-    .text(GroupText::new("https://"))
+    .text(GroupText::empty().child(Label::new("https://").id("label").html_for(domain.read(cx).focus_handle(cx))))
     .separator()
     .input(Input::new(&domain))"#,
         render: |_, window, cx| {
             let state = input_with_value("group-start-text-state", "coss.com", window, cx);
             Group::new("group-start-text-group")
                 .accessibility_label("Domain input")
-                .text(GroupText::new("https://"))
+                .text(
+                    GroupText::empty().child(
+                        Label::new("https://")
+                            .id("group-start-text-label")
+                            .html_for(state.read(cx).focus_handle(cx)),
+                    ),
+                )
                 .separator()
                 .input(Input::new(&state).accessibility_label("Domain"))
                 .into_any_element()
@@ -289,14 +303,20 @@ Group::new("file-actions")
         code: r#"Group::new("domain")
     .input(Input::new(&domain))
     .separator()
-    .text(GroupText::new(".com"))"#,
+    .text(GroupText::empty().child(Label::new(".com").id("label").html_for(domain.read(cx).focus_handle(cx))))"#,
         render: |_, window, cx| {
             let state = input_with_value("group-end-text-state", "coss", window, cx);
             Group::new("group-end-text-group")
                 .accessibility_label("Domain input")
                 .input(Input::new(&state).accessibility_label("Domain"))
                 .separator()
-                .text(GroupText::new(".com"))
+                .text(
+                    GroupText::empty().child(
+                        Label::new(".com")
+                            .id("group-end-text-label")
+                            .html_for(state.read(cx).focus_handle(cx)),
+                    ),
+                )
                 .into_any_element()
         },
     }),
@@ -462,6 +482,7 @@ Group::new("file-actions")
             .addon(InputGroupAddon::inline_end().trigger(
                 Tooltip::new("voice", Button::new("mic")
                         .size(ButtonSize::IconXs)
+                        .in_input_group()
                         .variant(ButtonVariant::Ghost)
                         .radius(f32::INFINITY)
                         .icon(IconName::Mic))
@@ -495,6 +516,7 @@ Group::new("file-actions")
                                             "group-input-group-voice",
                                             Button::new("group-input-group-mic")
                                                 .size(ButtonSize::IconXs)
+                                                .in_input_group()
                                                 .variant(ButtonVariant::Ghost)
                                                 .radius(f32::INFINITY)
                                                 .icon(IconName::Mic)
@@ -550,7 +572,6 @@ Group::new("subscription")
     Block::H2("Not ported"),
     Block::Bullets(&[
         "With Select: the Select component is not ported yet.",
-        "The Fork button's count badge: Button takes icons and text only for now.",
-        "The separator next to a focused input does not turn `--ring` yet.",
+        "In dark mode, the separator next to a hovered or pressed button (or a trigger whose menu is open) does not strengthen its overlay from `input/32` to `input/64`.",
     ]),
 ];

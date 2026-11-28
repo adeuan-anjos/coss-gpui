@@ -65,9 +65,84 @@ recriar componentes olhando o site em vez de converter o código:
     Estados que o mouse não alcança no site (foco, `:active`) se forçam com a
     ferramenta de JavaScript (`el.focus()`).
 
+11. **Componente que o coss não tem** (decisão do usuário de 28/11/2026, o
+    Item): monte-o só com componentes e funções **já portados**; outra
+    biblioteca (o shadcn/ui) serve **só de referência** de anatomia e
+    espaçamento, nunca de conteúdo (nomes, textos, dados de exemplo).
+    Copiar as classes de um componente do coss **ainda não portado** é o
+    mesmo que desenhar à mão: porte esse componente primeiro (com página e
+    exemplos) e chame a função dele (`frame::panel_surface`,
+    `style::focus_visible_ring`). Antes de escrever estilo, faça a tabela
+    "parte → componente portado" no comentário do módulo; parte sem módulo
+    portado = porte pendente, não código novo. O módulo diz
+    "**Não existe no coss ui**" e cita a referência; a página diz só "Not
+    part of coss ui" e de quais peças portadas é feito, sem nomear a outra
+    biblioteca.
+12. **A trava `tests/origin.rs` roda com `cargo test`**: todo módulo declara
+    o `.tsx` que porta (ou que é extensão); extensão não pode desenhar
+    superfície (sombra, reflexo, cor literal, `theme.border`, `theme.muted`);
+    a documentação não pode ter conteúdo de outra biblioteca; o anel de foco
+    só sai de `style::focus_ring`/`focus_ring_at`; linha de 1 px com cor é a
+    `Separator` (exceção só onde o `.tsx` desenha a linha sem ela, com o
+    motivo na lista); e `with_alpha(x, x.a * f)` (opacidade aplicada duas
+    vezes) reprova. Não afrouxe as listas para passar: mova a peça para o
+    componente portado dono dela.
+
 Para revisar vários componentes de uma vez, mande agentes só de leitura
 comparar `.tsx` + particles com o `.rs` e a página (achados com arquivo:linha
 e a classe original), e confira cada achado antes de corrigir.
+
+## 0.1 Armadilhas do GPUI já vistas (auditorias de 28/11/2026)
+
+Bugs que passaram por portes revisados; confira cada um antes de entregar.
+
+- **Texto centralizado desloca ~0,5 px.** O GPUI arredonda para cima, ao
+  pixel físico, a largura medida de um texto e encaixa a caixa centralizada
+  no pixel: um "2" num badge caía 0,74 px físico à esquerda do Chrome.
+  Texto sozinho dentro de uma caixa (badge, tecla, iniciais) se centraliza
+  por `text_center()` numa caixa que ocupa a área, não como caixa
+  centralizada (`Badge`, `Kbd`, fallback do `Avatar`). Meça a tinta: folga
+  esquerda e direita e o centro de massa contra o mesmo cálculo num canvas
+  do Chrome (fonte, peso e escala iguais).
+- **`.hover()` e `.group_hover()` exigem `.id()`.** Sem id o GPUI não guarda o
+  estado de hover nem redesenha quando ele muda. A trava `hover_needs_id`
+  pega o caso comum.
+- **Foco por rótulo: no clique completo, não no `mouse_down`.** O campo tira o
+  próprio foco no aperto fora dele; focar no aperto é desfeito
+  (`Label::html_for` usa `on_click`).
+- **Botão dentro de uma linha de texto: altura igual à da linha.** Um botão
+  de 24 px numa linha de 20 px encosta na linha de baixo. O coss usa o
+  `SidebarMenuAction` (20 px, `w-5`) para ações de linha de menu. Ícones de
+  tamanhos diferentes empilhados se alinham pelo centro com margem negativa,
+  como o coss faz (`-me-2` nos botões do Input Group; `-me-0.5` na seta do
+  Item).
+- **Linhas selecionáveis vizinhas: `gap-1`.** Destaque de hover e de
+  selecionado não podem se encostar (o `SidebarMenu` do coss tem `gap-1`).
+- **Ação revelada no hover:** use as peças, não código no componente da
+  linha. A linha cria um `HoverGroup` (o `group/menu-item` do Tailwind) e o
+  botão é um `SidebarMenuAction` com `show_on_hover(group)` (o `showOnHover`
+  do coss: hover, foco do teclado dentro e menu aberto) e, se for para abrir
+  espaço, `slide_in()` (extensão). A linha fica destacada com o menu aberto
+  (`group.open()`), o clique na ação não aciona a linha, e o deslize respeita
+  `cx.reduce_motion()`.
+- **Comportamento novo vira peça no lugar certo.** Se o coss tem a
+  propriedade (como o `showOnHover`), ela vai no componente portado dele; o
+  que é invenção nossa vira opção marcada como extensão desse mesmo
+  componente ou uma peça de infraestrutura compartilhada (`hover_group.rs`),
+  nunca código preso dentro de quem usa.
+- **Ids de lista vêm da chave do dado, não da posição.** Estado guardado por
+  id (`use_keyed_state`, menu aberto, foco) pula para outra linha quando a
+  ordem muda.
+- **Callbacks: vários ouvintes e nunca durante o desenho.** Um componente
+  que registra o próprio `on_open_change` não pode apagar o de quem o usa;
+  aviso que nasce no `render` vai por `window.defer`.
+- **Fundo translúcido sobre superfície opaca:** o hover de um painel opaco é
+  `theme::over(destaque, fundo)`, não o destaque translúcido no lugar.
+- **`with_alpha(x, x.a * f)` aplica a opacidade duas vezes** (trava
+  `no_double_alpha`).
+- **Acessibilidade de linhas:** nome completo na linha (nome, prévia,
+  horário, estado), rótulo do botão de ação dizendo de qual linha é,
+  `aria_selected` na linha atual e nome do grupo (`aria-label` dos particles).
 
 ## 1. Ler a fonte original (nunca de memória)
 

@@ -19,7 +19,8 @@ pub const BLOCKS: &[Block] = &[
         width: None,
         code: r#"Popover::new("feedback", Button::new("open").variant(ButtonVariant::Outline).label("Open Popover"))
     .width(320.)
-    .content(move |_, _, _| {
+    .content(move |popover, _, _| {
+        let popover = popover.clone();
         div()
             .flex()
             .flex_col()
@@ -27,8 +28,10 @@ pub const BLOCKS: &[Block] = &[
                 .child(PopoverTitle::new("Send us feedback").size(16.))
                 .child(PopoverDescription::new("Let us know how we can improve.")))
             .child(div().flex().flex_col().gap(px(16.))
-                .child(Textarea::new(&feedback))
-                .child(Button::new("send").label("Send feedback")))
+                .child(Textarea::new(&feedback).accessibility_label("Send feedback"))
+                .child(Button::new("send")
+                    .label("Send feedback")
+                    .on_click(move |_, window, cx| popover.close(window, cx))))
     })"#,
         render: |_, window, cx| {
             let feedback = textarea("popover-hero-feedback", "How can we improve?", window, cx);
@@ -184,14 +187,23 @@ pub const BLOCKS: &[Block] = &[
     Block::Preview(Preview {
         id: "popover-tooltip-style",
         width: Some(256.),
-        code: r#"Popover::new("requirements", Button::new("info")
-        .size(ButtonSize::IconXs)
-        .variant(ButtonVariant::Ghost)
-        .icon(IconName::Info))
-    .open_on_hover(true)
-    .tooltip_style(true)
-    .side(Side::Top)
-    .content(|_, _, _| div().child("Min. 8 characters"))"#,
+        code: r#"let password = window.use_keyed_state("password", cx, |window, cx| {
+    InputState::new(window, cx).placeholder("Password").masked(true)
+});
+InputGroup::new("password-group")
+    .input(Input::new(&password).accessibility_label("Password").sensitive(true))
+    .addon(InputGroupAddon::inline_end().trigger(
+        Popover::new("requirements", Button::new("info")
+                .size(ButtonSize::IconXs)
+                .in_input_group()
+                .variant(ButtonVariant::Ghost)
+                .icon(IconName::Info)
+                .accessibility_label("Password requirements"))
+            .open_on_hover(true)
+            .tooltip_style(true)
+            .side(Side::Top)
+            .content(|_, _, _| div().child("Min. 8 characters")),
+    ))"#,
         render: |_, window, cx| {
             let state = window.use_keyed_state("popover-tooltip-style-state", cx, |window, cx| {
                 InputState::new(window, cx)
@@ -210,6 +222,7 @@ pub const BLOCKS: &[Block] = &[
                             "popover-tooltip-style-popover",
                             Button::new("popover-tooltip-style-info")
                                 .size(ButtonSize::IconXs)
+                                .in_input_group()
                                 .variant(ButtonVariant::Ghost)
                                 .icon(IconName::Info)
                                 .accessibility_label("Password requirements"),
@@ -232,5 +245,6 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "`PopoverCreateHandle` (one popup shared by several triggers, the \"Animated Popovers\" example).",
         "The entry animation fades opacity only; GPUI cannot scale elements.",
+        "The hero's `Form` and `Field`: they are not ported yet, so the textarea and the button sit in a plain column. In the original, \"Send feedback\" submits the form (`preventDefault`) and the popup stays open; here the button closes the popup.",
     ]),
 ];

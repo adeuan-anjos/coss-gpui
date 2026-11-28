@@ -169,4 +169,10 @@ pub const BLOCKS: &[Block] = &[
                 .into_any_element()
         },
     }),
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "The Outline variant's `:active` state: while the mouse button is held, the original drops the shadow and the top highlight (dims it to 2% in dark mode); here both stay until the toggle becomes pressed.",
+        "The touch target of `pointer-coarse` (`after:min-h-11 after:min-w-11`): GPUI does not tell coarse pointers apart.",
+        "The mobile sizes (`h-9`, `text-base`, 18 px icons below `sm`): only the desktop sizes are ported.",
+    ]),
 ];

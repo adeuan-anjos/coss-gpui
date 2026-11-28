@@ -1,0 +1,159 @@
+//! Página Sidebar — por enquanto só o `SidebarMenuAction` de
+//! `registry/default/ui/sidebar.tsx` (o coss ui não tem página do Sidebar).
+
+use coss_gpui::kit::{IntoElement, SharedString, Styled as _, px};
+use coss_gpui::{Align, IconName, Item, ItemContent, Menu, MenuItem, SidebarMenuAction};
+
+use crate::page::{Block, Preview};
+
+/// Uma linha com um menu de ações no fim do título.
+fn row(id: &'static str, title: &'static str, slide: bool) -> Item {
+    Item::new(id)
+        .on_click(|_, _, _| {})
+        .content(
+            ItemContent::new()
+                .title(title)
+                .description("Last edited today"),
+        )
+        .title_action(move |group| {
+            let action = SidebarMenuAction::new(SharedString::from(format!("{id}-action")))
+                .icon(IconName::Ellipsis)
+                .accessibility_label(format!("Options for {title}"))
+                .show_on_hover(group);
+            let action = if slide {
+                action.slide_in().ml(px(4.))
+            } else {
+                action
+            };
+            Menu::new(SharedString::from(format!("{id}-menu")), action)
+                .align(Align::End)
+                .item(MenuItem::new("Rename").icon(IconName::SquarePen))
+                .item(MenuItem::new("Delete").icon(IconName::Trash).destructive())
+                .on_open_change(group.on_open_change())
+        })
+}
+
+pub const BLOCKS: &[Block] = &[
+    Block::Title {
+        title: "Sidebar",
+        description: "Only SidebarMenuAction is ported so far: the action button of a menu row.",
+    },
+    Block::Preview(Preview {
+        id: "sidebar-action",
+        width: None,
+        code: r#"Menu::new("project-menu", SidebarMenuAction::new("project-action")
+    .icon(IconName::Ellipsis)
+    .accessibility_label("Project options"))
+    .item(MenuItem::new("Rename").icon(IconName::SquarePen))"#,
+        render: |_, _, _| {
+            Menu::new(
+                "sidebar-action-menu",
+                SidebarMenuAction::new("sidebar-action-button")
+                    .icon(IconName::Ellipsis)
+                    .accessibility_label("Project options"),
+            )
+            .item(MenuItem::new("Rename").icon(IconName::SquarePen))
+            .item(MenuItem::new("Delete").icon(IconName::Trash).destructive())
+            .into_any_element()
+        },
+    }),
+    Block::H2("Installation"),
+    Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),
+    Block::H2("Usage"),
+    Block::Code("use coss_gpui::{HoverGroup, SidebarMenuAction};"),
+    Block::Code(
+        r#"// Inside a row that owns a HoverGroup (Item::title_action hands it over):
+SidebarMenuAction::new("action")
+    .icon(IconName::Ellipsis)
+    .accessibility_label("Options")
+    .show_on_hover(group)"#,
+    ),
+    Block::H2("Examples"),
+    Block::H3("Show on hover"),
+    Block::Text(
+        "`show_on_hover(group)` is coss's `showOnHover`: the button shows while its row is hovered, while the row has keyboard focus, or while its menu is open (`group.on_open_change()`), with no transition, like the original.",
+    ),
+    Block::Preview(Preview {
+        id: "sidebar-show-on-hover",
+        width: Some(384.),
+        code: r#"Item::new("project")
+    .on_click(|_, _, _| {})
+    .content(ItemContent::new().title("Website redesign").description("Last edited today"))
+    .title_action(|group| {
+        Menu::new("project-menu", SidebarMenuAction::new("project-action")
+            .icon(IconName::Ellipsis)
+            .accessibility_label("Options for Website redesign")
+            .show_on_hover(group))
+        .on_open_change(group.on_open_change()) /* … */
+    })"#,
+        render: |_, _, _| row("sidebar-hover-row", "Website redesign", false).into_any_element(),
+    }),
+    Block::H3("Slide in"),
+    Block::Text(
+        "Not part of coss ui: a coss-gpui extension. With `slide_in()`, the hidden button takes no space and opens its own room in 150 ms, pushing what sits before it (a conversation's time, for example). Its margins count as part of that room (`ml(px(4.))` here); with reduced motion it appears without sliding.",
+    ),
+    Block::Preview(Preview {
+        id: "sidebar-slide-in",
+        width: Some(384.),
+        code: r#"SidebarMenuAction::new("project-action")
+    .icon(IconName::Ellipsis)
+    .show_on_hover(group)
+    .slide_in()
+    .ml(px(4.))"#,
+        render: |_, _, _| row("sidebar-slide-row", "Website redesign", true).into_any_element(),
+    }),
+    Block::H2("API Reference"),
+    Block::H3("SidebarMenuAction"),
+    Block::Table {
+        head: &["Method", "Type", "Default", "Description"],
+        rows: &[
+            &[
+                "icon",
+                "IconName",
+                "Ellipsis",
+                "16 px icon in a 20 px button",
+            ],
+            &[
+                "accessibility_label",
+                "SharedString",
+                "-",
+                "Required: the button has no text",
+            ],
+            &[
+                "on_click",
+                "Fn",
+                "-",
+                "Click handler (as a Menu trigger, the Menu handles it)",
+            ],
+            &[
+                "show_on_hover",
+                "&HoverGroup",
+                "-",
+                "Coss's `showOnHover`, tied to a row's group",
+            ],
+            &[
+                "slide_in",
+                "-",
+                "-",
+                "coss-gpui extension: slide instead of appearing in place",
+            ],
+            &[
+                "ml / mr / …",
+                "Styled",
+                "-",
+                "Style methods play the role of `className`",
+            ],
+        ],
+    },
+    Block::H3("HoverGroup"),
+    Block::Text(
+        "Tailwind's `group/<name>` for GPUI: a row creates it (`HoverGroup::new(id, window, cx)`), wires `on_hover()` and `focus_handle()` to its element and hands it to its children, which read `active()` (hover, keyboard focus within, or an open menu). `on_open_change()` plugs into `Menu::on_open_change`. Item creates one for each row and passes it to `title_action`.",
+    ),
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "The rest of the Sidebar: SidebarProvider, Sidebar (collapsible panel), SidebarTrigger, SidebarRail, SidebarInset, SidebarHeader/Footer/Content, SidebarGroup and its parts, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
+        "The menu action's `absolute top-1.5 right-1` placement inside SidebarMenuItem: the caller places it.",
+        "The mobile hit area (`after:-inset-2 md:after:hidden`) and `group-data-[collapsible=icon]:hidden`.",
+        "`peer-hover/menu-button:` and `peer-data-[active=true]/menu-button:` text colors (no SidebarMenuButton yet).",
+    ]),
+];

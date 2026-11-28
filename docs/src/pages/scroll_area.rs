@@ -235,7 +235,7 @@ pub const BLOCKS: &[Block] = &[
         width: None,
         code: r#"ScrollArea::new("text")
     .h(px(320.))
-    .max_w(px(320.))
+    .w(px(320.))
     .rounded(px(10.))
     .border_1()
     .border_color(theme.border)
@@ -275,4 +275,12 @@ pub const BLOCKS: &[Block] = &[
     Block::Text(
         "By default the content is as wide as the area and wider children scroll horizontally. `clamp_content_min_width(false)` lets the content grow to its natural width instead.",
     ),
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "`overscrollContain`: the wheel always chains to the scroll area around it once this one reaches its edge.",
+        "`transition-shadow`: the viewport's focus ring appears at once instead of fading in over 150 ms.",
+        "`scrollFade`'s `mask-image`: the fade is a gradient in the `surface` color over the content, so it only matches the original on a plain surface.",
+        "`rounded-[inherit]` clipping: the content is clipped to a rectangle, not to the rounded corners.",
+        "`ScrollAreaViewport`, `ScrollAreaScrollbar`, `ScrollAreaThumb` and `ScrollAreaCorner` as separate parts: ScrollArea builds them itself and they cannot be restyled one by one.",
+    ]),
 ];

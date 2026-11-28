@@ -76,7 +76,7 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
         "coss ui surfaces draw a 1 px reflection with a `before:` pseudo-element: an outer shadow `0 1px` (light) or `0 -1px` (dark) of a box inside the border, which only shows where it leaves that box, on top of the bottom or top border row. GPUI has no pseudo-elements.",
     ),
     Block::Bullets(&[
-        "Input, Textarea, Input Group, Group text, Toggle, Tooltip, Popover and Menu draw it as the top or bottom border of an absolute child shifted by 1 px (`style::edge_highlight`): the same pixel row as the browser, with a corner taper that differs by a fraction of a pixel.",
+        "Input, Textarea, Input Group, Group text, Toggle, Tooltip, Popover, Menu, Frame panels and outline Items draw it as the top or bottom border of an absolute child shifted by 1 px (`style::edge_highlight`): the same pixel row as the browser, with a corner taper that differs by a fraction of a pixel.",
         "Button still draws it as a 1 px inset shadow just inside the border, one row from where the browser puts it; the difference is 4 to 6% opacity on one pixel row.",
     ]),
     Block::H2("Shadows under translucent surfaces"),

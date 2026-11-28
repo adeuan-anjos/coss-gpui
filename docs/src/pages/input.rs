@@ -1,10 +1,10 @@
 //! Página Input — mesmo roteiro de coss.com/ui/docs/components/input.
 
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _, div};
-use coss_gpui::{Button, ButtonVariant, Input, InputSize, Label};
+use coss_gpui::kit::{Focusable as _, IntoElement, ParentElement as _, Styled as _, div, px};
+use coss_gpui::{Button, ButtonVariant, Group, Input, InputSize, Label};
 
 use crate::page::{Block, Preview};
-use crate::pages::util::{col, input, row};
+use crate::pages::util::{col, input};
 
 pub const BLOCKS: &[Block] = &[
     Block::Title {
@@ -142,13 +142,17 @@ Input::new(&email)"#,
     .flex_col()
     .items_start()
     .gap(px(8.))
-    .child(Label::new("Email"))
+    .child(Label::new("Email").id("label").html_for(email.read(cx).focus_handle(cx)))
     .child(Input::new(&email))"#,
         render: |_, window, cx| {
             let state = input("input-label-state", "you@example.com", window, cx);
             col(8.)
                 .items_start()
-                .child(Label::new("Email"))
+                .child(
+                    Label::new("Email")
+                        .id("input-label-label")
+                        .html_for(state.read(cx).focus_handle(cx)),
+                )
                 .child(Input::new(&state).accessibility_label("Email"))
                 .into_any_element()
         },
@@ -157,23 +161,30 @@ Input::new(&email)"#,
     Block::Preview(Preview {
         id: "input-button",
         width: Some(256.),
-        code: r#"div()
-    .flex()
+        code: r#"Group::new("subscribe")
+    .accessibility_label("Email subscription")
     .gap(px(8.))
-    .child(div().flex_1().child(Input::new(&email)))
-    .child(Button::new("send").variant(ButtonVariant::Outline).label("Send"))"#,
+    .custom(move |segment| div().flex_1().child(Input::new(&email).segment(segment)))
+    .plain(div().child(Button::new("send").variant(ButtonVariant::Outline).label("Send")))"#,
         render: |_, window, cx| {
             let state = input("input-button-state", "you@example.com", window, cx);
-            row(8.)
-                .child(
-                    div()
-                        .flex_1()
-                        .child(Input::new(&state).accessibility_label("Email")),
-                )
-                .child(
-                    Button::new("input-button-send")
-                        .variant(ButtonVariant::Outline)
-                        .label("Send"),
+            Group::new("input-button-group")
+                .accessibility_label("Email subscription")
+                .w_full()
+                .gap(px(8.))
+                .custom(move |segment| {
+                    div().flex_1().child(
+                        Input::new(&state)
+                            .segment(segment)
+                            .accessibility_label("Email"),
+                    )
+                })
+                .plain(
+                    div().child(
+                        Button::new("input-button-send")
+                            .variant(ButtonVariant::Outline)
+                            .label("Send"),
+                    ),
                 )
                 .into_any_element()
         },

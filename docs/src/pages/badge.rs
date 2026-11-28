@@ -30,7 +30,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Code(r#"Badge::new("badge").label("Badge")"#),
     Block::H2("Link"),
     Block::Text(
-        "Use `href` (or `on_click`) to make a badge interactive: it gets a pointer cursor, a hover background and a focus ring, and is announced as a link.",
+        "Use `href` to make a badge a link: it gets a pointer cursor, a focus ring and the link role. `on_click` alone makes it a button. The Default, Destructive, Outline and Secondary variants also darken on hover; the status variants (Error, Info, Success, Warning) keep their background, as in the original.",
     ),
     Block::Code(r#"Badge::new("badge").href("https://coss.com").label("Badge")"#),
     Block::H2("API Reference"),
@@ -175,4 +175,12 @@ pub const BLOCKS: &[Block] = &[
                 .into_any_element()
         },
     }),
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "`disabled` (`disabled:pointer-events-none disabled:opacity-64`): an interactive badge cannot be disabled.",
+        "`transition-shadow`: the focus ring appears at once instead of fading in over 150 ms.",
+        "`render` with any element: only a link (`href`) or a button (`on_click`) is available.",
+        "The touch target of `pointer-coarse` (`after:min-h-11 after:min-w-11`): GPUI does not tell coarse pointers apart.",
+        "The mobile sizes (`h-5.5`, `text-sm`, 14 px icons below `sm`): only the desktop sizes are ported.",
+    ]),
 ];

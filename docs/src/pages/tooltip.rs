@@ -1,7 +1,7 @@
 //! Página Tooltip — mesmo roteiro de coss.com/ui/docs/components/tooltip.
 
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _, div, px};
-use coss_gpui::{Button, ButtonVariant, IconName, Toggle, Tooltip};
+use coss_gpui::kit::IntoElement;
+use coss_gpui::{Button, ButtonVariant, IconName, ToggleGroup, ToggleGroupItem, Tooltip};
 
 use crate::page::{Block, Preview};
 use crate::pages::util::opened;
@@ -66,43 +66,33 @@ pub const BLOCKS: &[Block] = &[
     Block::Preview(Preview {
         id: "tooltip-grouped",
         width: None,
-        code: r#"div()
-    .flex()
-    .gap(px(2.))
-    .child(Tooltip::new("bold", Toggle::new("bold").icon(IconName::Bold).default_pressed(true)).content("Bold"))
-    .child(Tooltip::new("italic", Toggle::new("italic").icon(IconName::Italic)).content("Italic"))
-    .child(Tooltip::new("underline", Toggle::new("underline").icon(IconName::Underline)).content("Underline"))"#,
+        code: r#"ToggleGroup::new("format")
+    .default_value(["bold"])
+    .multiple(true)
+    .item(ToggleGroupItem::new("bold").icon(IconName::Bold).accessibility_label("Toggle bold").tooltip("Bold"))
+    .item(ToggleGroupItem::new("italic").icon(IconName::Italic).accessibility_label("Toggle italic").tooltip("Italic"))
+    .item(ToggleGroupItem::new("underline").icon(IconName::Underline).accessibility_label("Toggle underline").tooltip("Underline"))"#,
         render: |_, _, _| {
-            div()
-                .flex()
-                .gap(px(2.))
-                .child(
-                    Tooltip::new(
-                        "tooltip-grouped-bold",
-                        Toggle::new("tooltip-grouped-bold-toggle")
-                            .icon(IconName::Bold)
-                            .default_pressed(true)
-                            .accessibility_label("Toggle bold"),
-                    )
-                    .content("Bold"),
+            ToggleGroup::new("tooltip-grouped-group")
+                .default_value(["bold"])
+                .multiple(true)
+                .item(
+                    ToggleGroupItem::new("bold")
+                        .icon(IconName::Bold)
+                        .accessibility_label("Toggle bold")
+                        .tooltip("Bold"),
                 )
-                .child(
-                    Tooltip::new(
-                        "tooltip-grouped-italic",
-                        Toggle::new("tooltip-grouped-italic-toggle")
-                            .icon(IconName::Italic)
-                            .accessibility_label("Toggle italic"),
-                    )
-                    .content("Italic"),
+                .item(
+                    ToggleGroupItem::new("italic")
+                        .icon(IconName::Italic)
+                        .accessibility_label("Toggle italic")
+                        .tooltip("Italic"),
                 )
-                .child(
-                    Tooltip::new(
-                        "tooltip-grouped-underline",
-                        Toggle::new("tooltip-grouped-underline-toggle")
-                            .icon(IconName::Underline)
-                            .accessibility_label("Toggle underline"),
-                    )
-                    .content("Underline"),
+                .item(
+                    ToggleGroupItem::new("underline")
+                        .icon(IconName::Underline)
+                        .accessibility_label("Toggle underline")
+                        .tooltip("Underline"),
                 )
                 .into_any_element()
         },

@@ -1,6 +1,6 @@
 //! Página Textarea — mesmo roteiro de coss.com/ui/docs/components/textarea.
 
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _};
+use coss_gpui::kit::{Focusable as _, IntoElement, ParentElement as _, Styled as _};
 use coss_gpui::{Label, Textarea, TextareaSize};
 
 use crate::page::{Block, Preview};
@@ -105,15 +105,21 @@ Textarea::new(&message)"#,
     .flex_col()
     .items_start()
     .gap(px(8.))
-    .child(Label::new("Message"))
+    .child(Label::new("Message").id("label").html_for(message.read(cx).focus_handle(cx)))
     .child(Textarea::new(&message))"#,
         render: |_, window, cx| {
             let state = textarea("textarea-label-state", "Type your message here", window, cx);
             col(8.)
                 .items_start()
-                .child(Label::new("Message"))
+                .child(
+                    Label::new("Message")
+                        .id("textarea-label-label")
+                        .html_for(state.read(cx).focus_handle(cx)),
+                )
                 .child(Textarea::new(&state).accessibility_label("Message"))
                 .into_any_element()
         },
     }),
+    Block::H2("Not ported"),
+    Block::Bullets(&["\"Form Integration\" (p-textarea-6): Form and Field are not ported yet."]),
 ];
