@@ -18,13 +18,9 @@ GPUI Kit. O objetivo é paridade pixel perfect com o site do coss.
   Correções no GPUI e atualizações dele seguem a skill `gpui-anjos`
   (`.claude/skills/gpui-anjos/SKILL.md`); nada de PR para o Zed.
 - **Versões por tag** (decisão do usuário de 28/11/2026): o Zapzap importa o
-  coss-gpui por `git` + `tag = "vX.Y.Z"`, nunca por branch. Para lançar:
-  commits na `main`, `version` do `Cargo.toml` e entrada no `CHANGELOG.md`
-  (semver; em 0.x, quebra de API sobe o número do meio), atualizar a tag nos
-  exemplos de instalação (README, páginas Introduction e Button),
-  `git tag -a vX.Y.Z`, `git push origin main vX.Y.Z`. Só depois trocar a tag
-  no `frontend/Cargo.toml` do Zapzap. O fork do GPUI vai antes: enviado e com o
-  `[patch]` de volta em `git = ...` (nunca `path`) em todos os projetos.
+  coss-gpui por `git` + `tag = "vX.Y.Z"`, nunca por caminho ou branch.
+  Lançar uma versão, levá-la ao Zapzap ou testar lá antes da tag segue a skill
+  `coss-release` (`.claude/skills/coss-release/SKILL.md`).
 - O app `docs/` (`cargo run -p coss-gpui-docs`) é a vitrine e o banco de testes
   visuais. Cada componente tem página com todos os exemplos do `.mdx` original.
 - Não controle o desktop do usuário: capture só janelas abertas pelos scripts.
