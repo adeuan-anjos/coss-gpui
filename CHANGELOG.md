@@ -5,6 +5,23 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.2.1 — 2026-11-28
+
+### Componentes
+
+- Novo: Toggle Group (`ToggleGroup`, `ToggleGroupItem`), com variantes
+  `default` e `outline`, separadores, vertical, `multiple`, itens
+  desabilitados e dicas. Seleção e teclado do `ToggleGroup` do Base UI: um
+  item só na ordem do Tab, setas movem o foco dando a volta, Home e End.
+- Novo: Segmented Control (`SegmentedControl`, `SegmentedControlItem`), com
+  o indicador que desliza em 200 ms, cores com transição de 150 ms e os três
+  comportamentos da tabela do coss (`SegmentedBehavior`: Toggle Group, Radio
+  Group e navegação).
+- Toggle: anel de foco com `transition-shadow` (150 ms); dentro de grupos, o
+  anel fica por cima dos vizinhos.
+
+Sem quebra de API. O fork do GPUI continua em `fd33a08`.
+
 ## v0.2.0 — 2026-11-28
 
 Primeira versão com tag.
