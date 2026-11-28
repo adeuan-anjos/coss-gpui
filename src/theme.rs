@@ -18,6 +18,8 @@ pub struct Theme {
     pub card: Hsla,
     /// `--popover`
     pub popover: Hsla,
+    /// `--popover-foreground`
+    pub popover_foreground: Hsla,
     /// `--primary`
     pub primary: Hsla,
     /// `--primary-foreground`
@@ -38,6 +40,18 @@ pub struct Theme {
     pub destructive: Hsla,
     /// `--destructive-foreground`
     pub destructive_foreground: Hsla,
+    /// `--info`
+    pub info: Hsla,
+    /// `--info-foreground`
+    pub info_foreground: Hsla,
+    /// `--success`
+    pub success: Hsla,
+    /// `--success-foreground`
+    pub success_foreground: Hsla,
+    /// `--warning`
+    pub warning: Hsla,
+    /// `--warning-foreground`
+    pub warning_foreground: Hsla,
     /// `--border`
     pub border: Hsla,
     /// `--input`
@@ -72,7 +86,8 @@ pub mod radius {
     pub const XL: f32 = 14.;
 }
 
-/// Tailwind CSS v4 (`neutral-*`, `red-*`, `white`, `black`) em sRGB.
+/// Tailwind CSS v4 (`neutral-*`, `red-*`, `blue-*`, `emerald-*`, `amber-*`,
+/// `white`, `black`) em sRGB.
 mod palette {
     pub const WHITE: u32 = 0xffffff;
     pub const BLACK: u32 = 0x000000;
@@ -85,6 +100,15 @@ mod palette {
     pub const RED_400: u32 = 0xff6467;
     pub const RED_500: u32 = 0xfb2c36;
     pub const RED_700: u32 = 0xc10007;
+    pub const BLUE_400: u32 = 0x51a2ff;
+    pub const BLUE_500: u32 = 0x2b7fff;
+    pub const BLUE_700: u32 = 0x1447e6;
+    pub const EMERALD_400: u32 = 0x00d492;
+    pub const EMERALD_500: u32 = 0x00bc7d;
+    pub const EMERALD_700: u32 = 0x007a55;
+    pub const AMBER_400: u32 = 0xffb900;
+    pub const AMBER_500: u32 = 0xfe9a00;
+    pub const AMBER_700: u32 = 0xbb4d00;
 }
 
 /// `color-mix(in srgb, a p, b)` com cores opacas.
@@ -95,6 +119,24 @@ fn mix(a: Hsla, p: f32, b: Hsla) -> Hsla {
         g: a.g * p + b.g * (1. - p),
         b: a.b * p + b.b * (1. - p),
         a: 1.,
+    }
+    .into()
+}
+
+/// Cor no ponto `t` de uma transição de `from` para `to`, como o navegador
+/// interpola `background-color`: em sRGB com alfa pré-multiplicado.
+pub(crate) fn lerp_color(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (from.into(), to.into());
+    let alpha = a.a + (b.a - a.a) * t;
+    if alpha <= 0. {
+        return hsla(0., 0., 0., 0.);
+    }
+    let channel = |ca: f32, cb: f32| (ca * a.a + (cb * b.a - ca * a.a) * t) / alpha;
+    Rgba {
+        r: channel(a.r, b.r),
+        g: channel(a.g, b.g),
+        b: channel(a.b, b.b),
+        a: alpha,
     }
     .into()
 }
@@ -127,6 +169,15 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla {
     mix(flat, opacity, surface)
 }
 
+/// A mesma cor com a opacidade multiplicada: `bg-primary/90` é
+/// `with_alpha(theme.primary, 0.9)`.
+pub fn with_alpha(color: Hsla, factor: f32) -> Hsla {
+    Hsla {
+        a: color.a * factor,
+        ..color
+    }
+}
+
 fn solid(color: u32) -> Hsla {
     rgb(color).into()
 }
@@ -147,6 +198,7 @@ impl Theme {
             foreground: solid(NEUTRAL_800),
             card: solid(WHITE),
             popover: solid(WHITE),
+            popover_foreground: solid(NEUTRAL_800),
             primary: solid(NEUTRAL_800),
             primary_foreground: solid(NEUTRAL_50),
             secondary: alpha(false, 0.04),
@@ -157,6 +209,12 @@ impl Theme {
             accent_foreground: solid(NEUTRAL_800),
             destructive: solid(RED_500),
             destructive_foreground: solid(RED_700),
+            info: solid(BLUE_500),
+            info_foreground: solid(BLUE_700),
+            success: solid(EMERALD_500),
+            success_foreground: solid(EMERALD_700),
+            warning: solid(AMBER_500),
+            warning_foreground: solid(AMBER_700),
             border: alpha(false, 0.08),
             input: alpha(false, 0.10),
             ring: solid(NEUTRAL_400),
@@ -181,6 +239,7 @@ impl Theme {
             foreground: solid(NEUTRAL_100),
             card: mix(background, 0.98, white),
             popover: mix(background, 0.96, white),
+            popover_foreground: solid(NEUTRAL_100),
             primary: solid(NEUTRAL_100),
             primary_foreground: solid(NEUTRAL_800),
             secondary: alpha(true, 0.04),
@@ -191,6 +250,12 @@ impl Theme {
             accent_foreground: solid(NEUTRAL_100),
             destructive: mix(solid(RED_500), 0.9, white),
             destructive_foreground: solid(RED_400),
+            info: solid(BLUE_500),
+            info_foreground: solid(BLUE_400),
+            success: solid(EMERALD_500),
+            success_foreground: solid(EMERALD_400),
+            warning: solid(AMBER_500),
+            warning_foreground: solid(AMBER_400),
             border: alpha(true, 0.06),
             input: alpha(true, 0.08),
             ring: solid(NEUTRAL_500),

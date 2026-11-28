@@ -254,9 +254,78 @@ enum Part {
     Icon(IconName),
     Spinner,
     Label(SharedString),
+    /// Outro componente dentro do botão, como o `<Badge>` do exemplo
+    /// "With Popup" do Group.
+    Element(AnyElement),
 }
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+thread_local! {
+    /// `data-pressed` vindo do componente que usa o botão como gatilho
+    /// (ver [`PressedScope`]).
+    static TRIGGER_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Envolve o gatilho de um Menu: enquanto o menu está aberto, o primeiro
+/// [`Button`] dentro dele aparece pressionado, como o `data-pressed` que o
+/// `Menu.Trigger` do Base UI põe no elemento do `render`.
+pub(crate) struct PressedScope {
+    pub pressed: bool,
+    pub child: AnyElement,
+}
+
+impl crate::kit::Element for PressedScope {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&crate::kit::GlobalElementId>,
+        _: Option<&crate::kit::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (crate::kit::LayoutId, ()) {
+        // O botão é desenhado (`render`) dentro do layout do filho.
+        let previous = TRIGGER_PRESSED.with(|cell| cell.replace(self.pressed));
+        let layout = self.child.request_layout(window, cx);
+        TRIGGER_PRESSED.with(|cell| cell.set(previous));
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&crate::kit::GlobalElementId>,
+        _: Option<&crate::kit::InspectorElementId>,
+        _: crate::kit::Bounds<crate::kit::Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&crate::kit::GlobalElementId>,
+        _: Option<&crate::kit::InspectorElementId>,
+        _: crate::kit::Bounds<crate::kit::Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
 
 /// Botão do coss ui.
 ///
@@ -278,6 +347,10 @@ pub struct Button {
     accessibility_label: Option<SharedString>,
     on_click: Option<ClickHandler>,
     surface: Option<Hsla>,
+    radius: Option<f32>,
+    gap: Option<f32>,
+    segment: Option<crate::group::Segment>,
+    pressed: bool,
 }
 
 impl Button {
@@ -293,7 +366,40 @@ impl Button {
             accessibility_label: None,
             on_click: None,
             surface: None,
+            radius: None,
+            gap: None,
+            segment: None,
+            pressed: false,
         }
+    }
+
+    /// `data-pressed`: o visual de pressionado fixo, como o de um gatilho de
+    /// menu aberto (o Menu já faz isso sozinho com o botão que recebe).
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
+        self
+    }
+
+    /// Espaço entre ícone e texto no lugar do padrão do tamanho, como
+    /// `className="gap-2"`.
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = Some(gap);
+        self
+    }
+
+    /// Raio dos cantos no lugar do padrão do tamanho, como
+    /// `className="rounded-full"` (`radius(f32::INFINITY)`).
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    /// Posição dentro de um [`crate::Group`]: tira o canto e a borda dos lados
+    /// que encostam no vizinho. O Group faz isso sozinho; use direto só ao
+    /// montar um item com [`crate::Group::custom`].
+    pub fn segment(mut self, segment: crate::group::Segment) -> Self {
+        self.segment = Some(segment);
+        self
     }
 
     /// Cor da superfície onde o botão está (padrão: `--background`). Usada
@@ -323,6 +429,13 @@ impl Button {
     /// Ícone Lucide, no tamanho do botão e com 80% de opacidade.
     pub fn icon(mut self, icon: IconName) -> Self {
         self.parts.push(Part::Icon(icon));
+        self
+    }
+
+    /// Outro elemento como conteúdo, na ordem em que foi adicionado (os
+    /// filhos do `<Button>` do original), como um [`crate::Badge`].
+    pub fn child(mut self, child: impl IntoElement) -> Self {
+        self.parts.push(Part::Element(child.into_any_element()));
         self
     }
 
@@ -379,9 +492,15 @@ impl RenderOnce for Button {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let metrics = self.size.metrics();
+        let gap = self.gap.unwrap_or(metrics.gap);
         let style = self.variant.style(&theme);
         let disabled = self.disabled || self.loading;
         let loading = self.loading;
+        let pressed = self.pressed || TRIGGER_PRESSED.with(|cell| cell.replace(false));
+        // O reflexo (`::before`) some nos itens de dentro de um grupo vertical.
+        let highlight = self
+            .segment
+            .is_none_or(|segment| segment.shows_highlight(theme.is_dark));
 
         let mut shadows = Vec::new();
         if !disabled {
@@ -394,12 +513,21 @@ impl RenderOnce for Button {
                     inset: false,
                 });
             }
-            if let Some((offset, color)) = style.highlight {
+            if let Some((offset, color)) = style.highlight
+                && highlight
+            {
                 shadows.push(inset_line(offset, color));
             }
         }
+        let pressed_shadows: Vec<BoxShadow> = style
+            .active_highlight
+            .filter(|_| highlight)
+            .map(|(offset, color)| inset_line(offset, color))
+            .into_iter()
+            .collect();
         let active_shadows: Vec<BoxShadow> = style
             .active_highlight
+            .filter(|_| highlight)
             .map(|(offset, color)| inset_line(offset, color))
             .into_iter()
             .collect();
@@ -458,6 +586,7 @@ impl RenderOnce for Button {
                     .child(Spinner::new().size(metrics.icon_size).color(icon_color))
                     .into_any_element(),
                 Part::Label(text) => div().child(text).into_any_element(),
+                Part::Element(element) => element,
             })
             .collect();
 
@@ -482,9 +611,13 @@ impl RenderOnce for Button {
                 Some(padding) => this.px(px(padding)),
                 None => this.w(px(metrics.height)),
             })
-            .gap(px(metrics.gap))
-            .rounded(px(metrics.radius))
+            .gap(px(gap))
+            .rounded(px(self
+                .radius
+                .unwrap_or(metrics.radius)
+                .min(metrics.height / 2.)))
             .border_1()
+            .when_some(self.segment, |this, segment| segment.apply(this))
             .border_color(border)
             .when_some(bg, |this, bg| this.bg(bg))
             .text_color(content_color)
@@ -513,6 +646,19 @@ impl RenderOnce for Button {
                 if underline { s.text_decoration_1() } else { s }
             })
             .focus_visible(move |s| s.shadow(focus_shadows))
+            // `data-pressed`: os mesmos estilos do `:active`.
+            .when(pressed, |this| {
+                let this = match active_bg {
+                    Some(bg) => this.bg(bg),
+                    None => this,
+                };
+                let this = this.shadow(pressed_shadows);
+                if underline {
+                    this.text_decoration_1()
+                } else {
+                    this
+                }
+            })
             .when(!disabled, |this| {
                 this.on_click(move |event, window, cx| {
                     if let Some(href) = &href {
@@ -528,7 +674,7 @@ impl RenderOnce for Button {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap(px(metrics.gap))
+                    .gap(px(gap))
                     .when(loading, |this| this.invisible())
                     .children(parts),
             )

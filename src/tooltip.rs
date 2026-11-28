@@ -1,0 +1,214 @@
+//! Tooltip — `apps/ui/registry/default/ui/tooltip.tsx` do coss ui.
+//!
+//! O texto aparece acima do gatilho (`side="top"`, `sideOffset={4}`) depois de
+//! 600 ms com o ponteiro parado sobre ele, o `delay` padrão do Base UI, e some
+//! assim que o ponteiro sai. Não recebe foco: o gatilho continua focável e
+//! clicável normalmente.
+//!
+//! ```ignore
+//! Tooltip::new("copy", Button::new("copy-btn").icon(IconName::Copy))
+//!     .content("Copy to clipboard");
+//! ```
+//!
+//! Diferença conhecida: a entrada do original anima `opacity` e `scale` (98% →
+//! 100%); o GPUI não escala elementos, então só a opacidade é animada.
+
+use std::time::Duration;
+
+use crate::kit::{
+    AnyElement, App, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window,
+    base::{Popup, TestSupportExt as _},
+    div,
+    prelude::FluentBuilder as _,
+    px,
+};
+use crate::popup::{Align, Side, anchor, hover_state};
+use crate::style::{TRANSITION, ease, popup_surface, shadow_md};
+use crate::theme::{ActiveTheme, radius};
+
+/// `delay` padrão do `Tooltip.Root` do Base UI.
+pub const DEFAULT_DELAY: Duration = Duration::from_millis(600);
+
+/// TooltipPopup: o balão do tooltip, também usado pelo Popover com
+/// `tooltip_style`.
+///
+/// `rounded-md border bg-popover text-xs shadow-md/5`, com `px-2 py-1`.
+pub(crate) fn tooltip_surface(theme: &crate::Theme, content: AnyElement) -> crate::kit::Div {
+    popup_surface(theme, radius::MD, shadow_md(0.05))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .child(div().relative().px(px(8.)).py(px(4.)).child(content))
+}
+
+#[derive(IntoElement)]
+pub struct Tooltip {
+    id: ElementId,
+    trigger: AnyElement,
+    content: Option<AnyElement>,
+    side: Side,
+    align: Align,
+    side_offset: f32,
+    delay: Duration,
+    max_width: Option<f32>,
+    disabled: bool,
+    default_open: bool,
+}
+
+impl Tooltip {
+    pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            trigger: trigger.into_any_element(),
+            content: None,
+            side: Side::Top,
+            align: Align::Center,
+            side_offset: 4.,
+            delay: DEFAULT_DELAY,
+            max_width: None,
+            disabled: false,
+            default_open: false,
+        }
+    }
+
+    /// Texto do tooltip.
+    pub fn content(mut self, text: impl Into<SharedString>) -> Self {
+        self.content = Some(div().child(text.into()).into_any_element());
+        self
+    }
+
+    /// Conteúdo qualquer no lugar do texto.
+    pub fn content_element(mut self, element: impl IntoElement) -> Self {
+        self.content = Some(element.into_any_element());
+        self
+    }
+
+    pub fn side(mut self, side: Side) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Distância do gatilho, em px (padrão 4).
+    pub fn side_offset(mut self, offset: f32) -> Self {
+        self.side_offset = offset;
+        self
+    }
+
+    /// Tempo com o ponteiro parado antes de abrir (padrão 600 ms).
+    pub fn delay(mut self, delay: Duration) -> Self {
+        self.delay = delay;
+        self
+    }
+
+    /// Largura máxima do balão, como `className="max-w-40"`.
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = Some(width);
+        self
+    }
+
+    /// Começa aberto (`defaultOpen`); depois segue o ponteiro normalmente.
+    pub fn default_open(mut self, open: bool) -> Self {
+        self.default_open = open;
+        self
+    }
+
+    /// Desliga o tooltip sem mudar o gatilho.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl RenderOnce for Tooltip {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let state = hover_state(self.id.clone(), self.default_open, window, cx);
+        let open = !self.disabled && state.read(cx).is_open();
+        let delay = self.delay;
+
+        let trigger = div()
+            .id((self.id.clone(), "trigger"))
+            .flex()
+            .on_hover({
+                let state = state.clone();
+                move |hovered, _, cx| {
+                    state.update(cx, |state, cx| state.hover_trigger(*hovered, delay, cx));
+                }
+            })
+            // Apertar o gatilho fecha o tooltip, como no Base UI. Na fase de
+            // captura: um gatilho que consome o clique (o botão de um Menu)
+            // não pode impedir isso.
+            .capture_any_mouse_down({
+                let state = state.clone();
+                move |event, _, cx| {
+                    if event.button == MouseButton::Left {
+                        state.update(cx, |state, cx| state.close(cx));
+                    }
+                }
+            })
+            .child(self.trigger);
+
+        // `transition-[scale,opacity]` com `data-starting-style:opacity-0` e
+        // `data-ending-style:opacity-0`: entra e sai em 150 ms. Fechado, o
+        // balão continua na tela até sumir (sem receber o ponteiro).
+        let fade = window
+            .use_keyed_state((self.id.clone(), "fade"), cx, |_, _| {
+                std::rc::Rc::new(std::cell::RefCell::new(crate::style::Transition::at(
+                    0.,
+                    TRANSITION,
+                    std::time::Duration::ZERO,
+                    ease,
+                )))
+            })
+            .read(cx)
+            .clone();
+        let now = std::time::Instant::now();
+        let (opacity, fading) = {
+            let mut fade = fade.borrow_mut();
+            fade.set(if open { 1. } else { 0. }, now);
+            (fade.value(now), fade.running(now))
+        };
+        if fading {
+            window.request_animation_frame();
+        }
+        let visible = open || opacity > 0.;
+
+        let flip = crate::popup::Flip::state(self.id.clone(), window, cx);
+        if !visible {
+            flip.reset();
+        }
+        let side = flip.side(self.side);
+        let popup = Popup::new(self.id.clone(), trigger)
+            .flex()
+            .anchor(anchor(side, self.align))
+            .offset(px(self.side_offset))
+            .margin(px(crate::popup::COLLISION_PADDING))
+            .on_position(flip.observer(side, self.side_offset, window.viewport_size()));
+        if !visible {
+            return popup.into_any_element();
+        }
+        let Some(content) = self.content else {
+            return popup.into_any_element();
+        };
+        let body = tooltip_surface(&theme, content)
+            .child(flip.probe())
+            .id((self.id.clone(), "popup"))
+            .test_support()
+            .when_some(self.max_width, |this, width| this.max_w(px(width)))
+            .when(open, |this| {
+                this.on_hover({
+                    let state = state.clone();
+                    move |hovered, _, cx| {
+                        state.update(cx, |state, cx| state.hover_content(*hovered, cx));
+                    }
+                })
+            })
+            .opacity(opacity);
+        popup.content(body).into_any_element()
+    }
+}

@@ -1,0 +1,279 @@
+//! Toggle — `apps/ui/registry/default/ui/toggle.tsx` do coss ui.
+//!
+//! Botão de dois estados (`aria-pressed`). Pressionado, ganha o fundo
+//! `bg-input/64` (`bg-input` no contorno escuro). O foco, o teclado e o
+//! bloqueio quando desabilitado vêm do `Button` do `gpui-base`.
+//!
+//! ```ignore
+//! Toggle::new("bold").icon(IconName::Bold).pressed(bold).on_change(|pressed, _, cx| { ... });
+//! Toggle::new("italic").icon(IconName::Italic); // estado próprio, começa solto
+//! ```
+
+use std::rc::Rc;
+
+use crate::icon::{Icon, IconName};
+use crate::kit::{
+    AnyElement, App, BoxShadow, ElementId, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
+    point, prelude::FluentBuilder as _, px,
+};
+use crate::style::{edge_highlight, shadow_xs};
+use crate::theme::{ActiveTheme, radius, with_alpha};
+
+/// `disabled:opacity-64`.
+const DISABLED_OPACITY: f32 = 0.64;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToggleVariant {
+    /// Sem borda (`border-transparent`).
+    #[default]
+    Default,
+    /// Com borda e sombra, como o botão de contorno.
+    Outline,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToggleSize {
+    Sm,
+    #[default]
+    Default,
+    Lg,
+}
+
+impl ToggleSize {
+    /// (altura e largura mínima, padding horizontal) de desktop.
+    pub const fn metrics(self) -> (f32, f32) {
+        match self {
+            // `sm:h-7 sm:min-w-7 px-[calc(--spacing(1.5)-1px)]`
+            Self::Sm => (28., 5.),
+            // `sm:h-8 sm:min-w-8 px-[calc(--spacing(2)-1px)]`
+            Self::Default => (32., 7.),
+            // `sm:h-9 sm:min-w-9 px-[calc(--spacing(2.5)-1px)]`
+            Self::Lg => (36., 9.),
+        }
+    }
+}
+
+enum Part {
+    Icon(IconName),
+    Label(SharedString),
+}
+
+type ChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
+#[derive(IntoElement)]
+pub struct Toggle {
+    id: ElementId,
+    variant: ToggleVariant,
+    size: ToggleSize,
+    parts: Vec<Part>,
+    pressed: Option<bool>,
+    default_pressed: bool,
+    disabled: bool,
+    accessibility_label: Option<SharedString>,
+    on_change: Option<ChangeHandler>,
+    pub(crate) segment: Option<crate::group::Segment>,
+}
+
+impl Toggle {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            variant: ToggleVariant::Default,
+            size: ToggleSize::Default,
+            parts: Vec::new(),
+            pressed: None,
+            default_pressed: false,
+            disabled: false,
+            accessibility_label: None,
+            on_change: None,
+            segment: None,
+        }
+    }
+
+    pub fn variant(mut self, variant: ToggleVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: ToggleSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Ícone de 16 px a 80%.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.parts.push(Part::Icon(icon));
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.parts.push(Part::Label(label.into()));
+        self
+    }
+
+    /// Estado controlado pela aplicação.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = Some(pressed);
+        self
+    }
+
+    /// Estado inicial quando o Toggle guarda o próprio estado.
+    pub fn default_pressed(mut self, pressed: bool) -> Self {
+        self.default_pressed = pressed;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Nome lido por leitores de tela (obrigatório só com ícone).
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Recebe o novo estado a cada clique.
+    pub fn on_change(mut self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Posição dentro de um [`crate::Group`], montada com [`crate::Group::custom`].
+    pub fn segment(mut self, segment: crate::group::Segment) -> Self {
+        self.segment = Some(segment);
+        self
+    }
+}
+
+impl RenderOnce for Toggle {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let (height, padding) = self.size.metrics();
+        let own = window.use_keyed_state((self.id.clone(), "pressed"), cx, {
+            let default = self.default_pressed;
+            move |_, _| default
+        });
+        let pressed = self.pressed.unwrap_or(*own.read(cx));
+        let outline = self.variant == ToggleVariant::Outline;
+
+        let fg = if pressed {
+            theme.accent_foreground
+        } else {
+            theme.foreground
+        };
+        let bg = match (outline, theme.is_dark, pressed) {
+            // `dark:data-pressed:bg-input`
+            (true, true, true) => Some(theme.input),
+            (_, _, true) => Some(with_alpha(theme.input, 0.64)),
+            (true, true, false) => Some(with_alpha(theme.input, 0.32)),
+            (true, false, false) => Some(theme.background),
+            (false, _, false) => None,
+        };
+        let hover_bg = if outline && theme.is_dark {
+            with_alpha(theme.input, 0.64)
+        } else {
+            theme.accent
+        };
+        let icon_color = with_alpha(fg, 0.8);
+        let parts: Vec<AnyElement> = self
+            .parts
+            .into_iter()
+            .map(|part| match part {
+                Part::Icon(icon) => div()
+                    .mx(px(-2.))
+                    .flex_shrink_0()
+                    .child(Icon::new(icon).size(16.).color(icon_color))
+                    .into_any_element(),
+                Part::Label(text) => div().child(text).into_any_element(),
+            })
+            .collect();
+        let focus_ring = vec![
+            BoxShadow {
+                color: theme.ring,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(3.),
+                inset: false,
+            },
+            BoxShadow {
+                color: theme.background,
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(1.),
+                inset: false,
+            },
+        ];
+        let on_change = self.on_change;
+        let controlled = self.pressed.is_some();
+        let disabled = self.disabled;
+        let resting_outline = outline && !pressed && !disabled;
+        let segment = self.segment;
+
+        crate::kit::base::Button::new(self.id)
+            .disabled(disabled)
+            .aria_toggled(pressed.into())
+            .when_some(self.accessibility_label, |this, label| {
+                this.accessibility_label(label)
+            })
+            .relative()
+            .flex_shrink_0()
+            .h(px(height))
+            .min_w(px(height))
+            .px(px(padding))
+            .gap(px(8.))
+            .rounded(px(radius::LG))
+            .border_1()
+            .border_color(if outline {
+                theme.input
+            } else {
+                crate::kit::hsla(0., 0., 0., 0.)
+            })
+            .when_some(self.segment, |this, segment| segment.apply(this))
+            .when_some(bg, |this, bg| this.bg(bg))
+            .text_color(fg)
+            .text_size(px(14.))
+            .font_weight(FontWeight::MEDIUM)
+            .whitespace_nowrap()
+            .when(resting_outline, |this| {
+                let highlight = edge_highlight(&theme, radius::LG, 0.04);
+                this.shadow(shadow_xs(0.05)).child(match segment {
+                    Some(segment) => segment.apply_corners(highlight),
+                    None => highlight,
+                })
+            })
+            .when(disabled, |this| this.opacity(DISABLED_OPACITY))
+            .when(!disabled, |this| {
+                this.cursor_pointer()
+                    .when(!pressed, |this| this.hover(move |s| s.bg(hover_bg)))
+            })
+            .focus_visible(move |s| s.shadow(focus_ring))
+            .when(!disabled, |this| {
+                this.on_click(move |_, window, cx| {
+                    // Lido na hora: dois cliques antes de redesenhar alternam duas vezes.
+                    let next = if controlled {
+                        !pressed
+                    } else {
+                        own.update(cx, |value, cx| {
+                            *value = !*value;
+                            cx.notify();
+                            *value
+                        })
+                    };
+                    if let Some(on_change) = &on_change {
+                        on_change(next, window, cx);
+                    }
+                })
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .children(parts),
+            )
+    }
+}

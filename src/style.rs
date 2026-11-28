@@ -1,0 +1,257 @@
+//! Peças visuais repetidas pelos componentes do coss ui: as sombras do
+//! Tailwind CSS v4, o anel de foco e o reflexo de 1 px dos pseudo-elementos
+//! `before:`.
+//!
+//! O GPUI pinta a sombra externa inteira por baixo do elemento, sem recortar a
+//! área do próprio elemento como o CSS faz. Com fundo translúcido (as
+//! superfícies `bg-input/32` do tema escuro), uma sombra de `spread` apareceria
+//! por dentro. Por isso o anel e o reflexo são bordas de elementos absolutos,
+//! que só pintam a faixa da borda, e não sombras.
+
+use crate::kit::{BoxShadow, Div, Hsla, Styled, div, hsla, point, px};
+use crate::theme::Theme;
+
+fn black(alpha: f32) -> Hsla {
+    hsla(0., 0., 0., alpha)
+}
+
+fn drop(y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
+    BoxShadow {
+        color,
+        offset: point(px(0.), px(y)),
+        blur_radius: px(blur),
+        spread_radius: px(spread),
+        inset: false,
+    }
+}
+
+/// `shadow-xs/<alpha>`: `0 1px 2px 0`.
+pub fn shadow_xs(alpha: f32) -> Vec<BoxShadow> {
+    vec![drop(1., 2., 0., black(alpha))]
+}
+
+/// `shadow-sm/<alpha>`: `0 1px 3px 0, 0 1px 2px -1px`.
+pub fn shadow_sm(alpha: f32) -> Vec<BoxShadow> {
+    vec![
+        drop(1., 3., 0., black(alpha)),
+        drop(1., 2., -1., black(alpha)),
+    ]
+}
+
+/// `shadow-md/<alpha>`: `0 4px 6px -1px, 0 2px 4px -2px`.
+pub fn shadow_md(alpha: f32) -> Vec<BoxShadow> {
+    vec![
+        drop(4., 6., -1., black(alpha)),
+        drop(2., 4., -2., black(alpha)),
+    ]
+}
+
+/// `shadow-lg/<alpha>`: `0 10px 15px -3px, 0 4px 6px -4px`.
+pub fn shadow_lg(alpha: f32) -> Vec<BoxShadow> {
+    vec![
+        drop(10., 15., -3., black(alpha)),
+        drop(4., 6., -4., black(alpha)),
+    ]
+}
+
+/// `ring-[<width>px] ring-<color>` de um elemento com borda de `border` px e
+/// raio `radius`: um contorno de `width` px colado do lado de fora da borda.
+///
+/// Filho absoluto do elemento (as posições absolutas partem de dentro da borda,
+/// como no CSS). O raio externo é `radius + width`, o mesmo do `box-shadow`
+/// com `spread` que o Tailwind usa.
+pub fn ring(width: f32, color: Hsla, radius: f32, border: f32) -> Div {
+    let outset = px(-(width + border));
+    div()
+        .absolute()
+        .top(outset)
+        .left(outset)
+        .right(outset)
+        .bottom(outset)
+        .rounded(px(radius + width))
+        .border(px(width))
+        .border_color(color)
+}
+
+/// O reflexo de 1 px das superfícies do coss ui:
+/// `before:shadow-[0_1px_black/4%]` no claro e
+/// `dark:before:shadow-[0_-1px_white/6%]` no escuro.
+///
+/// No CSS, o `::before` ocupa a área interna (dentro da borda) com raio
+/// `radius − 1` e a sombra deslocada 1 px aparece só onde passa da área, ou
+/// seja, sobre a borda de baixo (claro) ou de cima (escuro). Aqui o mesmo
+/// desenho vira a borda de um filho absoluto deslocado 1 px.
+pub fn edge_highlight(theme: &Theme, radius: f32, light_alpha: f32) -> Div {
+    let inner = (radius - 1.).max(0.);
+    let line = div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .top_0()
+        .bottom_0()
+        .rounded(px(inner));
+    if theme.is_dark {
+        line.top(px(-1.))
+            .bottom(px(1.))
+            .border_t_1()
+            .border_color(hsla(0., 0., 1., 0.06))
+    } else {
+        line.top(px(1.))
+            .bottom(px(-1.))
+            .border_b_1()
+            .border_color(black(light_alpha))
+    }
+}
+
+/// `cubic-bezier(x1, y1, x2, y2)` do CSS: devolve o progresso para o tempo `t`
+/// (0 a 1), resolvendo a curva como o navegador.
+pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    // Coeficientes de B(s) = 3(1-s)²s·p1 + 3(1-s)s²·p2 + s³.
+    let curve = |p1: f32, p2: f32, s: f32| {
+        let c = 3. * p1;
+        let b = 3. * (p2 - p1) - c;
+        let a = 1. - c - b;
+        ((a * s + b) * s + c) * s
+    };
+    let slope = |p1: f32, p2: f32, s: f32| {
+        let c = 3. * p1;
+        let b = 3. * (p2 - p1) - c;
+        let a = 1. - c - b;
+        (3. * a * s + 2. * b) * s + c
+    };
+    // Newton a partir de s = t, com bisseção se a derivada sumir.
+    let mut s = t;
+    for _ in 0..8 {
+        let error = curve(x1, x2, s) - t;
+        if error.abs() < 1e-5 {
+            return curve(y1, y2, s);
+        }
+        let d = slope(x1, x2, s);
+        if d.abs() < 1e-6 {
+            break;
+        }
+        s -= error / d;
+    }
+    let (mut lo, mut hi) = (0., 1.);
+    s = t;
+    for _ in 0..20 {
+        let x = curve(x1, x2, s);
+        if (x - t).abs() < 1e-5 {
+            break;
+        }
+        if x < t {
+            lo = s;
+        } else {
+            hi = s;
+        }
+        s = (lo + hi) / 2.;
+    }
+    curve(y1, y2, s)
+}
+
+/// A curva padrão das transições do Tailwind: `cubic-bezier(0.4, 0, 0.2, 1)`.
+pub fn ease(t: f32) -> f32 {
+    cubic_bezier(0.4, 0., 0.2, 1., t)
+}
+
+/// `duration-150`, a duração padrão das transições do Tailwind.
+pub const TRANSITION: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// `ease`, a curva padrão do CSS quando a transição não diz qual
+/// (`[transition:translate_.15s]`): `cubic-bezier(0.25, 0.1, 0.25, 1)`.
+pub fn css_ease(t: f32) -> f32 {
+    cubic_bezier(0.25, 0.1, 0.25, 1., t)
+}
+
+/// Uma propriedade com `transition` do CSS: ao mudar o alvo, parte do valor
+/// em que está (uma troca no meio volta dali), espera o `delay` e anda pela
+/// curva em `duration`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Transition {
+    from: f32,
+    to: f32,
+    start: std::time::Instant,
+    delay: std::time::Duration,
+    duration: std::time::Duration,
+    curve: fn(f32) -> f32,
+}
+
+impl Transition {
+    /// Parada em `value`, sem animar (a primeira aparição).
+    pub(crate) fn at(
+        value: f32,
+        duration: std::time::Duration,
+        delay: std::time::Duration,
+        curve: fn(f32) -> f32,
+    ) -> Self {
+        Self {
+            from: value,
+            to: value,
+            start: std::time::Instant::now(),
+            delay,
+            duration,
+            curve,
+        }
+    }
+
+    pub(crate) fn value(&self, now: std::time::Instant) -> f32 {
+        let elapsed = now.saturating_duration_since(self.start);
+        if elapsed < self.delay {
+            return self.from;
+        }
+        let t = (elapsed - self.delay).as_secs_f32() / self.duration.as_secs_f32().max(1e-3);
+        if t >= 1. {
+            self.to
+        } else {
+            self.from + (self.to - self.from) * (self.curve)(t)
+        }
+    }
+
+    /// Muda o alvo; não faz nada se já é este.
+    pub(crate) fn set(&mut self, to: f32, now: std::time::Instant) {
+        if self.to != to {
+            self.from = self.value(now);
+            self.to = to;
+            self.start = now;
+        }
+    }
+
+    /// Ainda andando (ou esperando o `delay`) em `now`.
+    pub(crate) fn running(&self, now: std::time::Instant) -> bool {
+        self.from != self.to
+            && now.saturating_duration_since(self.start) < self.delay + self.duration
+    }
+}
+
+/// Superfície flutuante do coss ui (Tooltip, Popover, Menu): `border
+/// bg-popover` com o reflexo de 1 px, no raio indicado.
+pub fn popup_surface(theme: &Theme, radius: f32, shadows: Vec<BoxShadow>) -> Div {
+    use crate::kit::ParentElement as _;
+    div()
+        .relative()
+        .flex()
+        .rounded(px(radius))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.popover)
+        .text_color(theme.popover_foreground)
+        .shadow(shadows)
+        .child(edge_highlight(theme, radius, 0.04))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cubic_bezier;
+
+    #[test]
+    fn cubic_bezier_matches_css_endpoints_and_linear() {
+        assert_eq!(cubic_bezier(0.4, 0., 0.2, 1., 0.), 0.);
+        assert!((cubic_bezier(0.4, 0., 0.2, 1., 1.) - 1.).abs() < 1e-4);
+        for t in [0.1, 0.25, 0.5, 0.9] {
+            assert!((cubic_bezier(0., 0., 1., 1., t) - t).abs() < 1e-3);
+        }
+        // Valor de referência do Chrome para `ease` (0.25, 0.1, 0.25, 1) em 50%.
+        assert!((cubic_bezier(0.25, 0.1, 0.25, 1., 0.5) - 0.8024).abs() < 2e-3);
+    }
+}

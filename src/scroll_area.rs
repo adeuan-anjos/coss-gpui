@@ -1,0 +1,978 @@
+//! Scroll Area — `apps/ui/registry/default/ui/scroll-area.tsx` do coss ui.
+//!
+//! A rolagem é a do próprio GPUI (roda do mouse, touchpad, `ScrollHandle`); as
+//! barras são as do Base UI com o visual do coss ui: trilha de 6 px a 4 px da
+//! borda (`m-1 w-1.5`), polegar `rounded-full bg-foreground/20` com tamanho
+//! proporcional (mínimo de 16 px), escondidas até o ponteiro entrar na área ou
+//! o conteúdo rolar. Aparecem em 100 ms e somem em 150 ms depois de 300 ms
+//! (`transition-opacity delay-300`, `data-hovering:duration-100`).
+//!
+//! ```ignore
+//! ScrollArea::new("tags")
+//!     .h(px(256.))
+//!     .rounded(px(10.))
+//!     .border_1()
+//!     .border_color(theme.border)
+//!     .child(div().px(px(16.)).py(px(8.)).children(tags));
+//! ```
+//!
+//! Diferenças conhecidas, registradas na página "Browser vs GPUI":
+//! - `scrollFade` usa `mask-image` no CSS; o GPUI não tem máscara, então o
+//!   desbotado é um degradê da cor da superfície ([`ScrollArea::surface`])
+//!   por cima do conteúdo. Numa superfície lisa o resultado é o mesmo.
+//! - O conteúdo é recortado num retângulo; o CSS recorta no canto arredondado
+//!   (`rounded-[inherit]`).
+//! - Não há rolagem por teclado (setas, Page Down) como no navegador.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use crate::kit::base::{StyledExt as _, TestSupportExt as _};
+use crate::kit::{
+    AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, FocusHandle,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
+    IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Position, RenderOnce, ScrollAnimationKind, ScrollHandle,
+    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window, div, fill,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, relative, size,
+};
+use crate::style::ease;
+use crate::theme::{ActiveTheme, with_alpha};
+
+/// `w-1.5` / `h-1.5`.
+pub const SCROLLBAR_SIZE: f32 = 6.;
+/// `m-1`.
+pub const SCROLLBAR_MARGIN: f32 = 4.;
+/// Tamanho mínimo do polegar no Base UI.
+pub const MIN_THUMB_SIZE: f32 = 16.;
+/// `[--fade-size:1.5rem]`.
+pub const FADE_SIZE: f32 = 24.;
+/// `data-has-overflow-y:pe-2.5`.
+pub const GUTTER: f32 = 10.;
+
+/// `data-hovering:duration-100 data-hovering:delay-0`.
+const SHOW: Duration = Duration::from_millis(100);
+/// `transition-opacity delay-300` com a duração padrão de 150 ms.
+const HIDE: Duration = Duration::from_millis(150);
+const HIDE_DELAY: Duration = Duration::from_millis(300);
+/// Quanto tempo a área conta como "rolando" depois do último movimento.
+const SCROLL_TIMEOUT: Duration = Duration::from_millis(500);
+
+const CONTEXT: &str = "CossScrollArea";
+/// Passo das setas, como no Chrome.
+const LINE_STEP: f32 = 40.;
+/// Fração da altura (ou largura) rolada por Page Up/Down, como no Chrome.
+const PAGE_FRACTION: f32 = 0.875;
+
+crate::kit::actions!(
+    coss_scroll_area,
+    [
+        ScrollLineUp,
+        ScrollLineDown,
+        ScrollLineLeft,
+        ScrollLineRight,
+        ScrollPageUp,
+        ScrollPageDown,
+        /// Shift+Espaço: como Page Up, mas só com o foco na própria área.
+        SpacePageUp,
+        /// Espaço: como Page Down, mas só com o foco na própria área; num
+        /// botão ou campo dentro dela, o Espaço é deles.
+        SpacePageDown,
+        ScrollToStart,
+        ScrollToEnd
+    ]
+);
+
+/// Teclas de uma área focada, como as de um elemento rolável no navegador.
+pub(crate) fn init(cx: &mut App) {
+    let context = Some(CONTEXT);
+    cx.bind_keys([
+        KeyBinding::new("up", ScrollLineUp, context),
+        KeyBinding::new("down", ScrollLineDown, context),
+        KeyBinding::new("left", ScrollLineLeft, context),
+        KeyBinding::new("right", ScrollLineRight, context),
+        KeyBinding::new("pageup", ScrollPageUp, context),
+        KeyBinding::new("pagedown", ScrollPageDown, context),
+        KeyBinding::new("shift-space", SpacePageUp, context),
+        KeyBinding::new("space", SpacePageDown, context),
+        KeyBinding::new("home", ScrollToStart, context),
+        KeyBinding::new("end", ScrollToEnd, context),
+    ]);
+}
+
+/// Desloca a rolagem em `delta` (positivo desce ou vai para a direita),
+/// dentro dos limites, com a animação de teclado do Chrome (150 ms,
+/// ease-in-out); teclas seguidas somam ao destino da animação em curso.
+/// Devolve se andou.
+fn scroll_by(
+    handle: &ScrollHandle,
+    delta: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let target = handle.target_offset();
+    animate_to(
+        handle,
+        point(target.x - delta.x, target.y - delta.y),
+        window,
+        cx,
+    )
+}
+
+/// Anima até `offset` (já limitado à área); devolve se o destino mudou.
+fn animate_to(
+    handle: &ScrollHandle,
+    offset: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let moved = handle.animate_offset_to(offset, ScrollAnimationKind::Keyboard, cx);
+    if moved {
+        window.refresh();
+    }
+    moved
+}
+
+/// Rola pelo teclado; parada na borda, a tecla segue para a área de fora
+/// (o encadeamento de rolagem do navegador).
+fn scroll_key(moved: bool, cx: &mut App) {
+    if !moved {
+        cx.propagate();
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Axis {
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Clone, Copy)]
+struct Drag {
+    axis: Axis,
+    pointer: Point<Pixels>,
+    offset: Point<Pixels>,
+}
+
+/// Transição de opacidade como a do CSS: ao mudar o alvo, parte do valor atual.
+#[derive(Clone, Copy)]
+struct Fade {
+    from: f32,
+    to: f32,
+    start: Instant,
+    delay: Duration,
+    duration: Duration,
+}
+
+impl Fade {
+    fn value(&self, now: Instant) -> f32 {
+        let elapsed = now.saturating_duration_since(self.start);
+        if elapsed < self.delay {
+            return self.from;
+        }
+        let t = (elapsed - self.delay).as_secs_f32() / self.duration.as_secs_f32().max(1e-3);
+        if t >= 1. {
+            self.to
+        } else {
+            self.from + (self.to - self.from) * ease(t)
+        }
+    }
+
+    fn done(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.start) >= self.delay + self.duration
+    }
+}
+
+struct BarState {
+    /// Quando acordar para terminar o "rolando" (sem pedir quadros parados).
+    wake_at: Option<Instant>,
+    hovering: bool,
+    last_scroll: Option<Instant>,
+    last_offset: Point<Pixels>,
+    drag: Option<Drag>,
+    fade: Fade,
+    visible: bool,
+}
+
+impl BarState {
+    /// `offset`: a posição inicial, para uma área que já começa rolada não
+    /// contar como "rolando".
+    fn new(offset: Point<Pixels>) -> Self {
+        let now = Instant::now();
+        Self {
+            wake_at: None,
+            hovering: false,
+            last_scroll: None,
+            last_offset: offset,
+            drag: None,
+            // Transição já terminada: nada a animar ao montar.
+            fade: Fade {
+                from: 0.,
+                to: 0.,
+                start: now.checked_sub(HIDE).unwrap_or(now),
+                delay: Duration::ZERO,
+                duration: HIDE,
+            },
+            visible: false,
+        }
+    }
+
+    /// Atualiza o alvo e devolve a opacidade atual das barras.
+    fn opacity(&mut self, now: Instant) -> f32 {
+        let scrolling = self
+            .last_scroll
+            .is_some_and(|at| now.saturating_duration_since(at) < SCROLL_TIMEOUT);
+        let visible = self.hovering || scrolling || self.drag.is_some();
+        if visible != self.visible {
+            let current = self.fade.value(now);
+            self.fade = if visible {
+                Fade {
+                    from: current,
+                    to: 1.,
+                    start: now,
+                    delay: Duration::ZERO,
+                    duration: SHOW,
+                }
+            } else {
+                Fade {
+                    from: current,
+                    to: 0.,
+                    start: now,
+                    delay: HIDE_DELAY,
+                    duration: HIDE,
+                }
+            };
+            self.visible = visible;
+        }
+        self.fade.value(now)
+    }
+
+    /// Transição de opacidade em curso (pede um quadro por vez).
+    fn animating(&self, now: Instant) -> bool {
+        !self.fade.done(now)
+    }
+
+    /// Fim do período "rolando", quando a barra começa a sumir; `None` se já passou.
+    fn scrolling_until(&self, now: Instant) -> Option<Instant> {
+        self.last_scroll
+            .map(|at| at + SCROLL_TIMEOUT)
+            .filter(|end| *end > now)
+    }
+}
+
+/// Estado guardado entre quadros.
+struct ScrollAreaState {
+    handle: ScrollHandle,
+    bars: Rc<RefCell<BarState>>,
+    focus: FocusHandle,
+}
+
+#[derive(IntoElement)]
+pub struct ScrollArea {
+    id: ElementId,
+    style: StyleRefinement,
+    children: Vec<AnyElement>,
+    handle: Option<ScrollHandle>,
+    scroll_fade: bool,
+    scrollbar_gutter: bool,
+    fill: bool,
+    clamp_content_min_width: bool,
+    surface: Option<Hsla>,
+    max_height: Option<f32>,
+    list: bool,
+    vertical: bool,
+    content_padding: f32,
+}
+
+impl ScrollArea {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            style: StyleRefinement::default(),
+            children: Vec::new(),
+            handle: None,
+            scroll_fade: false,
+            scrollbar_gutter: false,
+            fill: false,
+            clamp_content_min_width: true,
+            surface: None,
+            max_height: None,
+            list: false,
+            vertical: false,
+            content_padding: 0.,
+        }
+    }
+
+    /// Usa um `ScrollHandle` da aplicação (para ler ou mudar a posição).
+    pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
+        self.handle = Some(handle.clone());
+        self
+    }
+
+    /// Desbota as bordas onde ainda há conteúdo para rolar (`scrollFade`).
+    pub fn scroll_fade(mut self, fade: bool) -> Self {
+        self.scroll_fade = fade;
+        self
+    }
+
+    /// Reserva 10 px para a barra quando há rolagem (`scrollbarGutter`), para
+    /// ela não cobrir o conteúdo.
+    pub fn scrollbar_gutter(mut self, gutter: bool) -> Self {
+        self.scrollbar_gutter = gutter;
+        self
+    }
+
+    /// O conteúdo ocupa pelo menos toda a área (`fill`), para layouts flex
+    /// que precisam da altura inteira.
+    pub fn fill(mut self, fill: bool) -> Self {
+        self.fill = fill;
+        self
+    }
+
+    /// `clampContentMinWidth` (padrão: ligado). Desligado, o conteúdo pode
+    /// ficar mais largo que a área conforme a largura máxima do texto.
+    pub fn clamp_content_min_width(mut self, clamp: bool) -> Self {
+        self.clamp_content_min_width = clamp;
+        self
+    }
+
+    /// Cor por trás da área, usada pelo desbotado (padrão: `--background`).
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
+        self
+    }
+
+    /// A área acompanha a altura do conteúdo até `height` e rola dali em
+    /// diante, como um `max-h-*` com `overflow-y-auto` (listas de menus e
+    /// popovers). Sem isso, a área ocupa o tamanho que o pai der.
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = Some(height);
+        self
+    }
+
+    /// Lista vertical: os filhos ficam diretamente na área rolável, um por
+    /// linha, para `ScrollHandle::scroll_to_item` achar cada um (navegação
+    /// por teclado). Rola só na vertical.
+    /// Só a rolagem vertical, como o `overflow-y-auto` do Popover do
+    /// original: o conteúdo tem a largura da área e o texto quebra nela.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
+        self
+    }
+
+    pub fn list(mut self, list: bool) -> Self {
+        self.list = list;
+        self
+    }
+
+    /// Espaço interno do conteúdo, dentro da rolagem (o `p-*` do elemento que
+    /// rola); a barra fica fora dele, na borda da área.
+    pub fn content_padding(mut self, padding: f32) -> Self {
+        self.content_padding = padding;
+        self
+    }
+}
+
+impl Styled for ScrollArea {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl ParentElement for ScrollArea {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ScrollArea {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let handle_offset = self
+            .handle
+            .as_ref()
+            .map(ScrollHandle::offset)
+            .unwrap_or_default();
+        let state = window.use_keyed_state((self.id.clone(), "scroll-area"), cx, |_, cx| {
+            ScrollAreaState {
+                handle: ScrollHandle::new(),
+                bars: Rc::new(RefCell::new(BarState::new(handle_offset))),
+                focus: cx.focus_handle(),
+            }
+        });
+        let focus = state.read(cx).focus.clone();
+        let handle = self
+            .handle
+            .clone()
+            .unwrap_or_else(|| state.read(cx).handle.clone());
+        let bars = state.read(cx).bars.clone();
+        // Medido no quadro anterior: o `data-has-overflow-*` do Base UI.
+        let max = handle.max_offset();
+        let overflow_x = max.x > px(0.5);
+        let overflow_y = max.y > px(0.5);
+        let gutter = self.scrollbar_gutter;
+        let radius = self
+            .style
+            .corner_radii
+            .top_left
+            .map(|r| r.to_pixels(window.rem_size()))
+            .unwrap_or(px(0.));
+        let border = self
+            .style
+            .border_widths
+            .top
+            .map(|w| w.to_pixels(window.rem_size()))
+            .unwrap_or(px(0.));
+
+        // O conteúdo cresce até a largura da área e não encolhe abaixo da
+        // largura mínima dos filhos, como o `min-width: 0` do original com
+        // filhos que transbordam.
+        let padding = px(self.content_padding);
+        let viewport = div()
+            .id((self.id.clone(), "viewport"))
+            .test_support()
+            .map(|this| match self.max_height {
+                Some(max) => this.w_full().max_h(px(max)),
+                None => this.size_full(),
+            })
+            .track_scroll(&handle)
+            // A roda anima como a rolagem suave do Chrome (100 px por clique,
+            // ease-in-out de 100–200 ms, cliques seguidos emendados).
+            .smooth_wheel_scroll()
+            .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
+            .when(gutter && overflow_x, |this| this.pb(px(GUTTER)))
+            // Com rolagem, a área entra na ordem do Tab e rola pelo teclado
+            // (`tabIndex=0` do Base UI), com o anel de foco do original. Numa
+            // lista (menus), quem cuida do teclado é o dono da lista.
+            .when((overflow_x || overflow_y) && !self.list, |this| {
+                let ring = vec![
+                    BoxShadow {
+                        color: theme.ring,
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(3.),
+                        inset: false,
+                    },
+                    BoxShadow {
+                        color: theme.background,
+                        offset: point(px(0.), px(0.)),
+                        blur_radius: px(0.),
+                        spread_radius: px(1.),
+                        inset: false,
+                    },
+                ];
+                let step = |dx: f32, dy: f32| {
+                    let handle = handle.clone();
+                    move |window: &mut Window, cx: &mut App| {
+                        scroll_by(&handle, point(px(dx), px(dy)), window, cx)
+                    }
+                };
+                let page = |sign: f32| {
+                    let handle = handle.clone();
+                    move |window: &mut Window, cx: &mut App| {
+                        let height = handle.bounds().size.height;
+                        scroll_by(
+                            &handle,
+                            point(px(0.), height * PAGE_FRACTION * sign),
+                            window,
+                            cx,
+                        )
+                    }
+                };
+                let (up, down) = (step(0., -LINE_STEP), step(0., LINE_STEP));
+                let (left, right) = (step(-LINE_STEP, 0.), step(LINE_STEP, 0.));
+                let page_up = Rc::new(page(-1.));
+                let page_down = Rc::new(page(1.));
+                let (space_up, space_down) = (page_up.clone(), page_down.clone());
+                let (space_focus_up, space_focus_down) = (focus.clone(), focus.clone());
+                let (start, end) = (handle.clone(), handle.clone());
+                // Home e End: até a borda, com a mesma animação do teclado.
+                let to_edge =
+                    |handle: &ScrollHandle, y: Pixels, window: &mut Window, cx: &mut App| {
+                        let target = handle.target_offset();
+                        animate_to(handle, point(target.x, y), window, cx)
+                    };
+                this.track_focus(&focus.clone().tab_stop(true))
+                    .key_context(CONTEXT)
+                    .rounded(radius)
+                    .focus_visible(move |s| s.shadow(ring))
+                    .on_action(move |_: &ScrollLineUp, window, cx| {
+                        let moved = up(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollLineDown, window, cx| {
+                        let moved = down(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollLineLeft, window, cx| {
+                        let moved = left(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollLineRight, window, cx| {
+                        let moved = right(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollPageUp, window, cx| {
+                        let moved = page_up(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollPageDown, window, cx| {
+                        let moved = page_down(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &SpacePageUp, window, cx| {
+                        let own = space_focus_up.is_focused(window);
+                        let moved = own && space_up(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &SpacePageDown, window, cx| {
+                        let own = space_focus_down.is_focused(window);
+                        let moved = own && space_down(window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollToStart, window, cx| {
+                        let moved = to_edge(&start, px(0.), window, cx);
+                        scroll_key(moved, cx)
+                    })
+                    .on_action(move |_: &ScrollToEnd, window, cx| {
+                        let bottom = -end.max_offset().y;
+                        let moved = to_edge(&end, bottom, window, cx);
+                        scroll_key(moved, cx)
+                    })
+            });
+        let viewport = if self.list {
+            // Layout de bloco: numa coluna flex que transborda, linhas de 1 px
+            // (separadores) encolheriam até sumir.
+            viewport
+                .overflow_y_scroll()
+                .p(padding)
+                // O gutter soma ao padding, como na área comum (lá o padding
+                // fica no conteúdo e o gutter na viewport).
+                .when(gutter && overflow_y, |this| this.pr(padding + px(GUTTER)))
+                .when(gutter && overflow_x, |this| this.pb(padding + px(GUTTER)))
+                .children(self.children)
+        } else {
+            let vertical = self.vertical;
+            let content = div()
+                .flex()
+                .flex_col()
+                .flex_grow(1.)
+                .p(padding)
+                .when(vertical, |this| this.w_full().min_w_0())
+                .when(!vertical && self.clamp_content_min_width, |this| {
+                    this.flex_shrink(1.)
+                })
+                .when(!vertical && !self.clamp_content_min_width, |this| {
+                    this.flex_shrink_0()
+                })
+                .when(self.fill, |this| this.min_h_full())
+                .children(self.children);
+            viewport
+                .flex()
+                .items_start()
+                .when(vertical, |this| this.overflow_y_scroll())
+                .when(!vertical, |this| this.overflow_scroll())
+                .child(content)
+        };
+
+        div()
+            .id(self.id)
+            .relative()
+            .map(|this| match self.max_height {
+                Some(_) => this.w_full(),
+                None => this.size_full(),
+            })
+            .min_h_0()
+            .refine_style(&self.style)
+            .child(viewport)
+            .child(Overlay {
+                overflow: (overflow_x, overflow_y),
+                handle,
+                bars,
+                thumb: with_alpha(theme.foreground, 0.2),
+                fade: self
+                    .scroll_fade
+                    .then(|| self.surface.unwrap_or(theme.background)),
+                radius: (radius - border).max(px(0.)),
+            })
+    }
+}
+
+/// As barras e o desbotado, pintados por cima da área inteira.
+struct Overlay {
+    handle: ScrollHandle,
+    /// Os eixos com rolagem usados no layout deste quadro (gutter, Tab e
+    /// teclado dependem deles).
+    overflow: (bool, bool),
+    bars: Rc<RefCell<BarState>>,
+    thumb: Hsla,
+    fade: Option<Hsla>,
+    radius: Pixels,
+}
+
+/// Trilha e polegar de um eixo, em coordenadas da janela.
+#[derive(Clone, Copy, Debug)]
+struct Track {
+    axis: Axis,
+    track: Bounds<Pixels>,
+    thumb: Bounds<Pixels>,
+}
+
+/// Geometria do Base UI: trilha com `m-1`, encurtada pelo canto quando há as
+/// duas barras; polegar proporcional à fração visível.
+fn tracks(bounds: Bounds<Pixels>, handle: &ScrollHandle) -> Vec<Track> {
+    let max = handle.max_offset();
+    let offset = handle.offset();
+    let view = handle.bounds().size;
+    let overflow_x = max.x > px(0.5);
+    let overflow_y = max.y > px(0.5);
+    let corner = |other: bool| if other { px(SCROLLBAR_SIZE) } else { px(0.) };
+    let margin = px(SCROLLBAR_MARGIN);
+    let bar = px(SCROLLBAR_SIZE);
+    let mut out = Vec::new();
+    let thumb_len = |track: Pixels, view: Pixels, max: Pixels| {
+        let ratio = view / (view + max);
+        (track * ratio).max(px(MIN_THUMB_SIZE)).min(track)
+    };
+    if overflow_y && bounds.size.height - margin * 2. - corner(overflow_x) > px(0.) {
+        let height = bounds.size.height - margin * 2. - corner(overflow_x);
+        let track = Bounds::new(
+            point(bounds.right() - margin - bar, bounds.top() + margin),
+            size(bar, height),
+        );
+        let len = thumb_len(height, view.height, max.y);
+        let pos = (-offset.y / max.y).clamp(0., 1.) * (height - len);
+        out.push(Track {
+            axis: Axis::Vertical,
+            track,
+            thumb: Bounds::new(point(track.left(), track.top() + pos), size(bar, len)),
+        });
+    }
+    if overflow_x && bounds.size.width - margin * 2. - corner(overflow_y) > px(0.) {
+        let width = bounds.size.width - margin * 2. - corner(overflow_y);
+        let track = Bounds::new(
+            point(bounds.left() + margin, bounds.bottom() - margin - bar),
+            size(width, bar),
+        );
+        let len = thumb_len(width, view.width, max.x);
+        let pos = (-offset.x / max.x).clamp(0., 1.) * (width - len);
+        out.push(Track {
+            axis: Axis::Horizontal,
+            track,
+            thumb: Bounds::new(point(track.left() + pos, track.top()), size(len, bar)),
+        });
+    }
+    out
+}
+
+/// Posição de rolagem para o polegar começar em `thumb_start` (px na trilha).
+fn offset_for(track: &Track, handle: &ScrollHandle, thumb_start: Pixels) -> Point<Pixels> {
+    let max = handle.max_offset();
+    let mut offset = handle.offset();
+    match track.axis {
+        Axis::Vertical => {
+            let room = track.track.size.height - track.thumb.size.height;
+            let ratio = if room > px(0.) {
+                thumb_start / room
+            } else {
+                0.
+            };
+            offset.y = -(max.y * ratio.clamp(0., 1.));
+        }
+        Axis::Horizontal => {
+            let room = track.track.size.width - track.thumb.size.width;
+            let ratio = if room > px(0.) {
+                thumb_start / room
+            } else {
+                0.
+            };
+            offset.x = -(max.x * ratio.clamp(0., 1.));
+        }
+    }
+    offset
+}
+
+impl Element for Overlay {
+    type RequestLayoutState = ();
+    /// A área e as trilhas, com as áreas de clique registradas no prepaint.
+    type PrepaintState = (Hitbox, Vec<Track>, Vec<Hitbox>);
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        let mut style = Style {
+            position: Position::Absolute,
+            ..Style::default()
+        };
+        style.inset.top = px(0.).into();
+        style.inset.left = px(0.).into();
+        style.size.width = relative(1.).into();
+        style.size.height = relative(1.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        _: &mut App,
+    ) -> Self::PrepaintState {
+        // Por onde o ponteiro passa de fato: um popup por cima ou um pai que
+        // recorta a área tiram a área do teste, como no navegador.
+        let area = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        let tracks = tracks(bounds, &self.handle);
+        let track_hitboxes = tracks
+            .iter()
+            .map(|track| window.insert_hitbox(track.track, HitboxBehavior::Normal))
+            .collect();
+        (area, tracks, track_hitboxes)
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        (area, tracks, track_hitboxes): &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let now = Instant::now();
+        // O gutter, o Tab e o teclado foram decididos com a rolagem do quadro
+        // anterior; se ela mudou (primeira medida, conteúdo ou janela
+        // mudaram), desenha de novo.
+        {
+            let (x, y) = self.overflow;
+            let max = self.handle.max_offset();
+            if (max.x > px(0.5)) != x || (max.y > px(0.5)) != y {
+                window.refresh();
+            }
+        }
+        let handle = self.handle.clone();
+        let offset = handle.offset();
+        let max = handle.max_offset();
+
+        // Desbotado: `mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))]`
+        // e os demais lados, como degradê da superfície por cima do conteúdo.
+        if let Some(surface) = self.fade {
+            let fades = [
+                // (lado, distância rolada até a borda, ângulo do degradê)
+                (0, -offset.y, 180.),
+                (1, max.y + offset.y, 0.),
+                (2, -offset.x, 90.),
+                (3, max.x + offset.x, 270.),
+            ];
+            for (side, distance, angle) in fades {
+                let length = distance.min(px(FADE_SIZE));
+                if length <= px(0.) {
+                    continue;
+                }
+                let area = match side {
+                    0 => Bounds::new(bounds.origin, size(bounds.size.width, length)),
+                    1 => Bounds::new(
+                        point(bounds.left(), bounds.bottom() - length),
+                        size(bounds.size.width, length),
+                    ),
+                    2 => Bounds::new(bounds.origin, size(length, bounds.size.height)),
+                    _ => Bounds::new(
+                        point(bounds.right() - length, bounds.top()),
+                        size(length, bounds.size.height),
+                    ),
+                };
+                let mut quad = fill(
+                    area,
+                    linear_gradient(
+                        angle,
+                        linear_color_stop(surface, 0.),
+                        linear_color_stop(with_alpha(surface, 0.), 1.),
+                    ),
+                );
+                let r = self.radius;
+                quad.corner_radii = match side {
+                    0 => crate::kit::Corners {
+                        top_left: r,
+                        top_right: r,
+                        ..Default::default()
+                    },
+                    1 => crate::kit::Corners {
+                        bottom_left: r,
+                        bottom_right: r,
+                        ..Default::default()
+                    },
+                    2 => crate::kit::Corners {
+                        top_left: r,
+                        bottom_left: r,
+                        ..Default::default()
+                    },
+                    _ => crate::kit::Corners {
+                        top_right: r,
+                        bottom_right: r,
+                        ..Default::default()
+                    },
+                };
+                window.paint_quad(quad);
+            }
+        }
+
+        let tracks = std::mem::take(tracks);
+        let track_hitboxes = std::mem::take(track_hitboxes);
+        let opacity = {
+            let mut bars = self.bars.borrow_mut();
+            if bars.last_offset != offset {
+                bars.last_offset = offset;
+                bars.last_scroll = Some(now);
+            }
+            let opacity = bars.opacity(now);
+            if bars.animating(now) {
+                window.request_animation_frame();
+            } else if let Some(end) = bars.scrolling_until(now)
+                && bars.wake_at != Some(end)
+            {
+                // Parado no meio do "rolando": acorda uma vez quando ele termina,
+                // em vez de pedir quadros o tempo todo.
+                bars.wake_at = Some(end);
+                let wait = end.saturating_duration_since(now);
+                window
+                    .spawn(cx, async move |cx| {
+                        cx.background_executor().timer(wait).await;
+                        cx.update(|window, _| window.refresh()).ok();
+                    })
+                    .detach();
+            }
+            opacity
+        };
+        if opacity > 0. {
+            for track in &tracks {
+                window.paint_quad(
+                    fill(track.thumb, with_alpha(self.thumb, opacity))
+                        .corner_radii(px(SCROLLBAR_SIZE / 2.)),
+                );
+            }
+        }
+
+        // Ponteiro dentro da área: `data-hovering`.
+        window.on_mouse_event({
+            let bars = self.bars.clone();
+            let handle = handle.clone();
+            let tracks = tracks.clone();
+            let area = area.clone();
+            move |event: &MouseMoveEvent, phase, window, _| {
+                if phase != DispatchPhase::Bubble {
+                    return;
+                }
+                let hovering = area.is_hovered(window);
+                let mut state = bars.borrow_mut();
+                // Botão solto fora do nosso alcance (outro elemento consumiu o
+                // `mouse up`): o arrasto termina aqui.
+                if state.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
+                    state.drag = None;
+                    window.refresh();
+                    return;
+                }
+                if let Some(drag) = state.drag {
+                    let Some(track) = tracks.iter().find(|t| t.axis == drag.axis) else {
+                        return;
+                    };
+                    let (start, delta) = match drag.axis {
+                        Axis::Vertical => {
+                            let room = track.track.size.height - track.thumb.size.height;
+                            let max = handle.max_offset().y;
+                            let start = if max > px(0.) {
+                                (-drag.offset.y / max) * room
+                            } else {
+                                px(0.)
+                            };
+                            (start, event.position.y - drag.pointer.y)
+                        }
+                        Axis::Horizontal => {
+                            let room = track.track.size.width - track.thumb.size.width;
+                            let max = handle.max_offset().x;
+                            let start = if max > px(0.) {
+                                (-drag.offset.x / max) * room
+                            } else {
+                                px(0.)
+                            };
+                            (start, event.position.x - drag.pointer.x)
+                        }
+                    };
+                    handle.set_offset(offset_for(track, &handle, start + delta));
+                    window.refresh();
+                } else if hovering != state.hovering {
+                    state.hovering = hovering;
+                    window.refresh();
+                }
+            }
+        });
+
+        window.on_mouse_event({
+            let bars = self.bars.clone();
+            let handle = self.handle.clone();
+            let tracks = tracks.clone();
+            move |event: &MouseDownEvent, phase, window, cx| {
+                if phase != DispatchPhase::Bubble || event.button != MouseButton::Left {
+                    return;
+                }
+                let Some(track) = tracks
+                    .iter()
+                    .zip(&track_hitboxes)
+                    .find(|(_, hitbox)| hitbox.is_hovered(window))
+                    .map(|(track, _)| track)
+                else {
+                    return;
+                };
+                // Clique na trilha: o polegar centraliza no ponteiro, como no
+                // Base UI, e o arrasto continua dali.
+                if !track.thumb.contains(&event.position) {
+                    let (pointer, len) = match track.axis {
+                        Axis::Vertical => (
+                            event.position.y - track.track.top(),
+                            track.thumb.size.height,
+                        ),
+                        Axis::Horizontal => (
+                            event.position.x - track.track.left(),
+                            track.thumb.size.width,
+                        ),
+                    };
+                    handle.set_offset(offset_for(track, &handle, pointer - len / 2.));
+                }
+                bars.borrow_mut().drag = Some(Drag {
+                    axis: track.axis,
+                    pointer: event.position,
+                    offset: handle.offset(),
+                });
+                cx.stop_propagation();
+                window.prevent_default();
+                window.refresh();
+            }
+        });
+
+        window.on_mouse_event({
+            let bars = self.bars.clone();
+            move |event: &MouseUpEvent, phase, window, _| {
+                if phase == DispatchPhase::Capture
+                    && event.button == MouseButton::Left
+                    && bars.borrow_mut().drag.take().is_some()
+                {
+                    window.refresh();
+                }
+            }
+        });
+    }
+}
