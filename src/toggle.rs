@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, BoxShadow, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
-    point, prelude::FluentBuilder as _, px,
+    AnyElement, App, BoxShadow, ElementId, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled,
+    Window, div, point, prelude::FluentBuilder as _, px,
 };
 use crate::style::{edge_highlight, shadow_xs};
 use crate::theme::{ActiveTheme, radius, with_alpha};
@@ -73,6 +73,10 @@ pub struct Toggle {
     accessibility_label: Option<SharedString>,
     on_change: Option<ChangeHandler>,
     pub(crate) segment: Option<crate::group::Segment>,
+    /// Foco dado por quem agrupa (Toggle Group); sem ele, um próprio.
+    pub(crate) focus: Option<FocusHandle>,
+    /// Entra na ordem do Tab (num Toggle Group, só o item destacado).
+    pub(crate) tab_stop: bool,
 }
 
 impl Toggle {
@@ -88,6 +92,8 @@ impl Toggle {
             accessibility_label: None,
             on_change: None,
             segment: None,
+            focus: None,
+            tab_stop: true,
         }
     }
 
@@ -158,6 +164,18 @@ impl RenderOnce for Toggle {
         });
         let pressed = self.pressed.unwrap_or(*own.read(cx));
         let outline = self.variant == ToggleVariant::Outline;
+        let focus = self.focus.clone().unwrap_or_else(|| {
+            window
+                .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
+        // `focus-visible:ring-2 ring-offset-1` com `transition-shadow`: o anel
+        // cresce em 150 ms.
+        let focus_visible =
+            !self.disabled && focus.is_focused(window) && window.last_input_was_keyboard();
+        let ring =
+            crate::field::focus_progress((self.id.clone(), "ring"), focus_visible, window, cx);
 
         let fg = if pressed {
             theme.accent_foreground
@@ -192,20 +210,21 @@ impl RenderOnce for Toggle {
             .collect();
         let focus_ring = vec![
             BoxShadow {
-                color: theme.ring,
+                color: with_alpha(theme.ring, theme.ring.a * ring),
                 offset: point(px(0.), px(0.)),
                 blur_radius: px(0.),
-                spread_radius: px(3.),
+                spread_radius: px(3. * ring),
                 inset: false,
             },
             BoxShadow {
-                color: theme.background,
+                color: with_alpha(theme.background, theme.background.a * ring),
                 offset: point(px(0.), px(0.)),
                 blur_radius: px(0.),
-                spread_radius: px(1.),
+                spread_radius: px(1. * ring),
                 inset: false,
             },
         ];
+        let show_ring = ring > 0.;
         let on_change = self.on_change;
         let controlled = self.pressed.is_some();
         let disabled = self.disabled;
@@ -213,6 +232,8 @@ impl RenderOnce for Toggle {
         let segment = self.segment;
 
         crate::kit::base::Button::new(self.id)
+            .track_focus(&focus)
+            .tab_stop(self.tab_stop)
             .disabled(disabled)
             .aria_toggled(pressed.into())
             .when_some(self.accessibility_label, |this, label| {
@@ -237,19 +258,37 @@ impl RenderOnce for Toggle {
             .text_size(px(14.))
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
-            .when(resting_outline, |this| {
-                let highlight = edge_highlight(&theme, radius::LG, 0.04);
-                this.shadow(shadow_xs(0.05)).child(match segment {
-                    Some(segment) => segment.apply_corners(highlight),
-                    None => highlight,
-                })
-            })
+            .when(
+                resting_outline
+                    && segment.is_none_or(|segment| segment.shows_highlight(theme.is_dark)),
+                |this| {
+                    let highlight = edge_highlight(&theme, radius::LG, 0.04);
+                    this.shadow(shadow_xs(0.05)).child(match segment {
+                        Some(segment) => segment.apply_corners(highlight),
+                        None => highlight,
+                    })
+                },
+            )
             .when(disabled, |this| this.opacity(DISABLED_OPACITY))
             .when(!disabled, |this| {
                 this.cursor_pointer()
                     .when(!pressed, |this| this.hover(move |s| s.bg(hover_bg)))
             })
-            .focus_visible(move |s| s.shadow(focus_ring))
+            // Num grupo, o anel vai por cima dos vizinhos (`*:focus-visible:z-10`).
+            .when(show_ring, |this| match segment {
+                Some(segment) => this.child(
+                    crate::kit::deferred(
+                        div()
+                            .absolute()
+                            .inset(px(-1.))
+                            .rounded(px(radius::LG))
+                            .map(|this| segment.apply_corners(this))
+                            .shadow(focus_ring),
+                    )
+                    .with_priority(crate::field::GROUP_RING_PRIORITY),
+                ),
+                None => this.shadow(focus_ring),
+            })
             .when(!disabled, |this| {
                 this.on_click(move |_, window, cx| {
                     // Lido na hora: dois cliques antes de redesenhar alternam duas vezes.

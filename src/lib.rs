@@ -10,6 +10,7 @@ pub mod avatar;
 pub mod badge;
 pub mod button;
 pub mod chat;
+mod composite;
 mod field;
 pub mod group;
 pub mod icon;
@@ -21,6 +22,7 @@ pub mod menu;
 pub mod popover;
 mod popup;
 pub mod scroll_area;
+pub mod segmented_control;
 pub mod separator;
 pub mod skeleton;
 pub mod spinner;
@@ -29,6 +31,7 @@ pub mod switch;
 pub mod textarea;
 pub mod theme;
 pub mod toggle;
+pub mod toggle_group;
 pub mod tooltip;
 
 pub use avatar::{Avatar, AvatarGroup, Topmost};
@@ -54,6 +57,9 @@ pub use menu::{
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use scroll_area::ScrollArea;
+pub use segmented_control::{
+    SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
+};
 pub use separator::{Orientation, Separator};
 pub use skeleton::Skeleton;
 pub use spinner::Spinner;
@@ -61,6 +67,7 @@ pub use switch::{Switch, SwitchLabel};
 pub use textarea::{Textarea, TextareaSize, textarea_state};
 pub use theme::{ActiveTheme, Theme};
 pub use toggle::{Toggle, ToggleSize, ToggleVariant};
+pub use toggle_group::{ToggleGroup, ToggleGroupItem};
 pub use tooltip::Tooltip;
 
 /// Família da fonte do coss ui: Cal Sans, versão `calsans-cossui` (OFL-1.1),
@@ -102,6 +109,7 @@ pub fn init(cx: &mut kit::App) {
     Theme::apply(appearance, cx);
     menu::init(cx);
     scroll_area::init(cx);
+    composite::init(cx);
 }
 
 #[cfg(test)]
