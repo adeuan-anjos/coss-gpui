@@ -5,6 +5,15 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.2.2 — 2026-11-28
+
+### Ícones
+
+- Novo: `IconName::ListFilter` (`list-filter` do Lucide), para botões de
+  filtro.
+
+Sem quebra de API. O fork do GPUI continua em `fd33a08`.
+
 ## v0.2.1 — 2026-11-28
 
 ### Componentes
