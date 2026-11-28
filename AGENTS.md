@@ -21,6 +21,10 @@ GPUI Kit. O objetivo é paridade pixel perfect com o site do coss.
   coss-gpui por `git` + `tag = "vX.Y.Z"`, nunca por caminho ou branch.
   Lançar uma versão, levá-la ao Zapzap ou testar lá antes da tag segue a skill
   `coss-release` (`.claude/skills/coss-release/SKILL.md`).
+- Entrega do app de documentação ao usuário: build release, encerrar o
+  `coss-gpui-docs.exe` aberto (só esse processo), copiar para a Área de
+  Trabalho como `coss-gpui-docs.exe`, conferir o hash e abri-lo, como num hot
+  reload (decisão do usuário de 28/11/2026); sem cópias `-proximo`.
 - O app `docs/` (`cargo run -p coss-gpui-docs`) é a vitrine e o banco de testes
   visuais. Cada componente tem página com todos os exemplos do `.mdx` original.
 - Não controle o desktop do usuário: capture só janelas abertas pelos scripts.

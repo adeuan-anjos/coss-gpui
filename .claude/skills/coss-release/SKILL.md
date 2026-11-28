@@ -67,6 +67,10 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
 
 ## Levar ao Zapzap
 
+**Só quando o usuário pedir** (decisão de 28/11/2026). Lançar uma versão do
+coss-gpui não autoriza trocar a tag no Zapzap: lance, avise que a versão está
+pronta e espere o pedido.
+
 1. No `frontend/Cargo.toml` do Zapzap, troque a `tag`. O
    `[patch.crates-io]` do GPUI ali deve ser o mesmo do coss-gpui (`git` do
    `gpui-anjos`, branch `main`).
