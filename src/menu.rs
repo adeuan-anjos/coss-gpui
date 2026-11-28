@@ -712,7 +712,10 @@ pub struct Menu {
     width: Option<f32>,
     open_on_hover: bool,
     default_open: bool,
+    on_open_change: Vec<OpenChangeHandler>,
 }
+
+type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// `delay` padrão do `Menu.Trigger` do Base UI com `openOnHover`.
 pub const HOVER_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
@@ -729,7 +732,19 @@ impl Menu {
             width: None,
             open_on_hover: false,
             default_open: false,
+            on_open_change: Vec::new(),
         }
+    }
+
+    /// `onOpenChange` do `Menu.Root`: avisa quando o menu abre ou fecha
+    /// (clique, teclado, clique fora, Escape ou hover). Pode ser chamado mais
+    /// de uma vez; todos os ouvintes recebem o aviso.
+    pub fn on_open_change(
+        mut self,
+        handler: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_change.push(Rc::new(handler));
+        self
     }
 
     /// Começa aberto (`defaultOpen`).
@@ -767,7 +782,11 @@ impl Menu {
 }
 
 /// Cores de uma linha.
-fn row_colors(theme: &Theme, highlighted: bool, destructive: bool) -> (Option<Hsla>, Hsla) {
+pub(crate) fn row_colors(
+    theme: &Theme,
+    highlighted: bool,
+    destructive: bool,
+) -> (Option<Hsla>, Hsla) {
     // `data-[variant=destructive]:text-destructive-foreground` vem depois de
     // `data-highlighted:text-accent-foreground` na folha gerada: o vermelho
     // vence também com o item destacado.
@@ -965,12 +984,14 @@ fn render_level(
     let mut elements = Vec::new();
     for (entry_ix, entry) in entries.into_iter().enumerate() {
         match entry {
+            // MenuSeparator: `mx-2 my-1 h-px bg-border`, a mesma linha da Separator.
+            // A margem fica num invólucro: a Separator horizontal tem
+            // `w-full`, e com `mx-2` nela mesma passaria da borda direita.
             Entry::Separator => elements.push(
                 div()
-                    .mx(px(8.))
-                    .my(px(4.))
-                    .h(px(1.))
-                    .bg(theme.border)
+                    .px(px(8.))
+                    .py(px(4.))
+                    .child(crate::separator::Separator::horizontal())
                     .into_any_element(),
             ),
             Entry::Label { text, inset } => elements.push(
@@ -1354,8 +1375,11 @@ fn menu_body(
         .role(Role::Menu)
         .key_context(CONTEXT)
         .track_focus(&focus)
-        .min_w(px(128.))
-        .when_some(options.width, |this, width| this.w(px(width)))
+        // `not-[class*='w-']:min-w-32`: o mínimo só vale sem largura dada.
+        .map(|this| match options.width {
+            Some(width) => this.w(px(width)),
+            None => this.min_w(px(128.)),
+        })
         .when_some(options.close_on_outside, |this, parent| {
             let own = level.downgrade();
             this.on_mouse_down_out(move |event, _, cx| {
@@ -1488,6 +1512,28 @@ impl RenderOnce for Menu {
             .open_on_hover
             .then(|| crate::popup::hover_state(self.id.clone(), self.default_open, window, cx));
         let flip = crate::popup::Flip::state(self.id.clone(), window, cx);
+        // Aberto ou fechado pelo hover, o popover sincroniza sem chamar o
+        // `on_open_change` dele: os ouvintes de `Menu::on_open_change` são
+        // avisados aqui, quando o estado do hover muda.
+        if let Some(hover) = &hover {
+            let open = hover.read(cx).is_open();
+            let last = window
+                .use_keyed_state((self.id.clone(), "hover-notified"), cx, |_, _| {
+                    Rc::new(Cell::new(false))
+                })
+                .read(cx)
+                .clone();
+            if last.replace(open) != open {
+                // Depois do quadro: os ouvintes podem mexer em estado que
+                // está sendo desenhado agora.
+                let notify = self.on_open_change.clone();
+                window.defer(cx, move |window, cx| {
+                    for notify in &notify {
+                        notify(open, window, cx);
+                    }
+                });
+            }
+        }
         // Fechado pelo hover, o popover sincroniza sem chamar `on_open_change`:
         // a limpeza acontece aqui.
         if hover
@@ -1534,7 +1580,15 @@ impl RenderOnce for Menu {
             .on_open_change({
                 let level = level.downgrade();
                 let hover = hover.as_ref().map(Entity::downgrade);
+                let notify = self.on_open_change.clone();
+                let hover_open = hover.is_some();
                 move |open, window, cx| {
+                    // Com hover, o aviso sai do estado do hover (acima).
+                    if !hover_open {
+                        for notify in &notify {
+                            notify(*open, window, cx);
+                        }
+                    }
                     // Aberto pelo teclado (Enter, Espaço ou as setas): o foco
                     // entra no primeiro item, como no Base UI.
                     if *open

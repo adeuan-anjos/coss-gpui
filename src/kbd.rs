@@ -6,7 +6,7 @@
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, px,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use crate::theme::ActiveTheme;
 
@@ -60,11 +60,17 @@ impl RenderOnce for Kbd {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let color = theme.muted_foreground;
+        // Só texto: centralizado por `text-align` na área toda, não como
+        // caixa (ver o mesmo caso no Badge).
+        let text_only = self.parts.len() == 1 && matches!(self.parts[0], Part::Text(_));
         let parts: Vec<AnyElement> = self
             .parts
             .into_iter()
             .map(|part| match part {
-                Part::Text(text) => div().child(text).into_any_element(),
+                Part::Text(text) => div()
+                    .when(text_only, |this| this.flex_grow(1.).text_center())
+                    .child(text)
+                    .into_any_element(),
                 Part::Icon(icon) => Icon::new(icon).size(12.).color(color).into_any_element(),
             })
             .collect();

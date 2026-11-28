@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, Role, SharedString, Styled, Window, div, hsla, point,
+    AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, Role, SharedString, Styled, Window, div, hsla,
     prelude::FluentBuilder as _, px,
 };
 use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
@@ -250,6 +250,12 @@ impl RenderOnce for Badge {
         let metrics = self.size.metrics();
         let style = self.variant.style(&theme);
         let icon_color = with_alpha(style.fg, ICON_OPACITY);
+        // Só texto: o texto ocupa a área de conteúdo e se centraliza dentro
+        // dela. O GPUI arredonda para cima a largura medida de um texto (7,12
+        // → 7,5 px num "2" a 200%) e encaixa a caixa centralizada no pixel, o
+        // que deslocava o número ~0,5 px para a esquerda do centro do
+        // navegador; centralizado por `text-align`, ele usa a largura exata.
+        let text_only = self.parts.len() == 1 && matches!(self.parts[0], Part::Label(_));
         let parts: Vec<AnyElement> = self
             .parts
             .into_iter()
@@ -258,7 +264,10 @@ impl RenderOnce for Badge {
                     .size(metrics.icon_size)
                     .color(icon_color)
                     .into_any_element(),
-                Part::Label(text) => div().child(text).into_any_element(),
+                Part::Label(text) => div()
+                    .when(text_only, |this| this.flex_grow(1.).text_center())
+                    .child(text)
+                    .into_any_element(),
             })
             .collect();
         let interactive = self.href.is_some() || self.on_click.is_some();
@@ -266,22 +275,7 @@ impl RenderOnce for Badge {
         let on_click = self.on_click;
         let hover_bg = style.hover_bg;
         // `focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`.
-        let focus_ring = vec![
-            BoxShadow {
-                color: theme.ring,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3.),
-                inset: false,
-            },
-            BoxShadow {
-                color: theme.background,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(1.),
-                inset: false,
-            },
-        ];
+        let focus_ring = crate::style::focus_ring(&theme);
         let corner = self
             .radius
             .unwrap_or(metrics.radius)

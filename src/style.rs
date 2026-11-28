@@ -240,6 +240,53 @@ pub fn popup_surface(theme: &Theme, radius: f32, shadows: Vec<BoxShadow>) -> Div
         .child(edge_highlight(theme, radius, 0.04))
 }
 
+/// O anel de foco do Button (`ring-2 ring-ring ring-offset-1
+/// ring-offset-background`): 2 px de `ring` afastados 1 px. Única cópia; o
+/// Item usa a mesma.
+pub fn focus_ring(theme: &Theme) -> Vec<BoxShadow> {
+    focus_ring_at(theme, 1.)
+}
+
+/// [`focus_ring`] no meio do `transition-shadow`: em `t` (0 a 1) a sombra
+/// tem `t` da largura e da opacidade, como o navegador interpola o
+/// `box-shadow` a partir de nenhum.
+pub fn focus_ring_at(theme: &Theme, t: f32) -> Vec<BoxShadow> {
+    let ring = |color: crate::kit::Hsla, spread: f32| BoxShadow {
+        color: crate::theme::with_alpha(color, t),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(spread * t),
+        inset: false,
+    };
+    vec![ring(theme.ring, 3.), ring(theme.background, 1.)]
+}
+
+/// `focus-visible:ring-2` sem afastamento (o anel do `SidebarMenuAction`):
+/// 2 px na cor `color`, encostados no elemento.
+pub fn ring_2(color: crate::kit::Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color,
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2.),
+        inset: false,
+    }]
+}
+
+/// Aplica sombras de foco já montadas no foco pelo teclado (`focus-visible:`).
+pub fn focus_visible_shadows<E: crate::kit::InteractiveElement>(
+    this: E,
+    shadows: Vec<BoxShadow>,
+) -> E {
+    this.focus_visible(move |style| style.shadow(shadows.clone()))
+}
+
+/// Aplica [`focus_ring`] no foco pelo teclado (`focus-visible:`).
+pub fn focus_visible_ring<E: crate::kit::InteractiveElement>(this: E, theme: &Theme) -> E {
+    let ring = focus_ring(theme);
+    this.focus_visible(move |style| style.shadow(ring.clone()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::cubic_bezier;

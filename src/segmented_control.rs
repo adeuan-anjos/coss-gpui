@@ -145,6 +145,7 @@ pub struct SegmentedControl {
     items: Vec<SegmentedControlItem>,
     on_change: Option<ChangeHandler>,
     style: StyleRefinement,
+    accessibility_label: Option<SharedString>,
 }
 
 impl SegmentedControl {
@@ -159,11 +160,19 @@ impl SegmentedControl {
             items: Vec::new(),
             on_change: None,
             style: StyleRefinement::default(),
+            accessibility_label: None,
         }
     }
 
     pub fn size(mut self, size: SegmentedControlSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Nome do grupo para leitores de tela (o `aria-label` do `RadioGroup`
+    /// ou do `<nav>` nos exemplos do coss).
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 
@@ -343,8 +352,13 @@ impl RenderOnce for SegmentedControl {
         // O indicador vai ao retângulo do item ativo medido no quadro anterior.
         let rects = state.read(cx).rects.clone();
         let target = active.and_then(|active| rects.borrow().get(active).copied());
+        // `motion-reduce:transition-none`: com movimento reduzido, salta.
+        let reduce_motion = cx.reduce_motion();
         let indicator = state.update(cx, |state, _| {
             match (target, state.indicator.as_mut()) {
+                (Some(rect), Some(_)) if reduce_motion => {
+                    state.indicator = Some(Indicator::at(rect))
+                }
                 (Some(rect), Some(indicator)) => indicator.set(rect, now),
                 (Some(rect), None) => state.indicator = Some(Indicator::at(rect)),
                 (None, _) => {}
@@ -407,7 +421,7 @@ impl RenderOnce for SegmentedControl {
             } else if is_hovered {
                 muted
             } else {
-                with_alpha(muted, muted.a * 0.72)
+                with_alpha(muted, 0.72)
             };
             let color = state.update(cx, |state, _| {
                 let transition = state.colors[i].get_or_insert(ColorTransition {
@@ -431,7 +445,7 @@ impl RenderOnce for SegmentedControl {
                 window,
                 cx,
             );
-            let icon_color = with_alpha(color, color.a * 0.8);
+            let icon_color = with_alpha(color, 0.8);
             let parts: Vec<AnyElement> = item
                 .parts
                 .into_iter()
@@ -460,7 +474,17 @@ impl RenderOnce for SegmentedControl {
                 .track_focus(&handle)
                 .tab_stop(tab)
                 .disabled(disabled)
-                .aria_toggled(is_active.into())
+                // Papel conforme o `render`: botão de alternar (Toggle Group),
+                // rádio marcado (Radio Group) ou link da página atual.
+                .map(|this| match behavior {
+                    SegmentedBehavior::ToggleGroup => this.aria_toggled(is_active.into()),
+                    SegmentedBehavior::RadioGroup => this
+                        .role(crate::kit::Role::RadioButton)
+                        .aria_toggled(is_active.into()),
+                    SegmentedBehavior::Navigation => {
+                        this.role(crate::kit::Role::Link).aria_selected(is_active)
+                    }
+                })
                 .when_some(item.accessibility_label, |this, label| {
                     this.accessibility_label(label)
                 })
@@ -487,7 +511,7 @@ impl RenderOnce for SegmentedControl {
                 })
                 .when(ring > 0., |this| {
                     this.shadow(vec![BoxShadow {
-                        color: with_alpha(theme.ring, theme.ring.a * ring),
+                        color: with_alpha(theme.ring, ring),
                         offset: point(px(0.), px(0.)),
                         blur_radius: px(0.),
                         spread_radius: px(2.),
@@ -552,7 +576,17 @@ impl RenderOnce for SegmentedControl {
                     window.refresh();
                 }
             })
-            .id(self.id.clone());
+            .id(self.id.clone())
+            // Papel do grupo conforme o `render`: grupo de rádio, navegação
+            // ou grupo de botões de alternar.
+            .role(match behavior {
+                SegmentedBehavior::RadioGroup => crate::kit::Role::RadioGroup,
+                SegmentedBehavior::Navigation => crate::kit::Role::Navigation,
+                SegmentedBehavior::ToggleGroup => crate::kit::Role::Group,
+            })
+            .when_some(self.accessibility_label.clone(), |this, label| {
+                this.aria_label(label)
+            });
         let state_for_move = state.clone();
         let on_change_for_move = self.on_change.clone();
         let root = match behavior {

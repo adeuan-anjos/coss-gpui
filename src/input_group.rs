@@ -202,7 +202,7 @@ impl InputGroupAddon {
 
     pub fn button(self, button: Button) -> Self {
         self.push(
-            Item::Interactive(button.into_any_element()),
+            Item::Interactive(button.in_input_group().into_any_element()),
             ItemKind::Button,
         )
     }

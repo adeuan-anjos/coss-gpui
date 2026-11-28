@@ -17,6 +17,7 @@
 
 use crate::button::Button;
 use crate::icon::{Icon, IconName};
+use crate::kit::base::StyledExt as _;
 use crate::kit::{
     AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, RenderOnce,
     Role, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
@@ -254,7 +255,9 @@ type FocusSource = Box<dyn Fn(&App) -> Option<crate::kit::FocusHandle>>;
 enum Item {
     Separator(Option<Hsla>),
     Element(Box<dyn FnOnce(Segment) -> AnyElement>, Option<FocusSource>),
-    Nested(Group),
+    Nested(Box<Group>),
+    /// Filho sem `data-slot` (um `<div>` em volta): não encosta nos vizinhos.
+    Plain(AnyElement),
 }
 
 /// Group do coss ui (`role="group"`).
@@ -264,6 +267,14 @@ pub struct Group {
     orientation: Orientation,
     items: Vec<Item>,
     accessibility_label: Option<SharedString>,
+    style: crate::kit::StyleRefinement,
+}
+
+/// Os métodos de estilo fazem o papel do `className` (`gap-2`, `w-full`).
+impl Styled for Group {
+    fn style(&mut self) -> &mut crate::kit::StyleRefinement {
+        &mut self.style
+    }
 }
 
 impl Group {
@@ -273,7 +284,15 @@ impl Group {
             orientation: Orientation::Horizontal,
             items: Vec::new(),
             accessibility_label: None,
+            style: crate::kit::StyleRefinement::default(),
         }
+    }
+
+    /// Filho sem `data-slot` (no original, um `<div>` em volta do item): fica
+    /// inteiro e não tira canto nem borda dos vizinhos.
+    pub fn plain(mut self, element: impl IntoElement) -> Self {
+        self.items.push(Item::Plain(element.into_any_element()));
+        self
     }
 
     pub fn orientation(mut self, orientation: Orientation) -> Self {
@@ -348,7 +367,7 @@ impl Group {
     /// Grupo dentro do grupo: os grupos ficam lado a lado com `gap-2`
     /// (`has-[>[data-slot=group]]:gap-2`), cada um com seus cantos.
     pub fn group(mut self, group: Group) -> Self {
-        self.items.push(Item::Nested(group));
+        self.items.push(Item::Nested(Box::new(group)));
         self
     }
 
@@ -383,7 +402,7 @@ impl RenderOnce for Group {
         let joins: Vec<bool> = self
             .items
             .iter()
-            .map(|item| !matches!(item, Item::Nested(_)))
+            .map(|item| !matches!(item, Item::Nested(_) | Item::Plain(_)))
             .collect();
         let mut children = Vec::with_capacity(count);
         for (ix, item) in self.items.into_iter().enumerate() {
@@ -398,7 +417,8 @@ impl RenderOnce for Group {
                     };
                     children.push(group_separator(&theme, orientation, color, side))
                 }
-                Item::Nested(group) => children.push(group.into_any_element()),
+                Item::Nested(group) => children.push((*group).into_any_element()),
+                Item::Plain(element) => children.push(element),
                 Item::Element(build, _) => children.push(build(Segment {
                     orientation,
                     has_previous: ix > 0 && joins[ix - 1],
@@ -415,6 +435,7 @@ impl RenderOnce for Group {
             .flex()
             .when(orientation == Orientation::Vertical, |this| this.flex_col())
             .when(nested, |this| this.gap(px(8.)))
+            .refine_style(&self.style)
             .children(children)
     }
 }

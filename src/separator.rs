@@ -11,8 +11,8 @@
 //! ```
 
 use crate::kit::{
-    App, Hsla, IntoElement, RenderOnce, StyleRefinement, Styled, Window, base::StyledExt as _, div,
-    px,
+    AnyElement, App, Hsla, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
+    base::StyledExt as _, div, px,
 };
 use crate::theme::ActiveTheme;
 
@@ -29,6 +29,7 @@ pub struct Separator {
     orientation: Orientation,
     color: Option<Hsla>,
     style: StyleRefinement,
+    children: Vec<AnyElement>,
 }
 
 impl Separator {
@@ -37,6 +38,7 @@ impl Separator {
             orientation,
             color: None,
             style: StyleRefinement::default(),
+            children: Vec::new(),
         }
     }
 
@@ -53,6 +55,14 @@ impl Separator {
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = Some(color);
         self
+    }
+}
+
+/// Filhos por cima da linha, como o `before:` do `ToggleGroupSeparator`
+/// (com `.relative()` na linha).
+impl ParentElement for Separator {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
     }
 }
 
@@ -73,6 +83,6 @@ impl RenderOnce for Separator {
             Orientation::Vertical if has_height => line.w(px(1.)),
             Orientation::Vertical => line.w(px(1.)).self_stretch(),
         };
-        line.refine_style(&self.style)
+        line.refine_style(&self.style).children(self.children)
     }
 }

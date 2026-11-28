@@ -28,7 +28,7 @@ use crate::kit::{
     AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement,
     RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
-use crate::separator::Orientation;
+use crate::separator::{Orientation, Separator as SeparatorLine};
 use crate::theme::{ActiveTheme, with_alpha};
 use crate::toggle::{Toggle, ToggleSize, ToggleVariant};
 use crate::tooltip::Tooltip;
@@ -312,29 +312,37 @@ impl RenderOnce for ToggleGroup {
                     let overlay = if neighbor_pressed {
                         theme.input
                     } else {
-                        with_alpha(theme.input, theme.input.a * 0.32)
+                        with_alpha(theme.input, 0.32)
                     };
-                    let hover_overlay = with_alpha(theme.input, theme.input.a * 0.64);
-                    let before = div().absolute().inset_0().when(theme.is_dark, |this| {
-                        this.bg(overlay).when(!neighbor_pressed, |this| {
-                            this.group_hover(group_name(index.wrapping_sub(1)), move |s| {
-                                s.bg(hover_overlay)
+                    let hover_overlay = with_alpha(theme.input, 0.64);
+                    // Com id: sem ele, o GPUI não redesenha quando o hover do
+                    // vizinho muda, e o `group_hover` ficava parado.
+                    let before = div()
+                        .id(ElementId::NamedInteger(
+                            format!("{:?}-separator", self.id).into(),
+                            index as u64,
+                        ))
+                        .absolute()
+                        .inset_0()
+                        .when(theme.is_dark, |this| {
+                            this.bg(overlay).when(!neighbor_pressed, |this| {
+                                this.group_hover(group_name(index.wrapping_sub(1)), move |s| {
+                                    s.bg(hover_overlay)
+                                })
+                                .group_hover(group_name(index + 1), move |s| s.bg(hover_overlay))
                             })
-                            .group_hover(group_name(index + 1), move |s| s.bg(hover_overlay))
-                        })
-                    });
+                        });
+                    // `<Separator className="pointer-events-none relative bg-input …">`,
+                    // perpendicular ao grupo.
+                    let separator = if vertical {
+                        SeparatorLine::horizontal()
+                    } else {
+                        SeparatorLine::vertical()
+                    };
                     children.push(
-                        div()
+                        separator
+                            .color(theme.input)
                             .relative()
-                            .flex_shrink_0()
-                            .bg(theme.input)
-                            .map(|this| {
-                                if vertical {
-                                    this.h(px(1.)).w_full()
-                                } else {
-                                    this.w(px(1.)).self_stretch()
-                                }
-                            })
                             .child(before)
                             .into_any_element(),
                     );

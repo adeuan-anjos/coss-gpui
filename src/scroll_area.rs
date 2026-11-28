@@ -22,7 +22,6 @@
 //!   por cima do conteúdo. Numa superfície lisa o resultado é o mesmo.
 //! - O conteúdo é recortado num retângulo; o CSS recorta no canto arredondado
 //!   (`rounded-[inherit]`).
-//! - Não há rolagem por teclado (setas, Page Down) como no navegador.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,10 +29,10 @@ use std::time::{Duration, Instant};
 
 use crate::kit::base::{StyledExt as _, TestSupportExt as _};
 use crate::kit::{
-    AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, FocusHandle,
-    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
-    IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, Position, RenderOnce, ScrollAnimationKind, ScrollHandle,
+    AnyElement, App, Bounds, DispatchPhase, Element, ElementId, FocusHandle, GlobalElementId,
+    Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement, KeyBinding,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Point, Position, RenderOnce, ScrollAnimationKind, ScrollHandle,
     StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window, div, fill,
     linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, relative, size,
 };
@@ -446,22 +445,7 @@ impl RenderOnce for ScrollArea {
             // (`tabIndex=0` do Base UI), com o anel de foco do original. Numa
             // lista (menus), quem cuida do teclado é o dono da lista.
             .when((overflow_x || overflow_y) && !self.list, |this| {
-                let ring = vec![
-                    BoxShadow {
-                        color: theme.ring,
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(3.),
-                        inset: false,
-                    },
-                    BoxShadow {
-                        color: theme.background,
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(1.),
-                        inset: false,
-                    },
-                ];
+                let ring = crate::style::focus_ring(&theme);
                 let step = |dx: f32, dy: f32| {
                     let handle = handle.clone();
                     move |window: &mut Window, cx: &mut App| {

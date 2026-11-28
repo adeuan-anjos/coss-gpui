@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, BoxShadow, ElementId, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled,
-    Window, div, point, prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use crate::style::{edge_highlight, shadow_xs};
 use crate::theme::{ActiveTheme, radius, with_alpha};
@@ -208,22 +208,7 @@ impl RenderOnce for Toggle {
                 Part::Label(text) => div().child(text).into_any_element(),
             })
             .collect();
-        let focus_ring = vec![
-            BoxShadow {
-                color: with_alpha(theme.ring, theme.ring.a * ring),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3. * ring),
-                inset: false,
-            },
-            BoxShadow {
-                color: with_alpha(theme.background, theme.background.a * ring),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(1. * ring),
-                inset: false,
-            },
-        ];
+        let focus_ring = crate::style::focus_ring_at(&theme, ring);
         let show_ring = ring > 0.;
         let on_change = self.on_change;
         let controlled = self.pressed.is_some();

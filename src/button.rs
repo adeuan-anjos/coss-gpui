@@ -267,6 +267,12 @@ thread_local! {
     static TRIGGER_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Consome a marca de gatilho aberto ([`PressedScope`]): o primeiro botão
+/// desenhado dentro do gatilho de um Menu aberto recebe `true`.
+pub(crate) fn take_trigger_pressed() -> bool {
+    TRIGGER_PRESSED.with(|cell| cell.replace(false))
+}
+
 /// Envolve o gatilho de um Menu: enquanto o menu está aberto, o primeiro
 /// [`Button`] dentro dele aparece pressionado, como o `data-pressed` que o
 /// `Menu.Trigger` do Base UI põe no elemento do `render`.
@@ -351,6 +357,7 @@ pub struct Button {
     gap: Option<f32>,
     segment: Option<crate::group::Segment>,
     pressed: bool,
+    in_input_group: bool,
 }
 
 impl Button {
@@ -370,11 +377,21 @@ impl Button {
             gap: None,
             segment: None,
             pressed: false,
+            in_input_group: false,
         }
     }
 
     /// `data-pressed`: o visual de pressionado fixo, como o de um gatilho de
     /// menu aberto (o Menu já faz isso sozinho com o botão que recebe).
+    /// Botão dentro de um Input Group (`in-data-[slot=input-group]`): o
+    /// `icon-xs` mantém o ícone de 16 px em vez de 14. O `InputGroupAddon`
+    /// aplica sozinho; chame à mão quando o botão vai dentro de um Tooltip ou
+    /// Menu no complemento.
+    pub fn in_input_group(mut self) -> Self {
+        self.in_input_group = true;
+        self
+    }
+
     pub fn pressed(mut self, pressed: bool) -> Self {
         self.pressed = pressed;
         self
@@ -491,12 +508,15 @@ fn inset_line(offset_y: f32, color: Hsla) -> BoxShadow {
 impl RenderOnce for Button {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let metrics = self.size.metrics();
+        let mut metrics = self.size.metrics();
+        if self.in_input_group && self.size == ButtonSize::IconXs {
+            metrics.icon_size = 16.;
+        }
         let gap = self.gap.unwrap_or(metrics.gap);
         let style = self.variant.style(&theme);
         let disabled = self.disabled || self.loading;
         let loading = self.loading;
-        let pressed = self.pressed || TRIGGER_PRESSED.with(|cell| cell.replace(false));
+        let pressed = self.pressed || take_trigger_pressed();
         // O reflexo (`::before`) some nos itens de dentro de um grupo vertical.
         let highlight = self
             .segment
@@ -531,23 +551,7 @@ impl RenderOnce for Button {
             .map(|(offset, color)| inset_line(offset, color))
             .into_iter()
             .collect();
-        // `ring-2 ring-ring ring-offset-1 ring-offset-background`.
-        let focus_shadows = vec![
-            BoxShadow {
-                color: theme.ring,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3.),
-                inset: false,
-            },
-            BoxShadow {
-                color: theme.background,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(1.),
-                inset: false,
-            },
-        ];
+        let focus_shadows = crate::style::focus_ring(&theme);
 
         // `disabled:opacity-64` é opacidade de grupo; o GPUI aplicaria 64% a
         // cada camada e a borda e o texto ficariam claros demais. Por isso as

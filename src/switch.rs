@@ -19,10 +19,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::kit::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _,
-    px,
+    AnyElement, App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
@@ -331,22 +330,7 @@ impl RenderOnce for Switch {
         let thumb = self.thumb;
         let disabled = self.disabled;
         let on_change = self.on_change;
-        let focus_ring = vec![
-            BoxShadow {
-                color: theme.ring,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3.),
-                inset: false,
-            },
-            BoxShadow {
-                color: theme.background,
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(1.),
-                inset: false,
-            },
-        ];
+        let focus_ring = crate::style::focus_ring(&theme);
         let surface = self.surface.unwrap_or(theme.background);
         let SwitchParts {
             track,
@@ -424,18 +408,9 @@ impl RenderOnce for Switch {
             (Some(layout), _) => layout(control.into_any_element(), wrapper, checked),
             // `<Label><Switch />texto</Label>`: `flex items-center gap-2
             // text-sm/4 font-medium`, tudo clicável.
-            (None, Some(label)) => wrapper.wrap(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(14.))
-                    .line_height(px(16.))
-                    .text_color(theme.foreground)
-                    .child(control)
-                    .child(label),
-            ),
+            (None, Some(label)) => {
+                wrapper.wrap(crate::label::Label::empty().child(control).child(label))
+            }
             (None, None) => control.into_any_element(),
         }
     }

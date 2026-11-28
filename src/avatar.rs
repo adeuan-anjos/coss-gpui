@@ -150,7 +150,14 @@ impl RenderOnce for Avatar {
                         .when(nudge > px(0.), |this| this.pl(nudge * 2.))
                         .when(nudge < px(0.), |this| this.pr(-nudge * 2.))
                         .when_some(fallback_color, |this, color| this.text_color(color))
-                        .children(text.clone())
+                        // O texto ocupa a largura e se centraliza por dentro:
+                        // centralizado como caixa, ele cairia ~0,5 px à
+                        // esquerda (o GPUI arredonda para cima a largura
+                        // medida do texto e encaixa a caixa no pixel).
+                        .children(
+                            text.clone()
+                                .map(|text| div().flex_1().min_w_0().text_center().child(text)),
+                        )
                         .into_any_element()
                 };
                 match self.image {
