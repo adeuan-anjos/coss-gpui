@@ -192,6 +192,38 @@ fn measure_text(window: &mut Window) {
             width - chrome
         );
     }
+    // Pesos diferentes na mesma linha (menções, código inline): cada trecho
+    // tem de medir o mesmo que medido sozinho.
+    let run = |len: usize, weight: FontWeight| TextRun {
+        len,
+        font: coss_gpui::kit::Font {
+            weight,
+            variations: coss_gpui::font_variations(),
+            ..font(coss_gpui::FONT_SANS)
+        },
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let width = |text: &str, runs: &[TextRun]| {
+        f32::from(
+            window
+                .text_system()
+                .shape_line(text.to_string().into(), px(14.), runs, None)
+                .width,
+        )
+    };
+    let regular = width("mmmm", &[run(4, FontWeight::NORMAL)]);
+    let medium = width("mmmm", &[run(4, FontWeight::MEDIUM)]);
+    let mixed = width(
+        "mmmmmmmm",
+        &[run(4, FontWeight::NORMAL), run(4, FontWeight::MEDIUM)],
+    );
+    eprintln!(
+        "measure pesos: 400 {regular:.3} | 500 {medium:.3} | 400+500 {mixed:.3} (esperado {:.3})",
+        regular + medium
+    );
 }
 
 // ---------------------------------------------------------------- cabeçalho
@@ -246,6 +278,7 @@ fn sidebar(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Stateful<
         .h_full()
         .flex_shrink_0()
         .overflow_y_scroll()
+        .smooth_wheel_scroll()
         .px(px(16.))
         .py(px(8.))
         .child(div().h(px(layout::TOP_SPACING)))
@@ -316,6 +349,7 @@ fn table_of_contents(
         .h_full()
         .flex_shrink_0()
         .overflow_y_scroll()
+        .smooth_wheel_scroll()
         .child(div().h(px(layout::TOP_SPACING)))
         .child(
             div()
@@ -464,7 +498,13 @@ fn table(
         .children(rows.iter().map(|cells| row(cells, false)))
 }
 
-fn preview(app: &DocsApp, preview: Preview, theme: &Theme, cx: &mut Context<DocsApp>) -> Div {
+fn preview(
+    app: &DocsApp,
+    preview: Preview,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut Context<DocsApp>,
+) -> Div {
     let showing_code = app.code_tabs.contains(preview.id);
     let id = preview.id;
     let tab = |label: &'static str, code: bool, cx: &mut Context<DocsApp>| {
@@ -532,12 +572,30 @@ fn preview(app: &DocsApp, preview: Preview, theme: &Theme, cx: &mut Context<Docs
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child((preview.render)(app, cx)),
+                    .child({
+                        let example = (preview.render)(app, window, cx);
+                        match preview.width {
+                            Some(width) => div()
+                                .w_full()
+                                .max_w(px(width))
+                                .flex()
+                                .flex_col()
+                                .child(example)
+                                .into_any_element(),
+                            None => example,
+                        }
+                    }),
             )
         })
 }
 
-fn block(app: &DocsApp, item: Block, theme: &Theme, cx: &mut Context<DocsApp>) -> AnyElement {
+fn block(
+    app: &DocsApp,
+    item: Block,
+    theme: &Theme,
+    window: &mut Window,
+    cx: &mut Context<DocsApp>,
+) -> AnyElement {
     match item {
         Block::Title { title, description } => div()
             .flex()
@@ -604,7 +662,7 @@ fn block(app: &DocsApp, item: Block, theme: &Theme, cx: &mut Context<DocsApp>) -
             .into_any_element(),
         Block::Preview(item) => div()
             .pt(px(16.))
-            .child(preview(app, item, theme, cx))
+            .child(preview(app, item, theme, window, cx))
             .into_any_element(),
     }
 }
@@ -623,7 +681,23 @@ fn card_row(theme: &Theme, card_bg: coss_gpui::kit::Hsla) -> Div {
 }
 
 impl Render for DocsApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // `COSS_DOCS_TRACE_SCROLL=1`: a posição da coluna principal a cada
+        // quadro, para conferir a curva da rolagem.
+        if std::env::var_os("COSS_DOCS_TRACE_SCROLL").is_some() {
+            println!(
+                "scroll {} {:.2}",
+                crate::script::trace_ms(),
+                f32::from(self.scroll.offset().y)
+            );
+            if let Some(area) = crate::script::trace_area() {
+                println!(
+                    "area {} {:.2}",
+                    crate::script::trace_ms(),
+                    f32::from(area.offset().y)
+                );
+            }
+        }
         let theme = *cx.theme();
         let blocks = self.page.blocks();
         let entries = toc(blocks);
@@ -649,7 +723,7 @@ impl Render for DocsApp {
                 .into_any_element(),
         );
         for item in blocks {
-            let content = block(self, *item, &theme, cx);
+            let content = block(self, *item, &theme, window, cx);
             rows.push(
                 card_row(&theme, card_bg)
                     .child(div().w_full().max_w(px(layout::CONTENT_MAX)).child(content))
@@ -699,6 +773,8 @@ impl Render for DocsApp {
                             .flex()
                             .flex_col()
                             .overflow_y_scroll()
+                            // A rolagem suave da roda, como a da página no Chrome.
+                            .smooth_wheel_scroll()
                             .track_scroll(&self.scroll)
                             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
                             .children(rows),

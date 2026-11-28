@@ -1,6 +1,6 @@
 //! Página Button — mesmo roteiro de coss.com/ui/docs/components/button.
 
-use coss_gpui::kit::{AnyElement, Context, IntoElement};
+use coss_gpui::kit::{AnyElement, Context, IntoElement, Window};
 use coss_gpui::{Button, ButtonSize, ButtonVariant, IconName};
 
 use crate::app::DocsApp;
@@ -35,14 +35,15 @@ pub const BLOCKS: &[Block] = &[
     },
     Block::Preview(Preview {
         id: "hero",
+        width: None,
         code: r#"Button::new("button").label("Button")"#,
-        render: |_, _| variant("hero-button", ButtonVariant::Default, "Button"),
+        render: |_, _, _| variant("hero-button", ButtonVariant::Default, "Button"),
     }),
     Block::H2("Installation"),
     Block::Text("Add `coss-gpui` to your `Cargo.toml`:"),
     Block::Code(
         r#"[dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.2.0" }"#,
     ),
     Block::Text(
         "Call `coss_gpui::init(cx)` once at startup. Use the GPUI re-exported in `coss_gpui::kit`, so your app and the components share the same GPUI version.",
@@ -118,40 +119,45 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     Block::H3("Default"),
     Block::Preview(Preview {
         id: "default",
+        width: None,
         code: r#"Button::new("button").label("Button")"#,
-        render: |_, _| variant("default-button", ButtonVariant::Default, "Button"),
+        render: |_, _, _| variant("default-button", ButtonVariant::Default, "Button"),
     }),
     Block::H3("Outline"),
     Block::Preview(Preview {
         id: "outline",
+        width: None,
         code: r#"Button::new("outline")
     .variant(ButtonVariant::Outline)
     .label("Outline")"#,
-        render: |_, _| variant("outline-button", ButtonVariant::Outline, "Outline"),
+        render: |_, _, _| variant("outline-button", ButtonVariant::Outline, "Outline"),
     }),
     Block::H3("Secondary"),
     Block::Preview(Preview {
         id: "secondary",
+        width: None,
         code: r#"Button::new("secondary")
     .variant(ButtonVariant::Secondary)
     .label("Secondary")"#,
-        render: |_, _| variant("secondary-button", ButtonVariant::Secondary, "Secondary"),
+        render: |_, _, _| variant("secondary-button", ButtonVariant::Secondary, "Secondary"),
     }),
     Block::H3("Destructive"),
     Block::Preview(Preview {
         id: "destructive",
+        width: None,
         code: r#"Button::new("delete")
     .variant(ButtonVariant::Destructive)
     .label("Delete")"#,
-        render: |_, _| variant("destructive-button", ButtonVariant::Destructive, "Delete"),
+        render: |_, _, _| variant("destructive-button", ButtonVariant::Destructive, "Delete"),
     }),
     Block::H3("Destructive Outline"),
     Block::Preview(Preview {
         id: "destructive-outline",
+        width: None,
         code: r#"Button::new("delete")
     .variant(ButtonVariant::DestructiveOutline)
     .label("Delete")"#,
-        render: |_, _| {
+        render: |_, _, _| {
             variant(
                 "destructive-outline-button",
                 ButtonVariant::DestructiveOutline,
@@ -162,48 +168,55 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     Block::H3("Ghost"),
     Block::Preview(Preview {
         id: "ghost",
+        width: None,
         code: r#"Button::new("ghost")
     .variant(ButtonVariant::Ghost)
     .label("Ghost")"#,
-        render: |_, _| variant("ghost-button", ButtonVariant::Ghost, "Ghost"),
+        render: |_, _, _| variant("ghost-button", ButtonVariant::Ghost, "Ghost"),
     }),
     Block::H3("Link"),
     Block::Preview(Preview {
         id: "link",
+        width: None,
         code: r#"Button::new("link")
     .variant(ButtonVariant::Link)
     .label("Link")"#,
-        render: |_, _| variant("link-button", ButtonVariant::Link, "Link"),
+        render: |_, _, _| variant("link-button", ButtonVariant::Link, "Link"),
     }),
     Block::H3("Extra-small Size"),
     Block::Preview(Preview {
         id: "xs",
+        width: None,
         code: r#"Button::new("button").size(ButtonSize::Xs).label("Button")"#,
-        render: |_, _| size("xs-button", ButtonSize::Xs),
+        render: |_, _, _| size("xs-button", ButtonSize::Xs),
     }),
     Block::H3("Small Size"),
     Block::Preview(Preview {
         id: "sm",
+        width: None,
         code: r#"Button::new("button").size(ButtonSize::Sm).label("Button")"#,
-        render: |_, _| size("sm-button", ButtonSize::Sm),
+        render: |_, _, _| size("sm-button", ButtonSize::Sm),
     }),
     Block::H3("Large Size"),
     Block::Preview(Preview {
         id: "lg",
+        width: None,
         code: r#"Button::new("button").size(ButtonSize::Lg).label("Button")"#,
-        render: |_, _| size("lg-button", ButtonSize::Lg),
+        render: |_, _, _| size("lg-button", ButtonSize::Lg),
     }),
     Block::H3("Extra-large Size"),
     Block::Preview(Preview {
         id: "xl",
+        width: None,
         code: r#"Button::new("button").size(ButtonSize::Xl).label("Button")"#,
-        render: |_, _| size("xl-button", ButtonSize::Xl),
+        render: |_, _, _| size("xl-button", ButtonSize::Xl),
     }),
     Block::H3("Disabled"),
     Block::Preview(Preview {
         id: "disabled",
+        width: None,
         code: r#"Button::new("button").disabled(true).label("Button")"#,
-        render: |_, _| {
+        render: |_, _, _| {
             Button::new("disabled-button")
                 .disabled(true)
                 .label("Button")
@@ -213,37 +226,41 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     Block::H3("Icon"),
     Block::Preview(Preview {
         id: "icon",
+        width: None,
         code: r#"Button::new("add")
     .size(ButtonSize::Icon)
     .icon(IconName::Plus)
     .accessibility_label("Add")"#,
-        render: |_, _| icon("icon-button", ButtonSize::Icon),
+        render: |_, _, _| icon("icon-button", ButtonSize::Icon),
     }),
     Block::H3("Icon Small Size"),
     Block::Preview(Preview {
         id: "icon-sm",
+        width: None,
         code: r#"Button::new("add")
     .size(ButtonSize::IconSm)
     .icon(IconName::Plus)
     .accessibility_label("Add")"#,
-        render: |_, _| icon("icon-sm-button", ButtonSize::IconSm),
+        render: |_, _, _| icon("icon-sm-button", ButtonSize::IconSm),
     }),
     Block::H3("Icon Large Size"),
     Block::Preview(Preview {
         id: "icon-lg",
+        width: None,
         code: r#"Button::new("add")
     .size(ButtonSize::IconLg)
     .icon(IconName::Plus)
     .accessibility_label("Add")"#,
-        render: |_, _| icon("icon-lg-button", ButtonSize::IconLg),
+        render: |_, _, _| icon("icon-lg-button", ButtonSize::IconLg),
     }),
     Block::H3("With Icon"),
     Block::Preview(Preview {
         id: "with-icon",
+        width: None,
         code: r#"Button::new("download")
     .icon(IconName::Download)
     .label("Download")"#,
-        render: |_, _| {
+        render: |_, _, _| {
             Button::new("with-icon-button")
                 .icon(IconName::Download)
                 .label("Download")
@@ -253,10 +270,11 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     Block::H3("With Link"),
     Block::Preview(Preview {
         id: "with-link",
+        width: None,
         code: r#"Button::new("link")
     .href("https://coss.com/ui")
     .label("Link")"#,
-        render: |_, _| {
+        render: |_, _, _| {
             Button::new("with-link-button")
                 .href("https://coss.com/ui")
                 .label("Link")
@@ -266,6 +284,7 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     Block::H3("Loading (Built-in Prop)"),
     Block::Preview(Preview {
         id: "loading",
+        width: None,
         code: r#"Button::new("submit")
     .loading(self.submitting)
     .label("Submit")
@@ -279,11 +298,12 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     Block::H3("Loading (Custom Composition)"),
     Block::Preview(Preview {
         id: "loading-custom",
+        width: None,
         code: r#"Button::new("loading")
     .disabled(true)
     .spinner()
     .label("Loading...")"#,
-        render: |_, _| {
+        render: |_, _, _| {
             Button::new("loading-custom-button")
                 .disabled(true)
                 .spinner()
@@ -293,7 +313,7 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }"#,
     }),
 ];
 
-fn loading_builtin(app: &DocsApp, cx: &mut Context<DocsApp>) -> AnyElement {
+fn loading_builtin(app: &DocsApp, _: &mut Window, cx: &mut Context<DocsApp>) -> AnyElement {
     Button::new("loading-button")
         .loading(app.submitting)
         .label("Submit")

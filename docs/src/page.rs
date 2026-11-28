@@ -1,6 +1,6 @@
 //! Conteúdo das páginas: blocos na ordem em que aparecem.
 
-use coss_gpui::kit::{AnyElement, Context};
+use coss_gpui::kit::{AnyElement, Context, Window};
 
 use crate::app::DocsApp;
 
@@ -10,7 +10,10 @@ pub struct Preview {
     /// Único na janela; também prefixa os ids dos elementos do exemplo.
     pub id: &'static str,
     pub code: &'static str,
-    pub render: fn(&DocsApp, &mut Context<DocsApp>) -> AnyElement,
+    pub render: fn(&DocsApp, &mut Window, &mut Context<DocsApp>) -> AnyElement,
+    /// `**:data-[slot=preview]:w-full **:data-[slot=preview]:max-w-*` do
+    /// registro do coss: largura do exemplo, quando ele ocupa a linha toda.
+    pub width: Option<f32>,
 }
 
 #[derive(Clone, Copy)]
@@ -66,8 +69,23 @@ pub enum PageId {
     Introduction,
     Rendering,
     Avatar,
+    Badge,
     Button,
+    Chat,
+    Group,
+    Input,
+    InputGroup,
+    Kbd,
+    Label,
+    Menu,
+    Popover,
+    ScrollArea,
     Separator,
+    Skeleton,
+    Switch,
+    Textarea,
+    Toggle,
+    Tooltip,
 }
 
 pub struct NavGroup {
@@ -82,7 +100,26 @@ pub const NAV: &[NavGroup] = &[
     },
     NavGroup {
         name: "Components",
-        pages: &[PageId::Avatar, PageId::Button, PageId::Separator],
+        pages: &[
+            PageId::Avatar,
+            PageId::Badge,
+            PageId::Button,
+            PageId::Chat,
+            PageId::Group,
+            PageId::Input,
+            PageId::InputGroup,
+            PageId::Kbd,
+            PageId::Label,
+            PageId::Menu,
+            PageId::Popover,
+            PageId::ScrollArea,
+            PageId::Separator,
+            PageId::Skeleton,
+            PageId::Switch,
+            PageId::Textarea,
+            PageId::Toggle,
+            PageId::Tooltip,
+        ],
     },
 ];
 
@@ -92,8 +129,23 @@ impl PageId {
             Self::Introduction => "Introduction",
             Self::Rendering => "Browser vs GPUI",
             Self::Avatar => "Avatar",
+            Self::Badge => "Badge",
             Self::Button => "Button",
+            Self::Chat => "Chat",
+            Self::Group => "Group",
+            Self::Input => "Input",
+            Self::InputGroup => "Input Group",
+            Self::Kbd => "Kbd",
+            Self::Label => "Label",
+            Self::Menu => "Menu",
+            Self::Popover => "Popover",
+            Self::ScrollArea => "Scroll Area",
             Self::Separator => "Separator",
+            Self::Skeleton => "Skeleton",
+            Self::Switch => "Switch",
+            Self::Textarea => "Textarea",
+            Self::Toggle => "Toggle",
+            Self::Tooltip => "Tooltip",
         }
     }
 
@@ -102,8 +154,23 @@ impl PageId {
             Self::Introduction => crate::pages::introduction::BLOCKS,
             Self::Rendering => crate::pages::rendering::BLOCKS,
             Self::Avatar => crate::pages::avatar::BLOCKS,
+            Self::Badge => crate::pages::badge::BLOCKS,
             Self::Button => crate::pages::button::BLOCKS,
+            Self::Chat => crate::pages::chat::BLOCKS,
+            Self::Group => crate::pages::group::BLOCKS,
+            Self::Input => crate::pages::input::BLOCKS,
+            Self::InputGroup => crate::pages::input_group::BLOCKS,
+            Self::Kbd => crate::pages::kbd::BLOCKS,
+            Self::Label => crate::pages::label::BLOCKS,
+            Self::Menu => crate::pages::menu::BLOCKS,
+            Self::Popover => crate::pages::popover::BLOCKS,
+            Self::ScrollArea => crate::pages::scroll_area::BLOCKS,
             Self::Separator => crate::pages::separator::BLOCKS,
+            Self::Skeleton => crate::pages::skeleton::BLOCKS,
+            Self::Switch => crate::pages::switch::BLOCKS,
+            Self::Textarea => crate::pages::textarea::BLOCKS,
+            Self::Toggle => crate::pages::toggle::BLOCKS,
+            Self::Tooltip => crate::pages::tooltip::BLOCKS,
         }
     }
 }

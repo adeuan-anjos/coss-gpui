@@ -1,9 +1,22 @@
-//! Página Avatar.
+//! Página Avatar — mesmo roteiro de coss.com/ui/docs/components/avatar.
 
-use coss_gpui::Avatar;
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _};
+use coss_gpui::kit::{IntoElement, ParentElement as _};
+use coss_gpui::{Avatar, AvatarGroup, Topmost, theme::radius};
 
 use crate::page::{Block, Preview};
+use crate::pages::util::{col, photo, row};
+
+const SIZES: [f32; 5] = [16., 24., 32., 40., 48.];
+
+fn group(topmost: Topmost) -> coss_gpui::kit::AnyElement {
+    AvatarGroup::new()
+        .topmost(topmost)
+        .avatar(Avatar::new().image(photo(0)).fallback("FK"))
+        .avatar(Avatar::new().image(photo(1)).fallback("NE"))
+        .avatar(Avatar::new().image(photo(2)).fallback("EW"))
+        .count("+2")
+        .into_any_element()
+}
 
 pub const BLOCKS: &[Block] = &[
     Block::Title {
@@ -12,51 +25,173 @@ pub const BLOCKS: &[Block] = &[
     },
     Block::Preview(Preview {
         id: "avatar-hero",
-        code: r#"Avatar::new().fallback("MC")"#,
-        render: |_, _| Avatar::new().fallback("MC").into_any_element(),
+        width: None,
+        code: r#"Avatar::new().image(photo).fallback("LT")"#,
+        render: |_, _, _| {
+            Avatar::new()
+                .image(photo(0))
+                .fallback("LT")
+                .into_any_element()
+        },
     }),
+    Block::H2("Installation"),
+    Block::Text(
+        "Part of `coss-gpui`; see the Button page for the dependency. The photos on this page are drawings embedded in the docs app (the coss site loads photos from Unsplash; this app downloads nothing).",
+    ),
     Block::H2("Usage"),
-    Block::Code("use coss_gpui::Avatar;"),
+    Block::Code("use coss_gpui::{Avatar, AvatarGroup};"),
     Block::Code(
         r#"Avatar::new()
     .image("https://example.com/photo.jpg")
-    .fallback(Avatar::initials("Maya Chen"))"#,
+    .fallback(Avatar::initials("Luke Tracy"))"#,
     ),
+    Block::H2("Sizing"),
+    Block::Text(
+        "Every dimension of an avatar comes from its size. It defaults to 32 px, and the font size (37.5%), the group overlap, the gap and the initials nudge are all derived from it.",
+    ),
+    Block::Code(
+        r#"Avatar::new().size(48.)
+AvatarGroup::new().size(24.)"#,
+    ),
+    Block::Preview(Preview {
+        id: "avatar-sizes",
+        width: None,
+        code: r#"for size in [16., 24., 32., 40., 48.] {
+    Avatar::new().size(size).image(photo).fallback("AV")
+}
+for size in [16., 24., 32., 40., 48.] {
+    Avatar::new().size(size).fallback("AV")
+}"#,
+        render: |_, _, _| {
+            col(16.)
+                .child(row(16.).children(
+                    SIZES.map(|size| Avatar::new().size(size).image(photo(0)).fallback("AV")),
+                ))
+                .child(row(16.).children(SIZES.map(|size| Avatar::new().size(size).fallback("AV"))))
+                .into_any_element()
+        },
+    }),
     Block::H2("API Reference"),
+    Block::H3("Avatar"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
         rows: &[
-            &["size", "f32", "32.", "Diameter in pixels (--avatar-size)"],
+            &[
+                "size",
+                "f32",
+                "32.",
+                "Diameter (--avatar-size); the text follows at 37.5%",
+            ],
+            &[
+                "radius",
+                "f32",
+                "circle",
+                "Corner radius, like className=\"rounded-md\"",
+            ],
             &[
                 "image",
-                "ImageSource",
+                "impl Into<ImageSource>",
                 "-",
-                "Photo; covers the fallback once loaded",
+                "AvatarImage: covers the fallback once loaded (object-cover)",
             ],
             &[
                 "fallback",
                 "SharedString",
                 "-",
-                "Text shown without a photo",
+                "AvatarFallback: shown without a photo, while it loads or if it fails",
+            ],
+            &[
+                "Avatar::initials",
+                "&str -> SharedString",
+                "-",
+                "First letter of the first two words",
             ],
         ],
     },
+    Block::H3("AvatarImage"),
+    Block::Text(
+        "The photo, set with `image`. GPUI loads it in the background; the fallback shows from the first frame until it is ready, like `AvatarFallback` without a `delay`.",
+    ),
+    Block::H3("AvatarFallback"),
+    Block::Text("`bg-border` circle with the initials, set with `fallback`."),
+    Block::H3("AvatarGroup"),
+    Block::Text(
+        "Lays out overlapping avatars, each one 30% over the previous with a gap of size / 16. The original cuts that gap out with `mask-image`, so it stays transparent on images and gradients; GPUI has no masks, so here the gap is a ring in the color of the surface behind the group (`surface`, `--background` by default). On a plain surface both look the same.",
+    ),
+    Block::Table {
+        head: &["Method", "Type", "Default", "Description"],
+        rows: &[
+            &[
+                "topmost",
+                "Topmost",
+                "First",
+                "Which end of the stack stays a whole circle",
+            ],
+            &["size", "f32", "32.", "Size of every avatar in the group"],
+            &["overlap", "f32", "size × 0.3", "--avatar-overlap"],
+            &["gap", "f32", "size / 16", "--avatar-gap"],
+            &["surface", "Hsla", "--background", "Color of the gap"],
+            &[
+                "avatar / count",
+                "Avatar / text",
+                "-",
+                "Adds an avatar or the AvatarGroupCount chip",
+            ],
+        ],
+    },
+    Block::H3("AvatarGroupCount"),
+    Block::Text(
+        "The \"+N\" chip that ends a group, in `--muted-foreground`: `AvatarGroup::count(\"+2\")`.",
+    ),
     Block::H2("Examples"),
-    Block::H3("Sizes"),
+    Block::H3("Fallback Only"),
     Block::Preview(Preview {
-        id: "avatar-sizes",
-        code: r#"Avatar::new().size(24.).fallback("MC")
-Avatar::new().fallback("MC")
-Avatar::new().size(40.).fallback("MC")"#,
-        render: |_, _| {
-            coss_gpui::kit::div()
-                .flex()
-                .items_center()
-                .gap(coss_gpui::kit::px(12.))
-                .child(Avatar::new().size(24.).fallback("MC"))
-                .child(Avatar::new().fallback("MC"))
-                .child(Avatar::new().size(40.).fallback("MC"))
+        id: "avatar-fallback",
+        width: None,
+        code: r#"Avatar::new().fallback("LT")"#,
+        render: |_, _, _| Avatar::new().fallback("LT").into_any_element(),
+    }),
+    Block::H3("Different Radius"),
+    Block::Preview(Preview {
+        id: "avatar-radius",
+        width: None,
+        code: r#"Avatar::new().radius(8.).image(photo).fallback("AV")
+Avatar::new().radius(14.).image(photo).fallback("AV")
+Avatar::new().image(photo).fallback("AV")"#,
+        render: |_, _, _| {
+            row(16.)
+                .child(
+                    Avatar::new()
+                        .radius(radius::MD)
+                        .image(photo(0))
+                        .fallback("AV"),
+                )
+                .child(
+                    Avatar::new()
+                        .radius(radius::XL)
+                        .image(photo(0))
+                        .fallback("AV"),
+                )
+                .child(Avatar::new().image(photo(0)).fallback("AV"))
                 .into_any_element()
         },
+    }),
+    Block::H3("Group Avatars"),
+    Block::Preview(Preview {
+        id: "avatar-group",
+        width: None,
+        code: r#"AvatarGroup::new()
+    .avatar(Avatar::new().image(frida).fallback("FK"))
+    .avatar(Avatar::new().image(nadia).fallback("NE"))
+    .avatar(Avatar::new().image(eli).fallback("EW"))
+    .count("+2")"#,
+        render: |_, _, _| group(Topmost::First),
+    }),
+    Block::H3("Last Avatar On Top"),
+    Block::Preview(Preview {
+        id: "avatar-group-last",
+        width: None,
+        code: r#"AvatarGroup::new().topmost(Topmost::Last) /* … */"#,
+        render: |_, _, _| group(Topmost::Last),
     }),
 ];

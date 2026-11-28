@@ -1,6 +1,6 @@
 //! Página Separator.
 
-use coss_gpui::kit::{IntoElement, ParentElement, Styled, div, px};
+use coss_gpui::kit::{Div, FontWeight, IntoElement, ParentElement, Styled, div, px};
 use coss_gpui::{ActiveTheme as _, Separator};
 
 use crate::page::{Block, Preview};
@@ -8,44 +8,55 @@ use crate::page::{Block, Preview};
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Separator",
-        description: "Visually or semantically separates content.",
+        description: "A separator element accessible to screen readers.",
     },
     Block::Preview(Preview {
         id: "separator-hero",
-        code: r#"div()
-    .child("coss-gpui")
-    .child(Separator::horizontal())
-    .child(
-        div()
-            .flex()
-            .child("Docs")
-            .child(Separator::vertical())
-            .child("Components"),
-    )"#,
-        render: |_, cx| {
+        width: None,
+        code: r#"div().max_w(px(288.))
+    .child(div().flex().flex_col().gap(px(4.))
+        .child(div().font_weight(FontWeight::MEDIUM).text_size(px(14.)).child("coss ui"))
+        .child(div().text_color(muted).text_size(px(14.))
+            .child("Unstyled, accessible primitives for fast product UI and design systems.")))
+    .child(Separator::horizontal().my(px(16.)))
+    .child(div().flex().items_center().gap(px(16.)).text_size(px(14.))
+        .child("Blog").child(Separator::vertical())
+        .child("Docs").child(Separator::vertical())
+        .child("Source").child(Separator::vertical())
+        .child("Releases"))"#,
+        render: |_, _, cx| {
             let muted = cx.theme().muted_foreground;
+            // `text-sm`: 14 px com linha de 20 px.
+            let sm = |this: Div| this.text_size(px(14.)).line_height(px(20.));
             div()
-                .w(px(240.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
+                .max_w(px(288.))
                 .child(
                     div()
-                        .font_weight(coss_gpui::kit::FontWeight::MEDIUM)
-                        .child("coss-gpui"),
-                )
-                .child(Separator::horizontal())
-                .child(
-                    div()
-                        .h(px(20.))
                         .flex()
-                        .gap(px(12.))
-                        .text_color(muted)
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            sm(div())
+                                .font_weight(FontWeight::MEDIUM)
+                                .child("coss ui"),
+                        )
+                        .child(sm(div()).text_color(muted).child(
+                            "Unstyled, accessible primitives for fast product UI and design systems.",
+                        )),
+                )
+                .child(Separator::horizontal().my(px(16.)))
+                .child(
+                    sm(div())
+                        .flex()
+                        .items_center()
+                        .gap(px(16.))
+                        .child("Blog")
+                        .child(Separator::vertical())
                         .child("Docs")
                         .child(Separator::vertical())
-                        .child("Components")
+                        .child("Source")
                         .child(Separator::vertical())
-                        .child("Source"),
+                        .child("Releases"),
                 )
                 .into_any_element()
         },
@@ -59,6 +70,16 @@ pub const BLOCKS: &[Block] = &[
         rows: &[
             &["horizontal / vertical", "-", "-", "Orientation of the line"],
             &["color", "Hsla", "--border", "Overrides the line color"],
+            &[
+                "style methods",
+                "-",
+                "-",
+                "Like `className`: margins (`my-4`), a fixed height (`h-4`, which stops the vertical stretch), a color with `bg`",
+            ],
         ],
     },
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "The `separator` role and `aria-orientation`: GPUI's accessibility roles have no separator.",
+    ]),
 ];
