@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "coss-gpui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "gpui-kit",
 ]
@@ -1713,8 +1713,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "604d277dd339c63d13a3016d22a84622cc7511fdfd8e88573c0709088ede3500"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#fd33a083596b1cf0b757699977bdf577c705d74c"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -1769,7 +1768,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#cf0374964dd4338f8182a8e245760873a1b6cb2d"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#fd33a083596b1cf0b757699977bdf577c705d74c"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2167,7 +2166,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#cf0374964dd4338f8182a8e245760873a1b6cb2d"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#fd33a083596b1cf0b757699977bdf577c705d74c"
 dependencies = [
  "accesskit",
  "accesskit_windows",

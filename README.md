@@ -25,14 +25,29 @@ cargo run -p coss-gpui-docs
 ```
 
 Para conferência visual sem interação: `COSS_DOCS_PAGE=Button`,
-`COSS_DOCS_ANCHOR="Icon Small Size"` e `COSS_DOCS_THEME=light|dark`.
+`COSS_DOCS_ANCHOR="Icon Small Size"`, `COSS_DOCS_THEME=light|dark` e
+`COSS_DOCS_OPEN=<id>` (abre já de início um Menu, Popover ou Tooltip da página;
+os ids estão nos arquivos de `docs/src/pages`).
+
+Para testar interações sem mouse nem teclado: `COSS_DOCS_SCRIPT` executa um
+roteiro de entrada simulada dentro da janela (`move`, `click`, `drag`, `wheel`,
+`key`, `wait`, `shot`, `focus`; ver `docs/src/script.rs`), e
+`COSS_DOCS_OFFSCREEN=1` abre a janela fora da área dos monitores, sem foco e
+sem botão na barra de tarefas. `tools/parity/run-script.ps1` junta os dois e
+captura a janela a cada `shot`:
+
+```powershell
+tools/parity/run-script.ps1 -Page Menu -Script 'click 687 472; wait 300; shot menu-open'
+```
 
 ## Paridade com o coss ui
 
 O processo de conferência está na skill `.claude/skills/coss-parity`: medir o
-site no Chrome (`tools/parity/chrome-probe.js`), capturar o app
-(`tools/parity/shot.ps1`, `sheet.ps1`) e comparar os pixels
-(`tools/parity/measure.ps1`). Diferenças entre navegador e GPUI ficam na página
+site no Chrome (`tools/parity/chrome-probe.js` e, para componentes compostos,
+`chrome-probe-tree.js`), capturar o app (`tools/parity/shot.ps1`, `sheet.ps1`)
+e comparar os pixels (`measure.ps1`, `profile.ps1` para bordas exatas e
+`inkbox.ps1` para onde o texto ou ícone começa) e testar o comportamento com
+entrada simulada (`run-script.ps1`). Diferenças entre navegador e GPUI ficam na página
 "Browser vs GPUI" da documentação.
 
 ## Fonte
@@ -50,8 +65,13 @@ fork privado [adeuan-anjos/gpui-anjos](https://github.com/adeuan-anjos/gpui-anjo
 branch `upstream` com o `gpui-pre`/`gpui-pre-windows` exatamente como
 publicados e branch `main` com as nossas correções, uma por commit (eixos
 variáveis, `opsz` em pixels, `kern` por padrão, largura de texto sem
-arredondar). O `Cargo.toml` aponta para ele com `[patch.crates-io]` e o Cargo
-baixa sozinho; não há cópia fixa no computador.
+arredondar, rolagem aninhada como no navegador, anéis de foco com o raio do
+CSS, espera configurável do substituto do `img`). O mesmo fork traz o
+`gpui-base` (as primitivas do GPUI Kit) com o cursor de texto da altura da
+fonte, campos desabilitados como no navegador e margem configurável dos
+popups. O `Cargo.toml` aponta para ele
+com `[patch.crates-io]` (`gpui-pre`, `gpui-pre-windows` e `gpui-base`) e o
+Cargo baixa sozinho; não há cópia fixa no computador.
 
 As correções no GPUI ficam só nesse fork, sem PR para o Zed (decisão de
 28/11/2026). Correções novas e atualizações do GPUI (por merge) seguem a skill
@@ -60,14 +80,18 @@ As correções no GPUI ficam só nesse fork, sem PR para o Zed (decisão de
 O Cargo só aplica `[patch]` no projeto que está sendo compilado: um app que usa
 o coss-gpui como dependência precisa copiar o mesmo bloco `[patch.crates-io]`
 para o próprio `Cargo.toml`. Sem ele, a compilação falha em
-`coss_gpui::font_variations` (o GPUI oficial não tem `FontVariations`).
+`coss_gpui::font_variations` (o GPUI oficial não tem `FontVariations`) e em
+`set_caret_height` (o `gpui-base` oficial não tem).
 
 ## Uso
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.2.0" }
 ```
+
+Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).
+Para atualizar, troque a tag e compile; o `Cargo.lock` grava o commit exato.
 
 ```rust
 use coss_gpui::kit::*;
@@ -88,10 +112,31 @@ componentes compartilham a mesma versão do GPUI.
 
 | Componente | Origem no coss | Estado |
 |---|---|---|
-| Avatar | `ui/avatar.tsx` | feito (sem `AvatarGroup`) |
-| Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href` |
+| Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback, grupo com `topmost` (folga como anel da superfície) |
+| Badge | `ui/badge.tsx` | feito: 8 variantes, 3 tamanhos, ícone, link |
+| Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
+| Chat | `chat/*.tsx` | balão, data, divisória de não lidas, entrega, "ir para o fim", texto com menções, "digitando…", layout da mensagem |
+| Group, GroupText, GroupSeparator | `ui/group.tsx` | feito: horizontal/vertical, grupos aninhados, campos com largura de conteúdo |
+| Input | `ui/input.tsx` | feito: 3 tamanhos, desabilitado, inválido, foco (sem `type="file"`) |
+| Input Group | `ui/input-group.tsx` | feito: complementos nos 4 lados, texto, botão, badge, tecla, label, textarea |
+| Kbd, KbdGroup | `ui/kbd.tsx` | feito |
+| Label | `ui/label.tsx` | feito |
+| Menu | `ui/menu.tsx` | feito: itens, ícones, atalhos, checkbox, switch, radio, rótulos, separadores, submenus, links, teclado, hover |
+| Popover | `ui/popover.tsx` | feito: clique ou hover, `tooltipStyle`, título, descrição, fechar |
+| Scroll Area | `ui/scroll-area.tsx` | feito: barras do Base UI, arrasto, clique na trilha, fade, gutter, dois eixos |
 | Separator | `ui/separator.tsx` | feito |
+| Skeleton | `ui/skeleton.tsx` | feito: brilho de 120° fixo na janela, ciclo de 2 s |
 | Spinner | `ui/spinner.tsx` | feito |
+| Switch | `ui/switch.tsx` | feito: estado próprio ou controlado, tamanho do polegar |
+| Textarea | `ui/textarea.tsx` | feito: 3 tamanhos, cresce com o texto |
+| Toggle | `ui/toggle.tsx` | feito: 2 variantes, 3 tamanhos, estado próprio ou controlado |
+| Tooltip | `ui/tooltip.tsx` | feito: atraso de 600 ms, 4 lados, vira quando não cabe |
+
+Cada página da documentação termina com "Not ported" quando algo do original
+ficou de fora. Ainda não portados e úteis para apps de mensagens: Dialog e
+Alert Dialog, Sheet, Toast, Select, Checkbox, Tabs, Empty, Collapsible,
+Number Field, o compositor (`ui/composer.tsx`) e as reações do
+chat.
 
 Ícones: [Lucide](https://lucide.dev) (ISC), os mesmos do coss, embutidos em
 `src/icons/`.

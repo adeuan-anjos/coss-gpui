@@ -1,0 +1,41 @@
+# Changelog
+
+Versões em tags do Git (`vMAJOR.MINOR.PATCH`, semver). Enquanto for 0.x, uma
+mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
+correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
+fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
+
+## v0.2.0 — 2026-11-28
+
+Primeira versão com tag.
+
+### Componentes
+
+- Novos: Badge, Chat (mensagens), Group, Input, Input Group, Kbd, Label,
+  Menu (submenus, checkbox, radio, switch, abrir no hover), Popover, Scroll
+  Area, Skeleton, Switch, Textarea (com alça de redimensionar), Toggle,
+  Tooltip.
+- Já existentes e revistos: Avatar (fallback sem espera), Button
+  (`pressed`, gatilho de menu pressionado), Separator (aceita estilos, como o
+  `className`), ícones (traço de check do coss e novos ícones Lucide).
+- Anel de foco animado como no CSS (`transition-shadow`), sem invadir os
+  vizinhos em grupos.
+- Scroll Area: rolagem suave da roda e do teclado como no Chrome; Menu e
+  Popover desbotam as bordas ao rolar (divergência intencional, ver as
+  páginas de cada um).
+
+### GPUI (fork `gpui-anjos`, commit `fd33a08`)
+
+- Rolagem aninhada sem engolir o evento; rolagem suave
+  (`smooth_wheel_scroll`, `ScrollHandle::animate_offset_to`, também na `List`).
+- Anéis como no CSS (spread cresce o raio; anel é borda oca).
+- `img`: `loading_delay`; `gpui-base`: margem dos popups.
+
+### Documentação
+
+- App `docs/` com uma página por componente, "Browser vs GPUI" e roteiros de
+  teste fora da tela (`tools/parity/run-script.ps1`).
+
+## v0.1.0
+
+Button, Avatar, Separator, Spinner e o app de documentação (sem tag).
