@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "coss-gpui"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "gpui-kit",
 ]

@@ -5,6 +5,18 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.2.5 — 2026-11-28
+
+### Scroll Area
+
+- Correção: rolando, cada quadro criava um despertador novo para esconder a
+  barra, e meio segundo depois todos redesenhavam a janela. Agora há um por
+  vez; se a rolagem continuou, o quadro dele marca o próximo. A barra aparece
+  e some como antes.
+
+Auditoria: Astra e Neon (lista de conversas do Zapzap). Sem quebra de API.
+O fork do GPUI continua em `e704cf5`.
+
 ## v0.2.4 — 2026-11-28
 
 ### Scroll Area
