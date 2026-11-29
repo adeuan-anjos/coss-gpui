@@ -966,15 +966,21 @@ impl Element for Overlay {
             if bars.animating(now) {
                 window.request_animation_frame();
             } else if let Some(end) = bars.scrolling_until(now)
-                && bars.wake_at != Some(end)
+                && bars.wake_at.is_none()
             {
                 // Parado no meio do "rolando": acorda uma vez quando ele termina,
-                // em vez de pedir quadros o tempo todo.
+                // em vez de pedir quadros o tempo todo. Um despertador por vez:
+                // rolando, o fim muda a cada quadro, e um despertador novo a
+                // cada quadro redesenhava a janela dezenas de vezes depois.
+                // Se a rolagem continuou, o quadro do despertador marca o
+                // próximo.
                 bars.wake_at = Some(end);
                 let wait = end.saturating_duration_since(now);
+                let state = self.bars.clone();
                 window
                     .spawn(cx, async move |cx| {
                         cx.background_executor().timer(wait).await;
+                        state.borrow_mut().wake_at = None;
                         cx.update(|window, _| window.refresh()).ok();
                     })
                     .detach();
