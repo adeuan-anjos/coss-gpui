@@ -70,7 +70,8 @@ CSS, espera configurável do substituto do `img`). O mesmo fork traz o
 `gpui-base` (as primitivas do GPUI Kit) com o cursor de texto da altura da
 fonte, campos desabilitados como no navegador e margem configurável dos
 popups. O `Cargo.toml` aponta para ele
-com `[patch.crates-io]` (`gpui-pre`, `gpui-pre-windows` e `gpui-base`) e o
+com `[patch.crates-io]` (`gpui-pre`, `gpui-pre-windows`, `gpui-pre-apple`,
+`gpui-pre-wgpu` e `gpui-base`) e o
 Cargo baixa sozinho; não há cópia fixa no computador.
 
 As correções no GPUI ficam só nesse fork, sem PR para o Zed (decisão de
@@ -87,7 +88,7 @@ para o próprio `Cargo.toml`. Sem ele, a compilação falha em
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.2.5" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.3.0" }
 ```
 
 Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).

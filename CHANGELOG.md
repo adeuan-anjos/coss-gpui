@@ -5,6 +5,64 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.3.0 — 2026-11-29
+
+Quebra de API no chat e no Skeleton (o Zapzap não usa nenhum dos dois). O fork
+do GPUI passa para `5f84fc8` (correções 18 a 27) e o `[patch.crates-io]` de
+quem usa o coss-gpui ganha `gpui-pre-apple` e `gpui-pre-wgpu` (Metal e WGSL
+com a sombra recortada; sem eles, o macOS e o Linux usam os shaders
+originais).
+
+### Quebras de API
+
+- **Chat**: o antigo `src/chat.rs` virou o módulo `chat/`, convertido do
+  `registry/default/chat/*.tsx` do coss. `ChatMessage::new(align)` passou a
+  `ChatMessage::new(id, side)` (`ChatSide::Incoming`/`Outgoing`);
+  `ChatBubble`, `ChatBubbleVariant`, `chat_bubble_reactions` e
+  `ChatMessage::bubble/footer` deram lugar a `ChatMessageBubble`,
+  `ChatReactionChip` e `ChatMessageLayout`/`Header`/`Content`/`Avatar`;
+  `ChatDeliveryIndicator`, `ChatJumpToLatestButton`, `ChatTypingIndicator`,
+  `ChatDatePill` e `ChatUnreadDivider` mudaram de construtor. Veja a página
+  Chat da documentação.
+- **Skeleton**: `surface(Hsla)` saiu. O brilho é desenhado em duas camadas
+  recortadas, sem cobrir o bloco com uma cor opaca, então não depende mais do
+  fundo. Novos: `animate(bool)` (`animate-none`), `highlight(Hsla)`
+  (`--skeleton-highlight`) e filhos (`ParentElement`).
+
+### Novos
+
+- **Drawer** (`drawer.tsx`): modal com foco preso, quatro lados, variantes
+  default/straight/inset, gavetas aninhadas, fundo desfocado; página com todos
+  os exemplos. O ChatDemo completo abre numa gaveta pelos botões da página
+  Chat.
+- **Toast** (`ToastManager`, `ToastViewport`, `ToastOptions`): canto inferior
+  direito, pilha que expande no hover, 5 s pausando no hover, limite de 3.
+- **Chat**: conversa, mensagens, reações e seletor, resposta em foco
+  (`ChatReplyPreview`), datas grudadas (`Sticky`), estados (vazio,
+  carregando, barra de status), membros, compositor com menções.
+- `Sticky` (o `position: sticky`), `clock` (relógio das animações em loop,
+  congelável pelas ferramentas de teste).
+
+### Correções
+
+- Barra de ações da mensagem só com o foco do teclado dentro dela
+  (`has-focus-visible`).
+- Popover: `data-pressed` no gatilho aberto por clique; com `open_on_hover`,
+  apertar o gatilho não fecha e o clique só fixa (`stickIfOpen`); o gatilho de
+  um popover aberto por clique fecha sem reabrir (fork).
+- Tooltip e lista de quem reagiu abrem com o foco do teclado; Badge `sm` herda
+  a altura de linha; anel `ring-inset` na conversa (`ScrollArea::focus_ring`).
+- Cal Sans 2.010 (a do coss.com).
+- GPUI (fork): sombras com o desvio padrão do CSS e recortadas para fora da
+  caixa; emojis COLRv1 (Windows 11); `backdrop-filter: blur()` (só Windows);
+  largura de texto exata e espaço do fim da linha fora do alinhamento.
+
+Comparação de pixels contra coss.com/ui/chat (`tools/parity/inkdiff.mjs`,
+agora paralela, com quadros de animação, detalhe fraco e segundo clique):
+203 achados no escuro e 321 no claro, de 732 na noite anterior. Restam o
+Toast preso ao canto da janela, 1 px no fim da rolagem da aba Reconnecting e
+o crescimento da mensagem longa na máscara da comparação.
+
 ## v0.2.5 — 2026-11-28
 
 ### Scroll Area
