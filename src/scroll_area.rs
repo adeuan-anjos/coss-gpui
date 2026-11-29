@@ -22,8 +22,15 @@
 //!   por cima do conteúdo. Numa superfície lisa o resultado é o mesmo.
 //! - O conteúdo é recortado num retângulo; o CSS recorta no canto arredondado
 //!   (`rounded-[inherit]`).
+//!
+//! [`ScrollArea::virtualized`] **não existe no coss** (extensão do
+//! coss-gpui): no navegador, mil linhas num `overflow-y-auto` custam pouco; no
+//! GPUI, cada filho é montado e medido a cada quadro. Na lista virtual, a
+//! viewport é o `uniform_list` do GPUI, que só monta as linhas visíveis (todas
+//! da mesma altura), com as mesmas barras, roda e teclado da área comum.
 
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -31,10 +38,11 @@ use crate::kit::base::{StyledExt as _, TestSupportExt as _};
 use crate::kit::{
     AnyElement, App, Bounds, DispatchPhase, Element, ElementId, FocusHandle, GlobalElementId,
     Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement, KeyBinding,
-    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    Point, Position, RenderOnce, ScrollAnimationKind, ScrollHandle,
-    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window, div, fill,
-    linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, relative, size,
+    LayoutId, ListSizingBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Position, RenderOnce, ScrollAnimationKind, ScrollHandle,
+    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, UniformListScrollHandle,
+    Window, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
+    relative, size, uniform_list,
 };
 use crate::style::ease;
 use crate::theme::{ActiveTheme, with_alpha};
@@ -263,8 +271,17 @@ impl BarState {
 /// Estado guardado entre quadros.
 struct ScrollAreaState {
     handle: ScrollHandle,
+    list: UniformListScrollHandle,
     bars: Rc<RefCell<BarState>>,
     focus: FocusHandle,
+}
+
+type RenderRange = Rc<dyn Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement>>;
+
+/// As linhas de [`ScrollArea::virtualized`].
+struct VirtualList {
+    count: usize,
+    render: RenderRange,
 }
 
 #[derive(IntoElement)]
@@ -273,6 +290,8 @@ pub struct ScrollArea {
     style: StyleRefinement,
     children: Vec<AnyElement>,
     handle: Option<ScrollHandle>,
+    virtual_list: Option<VirtualList>,
+    list_handle: Option<UniformListScrollHandle>,
     scroll_fade: bool,
     scrollbar_gutter: bool,
     fill: bool,
@@ -291,6 +310,8 @@ impl ScrollArea {
             style: StyleRefinement::default(),
             children: Vec::new(),
             handle: None,
+            virtual_list: None,
+            list_handle: None,
             scroll_fade: false,
             scrollbar_gutter: false,
             fill: false,
@@ -371,6 +392,126 @@ impl ScrollArea {
         self.content_padding = padding;
         self
     }
+
+    /// Extensão (não existe no coss): lista virtual de `item_count` linhas da
+    /// mesma altura. `render` recebe só o intervalo visível (mais o primeiro
+    /// item, que o GPUI monta para medir a altura) e devolve uma linha por
+    /// índice, na ordem. Todas as linhas com a mesma altura, maior que zero.
+    /// Rola só na vertical; os filhos de `child` e o [`Self::track_scroll`]
+    /// são ignorados (use [`Self::track_list_scroll`]).
+    pub fn virtualized<R: IntoElement>(
+        mut self,
+        item_count: usize,
+        render: impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<R> + 'static,
+    ) -> Self {
+        self.virtual_list = Some(VirtualList {
+            count: item_count,
+            render: Rc::new(move |range, window, cx| {
+                render(range, window, cx)
+                    .into_iter()
+                    .map(IntoElement::into_any_element)
+                    .collect()
+            }),
+        });
+        self
+    }
+
+    /// Com [`Self::virtualized`]: usa um `UniformListScrollHandle` da
+    /// aplicação, para ler a posição ou levar uma linha à vista
+    /// (`scroll_to_item`). Ocupa o lugar de [`Self::track_scroll`].
+    pub fn track_list_scroll(mut self, handle: &UniformListScrollHandle) -> Self {
+        self.list_handle = Some(handle.clone());
+        self
+    }
+}
+
+/// Tab, anel de foco e as teclas de rolagem do Chrome numa viewport com
+/// rolagem (`tabIndex=0` do Base UI).
+fn scroll_keys<E: InteractiveElement + Styled>(
+    this: E,
+    handle: &ScrollHandle,
+    focus: &FocusHandle,
+    theme: &crate::theme::Theme,
+    radius: Pixels,
+) -> E {
+    let ring = crate::style::focus_ring(theme);
+    let step = |dx: f32, dy: f32| {
+        let handle = handle.clone();
+        move |window: &mut Window, cx: &mut App| {
+            scroll_by(&handle, point(px(dx), px(dy)), window, cx)
+        }
+    };
+    let page = |sign: f32| {
+        let handle = handle.clone();
+        move |window: &mut Window, cx: &mut App| {
+            let height = handle.bounds().size.height;
+            scroll_by(
+                &handle,
+                point(px(0.), height * PAGE_FRACTION * sign),
+                window,
+                cx,
+            )
+        }
+    };
+    let (up, down) = (step(0., -LINE_STEP), step(0., LINE_STEP));
+    let (left, right) = (step(-LINE_STEP, 0.), step(LINE_STEP, 0.));
+    let page_up = Rc::new(page(-1.));
+    let page_down = Rc::new(page(1.));
+    let (space_up, space_down) = (page_up.clone(), page_down.clone());
+    let (space_focus_up, space_focus_down) = (focus.clone(), focus.clone());
+    let (start, end) = (handle.clone(), handle.clone());
+    // Home e End: até a borda, com a mesma animação do teclado.
+    let to_edge = |handle: &ScrollHandle, y: Pixels, window: &mut Window, cx: &mut App| {
+        let target = handle.target_offset();
+        animate_to(handle, point(target.x, y), window, cx)
+    };
+    this.track_focus(&focus.clone().tab_stop(true))
+        .key_context(CONTEXT)
+        .rounded(radius)
+        .focus_visible(move |s| s.shadow(ring))
+        .on_action(move |_: &ScrollLineUp, window, cx| {
+            let moved = up(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollLineDown, window, cx| {
+            let moved = down(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollLineLeft, window, cx| {
+            let moved = left(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollLineRight, window, cx| {
+            let moved = right(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollPageUp, window, cx| {
+            let moved = page_up(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollPageDown, window, cx| {
+            let moved = page_down(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &SpacePageUp, window, cx| {
+            let own = space_focus_up.is_focused(window);
+            let moved = own && space_up(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &SpacePageDown, window, cx| {
+            let own = space_focus_down.is_focused(window);
+            let moved = own && space_down(window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollToStart, window, cx| {
+            let moved = to_edge(&start, px(0.), window, cx);
+            scroll_key(moved, cx)
+        })
+        .on_action(move |_: &ScrollToEnd, window, cx| {
+            let bottom = -end.max_offset().y;
+            let moved = to_edge(&end, bottom, window, cx);
+            scroll_key(moved, cx)
+        })
 }
 
 impl Styled for ScrollArea {
@@ -386,25 +527,39 @@ impl ParentElement for ScrollArea {
 }
 
 impl RenderOnce for ScrollArea {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let handle_offset = self
-            .handle
-            .as_ref()
-            .map(ScrollHandle::offset)
-            .unwrap_or_default();
+        let virtual_list = self.virtual_list.is_some();
+        let handle_offset = if virtual_list {
+            self.list_handle
+                .as_ref()
+                .map(|list| list.0.borrow().base_handle.offset())
+        } else {
+            self.handle.as_ref().map(ScrollHandle::offset)
+        }
+        .unwrap_or_default();
         let state = window.use_keyed_state((self.id.clone(), "scroll-area"), cx, |_, cx| {
             ScrollAreaState {
                 handle: ScrollHandle::new(),
+                list: UniformListScrollHandle::new(),
                 bars: Rc::new(RefCell::new(BarState::new(handle_offset))),
                 focus: cx.focus_handle(),
             }
         });
         let focus = state.read(cx).focus.clone();
-        let handle = self
-            .handle
-            .clone()
-            .unwrap_or_else(|| state.read(cx).handle.clone());
+        // Na lista virtual, a posição é a do `UniformListScrollHandle`.
+        let list_handle = virtual_list.then(|| {
+            self.list_handle
+                .clone()
+                .unwrap_or_else(|| state.read(cx).list.clone())
+        });
+        let handle = match &list_handle {
+            Some(list) => list.0.borrow().base_handle.clone(),
+            None => self
+                .handle
+                .clone()
+                .unwrap_or_else(|| state.read(cx).handle.clone()),
+        };
         let bars = state.read(cx).bars.clone();
         // Medido no quadro anterior: o `data-has-overflow-*` do Base UI.
         let max = handle.max_offset();
@@ -424,10 +579,54 @@ impl RenderOnce for ScrollArea {
             .map(|w| w.to_pixels(window.rem_size()))
             .unwrap_or(px(0.));
 
+        let padding = px(self.content_padding);
+        // Com rolagem, a área entra na ordem do Tab e rola pelo teclado
+        // (`tabIndex=0` do Base UI), com o anel de foco do original. Numa
+        // lista (menus), quem cuida do teclado é o dono da lista.
+        let keys = (overflow_x || overflow_y) && !self.list;
+
+        if let Some(list) = self.virtual_list.take() {
+            let list_handle = list_handle.unwrap_or_default();
+            let render = list.render;
+            let mut viewport = uniform_list(
+                (self.id.clone(), "viewport"),
+                list.count,
+                move |range, window, cx| render(range, window, cx),
+            )
+            .track_scroll(&list_handle)
+            .map(|this| match self.max_height {
+                // Acompanha a altura das linhas (`Infer`) até o limite; no
+                // modo padrão a lista não tem altura própria e sumiria.
+                Some(max) => this
+                    .with_sizing_behavior(ListSizingBehavior::Infer)
+                    .w_full()
+                    .max_h(px(max)),
+                None => this.size_full(),
+            })
+            // Depois dos métodos próprios da lista: com `test-support`, o
+            // embrulho só expõe os traços de estilo e interação.
+            .test_support()
+            .p(padding)
+            .when(gutter && overflow_y, |this| this.pr(padding + px(GUTTER)));
+            // A roda anima como a da área comum (o `smooth_wheel_scroll` do
+            // div, que a lista não expõe como método).
+            viewport.style().smooth_wheel_scroll = Some(true);
+            let viewport = viewport.when(keys, |this| {
+                scroll_keys(this, &handle, &focus, &theme, radius)
+            });
+            return self.root(
+                viewport.into_any_element(),
+                handle,
+                bars,
+                &theme,
+                radius,
+                border,
+            );
+        }
+
         // O conteúdo cresce até a largura da área e não encolhe abaixo da
         // largura mínima dos filhos, como o `min-width: 0` do original com
         // filhos que transbordam.
-        let padding = px(self.content_padding);
         let viewport = div()
             .id((self.id.clone(), "viewport"))
             .test_support()
@@ -441,90 +640,10 @@ impl RenderOnce for ScrollArea {
             .smooth_wheel_scroll()
             .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
             .when(gutter && overflow_x, |this| this.pb(px(GUTTER)))
-            // Com rolagem, a área entra na ordem do Tab e rola pelo teclado
-            // (`tabIndex=0` do Base UI), com o anel de foco do original. Numa
-            // lista (menus), quem cuida do teclado é o dono da lista.
-            .when((overflow_x || overflow_y) && !self.list, |this| {
-                let ring = crate::style::focus_ring(&theme);
-                let step = |dx: f32, dy: f32| {
-                    let handle = handle.clone();
-                    move |window: &mut Window, cx: &mut App| {
-                        scroll_by(&handle, point(px(dx), px(dy)), window, cx)
-                    }
-                };
-                let page = |sign: f32| {
-                    let handle = handle.clone();
-                    move |window: &mut Window, cx: &mut App| {
-                        let height = handle.bounds().size.height;
-                        scroll_by(
-                            &handle,
-                            point(px(0.), height * PAGE_FRACTION * sign),
-                            window,
-                            cx,
-                        )
-                    }
-                };
-                let (up, down) = (step(0., -LINE_STEP), step(0., LINE_STEP));
-                let (left, right) = (step(-LINE_STEP, 0.), step(LINE_STEP, 0.));
-                let page_up = Rc::new(page(-1.));
-                let page_down = Rc::new(page(1.));
-                let (space_up, space_down) = (page_up.clone(), page_down.clone());
-                let (space_focus_up, space_focus_down) = (focus.clone(), focus.clone());
-                let (start, end) = (handle.clone(), handle.clone());
-                // Home e End: até a borda, com a mesma animação do teclado.
-                let to_edge =
-                    |handle: &ScrollHandle, y: Pixels, window: &mut Window, cx: &mut App| {
-                        let target = handle.target_offset();
-                        animate_to(handle, point(target.x, y), window, cx)
-                    };
-                this.track_focus(&focus.clone().tab_stop(true))
-                    .key_context(CONTEXT)
-                    .rounded(radius)
-                    .focus_visible(move |s| s.shadow(ring))
-                    .on_action(move |_: &ScrollLineUp, window, cx| {
-                        let moved = up(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollLineDown, window, cx| {
-                        let moved = down(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollLineLeft, window, cx| {
-                        let moved = left(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollLineRight, window, cx| {
-                        let moved = right(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollPageUp, window, cx| {
-                        let moved = page_up(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollPageDown, window, cx| {
-                        let moved = page_down(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &SpacePageUp, window, cx| {
-                        let own = space_focus_up.is_focused(window);
-                        let moved = own && space_up(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &SpacePageDown, window, cx| {
-                        let own = space_focus_down.is_focused(window);
-                        let moved = own && space_down(window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollToStart, window, cx| {
-                        let moved = to_edge(&start, px(0.), window, cx);
-                        scroll_key(moved, cx)
-                    })
-                    .on_action(move |_: &ScrollToEnd, window, cx| {
-                        let bottom = -end.max_offset().y;
-                        let moved = to_edge(&end, bottom, window, cx);
-                        scroll_key(moved, cx)
-                    })
+            .when(keys, |this| {
+                scroll_keys(this, &handle, &focus, &theme, radius)
             });
+        let children = std::mem::take(&mut self.children);
         let viewport = if self.list {
             // Layout de bloco: numa coluna flex que transborda, linhas de 1 px
             // (separadores) encolheriam até sumir.
@@ -535,7 +654,8 @@ impl RenderOnce for ScrollArea {
                 // fica no conteúdo e o gutter na viewport).
                 .when(gutter && overflow_y, |this| this.pr(padding + px(GUTTER)))
                 .when(gutter && overflow_x, |this| this.pb(padding + px(GUTTER)))
-                .children(self.children)
+                .children(children)
+                .into_any_element()
         } else {
             let vertical = self.vertical;
             let content = div()
@@ -551,15 +671,32 @@ impl RenderOnce for ScrollArea {
                     this.flex_shrink_0()
                 })
                 .when(self.fill, |this| this.min_h_full())
-                .children(self.children);
+                .children(children);
             viewport
                 .flex()
                 .items_start()
                 .when(vertical, |this| this.overflow_y_scroll())
                 .when(!vertical, |this| this.overflow_scroll())
                 .child(content)
+                .into_any_element()
         };
+        self.root(viewport, handle, bars, &theme, radius, border)
+    }
+}
 
+impl ScrollArea {
+    /// A raiz: a viewport e, por cima, as barras e o desbotado.
+    fn root(
+        self,
+        viewport: AnyElement,
+        handle: ScrollHandle,
+        bars: Rc<RefCell<BarState>>,
+        theme: &crate::theme::Theme,
+        radius: Pixels,
+        border: Pixels,
+    ) -> AnyElement {
+        // Os eixos com rolagem deste quadro (gutter, Tab e teclado).
+        let max = handle.max_offset();
         div()
             .id(self.id)
             .relative()
@@ -571,7 +708,7 @@ impl RenderOnce for ScrollArea {
             .refine_style(&self.style)
             .child(viewport)
             .child(Overlay {
-                overflow: (overflow_x, overflow_y),
+                overflow: (max.x > px(0.5), max.y > px(0.5)),
                 handle,
                 bars,
                 thumb: with_alpha(theme.foreground, 0.2),
@@ -580,6 +717,7 @@ impl RenderOnce for ScrollArea {
                     .then(|| self.surface.unwrap_or(theme.background)),
                 radius: (radius - border).max(px(0.)),
             })
+            .into_any_element()
     }
 }
 
@@ -741,12 +879,13 @@ impl Element for Overlay {
         let now = Instant::now();
         // O gutter, o Tab e o teclado foram decididos com a rolagem do quadro
         // anterior; se ela mudou (primeira medida, conteúdo ou janela
-        // mudaram), desenha de novo.
+        // mudaram), desenha de novo. Durante a pintura o `refresh` não faz
+        // nada; o próximo quadro é pedido com `request_animation_frame`.
         {
             let (x, y) = self.overflow;
             let max = self.handle.max_offset();
             if (max.x > px(0.5)) != x || (max.y > px(0.5)) != y {
-                window.refresh();
+                window.request_animation_frame();
             }
         }
         let handle = self.handle.clone();
