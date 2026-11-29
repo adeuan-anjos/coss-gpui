@@ -79,12 +79,15 @@ const COSS_UI: &[&str] = &[
 
 /// Infraestrutura compartilhada (não é componente).
 const SHARED: &[&str] = &[
+    "clock",
     "composite",
     "field",
     "hover_group",
     "icon",
     "lib",
     "popup",
+    // O `position: sticky` do CSS (`sticky top-4` da pílula de data do chat).
+    "sticky",
     "style",
     "theme",
 ];
@@ -158,6 +161,22 @@ fn every_module_declares_its_origin() {
             ));
         }
     }
+    // A família do chat: um módulo por arquivo de `registry/default/chat/`,
+    // cada um citando o seu `.tsx`.
+    for entry in fs::read_dir(root.join("src/chat")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_string_lossy().to_string();
+        if name == "mod" {
+            continue;
+        }
+        let doc = module_doc(&fs::read_to_string(&path).unwrap());
+        let file = name.replace('_', "-");
+        if !doc.contains(&format!("apps/ui/registry/default/chat/{file}.tsx")) {
+            problems.push(format!(
+                "src/chat/{name}.rs não cita `apps/ui/registry/default/chat/{file}.tsx`"
+            ));
+        }
+    }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -199,16 +218,23 @@ fn extension_pages_say_so() {
     }
 }
 
+/// Todos os módulos de `src/` e da família `src/chat/` (o nome dos do chat
+/// leva o prefixo `chat/`).
 fn sources() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for entry in fs::read_dir(root.join("src")).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|ext| ext != "rs") {
-            continue;
+    for (dir, prefix) in [("src", ""), ("src/chat", "chat/")] {
+        for entry in fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "rs") {
+                continue;
+            }
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            files.push((
+                format!("{prefix}{name}"),
+                fs::read_to_string(&path).unwrap(),
+            ));
         }
-        let name = path.file_stem().unwrap().to_string_lossy().to_string();
-        files.push((name, fs::read_to_string(&path).unwrap()));
     }
     files
 }
@@ -333,6 +359,77 @@ fn hover_needs_id() {
                 && !lines[start..=ix].iter().any(|line| line.contains(".id("))
             {
                 problems.push(format!("src/{name}.rs:{}: hover sem id", ix + 1));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Ícone dentro de `Button` entra por `Button::icon`/`icon_sized`: só assim
+/// ganha os 80% de opacidade e o tamanho do botão
+/// (`[&_svg:not([class*='opacity-'])]:opacity-80`). Um `Icon` solto como filho
+/// do botão saía claro demais (achado da comparação de pixels de 29/11/2026
+/// no seletor de reação e no botão de enviar do chat).
+#[test]
+fn icons_in_buttons_use_button_icon() {
+    let mut problems = Vec::new();
+    for (name, source) in sources() {
+        let lines: Vec<&str> = source.lines().collect();
+        for (ix, line) in lines.iter().enumerate() {
+            // `.child(Icon::new(` na mesma linha ou com o ícone na linha de baixo.
+            let previous = ix.checked_sub(1).map_or("", |p| lines[p]);
+            let as_child = line.contains(".child(") || previous.trim_end().ends_with(".child(");
+            if !(as_child && line.contains("Icon::new(")) {
+                continue;
+            }
+            // Volta pela cadeia até o começo: `Button::new(` sem `;`, `div()`
+            // ou outro elemento no meio.
+            for back in (ix.saturating_sub(12)..ix).rev() {
+                let previous = lines[back];
+                if previous.trim_end().ends_with(';')
+                    || previous.contains("div()")
+                    || previous.contains("Icon::new(")
+                {
+                    break;
+                }
+                if previous.contains("Button::new(") {
+                    problems.push(format!(
+                        "{name}.rs:{}: ícone solto num Button; use Button::icon/icon_sized",
+                        ix + 1
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/pages");
+    for entry in fs::read_dir(docs).unwrap() {
+        let path = entry.unwrap().path();
+        let source = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = source.lines().collect();
+        for (ix, line) in lines.iter().enumerate() {
+            // `.child(Icon::new(` na mesma linha ou com o ícone na linha de baixo.
+            let previous = ix.checked_sub(1).map_or("", |p| lines[p]);
+            let as_child = line.contains(".child(") || previous.trim_end().ends_with(".child(");
+            if !(as_child && line.contains("Icon::new(")) {
+                continue;
+            }
+            for back in (ix.saturating_sub(12)..ix).rev() {
+                let previous = lines[back];
+                if previous.trim_end().ends_with(';')
+                    || previous.contains("div()")
+                    || previous.contains("Icon::new(")
+                {
+                    break;
+                }
+                if previous.contains("Button::new(") {
+                    problems.push(format!(
+                        "{}:{}: ícone solto num Button; use Button::icon/icon_sized",
+                        path.display(),
+                        ix + 1
+                    ));
+                    break;
+                }
             }
         }
     }

@@ -88,6 +88,76 @@ recriar componentes olhando o site em vez de converter o código:
     vezes) reprova. Não afrouxe as listas para passar: mova a peça para o
     componente portado dono dela.
 
+13. **Gates genéricos (decisão do usuário de 28/11/2026).** Um gate pega o
+    *padrão* do erro, nunca um caso ("um gate só para emoji deixa o mesmo bug
+    voltar em outra coisa"). Os quatro, depois do chip ❤️ 1 desalinhado, do
+    emoji fora do centro no seletor e do `me-0` esquecido no compositor:
+
+    | Padrão do erro | Gate | Onde |
+    |---|---|---|
+    | a caixa bate, mas o desenho dentro dela está fora do lugar | comparação de pixels: cada mancha (letra, ícone, emoji, borda) do original procurada no nosso, ±16 px, nos dois eixos; aceite 0,5 px lógico | `node tools/parity/inkdiff.mjs <página>` |
+    | uma classe do original não virou código | toda classe de todo `.tsx` citado (componente, demo, página, particle) escrita no `.rs` que o cita ou já convertida; peças importadas portadas ou no "Not ported"; todo particle do `.mdx` portado | `cargo test --test classes` |
+    | estilo que o original não tem (o `font_family(EMOJI_FONT)`) | toda medida literal e troca de fonte sai de uma classe citada ou leva `// gpui: <motivo>` | `cargo test --test classes` (`extra_styles_are_declared`) |
+    | medir só o que se escolheu | o `inkdiff` lista sozinho todos os alvos de interação do trecho (interativos e com `hover:`/`group/`) e compara repouso, hover, foco do teclado e botão apertado de cada um, clique dos que abrem algo ou recebem foco e o hover do que o clique revelou; captura 96 px em volta do trecho (popups que abrem para fora) | `tools/parity/regions.mjs` |
+
+    - As classes vêm de `tools/parity/coss-manifest.txt` (só nomes de classe e
+      caminhos), gerado por `tools/parity/fetch-coss.ps1` num commit fixo.
+      Atualizar o coss = rodar o script e tratar o que a trava acusar.
+    - Classe com conversão mecânica (espaçamento, tamanho, texto, peso, raio,
+      opacidade, cor) precisa estar **no código**: o método convertido
+      (`.gap(px(4.))`) ou a classe anotada na própria linha do valor
+      (`12. // pt-3`, ou o comentário logo acima, onde o rustfmt o põe). Nome
+      de classe num comentário solto não conta.
+    - Classe com variante (`hover:`, `in-[...]:`) ou valor arbitrário vai escrita
+      igual no registro de conversão do módulo. **O registro diz a verdade**: o
+      que falta é "**a fazer**" ou "Not ported"/"sem efeito" (escrito no
+      trecho que diz isso), nunca uma descrição do que não existe.
+    - As listas `PENDING_*` de `tests/classes.rs` guardam a dívida dos
+      componentes portados antes da trava, **com a quantidade por arquivo**: a
+      trava falha se ela crescer (regressão nova) ou cair (atualize o número).
+      Não acrescente entradas para fazer passar.
+    - Cada página com exemplos tem os trechos em `regions.mjs` (seletor do
+      site e o id de `script::measured` do nosso lado). O site é medido num
+      Edge sem janela (`cdp.mjs`), a 1440 × 900, com movimento reduzido; a
+      documentação também (`COSS_DOCS_REDUCE_MOTION`). O relatório agrupa
+      blocos deslocados juntos e mostra o que está fora do lugar em relação às
+      vizinhas; nos estados, só o que é novo em relação ao repouso.
+    - Um achado do gate se corrige na peça portada que o causa, nunca
+      afrouxando a tolerância.
+    - **Superfícies (29/11/2026):** além da tinta, o gate compara a cor média
+      de blocos lisos (sem tinta nos dois lados); um skeleton que some contra o
+      fundo, uma sombra ou um fundo errado viram "superfície diferente".
+    - **Detalhe fraco (29/11/2026):** a tinta só vê saltos de 16 níveis e a
+      superfície, médias de blocos de 8×8; uma linha de 1 px ou um canto com
+      outro raio, de contraste baixo, passava pelos dois. O gate também
+      agrupa pixels lisos que diferem em 4 níveis ou mais (24 px físicos no
+      mínimo) e acusa "detalhe fraco".
+    - **Animações em loop (29/11/2026):** com movimento reduzido, um quadro
+      no meio do ciclo nunca era comparado (o brilho do Skeleton trocava os
+      cantos do bloco e o gate não via). Todo trecho com animação CSS infinita
+      ganha 8 quadros (`frame-N`) com o movimento ligado: no Edge, a animação
+      pausada no instante (`currentTime`); na documentação, `clock MS` congela
+      o relógio das animações em loop. Toda animação em loop do coss-gpui lê
+      o tempo de `coss_gpui::clock::now()`, nunca de `Instant::now()` nem do
+      `with_animation` do GPUI, senão o quadro não bate. Animação feita em
+      JavaScript no site (que o Edge não pausa) vira "animação sem controle".
+    - **Segundo clique (29/11/2026):** todo alvo que abre algo ganha
+      `press-N-again` (dois cliques). O seletor de reação fechava e abria de
+      novo no segundo clique, e um clique só por alvo nunca via isso.
+    - **Como roda (29/11/2026):** `node tools/parity/inkdiff.mjs chat --jobs 12`
+      (`--region`, `--state REGEX`, `--rest-only`). Cada trabalhador é um Edge
+      sem janela e uma janela da documentação **camuflada** (`GPUI_WINDOWS_CLOAKED`,
+      nunca aparece na tela) que grava as próprias capturas
+      (`render_to_image`) e volta ao estado de abertura com `reset` a cada
+      estado (`docs-server.mjs`); a comparação roda num `worker_thread` por
+      núcleo. O chat inteiro leva ~3 min. Toda volta do `reset` é conferida
+      contra o repouso, pixel a pixel (achado "**reset**"). No Edge, o resto da
+      página fora do cartão do exemplo fica `visibility: hidden` (vizinhos que
+      esticam não viram achado). Foco do teclado: uma tecla e `focus()` no
+      Edge; `key shift; focus X Y` (sem clicar) na documentação. Todo estado
+      espera 900 ms (o maior atraso de popup, 600 ms). Nada de console visível:
+      processos filhos com `windowsHide` e o `powershell.exe` do sistema.
+
 Para revisar vários componentes de uma vez, mande agentes só de leitura
 comparar `.tsx` + particles com o `.rs` e a página (achados com arquivo:linha
 e a classe original), e confira cada achado antes de corrigir.
@@ -138,6 +208,13 @@ Bugs que passaram por portes revisados; confira cada um antes de entregar.
   aviso que nasce no `render` vai por `window.defer`.
 - **Fundo translúcido sobre superfície opaca:** o hover de um painel opaco é
   `theme::over(destaque, fundo)`, não o destaque translúcido no lugar.
+- **`has-focus-visible:` vale para o foco dentro daquele elemento**, não do
+  grupo em volta: a barra de ações da mensagem só aparece com o foco do
+  teclado nela, não num chip de reação da mesma mensagem
+  (`popup::focus_visible_within` no próprio elemento).
+- **Gatilho de Popover aberto por clique tem `data-pressed`** (Base UI,
+  `isPressOpenedByTrigger`); aberto por hover, só `data-popup-open`. O
+  `Popover` e o `Menu` põem o botão do gatilho pressionado (`PressedScope`).
 - **`with_alpha(x, x.a * f)` aplica a opacidade duas vezes** (trava
   `no_double_alpha`).
 - **Acessibilidade de linhas:** nome completo na linha (nome, prévia,
@@ -293,6 +370,9 @@ comentário do código. Já resolvidas:
 - **Outras sombras externas sob fundo translúcido** (com desfoque ou
   deslocamento): o GPUI ainda pinta a forma inteira por baixo do elemento. O
   reflexo de 1 px é a borda de um filho absoluto (`style::edge_highlight`).
+- **Desfoque de sombra**: o GPUI usava o raio de desfoque como desvio padrão
+  (o dobro do CSS); o fork usa metade, como o navegador. Use os valores do
+  CSS direto no `blur_radius`.
 - **Popups que não cabem**: o posicionador do `gpui-base` só empurra para
   dentro da janela; `popup::Flip` vira o lado e limita a altura como o Base UI
   (`collisionPadding` 5 px, `--available-height`).

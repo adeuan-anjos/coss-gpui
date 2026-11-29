@@ -9,8 +9,14 @@ pub use gpui_kit as kit;
 pub mod avatar;
 pub mod badge;
 pub mod button;
+pub mod card;
 pub mod chat;
+pub mod clock;
+pub mod collapsible;
+pub mod composer;
 mod composite;
+pub mod drawer;
+pub mod empty;
 mod field;
 pub mod frame;
 pub mod group;
@@ -30,22 +36,42 @@ pub mod separator;
 pub mod sidebar;
 pub mod skeleton;
 pub mod spinner;
+pub mod sticky;
 pub mod style;
 pub mod switch;
+pub mod tabs;
 pub mod textarea;
 pub mod theme;
+pub mod toast;
 pub mod toggle;
 pub mod toggle_group;
+pub mod toolbar;
 pub mod tooltip;
 
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
-pub use chat::{
-    ChatAlign, ChatBubble, ChatBubbleVariant, ChatDatePill, ChatDeliveryIndicator,
-    ChatJumpToLatestButton, ChatMessage, ChatMessageText, ChatTypingIndicator, ChatUnreadDivider,
-    DeliveryStatus,
+pub use card::{
+    Card, CardAction, CardDescription, CardFooter, CardFrame, CardFrameAction,
+    CardFrameDescription, CardFrameFooter, CardFrameHeader, CardFrameTitle, CardHeader, CardPanel,
+    CardTitle,
 };
+pub use chat::*;
+pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
+pub use composer::{
+    ActionAlign, Composer, ComposerActionGroup, ComposerActions, ComposerChangeReason,
+    ComposerFilter, ComposerInput, ComposerItem, ComposerItemType, ComposerItemValue,
+    ComposerLayout, ComposerList, ComposerPart, ComposerPopup, ComposerQuery, ComposerState,
+    ComposerStatus, ComposerSubmit, ComposerToken, ComposerTokenPart, ComposerTokenType,
+    ComposerTokenVariant, ComposerTrigger, ComposerValue, SubmitOnEnter, TriggerStatus,
+    composer_text,
+};
+pub use drawer::{
+    Drawer, DrawerBar, DrawerChangeReason, DrawerClose, DrawerDescription, DrawerFooter,
+    DrawerFooterVariant, DrawerHandle, DrawerHeader, DrawerOpenChange, DrawerPanel, DrawerPopup,
+    DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
+};
+pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
 pub use frame::{Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle};
 pub use group::{Group, GroupText, Segment};
 pub use hover_group::HoverGroup;
@@ -71,16 +97,22 @@ pub use separator::{Orientation, Separator};
 pub use sidebar::SidebarMenuAction;
 pub use skeleton::Skeleton;
 pub use spinner::Spinner;
+pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};
+pub use tabs::{TabState, Tabs, TabsList, TabsPanel, TabsSize, TabsTab, TabsVariant};
 pub use textarea::{Textarea, TextareaSize, textarea_state};
 pub use theme::{ActiveTheme, Theme};
+pub use toast::{ToastManager, ToastOptions, ToastType, ToastViewport};
 pub use toggle::{Toggle, ToggleSize, ToggleVariant};
 pub use toggle_group::{ToggleGroup, ToggleGroupItem};
+pub use toolbar::{Toolbar, ToolbarGroup, ToolbarSeparator};
 pub use tooltip::Tooltip;
 
 /// Família da fonte do coss ui: Cal Sans, versão `calsans-cossui` (OFL-1.1),
-/// embutida e registrada por [`init`]. Aplique na raiz da janela:
-/// `div().font_family(coss_gpui::FONT_SANS)`.
+/// embutida e registrada por [`init`]. Aplique na raiz da janela, junto com a
+/// cor do texto do tema (o `body` do coss tem `text-foreground`; um [`Icon`]
+/// sem cor segue a cor do texto em volta, e sem ela na raiz sairia preto):
+/// `div().font_family(coss_gpui::FONT_SANS).text_color(theme.foreground)`.
 pub const FONT_SANS: &str = "Cal Sans";
 
 /// Variações da fonte como o navegador aplica no coss ui: o eixo `opsz` segue o
@@ -93,7 +125,9 @@ pub fn font_variations() -> kit::FontVariations {
     kit::FontVariations::new().optical_sizing(true)
 }
 
-/// `fonts/calsans-cossui/CalSansVF.ttf` de github.com/calcom/sans, v2.020.
+/// `fonts/calsans-cossui/CalSansVF.ttf` de github.com/calcom/sans, v2.010: a
+/// versão que o coss.com serve (a 2.020 muda o espaçamento de algumas letras
+/// em até 1 px por palavra).
 const CAL_SANS: &[u8] = include_bytes!("../assets/fonts/CalSansVF.ttf");
 
 /// Inicializa o GPUI Kit (se ainda não foi), registra a fonte, o tema inicial,
@@ -116,6 +150,7 @@ pub fn init(cx: &mut kit::App) {
     let appearance = cx.window_appearance();
     Theme::apply(appearance, cx);
     menu::init(cx);
+    drawer::init(cx);
     scroll_area::init(cx);
     composite::init(cx);
 }

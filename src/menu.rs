@@ -713,6 +713,7 @@ pub struct Menu {
     open_on_hover: bool,
     default_open: bool,
     on_open_change: Vec<OpenChangeHandler>,
+    anchor_to: Option<crate::kit::base::PopupReference>,
 }
 
 type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -733,7 +734,16 @@ impl Menu {
             open_on_hover: false,
             default_open: false,
             on_open_change: Vec::new(),
+            anchor_to: None,
         }
+    }
+
+    /// `anchor` do `MenuPopup`: o menu se posiciona contra a caixa de outro
+    /// elemento (registrada com [`crate::kit::base::PopupReference::measure`]).
+    /// O menu "mais" da barra de ações do chat usa a barra inteira.
+    pub fn anchor(mut self, reference: crate::kit::base::PopupReference) -> Self {
+        self.anchor_to = Some(reference);
+        self
     }
 
     /// `onOpenChange` do `Menu.Root`: avisa quando o menu abre ou fecha
@@ -1569,6 +1579,7 @@ impl RenderOnce for Menu {
         BasePopover::new(self.id)
             .default_open(self.default_open)
             .flex()
+            .when_some(self.anchor_to, |this, reference| this.reference(reference))
             .anchor(anchor(side, self.align))
             .on_position(flip.observer(side, self.side_offset, viewport))
             .offset(px(self.side_offset))

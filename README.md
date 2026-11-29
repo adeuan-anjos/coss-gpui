@@ -52,7 +52,7 @@ entrada simulada (`run-script.ps1`). Diferenças entre navegador e GPUI ficam na
 
 ## Fonte
 
-Cal Sans, versão `calsans-cossui` v2.020 de
+Cal Sans, versão `calsans-cossui` v2.010 de
 [calcom/sans](https://github.com/calcom/sans) (OFL-1.1), a mesma do site do
 coss ui. Embutida em `assets/fonts/` e registrada por `coss_gpui::init`; use
 `coss_gpui::FONT_SANS` e `coss_gpui::font_variations()` na raiz da janela.
@@ -115,7 +115,12 @@ componentes compartilham a mesma versão do GPUI.
 | Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback, grupo com `topmost` (folga como anel da superfície) |
 | Badge | `ui/badge.tsx` | feito: 8 variantes, 3 tamanhos, ícone, link |
 | Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
-| Chat | `chat/*.tsx` | balão, data, divisória de não lidas, entrega, "ir para o fim", texto com menções, "digitando…", layout da mensagem |
+| Card, CardFrame | `ui/card.tsx` | feito: cabeçalho com ação, painel, rodapé, regras de contexto, moldura com cartões recortados, contorno externo (extensão); exemplos com Field/Select/Empty pendentes |
+| Chat UI | `chat/*.tsx` | feito: conversa com rolagem que segue o fim, mensagem (grupo e direta), balões, texto com menções, mensagem longa, citação, barra de ações, seletor e chips de reação, data, não lidas, entrega, digitando, membros, informações da mensagem, estados (vazio, carregando, barra de status), resposta em foco (`ChatReplyPreview`), data que gruda no alto, o demo completo na gaveta (cenários, membros e informações da mensagem aninhados) e a seção de layouts; faltam as confirmações (AlertDialog) e o desfoque do fundo (o GPUI não tem) |
+| Collapsible | `ui/collapsible.tsx` | feito: gatilho, painel com altura animada (200 ms), controlado ou não |
+| Composer | `ui/composer.tsx` | feito: layouts empilhado e adaptativo, linhas mín./máx., envio por Enter, `ComposerSubmit`, desabilitado/somente leitura, menções e ações (tokens, chips), filtro, emoji, resultados assíncronos; falta o exemplo de pessoas e tags e o do Drawer |
+| Drawer | `ui/drawer.tsx` | feito: quatro lados, variantes default/straight/inset, cabeçalho, painel rolável, rodapé, alça, botão de fechar, modal com foco preso, Escape e clique fora, entrada e saída animadas, gavetas aninhadas (altura, deslocamento e escurecimento); gesto de arrastar, pontos de parada, escala das de trás e DrawerMenu pendentes |
+| Empty | `ui/empty.tsx` | feito: cabeçalho, mídia com cartões inclinados, título, descrição, conteúdo |
 | Group, GroupText, GroupSeparator | `ui/group.tsx` | feito: horizontal/vertical, grupos aninhados, campos com largura de conteúdo |
 | Input | `ui/input.tsx` | feito: 3 tamanhos, desabilitado, inválido, foco (sem `type="file"`) |
 | Input Group | `ui/input-group.tsx` | feito: complementos nos 4 lados, texto, botão, badge, tecla, label, textarea |
@@ -128,15 +133,16 @@ componentes compartilham a mesma versão do GPUI.
 | Skeleton | `ui/skeleton.tsx` | feito: brilho de 120° fixo na janela, ciclo de 2 s |
 | Spinner | `ui/spinner.tsx` | feito |
 | Switch | `ui/switch.tsx` | feito: estado próprio ou controlado, tamanho do polegar |
+| Tabs, TabsList, TabsTab, TabsPanel | `ui/tabs.tsx` | feito: 2 variantes, 3 tamanhos, horizontal/vertical, indicador deslizante, teclado, ícones, badges, tooltips |
 | Textarea | `ui/textarea.tsx` | feito: 3 tamanhos, cresce com o texto |
 | Toggle | `ui/toggle.tsx` | feito: 2 variantes, 3 tamanhos, estado próprio ou controlado |
-| Tooltip | `ui/tooltip.tsx` | feito: atraso de 600 ms, 4 lados, vira quando não cabe |
+| Toolbar, ToolbarGroup, ToolbarSeparator | `ui/toolbar.tsx` | feito: navegação pelas setas; exemplo sem o Select (não portado) |
+| Toast, ToastManager, ToastViewport | `ui/toast.tsx` | feito: canto inferior direito, pilha que expande no hover, 5 s pausando no hover, limite de 3, tipos com ícone, ação; sem arrastar e sem os avisos ancorados |
+| Tooltip | `ui/tooltip.tsx` | feito: atraso de 600 ms, 4 lados, vira quando não cabe; abre com o foco do teclado |
 
 Cada página da documentação termina com "Not ported" quando algo do original
 ficou de fora. Ainda não portados e úteis para apps de mensagens: Dialog e
-Alert Dialog, Sheet, Toast, Select, Checkbox, Tabs, Empty, Collapsible,
-Number Field, o compositor (`ui/composer.tsx`) e as reações do
-chat.
+Alert Dialog, Sheet, Drawer, Select, Checkbox e Number Field.
 
 Ícones: [Lucide](https://lucide.dev) (ISC), os mesmos do coss, embutidos em
 `src/icons/`.

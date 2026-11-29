@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, ElementId, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, base::StyledExt as _, div, prelude::FluentBuilder as _, px,
 };
 use crate::style::{edge_highlight, shadow_xs};
 use crate::theme::{ActiveTheme, radius, with_alpha};
@@ -57,6 +57,7 @@ impl ToggleSize {
 enum Part {
     Icon(IconName),
     Label(SharedString),
+    Element(AnyElement),
 }
 
 type ChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -77,6 +78,10 @@ pub struct Toggle {
     pub(crate) focus: Option<FocusHandle>,
     /// Entra na ordem do Tab (num Toggle Group, só o item destacado).
     pub(crate) tab_stop: bool,
+    style: StyleRefinement,
+    pressed_surface: Option<(Hsla, Hsla)>,
+    gap: Option<f32>,
+    radius: Option<f32>,
 }
 
 impl Toggle {
@@ -94,7 +99,37 @@ impl Toggle {
             segment: None,
             focus: None,
             tab_stop: true,
+            style: StyleRefinement::default(),
+            pressed_surface: None,
+            gap: None,
+            radius: None,
         }
+    }
+
+    /// Um elemento qualquer no conteúdo, depois do ícone e do texto.
+    pub fn child(mut self, element: impl IntoElement) -> Self {
+        self.parts.push(Part::Element(element.into_any_element()));
+        self
+    }
+
+    /// `rounded-*` do `className` (com o `before:rounded-*` do reflexo).
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    /// `gap-*` do `className` (padrão `gap-2`).
+    pub fn gap(mut self, gap: f32) -> Self {
+        self.gap = Some(gap);
+        self
+    }
+
+    /// `data-pressed:border-* data-pressed:bg-*` do `className`: borda e fundo
+    /// quando pressionado (o `ChatReactionChip` usa `primary/48` e
+    /// `primary/12`).
+    pub fn pressed_surface(mut self, border: Hsla, background: Hsla) -> Self {
+        self.pressed_surface = Some((border, background));
+        self
     }
 
     pub fn variant(mut self, variant: ToggleVariant) -> Self {
@@ -158,6 +193,7 @@ impl RenderOnce for Toggle {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let (height, padding) = self.size.metrics();
+        let corner = self.radius.unwrap_or(radius::LG).min(height / 2.);
         let own = window.use_keyed_state((self.id.clone(), "pressed"), cx, {
             let default = self.default_pressed;
             move |_, _| default
@@ -182,6 +218,7 @@ impl RenderOnce for Toggle {
         } else {
             theme.foreground
         };
+        let pressed_surface = self.pressed_surface.filter(|_| pressed);
         let bg = match (outline, theme.is_dark, pressed) {
             // `dark:data-pressed:bg-input`
             (true, true, true) => Some(theme.input),
@@ -206,6 +243,7 @@ impl RenderOnce for Toggle {
                     .child(Icon::new(icon).size(16.).color(icon_color))
                     .into_any_element(),
                 Part::Label(text) => div().child(text).into_any_element(),
+                Part::Element(element) => element,
             })
             .collect();
         let focus_ring = crate::style::focus_ring_at(&theme, ring);
@@ -230,15 +268,17 @@ impl RenderOnce for Toggle {
             .min_w(px(height))
             .px(px(padding))
             .gap(px(8.))
-            .rounded(px(radius::LG))
+            .rounded(px(corner))
             .border_1()
-            .border_color(if outline {
-                theme.input
-            } else {
-                crate::kit::hsla(0., 0., 0., 0.)
+            .border_color(match pressed_surface {
+                Some((border, _)) => border,
+                None if outline => theme.input,
+                None => crate::kit::hsla(0., 0., 0., 0.),
             })
             .when_some(self.segment, |this, segment| segment.apply(this))
-            .when_some(bg, |this, bg| this.bg(bg))
+            .when_some(pressed_surface.map(|(_, bg)| bg).or(bg), |this, bg| {
+                this.bg(bg)
+            })
             .text_color(fg)
             .text_size(px(14.))
             .font_weight(FontWeight::MEDIUM)
@@ -247,13 +287,15 @@ impl RenderOnce for Toggle {
                 resting_outline
                     && segment.is_none_or(|segment| segment.shows_highlight(theme.is_dark)),
                 |this| {
-                    let highlight = edge_highlight(&theme, radius::LG, 0.04);
+                    let highlight = edge_highlight(&theme, corner, 0.04);
                     this.shadow(shadow_xs(0.05)).child(match segment {
                         Some(segment) => segment.apply_corners(highlight),
                         None => highlight,
                     })
                 },
             )
+            // O `className` vale por cima (`shadow-none`, `h-6`...).
+            .refine_style(&self.style)
             .when(disabled, |this| this.opacity(DISABLED_OPACITY))
             .when(!disabled, |this| {
                 this.cursor_pointer()
@@ -266,7 +308,7 @@ impl RenderOnce for Toggle {
                         div()
                             .absolute()
                             .inset(px(-1.))
-                            .rounded(px(radius::LG))
+                            .rounded(px(corner))
                             .map(|this| segment.apply_corners(this))
                             .shadow(focus_ring),
                     )
@@ -296,8 +338,14 @@ impl RenderOnce for Toggle {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap(px(8.))
+                    .gap(px(self.gap.unwrap_or(8.)))
                     .children(parts),
             )
+    }
+}
+
+impl Styled for Toggle {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
     }
 }

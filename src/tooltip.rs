@@ -2,7 +2,8 @@
 //!
 //! O texto aparece acima do gatilho (`side="top"`, `sideOffset={4}`) depois de
 //! 600 ms com o ponteiro parado sobre ele, o `delay` padrão do Base UI, e some
-//! assim que o ponteiro sai. Não recebe foco: o gatilho continua focável e
+//! assim que o ponteiro sai. Com o foco do teclado no gatilho
+//! (`:focus-visible`), aparece na hora e some quando o foco sai. Não recebe foco: o gatilho continua focável e
 //! clicável normalmente.
 //!
 //! ```ignore
@@ -12,6 +13,16 @@
 //!
 //! Diferença conhecida: a entrada do original anima `opacity` e `scale` (98% →
 //! 100%); o GPUI não escala elementos, então só a opacidade é animada.
+//!
+//! | Classe do original | Aqui |
+//! |---|---|
+//! | `relative flex rounded-md border bg-popover text-popover-foreground text-xs shadow-md/5` e o reflexo `before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]` | `style::popup_surface` com `radius::MD` e `shadow_md(0.05)` |
+//! | `px-(--viewport-inline-padding) py-1 [--viewport-inline-padding:--spacing(2)]` | `px(8)`, `py(4)` |
+//! | `size-full overflow-clip h-(--popup-height,auto) w-(--popup-width,auto)` | o balão tem o tamanho do texto |
+//! | `z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)` | o posicionador do `gpui-base` (camada `deferred`, ajustado à janela) |
+//! | `origin-(--transform-origin) data-starting-style:scale-98 data-ending-style:scale-98 transition-[width,height,scale,opacity]` | só a opacidade (acima) |
+//! | `text-balance` | `.text_balance()` (o GPUI modificado equilibra as linhas, como o navegador) |
+//! | `transition-[top,left,right,bottom,transform] data-instant:transition-none data-instant:duration-0` e a troca suave de conteúdo `**:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:truncate **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity` | **Not ported**: no coss, passar de um gatilho a outro sem fechar desliza o balão e troca o texto com fade (`TooltipProvider`); aqui cada tooltip abre e fecha sozinho |
 
 use std::time::Duration;
 
@@ -23,7 +34,7 @@ use crate::kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use crate::popup::{Align, Side, anchor, hover_state};
+use crate::popup::{Align, Side, anchor, focus_visible_within, hover_state};
 use crate::style::{TRANSITION, ease, popup_surface, shadow_md};
 use crate::theme::{ActiveTheme, radius};
 
@@ -35,7 +46,9 @@ pub const DEFAULT_DELAY: Duration = Duration::from_millis(600);
 ///
 /// `rounded-md border bg-popover text-xs shadow-md/5`, com `px-2 py-1`.
 pub(crate) fn tooltip_surface(theme: &crate::Theme, content: AnyElement) -> crate::kit::Div {
-    popup_surface(theme, radius::MD, shadow_md(0.05))
+    popup_surface(theme, radius::MD, shadow_md(0.05)) // bg-popover text-popover-foreground
+        // `text-balance`
+        .text_balance()
         .text_size(px(12.))
         .line_height(px(16.))
         .child(div().relative().px(px(8.)).py(px(4.)).child(content))
@@ -128,11 +141,15 @@ impl RenderOnce for Tooltip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let state = hover_state(self.id.clone(), self.default_open, window, cx);
-        let open = !self.disabled && state.read(cx).is_open();
+        // O Base UI também abre o tooltip, sem espera, com o foco do teclado no
+        // gatilho, e fecha quando o foco sai.
+        let (focus, focus_visible) = focus_visible_within(self.id.clone(), window, cx);
+        let open = !self.disabled && (state.read(cx).is_open() || focus_visible);
         let delay = self.delay;
 
         let trigger = div()
             .id((self.id.clone(), "trigger"))
+            .track_focus(&focus)
             .flex()
             .on_hover({
                 let state = state.clone();

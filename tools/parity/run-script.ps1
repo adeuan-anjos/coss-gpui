@@ -1,4 +1,4 @@
-# Abre uma instância própria da documentação, executa um roteiro de entrada
+﻿# Abre uma instância própria da documentação, executa um roteiro de entrada
 # simulada (COSS_DOCS_SCRIPT, ver docs/src/script.rs) e captura a área
 # cliente a cada passo `shot NOME`. Não usa o mouse nem o teclado reais.
 # Uso: run-script.ps1 -Page Menu -Script 'click 720 413; shot menu-open'
@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
+. (Join-Path $PSScriptRoot 'capture-lib.ps1')
 if (-not $Exe) { $Exe = Join-Path $root 'target\debug\coss-gpui-docs.exe' }
 if (-not (Test-Path $Exe)) { throw "Compile antes: cargo build -p coss-gpui-docs ($Exe)" }
 Get-ChildItem $out -Filter '.shot-*' -Force -ErrorAction SilentlyContinue | Remove-Item -Force
@@ -31,15 +32,17 @@ try {
         foreach ($m in Get-ChildItem $out -Filter '.shot-*' -Force -ErrorAction SilentlyContinue) {
             $name = $m.Name.Substring(6)
             $p.Refresh()
-            & (Join-Path $PSScriptRoot 'capture-window.ps1') -ProcessId $p.Id -Out (Join-Path $out "$name.png") -Client
+            [void](Save-CossWindowCapture -ProcessId $p.Id -Out (Join-Path $out "$name.png") -Client)
             Remove-Item $m.FullName -Force
         }
         Start-Sleep -Milliseconds 50
     }
-    if (-not $p.HasExited) { [void]$p.CloseMainWindow(); $p.WaitForExit(5000) | Out-Null; Write-Warning 'roteiro não terminou no prazo' }
+    if (-not $p.HasExited) { [void]$p.CloseMainWindow(); $p.WaitForExit(5000) | Out-Null; Write-Warning 'roteiro não terminou no prazo'; $timedOut = $true }
     Get-Content $log -ErrorAction SilentlyContinue
     $err = Get-Content (Join-Path $out 'script-stderr.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'panicked|script:' }
     if ($err) { $err }
 } finally {
     Remove-Item Env:COSS_DOCS_PAGE, Env:COSS_DOCS_THEME, Env:COSS_DOCS_SCRIPT, Env:COSS_DOCS_ANCHOR, Env:COSS_DOCS_OFFSCREEN -ErrorAction SilentlyContinue
 }
+# Código de saída para quem chama (a mensagem pode chegar com outra codificação).
+if ($timedOut) { exit 3 }

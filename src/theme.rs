@@ -16,6 +16,8 @@ pub struct Theme {
     pub foreground: Hsla,
     /// `--card`
     pub card: Hsla,
+    /// `--card-foreground`
+    pub card_foreground: Hsla,
     /// `--popover`
     pub popover: Hsla,
     /// `--popover-foreground`
@@ -89,8 +91,8 @@ pub mod radius {
 }
 
 /// Tailwind CSS v4 (`neutral-*`, `red-*`, `blue-*`, `emerald-*`, `amber-*`,
-/// `white`, `black`) em sRGB.
-mod palette {
+/// `sky-*`, `white`, `black`) em sRGB.
+pub mod palette {
     pub const WHITE: u32 = 0xffffff;
     pub const BLACK: u32 = 0x000000;
     pub const NEUTRAL_50: u32 = 0xfafafa;
@@ -102,6 +104,8 @@ mod palette {
     pub const RED_400: u32 = 0xff6467;
     pub const RED_500: u32 = 0xfb2c36;
     pub const RED_700: u32 = 0xc10007;
+    pub const SKY_400: u32 = 0x00bcff;
+    pub const SKY_600: u32 = 0x0084d1;
     pub const BLUE_400: u32 = 0x51a2ff;
     pub const BLUE_500: u32 = 0x2b7fff;
     pub const BLUE_700: u32 = 0x1447e6;
@@ -199,6 +203,7 @@ impl Theme {
             background: solid(WHITE),
             foreground: solid(NEUTRAL_800),
             card: solid(WHITE),
+            card_foreground: solid(NEUTRAL_800),
             popover: solid(WHITE),
             popover_foreground: solid(NEUTRAL_800),
             primary: solid(NEUTRAL_800),
@@ -241,6 +246,7 @@ impl Theme {
             background,
             foreground: solid(NEUTRAL_100),
             card: mix(background, 0.98, white),
+            card_foreground: solid(NEUTRAL_100),
             popover: mix(background, 0.96, white),
             popover_foreground: solid(NEUTRAL_100),
             primary: solid(NEUTRAL_100),

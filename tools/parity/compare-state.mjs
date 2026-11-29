@@ -1,0 +1,136 @@
+// A comparação de um estado (recorte, máscara fora do trecho, tinta e
+// superfícies, folha), separada do orquestrador para rodar em paralelo em
+// `worker_threads` (`compare-pool.mjs`): cada estado é independente depois que
+// o repouso do trecho foi comparado.
+
+import { readPng, writePng, crop } from './png.mjs';
+import { compare, sheet, summarize } from './inkdiff-core.mjs';
+
+/// Recorte com margem `m` em volta de `rect` (px lógicos), a 2x.
+export const cropAround = (img, rect, m) => crop(img, (rect.x - m.left) * 2, (rect.y - m.top) * 2,
+  (rect.width + m.left + m.right) * 2, (rect.height + m.top + m.bottom) * 2);
+
+/// Fora do trecho, apaga o que é igual ao repouso (ou tudo, no repouso).
+///
+/// O que mudou fica com a caixa inteira de cada região que mudou (pixels
+/// vizinhos juntos, até 4 px físicos de distância): o miolo de um popup da
+/// mesma cor do fundo da página não muda em relação ao repouso, e apagá-lo
+/// só de um lado (os fundos das duas páginas são diferentes) virava achado.
+export function maskOutside(img, rest, m, inner) {
+  const out = { width: img.width, height: img.height, data: new Uint8Array(img.data) };
+  const { width: w, height: h } = img;
+  const x0 = m.left * 2, y0 = m.top * 2, x1 = x0 + inner.width * 2, y1 = y0 + inner.height * 2;
+  const inside = (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1;
+  const changed = new Uint8Array(w * h);
+  if (rest) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (inside(x, y)) continue;
+        const i = (y * w + x) * 4;
+        if (Math.max(Math.abs(img.data[i] - rest.data[i]), Math.abs(img.data[i + 1] - rest.data[i + 1]),
+          Math.abs(img.data[i + 2] - rest.data[i + 2])) >= 10) changed[y * w + x] = 1;
+      }
+    }
+  }
+  // Regiões de pixels mudados (vizinhos até 4 px) e a caixa de cada uma.
+  const keep = new Uint8Array(w * h);
+  const seen = new Uint8Array(w * h);
+  const GAP = 4;
+  const stack = [];
+  for (let start = 0; start < w * h; start++) {
+    if (!changed[start] || seen[start]) continue;
+    let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+    seen[start] = 1;
+    stack.push(start);
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % w, y = (p - x) / w;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
+      for (let dy = -GAP; dy <= GAP; dy++) {
+        for (let dx = -GAP; dx <= GAP; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const q = ny * w + nx;
+          if (changed[q] && !seen[q]) { seen[q] = 1; stack.push(q); }
+        }
+      }
+    }
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) keep[y * w + x] = 1;
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (inside(x, y) || keep[y * w + x]) continue;
+      const i = (y * w + x) * 4;
+      out.data[i] = 0; out.data[i + 1] = 0; out.data[i + 2] = 0;
+    }
+  }
+  return out;
+}
+
+// As capturas do repouso de cada trecho, lidas uma vez por thread.
+const cache = new Map();
+function read(path) {
+  if (!cache.has(path)) {
+    if (cache.size >= 4) cache.delete(cache.keys().next().value);
+    cache.set(path, readPng(path));
+  }
+  return cache.get(path);
+}
+
+/// Os dois recortes de um estado, do mesmo tamanho, com a margem comum.
+function cuts(job, side) {
+  const { rect, probe, docsMargins, docsWidth } = job;
+  const oursFull = side.cache ? read(side.oursPath) : readPng(side.oursPath);
+  if (oursFull.width !== docsWidth * 2) {
+    throw new Error(`a captura da documentação tem ${oursFull.width} px de largura: a comparação supõe a janela de ${docsWidth} px a 200%`);
+  }
+  const m = {};
+  for (const k of ['left', 'top', 'right', 'bottom']) m[k] = Math.min(side.shotM[k], docsMargins[k]);
+  // O mesmo tamanho nos dois lados (a diferença de tamanho do trecho é
+  // relatada à parte, com o aceite de meio pixel).
+  const inner = { width: Math.min(rect.width, probe.width), height: Math.min(rect.height, probe.height) };
+  const chromeFull = side.cache ? read(side.chromePath) : readPng(side.chromePath);
+  const chrome = crop(chromeFull, (side.shotM.left - m.left) * 2, (side.shotM.top - m.top) * 2,
+    (inner.width + m.left + m.right) * 2, (inner.height + m.top + m.bottom) * 2);
+  const ours = cropAround(oursFull, { ...probe, ...inner }, m);
+  return { chrome, ours, m, inner };
+}
+
+const same = (a, b) => a.kind === b.kind && a.dx === b.dx && a.dy === b.dy && a.box && b.box
+  && Math.abs(a.box.x0 - b.box.x0) <= 2 && Math.abs(a.box.y0 - b.box.y0) <= 2
+  && Math.abs(a.box.x1 - b.box.x1) <= 2 && Math.abs(a.box.y1 - b.box.y1) <= 2;
+
+/// Compara um estado. `job.rest` (as capturas do repouso) e
+/// `job.restFindings` faltam no próprio repouso. Grava a folha e devolve os
+/// achados e as linhas do relatório.
+export function compareState(job) {
+  const state = cuts(job, job);
+  let chrome, ours;
+  if (!job.rest) {
+    chrome = maskOutside(state.chrome, null, state.m, state.inner);
+    ours = maskOutside(state.ours, null, state.m, state.inner);
+  } else {
+    const rest = cuts(job, { ...job.rest, cache: true });
+    const sameMargins = ['left', 'top', 'right', 'bottom'].every((k) => rest.m[k] === state.m[k]);
+    chrome = maskOutside(state.chrome, sameMargins ? rest.chrome : null, state.m, state.inner);
+    ours = maskOutside(state.ours, sameMargins ? rest.ours : null, state.m, state.inner);
+  }
+  let findings = compare(chrome, ours);
+  if (job.restFindings) findings = findings.filter((f) => !job.restFindings.some((r) => same(f, r)));
+  writePng(job.sheetPath, sheet(chrome, ours, findings));
+  return { findings, lines: summarize(findings) };
+}
+
+/// Pixels do trecho `probe` que mudaram entre o repouso e a captura feita
+/// logo depois de um `reset` da documentação (tem de dar zero).
+export function resetDrift({ restPath, checkPath, probe }) {
+  const none = { left: 0, top: 0, right: 0, bottom: 0 };
+  const rest = cropAround(read(restPath), probe, none);
+  const img = cropAround(readPng(checkPath), probe, none);
+  let off = 0;
+  for (let i = 0; i < img.data.length; i += 4) {
+    if (Math.max(Math.abs(img.data[i] - rest.data[i]), Math.abs(img.data[i + 1] - rest.data[i + 1]),
+      Math.abs(img.data[i + 2] - rest.data[i + 2])) > 8) off++;
+  }
+  return off;
+}

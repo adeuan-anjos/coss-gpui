@@ -35,10 +35,24 @@ fn attach_parent_console() {
 fn attach_parent_console() {}
 
 fn main() {
-    attach_parent_console();
+    // O servidor de roteiros conversa pelos canais que recebeu
+    // (`tools/parity/docs-server.mjs`); o terminal do pai não pode tomar o
+    // lugar deles.
+    if std::env::var_os("COSS_DOCS_SERVE").is_none() {
+        attach_parent_console();
+    }
     coss_gpui::kit::application().run(|cx: &mut App| {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
+        // Comparação de pixels (`tools/parity/inkdiff.mjs`): o site roda com
+        // `prefers-reduced-motion: reduce` para os quadros não dependerem do
+        // tempo; aqui, o mesmo.
+        if std::env::var_os("COSS_DOCS_REDUCE_MOTION").is_some() {
+            coss_gpui::kit::base::set_reduce_motion_preference(
+                coss_gpui::kit::base::ReduceMotionPreference::Reduce,
+                cx,
+            );
+        }
 
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
@@ -67,17 +81,25 @@ fn main() {
             }),
             window_min_size: Some(size(px(1024.), px(640.))),
             app_id: Some("coss-gpui-docs".into()),
-            // O GPUI só começa a desenhar uma janela que ele mesmo mostrou.
+            // O GPUI só começa a desenhar uma janela que ele mesmo mostrou
+            // (`show: false` e mostrada depois por `offscreen::park` fica branca);
+            // por isso a janela de teste aparece por um instante antes de ser
+            // movida. A comparação de pixels abre uma por trabalhador e a
+            // reaproveita (`COSS_DOCS_SERVE`).
             focus: test_title.is_none(),
             ..Default::default()
         };
         coss_gpui::kit::open_window(options, cx, |window, cx| {
-            script::start(window, cx);
+            script::start(
+                window,
+                cx,
+                std::rc::Rc::new(|window, cx| cx.new(|cx| app::DocsApp::new(window, cx)).into()),
+            );
             cx.new(|cx| app::DocsApp::new(window, cx))
         })
         .expect("não foi possível abrir a janela");
         match &test_title {
-            Some(title) => offscreen::park(title),
+            Some(title) => offscreen::park(title, 1440., 900.),
             None => cx.activate(true),
         }
     });

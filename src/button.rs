@@ -251,7 +251,9 @@ impl ButtonVariant {
 
 /// Partes do conteúdo, na ordem em que foram adicionadas.
 enum Part {
-    Icon(IconName),
+    /// O ícone e, se o `className` do ícone der outro, o tamanho
+    /// (`size-3.5`); sem tamanho, o do botão.
+    Icon(IconName, Option<f32>),
     Spinner,
     Label(SharedString),
     /// Outro componente dentro do botão, como o `<Badge>` do exemplo
@@ -358,6 +360,7 @@ pub struct Button {
     segment: Option<crate::group::Segment>,
     pressed: bool,
     in_input_group: bool,
+    justify_start: bool,
 }
 
 impl Button {
@@ -378,7 +381,15 @@ impl Button {
             segment: None,
             pressed: false,
             in_input_group: false,
+            justify_start: false,
         }
+    }
+
+    /// `className="justify-start"`: o conteúdo no começo do botão, não no
+    /// centro (os links de menu do `p-drawer-11`, num botão esticado).
+    pub fn justify_start(mut self) -> Self {
+        self.justify_start = true;
+        self
     }
 
     /// `data-pressed`: o visual de pressionado fixo, como o de um gatilho de
@@ -443,9 +454,20 @@ impl Button {
         self
     }
 
-    /// Ícone Lucide, no tamanho do botão e com 80% de opacidade.
+    /// Ícone Lucide, no tamanho do botão e com 80% de opacidade
+    /// (`[&_svg:not([class*='size-'])]:size-4` e
+    /// `[&_svg:not([class*='opacity-'])]:opacity-80`). Ícone dentro de botão
+    /// entra sempre por aqui, nunca como filho solto (trava
+    /// `icons_in_buttons_use_button_icon`).
     pub fn icon(mut self, icon: IconName) -> Self {
-        self.parts.push(Part::Icon(icon));
+        self.parts.push(Part::Icon(icon, None));
+        self
+    }
+
+    /// Ícone com o tamanho do `className` dele (`<SmilePlusIcon
+    /// className="size-3.5" />` = 14), ainda com 80% de opacidade.
+    pub fn icon_sized(mut self, icon: IconName, size: f32) -> Self {
+        self.parts.push(Part::Icon(icon, Some(size)));
         self
     }
 
@@ -579,10 +601,14 @@ impl RenderOnce for Button {
             .parts
             .into_iter()
             .map(|part| match part {
-                Part::Icon(name) => div()
+                Part::Icon(name, size) => div()
                     .mx(px(-2.))
                     .flex_shrink_0()
-                    .child(Icon::new(name).size(metrics.icon_size).color(icon_color))
+                    .child(
+                        Icon::new(name)
+                            .size(size.unwrap_or(metrics.icon_size))
+                            .color(icon_color),
+                    )
                     .into_any_element(),
                 Part::Spinner => div()
                     .mx(px(-2.))
@@ -601,6 +627,7 @@ impl RenderOnce for Button {
         let hover_border = style.hover_border;
         let active_bg = style.active_bg;
         let underline = style.underline_on_hover;
+        let justify_start = self.justify_start;
 
         crate::kit::base::Button::new(self.id)
             .disabled(disabled)
@@ -630,6 +657,7 @@ impl RenderOnce for Button {
             .whitespace_nowrap()
             .when(!disabled, |this| this.cursor_pointer())
             .shadow(shadows)
+            .when(justify_start, |this| this.justify_start())
             .hover(move |s| {
                 let s = match hover_bg {
                     Some(bg) => s.bg(bg),
@@ -678,6 +706,7 @@ impl RenderOnce for Button {
                     .flex()
                     .items_center()
                     .justify_center()
+                    .when(justify_start, |this| this.justify_start())
                     .gap(px(gap))
                     .when(loading, |this| this.invisible())
                     .children(parts),

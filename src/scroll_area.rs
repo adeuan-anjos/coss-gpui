@@ -36,13 +36,13 @@ use std::time::{Duration, Instant};
 
 use crate::kit::base::{StyledExt as _, TestSupportExt as _};
 use crate::kit::{
-    AnyElement, App, Bounds, DispatchPhase, Element, ElementId, FocusHandle, GlobalElementId,
-    Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement, KeyBinding,
-    LayoutId, ListSizingBehavior, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, Position, RenderOnce, ScrollAnimationKind, ScrollHandle,
-    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, UniformListScrollHandle,
-    Window, div, fill, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
-    relative, size, uniform_list,
+    AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, FocusHandle,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
+    IntoElement, KeyBinding, LayoutId, ListSizingBehavior, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position, RenderOnce,
+    ScrollAnimationKind, ScrollHandle, StatefulInteractiveElement as _, Style, StyleRefinement,
+    Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop, linear_gradient, point,
+    prelude::FluentBuilder as _, px, relative, size, uniform_list,
 };
 use crate::style::ease;
 use crate::theme::{ActiveTheme, with_alpha};
@@ -301,6 +301,7 @@ pub struct ScrollArea {
     list: bool,
     vertical: bool,
     content_padding: f32,
+    focus_ring: Option<Vec<BoxShadow>>,
 }
 
 impl ScrollArea {
@@ -321,7 +322,17 @@ impl ScrollArea {
             list: false,
             vertical: false,
             content_padding: 0.,
+            focus_ring: None,
         }
+    }
+
+    /// O `focus-visible:ring-*` da viewport, quando quem usa a área escreve
+    /// as classes dela (a `ChatConversation`: `ring-2 ring-ring ring-inset`,
+    /// [`crate::style::ring_2_inset`]). Padrão: o anel do `ScrollArea` do
+    /// coss ([`crate::style::focus_ring`]).
+    pub fn focus_ring(mut self, ring: Vec<BoxShadow>) -> Self {
+        self.focus_ring = Some(ring);
+        self
     }
 
     /// Usa um `ScrollHandle` da aplicação (para ler ou mudar a posição).
@@ -431,10 +442,9 @@ fn scroll_keys<E: InteractiveElement + Styled>(
     this: E,
     handle: &ScrollHandle,
     focus: &FocusHandle,
-    theme: &crate::theme::Theme,
+    ring: Vec<BoxShadow>,
     radius: Pixels,
 ) -> E {
-    let ring = crate::style::focus_ring(theme);
     let step = |dx: f32, dy: f32| {
         let handle = handle.clone();
         move |window: &mut Window, cx: &mut App| {
@@ -529,6 +539,10 @@ impl ParentElement for ScrollArea {
 impl RenderOnce for ScrollArea {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
+        let ring = self
+            .focus_ring
+            .take()
+            .unwrap_or_else(|| crate::style::focus_ring(&theme));
         let virtual_list = self.virtual_list.is_some();
         let handle_offset = if virtual_list {
             self.list_handle
@@ -612,7 +626,7 @@ impl RenderOnce for ScrollArea {
             // div, que a lista não expõe como método).
             viewport.style().smooth_wheel_scroll = Some(true);
             let viewport = viewport.when(keys, |this| {
-                scroll_keys(this, &handle, &focus, &theme, radius)
+                scroll_keys(this, &handle, &focus, ring.clone(), radius)
             });
             return self.root(
                 viewport.into_any_element(),
@@ -641,7 +655,7 @@ impl RenderOnce for ScrollArea {
             .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
             .when(gutter && overflow_x, |this| this.pb(px(GUTTER)))
             .when(keys, |this| {
-                scroll_keys(this, &handle, &focus, &theme, radius)
+                scroll_keys(this, &handle, &focus, ring.clone(), radius)
             });
         let children = std::mem::take(&mut self.children);
         let viewport = if self.list {

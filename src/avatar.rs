@@ -47,6 +47,8 @@ pub struct Avatar {
     image: Option<ImageSource>,
     fallback: Option<SharedString>,
     fallback_color: Option<Hsla>,
+    fallback_background: Option<Hsla>,
+    text_size: Option<f32>,
     /// Deslocamento horizontal das iniciais (o `--avatar-nudge` do grupo).
     nudge: f32,
     /// Texto em `--muted-foreground` (o AvatarGroupCount).
@@ -61,6 +63,8 @@ impl Avatar {
             image: None,
             fallback: None,
             fallback_color: None,
+            fallback_background: None,
+            text_size: None,
             nudge: 0.,
             muted: false,
         }
@@ -93,6 +97,20 @@ impl Avatar {
     /// Cor do texto do fallback (padrão: a cor herdada).
     pub fn fallback_color(mut self, color: Hsla) -> Self {
         self.fallback_color = Some(color);
+        self
+    }
+
+    /// Fundo do fallback no lugar do `bg-border` (`className` do
+    /// `AvatarFallback`, como `bg-orange-100`).
+    pub fn fallback_background(mut self, color: Hsla) -> Self {
+        self.fallback_background = Some(color);
+        self
+    }
+
+    /// Tamanho do texto (`text-[.625rem]` no `className` do Avatar); padrão
+    /// 37,5% do tamanho.
+    pub fn text_size(mut self, size: f32) -> Self {
+        self.text_size = Some(size);
         self
     }
 
@@ -129,14 +147,14 @@ impl RenderOnce for Avatar {
             .rounded(radius)
             .overflow_hidden()
             .font_weight(FontWeight::MEDIUM)
-            .text_size(size * 0.375)
-            .line_height(size * 0.375)
+            .text_size(self.text_size.map(px).unwrap_or(size * 0.375))
+            .line_height(self.text_size.map(px).unwrap_or(size * 0.375))
             .map(|this| {
                 // AvatarFallback: `absolute inset-0 flex items-center justify-center bg-border`.
                 // Como no Base UI, só aparece sem imagem, enquanto ela carrega
                 // ou se ela falhar; por trás de uma imagem com transparência
                 // não sobra nada.
-                let border = theme.border;
+                let border = self.fallback_background.unwrap_or(theme.border);
                 let text = self.fallback;
                 let fallback = move || {
                     div()

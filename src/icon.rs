@@ -1,13 +1,14 @@
 //! Ícones Lucide (lucide.dev, licença ISC), os mesmos que o coss ui usa.
 //!
 //! Cada ícone é o SVG original embutido no binário: traço de 2 px em
-//! `currentColor`, caixa 24 × 24. O GPUI pinta o SVG com uma cor só, então a
-//! cor vem de [`Icon::color`].
+//! `currentColor`, caixa 24 × 24. O GPUI pinta o SVG com uma cor só: a de
+//! [`Icon::color`] ou, sem ela, a cor do texto em volta, como o
+//! `currentColor` do navegador.
 
 use crate::kit::{
-    App, Hsla, IntoElement, RenderOnce, Styled, Svg, Transformation, Window, px, svg,
+    App, Hsla, IntoElement, RenderOnce, Styled, Svg, Transformation, Window,
+    prelude::FluentBuilder as _, px, svg,
 };
-use crate::theme::ActiveTheme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum IconName {
@@ -20,6 +21,7 @@ pub enum IconName {
     Bold,
     BellOff,
     BadgeCheck,
+    Box,
     Check,
     CheckCheck,
     /// O traço de confirmação do próprio coss ui (Checkbox, Menu, Select),
@@ -29,6 +31,7 @@ pub enum IconName {
     ChevronRight,
     ChevronUp,
     CircleAlert,
+    CircleCheck,
     Clock,
     Copy,
     Download,
@@ -41,6 +44,7 @@ pub enum IconName {
     Film,
     Forward,
     GitFork,
+    House,
     Image,
     Inbox,
     Info,
@@ -55,6 +59,7 @@ pub enum IconName {
     Mic,
     Minus,
     Moon,
+    PanelsTopLeft,
     Paperclip,
     Pause,
     Phone,
@@ -71,17 +76,35 @@ pub enum IconName {
     SkipBack,
     SkipForward,
     Smile,
+    Sparkles,
     SquarePen,
     Star,
     Sun,
     Trash,
+    TriangleAlert,
     Underline,
     User,
+    UserRound,
     UserRoundPlus,
     UsersRound,
     Video,
     X,
     ZoomIn,
+    Route,
+    Book,
+    CornerDownLeft,
+    CornerDownRight,
+    SmilePlus,
+    MessagesSquare,
+    AlignLeft,
+    AlignCenter,
+    AlignRight,
+    DollarSign,
+    Percent,
+    MessageCircle,
+    UserX,
+    Ban,
+    ArrowUpRight,
     ZoomOut,
 }
 
@@ -104,6 +127,7 @@ impl IconName {
             Self::ChevronRight => include_str!("icons/chevron-right.svg"),
             Self::ChevronUp => include_str!("icons/chevron-up.svg"),
             Self::CircleAlert => include_str!("icons/circle-alert.svg"),
+            Self::CircleCheck => include_str!("icons/circle-check.svg"),
             Self::Clock => include_str!("icons/clock.svg"),
             Self::Copy => include_str!("icons/copy.svg"),
             Self::Download => include_str!("icons/download.svg"),
@@ -118,6 +142,9 @@ impl IconName {
             Self::GitFork => include_str!("icons/git-fork.svg"),
             Self::Image => include_str!("icons/image.svg"),
             Self::Inbox => include_str!("icons/inbox.svg"),
+            Self::House => include_str!("icons/house.svg"),
+            Self::Box => include_str!("icons/box.svg"),
+            Self::PanelsTopLeft => include_str!("icons/panels-top-left.svg"),
             Self::Info => include_str!("icons/info.svg"),
             Self::Italic => include_str!("icons/italic.svg"),
             Self::Link => include_str!("icons/link.svg"),
@@ -146,17 +173,35 @@ impl IconName {
             Self::SkipBack => include_str!("icons/skip-back.svg"),
             Self::SkipForward => include_str!("icons/skip-forward.svg"),
             Self::Smile => include_str!("icons/smile.svg"),
+            Self::Sparkles => include_str!("icons/sparkles.svg"),
             Self::SquarePen => include_str!("icons/square-pen.svg"),
             Self::Star => include_str!("icons/star.svg"),
             Self::Sun => include_str!("icons/sun.svg"),
             Self::Trash => include_str!("icons/trash.svg"),
+            Self::TriangleAlert => include_str!("icons/triangle-alert.svg"),
             Self::Underline => include_str!("icons/underline.svg"),
             Self::User => include_str!("icons/user.svg"),
+            Self::UserRound => include_str!("icons/user-round.svg"),
             Self::UserRoundPlus => include_str!("icons/user-round-plus.svg"),
             Self::UsersRound => include_str!("icons/users-round.svg"),
             Self::Video => include_str!("icons/video.svg"),
             Self::X => include_str!("icons/x.svg"),
             Self::ZoomIn => include_str!("icons/zoom-in.svg"),
+            Self::Route => include_str!("icons/route.svg"),
+            Self::Book => include_str!("icons/book.svg"),
+            Self::CornerDownLeft => include_str!("icons/corner-down-left.svg"),
+            Self::CornerDownRight => include_str!("icons/corner-down-right.svg"),
+            Self::SmilePlus => include_str!("icons/smile-plus.svg"),
+            Self::MessagesSquare => include_str!("icons/messages-square.svg"),
+            Self::AlignLeft => include_str!("icons/align-left.svg"),
+            Self::AlignCenter => include_str!("icons/align-center.svg"),
+            Self::AlignRight => include_str!("icons/align-right.svg"),
+            Self::DollarSign => include_str!("icons/dollar-sign.svg"),
+            Self::Percent => include_str!("icons/percent.svg"),
+            Self::MessageCircle => include_str!("icons/message-circle.svg"),
+            Self::UserX => include_str!("icons/user-x.svg"),
+            Self::Ban => include_str!("icons/ban.svg"),
+            Self::ArrowUpRight => include_str!("icons/arrow-up-right.svg"),
             Self::ZoomOut => include_str!("icons/zoom-out.svg"),
         }
     }
@@ -212,13 +257,14 @@ impl Icon {
 }
 
 impl RenderOnce for Icon {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let color = self.color.unwrap_or(cx.theme().foreground);
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        // Sem `color`, o `currentColor` do SVG: a cor do texto em volta (o
+        // ícone num botão segue a cor do botão, num texto apagado fica apagado).
         let mut icon: Svg = svg()
             .data(self.name.svg().as_bytes())
             .size(px(self.size))
             .flex_shrink_0()
-            .text_color(color);
+            .when_some(self.color, |this, color| this.text_color(color));
         if let Some(timed) = self.timed {
             icon = icon.with_timed_transformation(timed);
         } else if let Some(transformation) = self.transformation {

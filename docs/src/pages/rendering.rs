@@ -52,7 +52,7 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     ),
     Block::H2("Font"),
     Block::Text(
-        "The coss ui docs use Cal Sans, in its `calsans-cossui` build (`CalSansVF`). The `@coss/style` preset for apps uses Inter. coss-gpui embeds the same Cal Sans file and registers it in `coss_gpui::init`; apply `coss_gpui::FONT_SANS` at the root of the window.",
+        "The coss ui docs use Cal Sans, in its `calsans-cossui` build (`CalSansVF`). The `@coss/style` preset for apps uses Inter. coss-gpui embeds the same Cal Sans file (v2.010, the version coss.com serves; v2.020 spaces some letters differently, up to 1 px per word) and registers it in `coss_gpui::init`; apply `coss_gpui::FONT_SANS` at the root of the window.",
     ),
     Block::Text(
         "Cal Sans is a variable font. Chrome sets its axes from CSS: `opsz` follows the text size in pixels (8 to 32), the other axes stay at their defaults and `wght` is the requested weight. Stock GPUI cannot set axes, so DirectWrite picked one of the named instances by itself: the default button label measured 40.06 px instead of 46.11 px.",
@@ -71,6 +71,23 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::Text(
         "What remains is the shaping engine. Chrome shapes with HarfBuzz and GPUI with DirectWrite; they disagree on a few kerning pairs of this font (for example `ut`: +60 units in HarfBuzz, 0 in DirectWrite), so a word can differ by up to 0.28 px before snapping. Run the docs with `COSS_DOCS_MEASURE=1` to print each label next to its Chrome width.",
     ),
+    Block::H2("Line height and line breaks"),
+    Block::Text(
+        "Two more fixes in the modified GPUI, found by the pixel comparison of the chat page (`tools/parity/inkdiff.mjs`). GPUI rounded the line height of text to the device pixel (21.7 px became 21.5 px at 200%), so a ten-line message ended 2 px above Chrome's; now each line advances by the exact height and only the glyphs land on whole pixels. And GPUI counted the space after the last word of a line toward its width, so a word that fit by less than a space moved to the next line; CSS lets that space hang past the edge, and so does GPUI now.",
+    ),
+    Block::Text(
+        "Measured sizes stay exact too. GPUI rounded the measured size of every text up to the device pixel on both axes, so a text would not wrap inside its own width. A two-line message is 43.4 px, not 43.5 px, so a conversation no longer ends up taller than Chrome's; and a row of texts aligned to the end or centered (the composer hint, a tab list) no longer moves up to 1 px. Line breaking gets one device pixel of slack instead, which pixel snapping can take off the box.",
+    ),
+    Block::Text(
+        "`text-balance` (`text-wrap: balance`) is a style of the modified GPUI: `.text_balance()` keeps the number of lines of a wrapping text and narrows the width until the lines come out about the same length, as browsers do for texts up to six lines. Empty, Tooltip and the tooltip-style Popover use it, like their coss originals.",
+    ),
+    Block::Text(
+        "GPUI rounds lengths written in code to the device pixel (`max_w(px(434.664))` becomes 434.5 at 200%). A text that fits its box by a fraction of a pixel in Chrome can then break one word earlier. The chat page compares its blocks at a site width where the grid gives whole pixels.",
+    ),
+    Block::H2("Icons and `currentColor`"),
+    Block::Text(
+        "Lucide icons are drawn with `stroke=\"currentColor\"`: in the browser an icon takes the text color of its parent, so the arrow of a primary button is dark. GPUI painted an SVG only with an explicit color; the modified GPUI now uses the surrounding text color when the SVG has none, and `Icon` without `color` follows it. Inside a `Button`, icons go through `Button::icon` or `Button::icon_sized`, which also apply the 80% opacity of `[&_svg]:opacity-80`.",
+    ),
     Block::H2("Pseudo-elements"),
     Block::Text(
         "coss ui surfaces draw a 1 px reflection with a `before:` pseudo-element: an outer shadow `0 1px` (light) or `0 -1px` (dark) of a box inside the border, which only shows where it leaves that box, on top of the bottom or top border row. GPUI has no pseudo-elements.",
@@ -84,7 +101,7 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
         "CSS clips an outer `box-shadow` to the outside of the element. GPUI paints the whole shadow shape under the element, so with a translucent background (the `bg-input/32` of dark-theme fields) a spread shadow would show through the inside. For a focused dark input, `ring-[3px] ring-ring/24` as a shadow would tint the whole field by about 20 levels per channel.",
     ),
     Block::Text(
-        "The modified GPUI draws a shadow with spread but no blur or offset (every `ring-*`) as a hollow border outside the element, with the corner radius grown by the spread as CSS does (a 10 px radius with a 3 px ring gives a 13 px outer corner). Before, GPUI kept the element's radius, so rings looked tighter, and filled the inside. The small `shadow-xs/5` (black at 5%, 2 px blur) stays a regular shadow; under the dark fields it darkens the inside by less than one level.",
+        "The modified GPUI draws a shadow with spread but no blur or offset (every `ring-*`) as a hollow border outside the element, with the corner radius grown by the spread as CSS does (a 10 px radius with a 3 px ring gives a 13 px outer corner). Before, GPUI kept the element's radius, so rings looked tighter, and filled the inside. The small `shadow-xs/5` (black at 5%, 2 px blur) stays a regular shadow, clipped to the outside of the field like any outer shadow.",
     ),
     Block::H2("Focus ring"),
     Block::Text(
@@ -97,8 +114,11 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::H2("Masks"),
     Block::Bullets(&[
         "Scroll Area `scrollFade` uses `mask-image`. GPUI has no masks, so the fade is a gradient of the surface color painted over the content (`ScrollArea::surface`). On a plain surface the result is the same.",
-        "Skeleton's shine is a three-stop gradient on a background fixed to the window. GPUI gradients have two stops, so the band is two layers: the shine rising to the middle, then the base color covering it again. Over the plain surface given by `Skeleton::surface` the result is identical.",
         "Avatar Group cuts a transparent gap out of each covered avatar with `mask-composite`. Here the avatar on top gets a ring in the surface color (`AvatarGroup::surface`). Same result on a plain surface; on images or gradients the ring shows.",
+    ]),
+    Block::H2("Gradients"),
+    Block::Bullets(&[
+        "Skeleton's shine is a three-stop gradient (transparent, highlight, transparent) on a background fixed to the window. GPUI gradients have two stops, so the band is two layers, the rise and the fall, each clipped to its side of the band's middle line. GPUI clips to rectangles and the line is diagonal, so where it crosses the block the clip goes one physical pixel row at a time. Each layer is the whole block with its own corners: the result does not depend on what is behind the skeleton.",
     ]),
     Block::H2("Clipping to rounded corners"),
     Block::Text(
@@ -152,5 +172,43 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::H2("Edges"),
     Block::Text(
         "GPUI antialiases rounded corners with a signed distance field and a 1 px coverage ramp, close to Skia in Chrome. Corners only looked jagged on disabled buttons, where the border ring from the opacity problem above drew a lighter outline around the edge; computing group opacity fixed it.",
+    ),
+    Block::H2("Caret inside a scroll area"),
+    Block::Text(
+        "A focused contenteditable inside an `overflow` box is scrolled by the browser so the caret stays visible. The Composer's draft grows inside a ScrollArea; GPUI's editor only scrolls itself, so the Composer reads the caret from the editor's last prepaint and scrolls the area when the caret moves out of view.",
+    ),
+    Block::H2("Inline tokens"),
+    Block::Text(
+        "Composer mentions are atomic inline elements of `gpui-base`'s editor, one line tall. A chip at the end of a line moves whole to the next line instead of breaking across it (`box-decoration-clone`), and its background is the font box plus 1 px (`py-px`), 20 px for 14 px Cal Sans.",
+    ),
+    Block::H2("Rotated and scaled boxes"),
+    Block::Text(
+        "GPUI cannot rotate or scale an element. The two tilted cards behind the Empty icon (`-rotate-10 scale-84` from a bottom corner) are painted as paths with the same transform (translate, then rotate, then scale around the origin): fill, a scaled 1 px border and the 1 px highlight. Scale animations have no equivalent: the chat bubble entrance spring, the attention pulse of a quoted message, the emoji pop of a reaction chip and `active:scale-95` are not drawn; the highlight ring, opacity and height animations are. Circles are the exception: the typing dots scale by changing their size around the center.",
+    ),
+    Block::H2("Sticky, masks and backdrop blur"),
+    Block::Text(
+        "GPUI has no `position: sticky` and no `mask-image`. `coss_gpui::Sticky` emulates sticky: the element keeps its place in the layout (invisible) and a copy is drawn on top, clipped by the scroll area, where the browser would put it (the chat date pills stick 16 px below the top until their day ends). The fade at the end of a collapsed long message (a mask from black to transparent over the last 48 px) is a gradient of the bubble's final color (its translucent fill over `--popover`) drawn on top of the text.",
+    ),
+    Block::Text(
+        "`backdrop-filter: blur()` comes from the modified GPUI (`Styled::backdrop_blur`): what is already drawn under the element is copied, blurred with a Gaussian whose standard deviation is the `blur()` length (two passes), mirrored at the element's edges as in Chrome, and drawn back inside the element's rounded box before its own background; the element's opacity mixes it with the sharp backdrop. The date pill and the jump-to-latest button (`backdrop-blur-xs`, 4 px) and the focused reply (`ChatReplyPreview`, `backdrop-blur-sm`, 8 px) use it. Only the DirectX renderer (Windows) draws it for now: on macOS and Linux the elements are drawn over a sharp backdrop, with only their translucent background.",
+    ),
+    Block::H2("Shadow blur"),
+    Block::Text(
+        "CSS blurs a shadow with a Gaussian whose standard deviation is half the blur radius. GPUI's shaders took the radius itself as the standard deviation, so every blurred shadow spread twice as far as in the browser: the `shadow-xs` of a primary button (2 px blur) reached 6 px past its side instead of 2 to 3 px. The modified GPUI halves it, so `blur_radius` means the same as in CSS.",
+    ),
+    Block::H2("Shadows under translucent boxes"),
+    Block::Text(
+        "In CSS an outer `box-shadow` is never drawn under its own box. The modified GPUI clips it the same way: every outer shadow is cut to the outside of the element's border box, rounded corners included, with the same antialiased edge as the background, in the shadow shaders of every platform (HLSL, Metal, WGSL). Before, GPUI drew the shadow under the box too, so it showed through a translucent background: the hover of a default button (`hover:bg-primary/90` over its `shadow-primary/24`) was 228 instead of 223 in the dark theme and 55 instead of 60 in the light one. Both now match Chrome.",
+    ),
+    Block::H2("Alignment of wrapped lines"),
+    Block::Text(
+        "Spaces at the end of a wrapped line hang, as in CSS: they do not count when a line is centered or right-aligned. Before, a centered line that ended in a space sat half a space to the left (1.7 px at 14 px in an empty state description).",
+    ),
+    Block::H2("Emoji with a variation selector"),
+    Block::Text(
+        "Chrome draws `❤️` (U+2764 followed by U+FE0F) with the color emoji font. GPUI picks the fallback font from the base character and can land on a monochrome symbol font, so reaction chips and the reaction picker ask for the system emoji font (Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji).",
+    ),
+    Block::Text(
+        "The emoji must still sit on the text's baseline. Chrome measures a line box with the first font of the stack and only borrows the emoji glyph from the fallback font; GPUI measures it with the font of the box, so an emoji box set in Segoe UI Emoji placed the glyph about 1 px lower than the number next to it. `coss_gpui::style::emoji` draws the emoji in the emoji font and moves it by the difference between the two baselines, measured by GPUI itself.",
     ),
 ];

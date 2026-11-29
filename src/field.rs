@@ -108,6 +108,16 @@ pub(crate) fn frame(theme: &Theme, state: FrameState, segment: Option<Segment>) 
     frame_with_radius(theme, state, radius::LG, segment)
 }
 
+/// O fundo da moldura: `bg-background`, `dark:bg-input/32` (translúcido no
+/// escuro: a cor final depende do que está por baixo).
+pub(crate) fn frame_background(theme: &Theme) -> crate::kit::Hsla {
+    if theme.is_dark {
+        with_alpha(theme.input, 0.32)
+    } else {
+        theme.background
+    }
+}
+
 /// A moldura com outro raio (`[--radius-lg:9999px]`).
 pub(crate) fn frame_with_radius(
     theme: &Theme,
@@ -135,11 +145,7 @@ pub(crate) fn frame_with_radius(
         // `ring-ring/24`
         with_alpha(theme.ring, 0.24)
     };
-    let bg = if theme.is_dark {
-        with_alpha(theme.input, 0.32)
-    } else {
-        theme.background
-    };
+    let bg = frame_background(theme);
     // `has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none` e o mesmo
     // para o reflexo do `::before` (que não tem transição).
     let resting = !(state.disabled || state.focused || state.invalid);

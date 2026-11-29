@@ -954,6 +954,8 @@ name = "coss-gpui-docs"
 version = "0.1.0"
 dependencies = [
  "coss-gpui",
+ "gpui-pre-windows",
+ "image",
 ]
 
 [[package]]
@@ -1713,7 +1715,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.11.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#e704cf5b5e658657dc0f523346c7f2eccfa3a634"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#5f84fc838dd227589b11f1da86a20adc9b6dff4d"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -1768,7 +1770,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#e704cf5b5e658657dc0f523346c7f2eccfa3a634"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#5f84fc838dd227589b11f1da86a20adc9b6dff4d"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1834,8 +1836,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-apple"
 version = "0.3.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f1a823038fb3da6b9661135f5f8a5d8954c6ab1bda0670185485a13291087aa"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#5f84fc838dd227589b11f1da86a20adc9b6dff4d"
 dependencies = [
  "anyhow",
  "async-task",
@@ -2138,8 +2139,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-wgpu"
 version = "0.3.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bbfee2ae183cf4bf5b1ee3a73f2b8fd726f0b78861b0c950308f6e9d0a33f2c"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#5f84fc838dd227589b11f1da86a20adc9b6dff4d"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2166,7 +2166,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#e704cf5b5e658657dc0f523346c7f2eccfa3a634"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#5f84fc838dd227589b11f1da86a20adc9b6dff4d"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -6028,7 +6028,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

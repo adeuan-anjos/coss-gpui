@@ -11,10 +11,11 @@ pub fn title() -> Option<String> {
         .map(|_| format!("coss-gpui-test-{}", std::process::id()))
 }
 
-/// Move a janela para fora da tela, tira da barra de tarefas e a mostra sem
-/// ativar, antes do primeiro quadro.
+/// Move a janela de teste para fora da tela, com a área cliente de `width` ×
+/// `height` px lógicos, fora da barra de tarefas e sem ativar, logo depois de
+/// o GPUI mostrá-la.
 #[cfg(windows)]
-pub fn park(title: &str) {
+pub fn park(title: &str, width: f32, height: f32) {
     use std::ffi::c_void;
 
     type Hwnd = *mut c_void;
@@ -34,7 +35,19 @@ pub fn park(title: &str) {
             flags: u32,
         ) -> i32;
         fn ShowWindow(hwnd: Hwnd, command: i32) -> i32;
+        fn GetDpiForWindow(hwnd: Hwnd) -> u32;
+        fn GetWindowRect(hwnd: Hwnd, rect: *mut Rect) -> i32;
+        fn GetClientRect(hwnd: Hwnd, rect: *mut Rect) -> i32;
     }
+    #[repr(C)]
+    #[derive(Default)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+    const SW_SHOWNOACTIVATE: i32 = 4;
     const SW_HIDE: i32 = 0;
     const SM_XVIRTUALSCREEN: i32 = 76;
     const SM_CXVIRTUALSCREEN: i32 = 78;
@@ -42,9 +55,7 @@ pub fn park(title: &str) {
     const GWL_EXSTYLE: i32 = -20;
     const WS_EX_TOOLWINDOW: isize = 0x80;
     const WS_EX_APPWINDOW: isize = 0x40000;
-    const SWP_NOSIZE: u32 = 0x1;
     const SWP_NOACTIVATE: u32 = 0x10;
-    const SWP_SHOWWINDOW: u32 = 0x40;
     const HWND_BOTTOM: Hwnd = 1 as Hwnd;
 
     let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
@@ -56,8 +67,8 @@ pub fn park(title: &str) {
             eprintln!("offscreen: janela não encontrada");
             return;
         }
-        // Esconde para trocar o estilo: a barra de tarefas só relê o estilo
-        // de uma janela quando ela aparece de novo.
+        // Escondida para trocar o estilo: a barra de tarefas só relê o estilo
+        // de uma janela quando ela aparece.
         ShowWindow(hwnd, SW_HIDE);
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         SetWindowLongPtrW(
@@ -68,17 +79,21 @@ pub fn park(title: &str) {
         // Logo à direita da área de todos os monitores.
         let x = GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 64;
         let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        SetWindowPos(
-            hwnd,
-            HWND_BOTTOM,
-            x,
-            y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        );
+        // O tamanho da área cliente pedido, mais a moldura, na escala da janela.
+        let scale = GetDpiForWindow(hwnd) as f32 / 96.;
+        let (mut outer, mut inner) = (Rect::default(), Rect::default());
+        GetWindowRect(hwnd, &mut outer);
+        GetClientRect(hwnd, &mut inner);
+        let frame_w = (outer.right - outer.left) - (inner.right - inner.left);
+        let frame_h = (outer.bottom - outer.top) - (inner.bottom - inner.top);
+        let w = (width * scale).round() as i32 + frame_w;
+        let h = (height * scale).round() as i32 + frame_h;
+        SetWindowPos(hwnd, HWND_BOTTOM, x, y, w, h, SWP_NOACTIVATE);
+        // `ShowWindow` (e não `SWP_SHOWWINDOW`): o GPUI desenha a janela ao
+        // receber o `WM_SHOWWINDOW`.
+        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     }
 }
 
 #[cfg(not(windows))]
-pub fn park(_title: &str) {}
+pub fn park(_title: &str, _width: f32, _height: f32) {}

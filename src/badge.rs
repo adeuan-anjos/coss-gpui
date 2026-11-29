@@ -9,10 +9,10 @@ use std::rc::Rc;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Role, SharedString, Styled, Window, div, hsla,
-    prelude::FluentBuilder as _, px,
+    ParentElement, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window,
+    base::StyledExt as _, div, hsla, prelude::FluentBuilder as _, px,
 };
-use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
+use crate::theme::{ActiveTheme, Theme, group_opacity, over, radius, with_alpha};
 
 /// `[&_svg:not([class*='opacity-'])]:opacity-80`.
 const ICON_OPACITY: f32 = 0.8;
@@ -47,7 +47,9 @@ pub struct BadgeMetrics {
     pub padding_x: f32,
     pub radius: f32,
     pub text_size: f32,
-    pub line_height: f32,
+    /// A altura da linha que o tamanho define; `None` herda a de fora (o
+    /// `text-[.625rem]` do `sm` só muda a fonte, como no CSS).
+    pub line_height: Option<f32>,
     pub icon_size: f32,
 }
 
@@ -60,7 +62,7 @@ impl BadgeSize {
                 padding_x: 3.,
                 radius: 4.,
                 text_size: 10.,
-                line_height: 16.,
+                line_height: None,
                 icon_size: 12.,
             },
             // `rounded-sm px-[calc(--spacing(1)-1px)] sm:h-4.5 sm:min-w-4.5 sm:text-xs`
@@ -69,7 +71,7 @@ impl BadgeSize {
                 padding_x: 3.,
                 radius: radius::SM,
                 text_size: 12.,
-                line_height: 16.,
+                line_height: Some(16.), // text-xs
                 icon_size: 12.,
             },
             // `px-[calc(--spacing(1.5)-1px)] sm:h-5.5 sm:min-w-5.5 sm:text-sm`
@@ -78,7 +80,7 @@ impl BadgeSize {
                 padding_x: 5.,
                 radius: radius::SM,
                 text_size: 14.,
-                line_height: 20.,
+                line_height: Some(20.), // text-sm
                 icon_size: 12.,
             },
         }
@@ -182,6 +184,17 @@ pub struct Badge {
     href: Option<SharedString>,
     on_click: Option<ClickHandler>,
     radius: Option<f32>,
+    /// `opacity-*` de grupo e a superfície opaca por baixo.
+    opacity: Option<(f32, Hsla)>,
+    style: StyleRefinement,
+}
+
+impl Styled for Badge {
+    /// O `className` do Badge (posição, `text-*`): aplicado por último, como o
+    /// `tailwind-merge`.
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
 }
 
 impl Badge {
@@ -194,7 +207,18 @@ impl Badge {
             href: None,
             on_click: None,
             radius: None,
+            opacity: None,
+            style: StyleRefinement::default(),
         }
+    }
+
+    /// `className="opacity-N"` (opacidade de grupo) sobre a superfície opaca
+    /// `surface`. O GPUI aplicaria a opacidade a cada camada e o texto ficaria
+    /// mais claro que no navegador; as cores finais saem prontas de
+    /// [`crate::theme::group_opacity`].
+    pub fn group_opacity(mut self, opacity: f32, surface: Hsla) -> Self {
+        self.opacity = Some((opacity, surface));
+        self
     }
 
     /// Raio dos cantos no lugar do padrão, como `className="rounded-full"`
@@ -248,8 +272,21 @@ impl RenderOnce for Badge {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let metrics = self.size.metrics();
-        let style = self.variant.style(&theme);
-        let icon_color = with_alpha(style.fg, ICON_OPACITY);
+        let mut style = self.variant.style(&theme);
+        // `text-*` do `className` troca a cor do texto antes da opacidade.
+        let mut refinement = self.style;
+        if let Some(color) = refinement.text.color.take() {
+            style.fg = color;
+        }
+        let mut icon_color = with_alpha(style.fg, ICON_OPACITY);
+        if let Some((opacity, surface)) = self.opacity {
+            let bg_flat = over(style.bg, surface);
+            let paint = |color: Hsla| group_opacity(over(color, bg_flat), opacity, surface);
+            icon_color = paint(icon_color);
+            style.fg = paint(style.fg);
+            style.border = paint(style.border);
+            style.bg = group_opacity(style.bg, opacity, surface);
+        }
         // Só texto: o texto ocupa a área de conteúdo e se centraliza dentro
         // dela. O GPUI arredonda para cima a largura medida de um texto (7,12
         // → 7,5 px num "2" a 200%) e encaixa a caixa centralizada no pixel, o
@@ -288,6 +325,10 @@ impl RenderOnce for Badge {
             style: &VariantStyle,
             parts: Vec<AnyElement>,
         ) -> T {
+            let this = match metrics.line_height {
+                Some(height) => this.line_height(px(height)),
+                None => this,
+            };
             this.flex()
                 .flex_shrink_0()
                 .items_center()
@@ -302,13 +343,13 @@ impl RenderOnce for Badge {
                 .bg(style.bg)
                 .text_color(style.fg)
                 .text_size(px(metrics.text_size))
-                .line_height(px(metrics.line_height))
                 .font_weight(FontWeight::MEDIUM)
                 .whitespace_nowrap()
                 .children(parts)
         }
         if !interactive {
             return badge_style(div().id(self.id), metrics, corner, &style, parts)
+                .refine_style(&refinement)
                 .into_any_element();
         }
         // `[button&,a&]`: foco, Tab, Enter e Espaço vêm do `Button` do `gpui-base`.
@@ -331,6 +372,7 @@ impl RenderOnce for Badge {
                 on_click(event, window, cx);
             }
         })
+        .refine_style(&refinement)
         .into_any_element()
     }
 }

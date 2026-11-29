@@ -55,6 +55,9 @@ pub struct DocsApp {
 
 impl DocsApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // A página nova mede os blocos de novo (o `reset` da comparação não
+        // pode herdar a altura de uma mensagem longa aberta).
+        crate::pages::chat_demo::reset_tile_heights();
         Theme::apply(window.appearance(), cx);
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             if this.follow_system {
@@ -104,6 +107,16 @@ impl DocsApp {
         {
             self.scroll
                 .scroll_to_top_of_item(entry.block + LEADING_ROWS);
+        }
+        // `COSS_DOCS_REVEAL` (ou o passo `reset ID` do roteiro): id de um
+        // exemplo, que fica no topo da coluna (a comparação de pixels recorta
+        // um exemplo por vez).
+        if let Some(id) = crate::script::reveal()
+            && let Some(ix) = self.page.blocks().iter().position(
+                |block| matches!(block, Block::Preview(p) | Block::Showcase(p) if p.id == id),
+            )
+        {
+            self.scroll.scroll_to_top_of_item(ix + LEADING_ROWS);
         }
     }
 
@@ -501,6 +514,7 @@ fn table(
 fn preview(
     app: &DocsApp,
     preview: Preview,
+    tall: bool,
     theme: &Theme,
     window: &mut Window,
     cx: &mut Context<DocsApp>,
@@ -537,12 +551,22 @@ fn preview(
     };
     let frame = div()
         .w_full()
-        .h(px(layout::PREVIEW_HEIGHT))
+        .map(|this| {
+            if tall {
+                this.min_h(px(layout::PREVIEW_HEIGHT))
+            } else {
+                this.h(px(layout::PREVIEW_HEIGHT))
+            }
+        })
         .rounded(px(radius::XL))
         .border_1()
         .border_color(theme.border)
         .overflow_hidden()
-        .when(!theme.is_dark, |this| this.bg(theme.card));
+        // As vitrines (`Showcase`, a página Chat) ficam no `bg-sidebar` do
+        // site; os exemplos das páginas de componente, no `bg-card`.
+        .when(!theme.is_dark, |this| {
+            this.bg(if tall { theme.sidebar } else { theme.card })
+        });
     div()
         .flex()
         .flex_col()
@@ -556,7 +580,13 @@ fn preview(
         .child(if showing_code {
             frame.child(
                 div()
-                    .size_full()
+                    .map(|this| {
+                        if tall {
+                            this.w_full().min_h(px(layout::PREVIEW_HEIGHT))
+                        } else {
+                            this.size_full()
+                        }
+                    })
                     .bg(theme.code)
                     .p(px(16.))
                     .font_family(MONO)
@@ -567,13 +597,20 @@ fn preview(
         } else {
             frame.child(
                 div()
-                    .size_full()
+                    .map(|this| {
+                        if tall {
+                            this.w_full().min_h(px(layout::PREVIEW_HEIGHT))
+                        } else {
+                            this.size_full()
+                        }
+                    })
                     .p(px(40.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .child({
-                        let example = (preview.render)(app, window, cx);
+                        let example =
+                            crate::script::measured(id, (preview.render)(app, window, cx));
                         match preview.width {
                             Some(width) => div()
                                 .w_full()
@@ -649,7 +686,8 @@ fn block(
                     .flex()
                     .gap(px(10.))
                     .child(div().text_color(theme.muted_foreground).child("•"))
-                    .child(rich_text(text, theme))
+                    // Largura definida: sem ela o texto não quebra no GPUI.
+                    .child(div().flex_1().min_w_0().child(rich_text(text, theme)))
             }))
             .into_any_element(),
         Block::Code(code) => div()
@@ -662,7 +700,11 @@ fn block(
             .into_any_element(),
         Block::Preview(item) => div()
             .pt(px(16.))
-            .child(preview(app, item, theme, window, cx))
+            .child(preview(app, item, false, theme, window, cx))
+            .into_any_element(),
+        Block::Showcase(item) => div()
+            .pt(px(16.))
+            .child(preview(app, item, true, theme, window, cx))
             .into_any_element(),
     }
 }
@@ -702,7 +744,12 @@ impl Render for DocsApp {
         let blocks = self.page.blocks();
         let entries = toc(blocks);
         // `not-dark:bg-card` / `dark:bg-background` dentro da moldura `bg-sidebar`.
-        let card_bg = if theme.is_dark {
+        // A página Chat é a vitrine `coss.com/ui/chat`, que fica direto no
+        // `bg-sidebar` do `body` do site, sem o cartão das páginas de
+        // documentação (no claro, 250 em vez do branco do cartão).
+        let card_bg = if self.page == PageId::Chat {
+            theme.sidebar
+        } else if theme.is_dark {
             theme.background
         } else {
             theme.card
@@ -781,5 +828,7 @@ impl Render for DocsApp {
                     )
                     .child(toc_panel),
             )
+            // `<ToastProvider>` do layout do site: os avisos por cima de tudo.
+            .child(coss_gpui::ToastViewport::new())
     }
 }

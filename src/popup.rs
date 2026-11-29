@@ -63,6 +63,9 @@ pub(crate) struct HoverOpen {
     open: bool,
     /// Aberto por clique: fica aberto mesmo sem o ponteiro, como no Base UI.
     pinned: bool,
+    /// Aberto por um clique no gatilho (não fixado depois de abrir pelo
+    /// hover): o `data-pressed` do gatilho.
+    pressed: bool,
     /// Acabou de fechar por um clique fora; o clique no gatilho que causou
     /// isso não deve reabrir.
     closed_by_outside: bool,
@@ -76,20 +79,32 @@ impl HoverOpen {
             content: false,
             open,
             pinned: false,
+            pressed: false,
             closed_by_outside: false,
             pending: None,
         }
     }
 
-    /// Clique no gatilho: abre fixo, ou fecha se já estava aberto.
+    /// Aberto por clique (ou Enter/Espaço): o `data-pressed` do gatilho no
+    /// Base UI (`isPressOpenedByTrigger`).
+    pub(crate) fn opened_by_press(&self) -> bool {
+        self.open && self.pressed
+    }
+
+    /// Clique no gatilho: abre fixo; aberto pelo hover, só fixa
+    /// (`stickIfOpen` do Base UI); aberto por clique, fecha.
     pub(crate) fn toggle_pinned(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.closed_by_outside) {
             return;
         }
-        if self.open {
+        if self.open && !self.pinned {
+            self.pinned = true;
+            cx.notify();
+        } else if self.open {
             self.close(cx);
         } else {
             self.pinned = true;
+            self.pressed = true;
             self.set_open(true, cx);
         }
     }
@@ -101,9 +116,11 @@ impl HoverOpen {
         self.toggle_pinned(cx);
     }
 
-    /// Clique fora do gatilho e do popup.
+    /// Clique fora do popup. Apertar o próprio gatilho não conta (o Base UI
+    /// não trata o gatilho como fora): o chip de reação clicado com a lista
+    /// aberta pelo hover a deixa aberta.
     pub(crate) fn close_from_outside(&mut self, cx: &mut Context<Self>) {
-        if self.open {
+        if self.open && !self.trigger {
             self.closed_by_outside = true;
             self.close(cx);
         }
@@ -120,6 +137,7 @@ impl HoverOpen {
         self.trigger = false;
         self.content = false;
         self.pinned = false;
+        self.pressed = false;
         if self.open {
             self.open = false;
             cx.notify();
@@ -191,6 +209,26 @@ impl HoverOpen {
         self.content = hovered;
         self.update(Duration::ZERO, cx);
     }
+}
+
+/// Foco do teclado dentro de um gatilho (`:focus-visible` no navegador): o
+/// `FocusHandle` para o invólucro do gatilho (fora da ordem do Tab, só para
+/// saber se o foco está dentro dele) e se há foco de teclado ali agora. O
+/// Tooltip do Base UI abre assim, sem espera; o chip de reação abre a lista.
+pub(crate) fn focus_visible_within(
+    id: impl Into<crate::kit::ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (crate::kit::FocusHandle, bool) {
+    let id: crate::kit::ElementId = id.into();
+    let handle = window
+        .use_keyed_state((id, "focus-within"), cx, |_, cx| {
+            cx.focus_handle().tab_stop(false)
+        })
+        .read(cx)
+        .clone();
+    let visible = window.last_input_was_keyboard() && handle.contains_focused(window, cx);
+    (handle, visible)
 }
 
 /// Estado de hover guardado no elemento com o id indicado.
@@ -410,6 +448,7 @@ pub(crate) struct SidePopup {
     side: Side,
     align: Align,
     align_offset: f32,
+    side_offset: f32,
 }
 
 impl SidePopup {
@@ -421,6 +460,7 @@ impl SidePopup {
             side: Side::Bottom,
             align: Align::Center,
             align_offset: 0.,
+            side_offset: 0.,
         }
     }
 
@@ -438,6 +478,13 @@ impl SidePopup {
     /// para a esquerda).
     pub(crate) fn align_offset(mut self, offset: f32) -> Self {
         self.align_offset = offset;
+        self
+    }
+
+    /// `sideOffset`: distância entre o gatilho e o popup (o `ComposerPopup`
+    /// usa 4 px).
+    pub(crate) fn side_offset(mut self, offset: f32) -> Self {
+        self.side_offset = offset;
         self
     }
 
@@ -507,6 +554,7 @@ impl RenderOnce for SidePopup {
                 base::Positioner::side(reference)
                     .placement(placement)
                     .align(align)
+                    .offset(px(self.side_offset))
                     .margin(px(COLLISION_PADDING))
                     .occlude()
                     .child(content),

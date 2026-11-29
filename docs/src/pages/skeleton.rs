@@ -193,10 +193,22 @@ div().flex().w_full().max_w(px(368.)).flex_col().gap(px(24.))
                 "Size, margins and corners, like className",
             ],
             &[
-                "surface",
+                "animate",
+                "bool",
+                "true",
+                "false is animate-none: the band stays still at the background's origin",
+            ],
+            &[
+                "highlight",
                 "Hsla",
-                "--background",
-                "Color behind the skeleton, used to draw the shine",
+                "white at 64% (4% in dark mode)",
+                "--skeleton-highlight",
+            ],
+            &[
+                "ParentElement",
+                "-",
+                "-",
+                "Content drawn over the block, like the children of the div",
             ],
         ],
     },
@@ -226,9 +238,6 @@ div().flex().w_full().max_w(px(368.)).flex_col().gap(px(24.))
     }),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The see-through background: GPUI paints two-stop gradients only, so the block and its shine are painted opaque over `surface` and match the original only on a plain surface, not over images or gradients.",
-        "Overriding `--skeleton-highlight`: the shine is always white at 64% (4% in dark mode).",
-        "Children: the original is a `<div>` that can hold content; Skeleton is a leaf block.",
         "The mobile sizes of the examples (`h-7 w-19` below `sm`): only the desktop sizes are ported.",
     ]),
 ];

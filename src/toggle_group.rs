@@ -47,6 +47,7 @@ pub struct ToggleGroupItem {
     disabled: bool,
     accessibility_label: Option<SharedString>,
     tooltip: Option<SharedString>,
+    tooltip_offset: f32,
 }
 
 impl ToggleGroupItem {
@@ -57,6 +58,7 @@ impl ToggleGroupItem {
             disabled: false,
             accessibility_label: None,
             tooltip: None,
+            tooltip_offset: 4.,
         }
     }
 
@@ -84,6 +86,12 @@ impl ToggleGroupItem {
     /// Dica ao passar o mouse, com o [`Tooltip`] do coss-gpui.
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
+        self
+    }
+
+    /// `sideOffset` do `TooltipPopup` do item (padrão 4 px).
+    pub fn tooltip_side_offset(mut self, offset: f32) -> Self {
+        self.tooltip_offset = offset;
         self
     }
 }
@@ -400,6 +408,7 @@ impl RenderOnce for ToggleGroup {
                             toggle,
                         )
                         .content(text)
+                        .side_offset(item.tooltip_offset)
                         .into_any_element(),
                         None => toggle.into_any_element(),
                     };

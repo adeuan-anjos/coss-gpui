@@ -49,6 +49,10 @@ pub fn textarea(
     })
 }
 
+/// Fonte monoespaçada da documentação (o `font-mono` do coss é a Paper Mono,
+/// ainda não embutida).
+pub const MONO: &str = "Cascadia Mono";
+
 /// `flex items-center gap-N`.
 pub fn row(gap: f32) -> Div {
     div().flex().items_center().gap(px(gap))

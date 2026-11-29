@@ -22,4 +22,6 @@ debug = 0
 [patch.crates-io]
 gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
 gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-pre-apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-pre-wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
 gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }

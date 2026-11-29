@@ -42,9 +42,40 @@ use crate::style::{TRANSITION, Transition, ease, shadow_sm};
 use crate::theme::{ActiveTheme, lerp_color, radius, with_alpha};
 
 /// `duration-200` do indicador.
-const SLIDE: Duration = Duration::from_millis(200);
+pub(crate) const SLIDE: Duration = Duration::from_millis(200);
 /// `disabled:opacity-64`.
-const DISABLED_OPACITY: f32 = 0.64;
+pub(crate) const DISABLED_OPACITY: f32 = 0.64;
+/// `gap-1.5` de `segmentedControlItemLayoutClassName`.
+pub(crate) const ITEM_GAP: f32 = 6.;
+/// `[&_svg:not([class*='opacity-'])]:opacity-80`.
+pub(crate) const ICON_OPACITY: f32 = 0.8;
+
+/// `segmentedControlIndicatorSurfaceClassName` (também usado pelo
+/// `Tabs.Indicator`): `rounded-md bg-background shadow-sm/5 dark:bg-input`.
+/// `radius` é o `rounded-md` (`--radius` − 2 px).
+pub(crate) fn indicator_surface<E: Styled>(this: E, theme: &crate::Theme, radius: f32) -> E {
+    let surface = if theme.is_dark {
+        theme.input
+    } else {
+        theme.background
+    };
+    this.rounded(px(radius)).bg(surface).shadow(shadow_sm(0.05))
+}
+
+/// Um ícone dentro do item, como `segmentedControlItemLayoutClassName`:
+/// `[&_svg]:-mx-0.5 shrink-0`, `sm:size-4` e 80% de opacidade quando o ícone
+/// não diz outra (`opacity`).
+pub(crate) fn item_icon(icon: IconName, color: Hsla, opacity: Option<f32>) -> AnyElement {
+    div()
+        .mx(px(-2.))
+        .flex_shrink_0()
+        .child(
+            Icon::new(icon)
+                .size(16.)
+                .color(with_alpha(color, opacity.unwrap_or(ICON_OPACITY))),
+        )
+        .into_any_element()
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SegmentedControlSize {
@@ -221,14 +252,23 @@ impl Styled for SegmentedControl {
 
 /// Uma cor com `transition` de 150 ms.
 #[derive(Clone, Copy)]
-struct ColorTransition {
+pub(crate) struct ColorTransition {
     from: Hsla,
     to: Hsla,
     start: Instant,
 }
 
 impl ColorTransition {
-    fn value(&self, now: Instant) -> Hsla {
+    /// Parada em `color`, sem animar.
+    pub(crate) fn at(color: Hsla, now: Instant) -> Self {
+        Self {
+            from: color,
+            to: color,
+            start: now,
+        }
+    }
+
+    pub(crate) fn value(&self, now: Instant) -> Hsla {
         let t = now.saturating_duration_since(self.start).as_secs_f32() / TRANSITION.as_secs_f32();
         if t >= 1. {
             self.to
@@ -237,7 +277,7 @@ impl ColorTransition {
         }
     }
 
-    fn set(&mut self, to: Hsla, now: Instant) {
+    pub(crate) fn set(&mut self, to: Hsla, now: Instant) {
         if self.to != to {
             self.from = self.value(now);
             self.to = to;
@@ -245,21 +285,21 @@ impl ColorTransition {
         }
     }
 
-    fn running(&self, now: Instant) -> bool {
+    pub(crate) fn running(&self, now: Instant) -> bool {
         self.from != self.to && now.saturating_duration_since(self.start) < TRANSITION
     }
 }
 
 /// Posição e tamanho do indicador, cada um com a sua transição.
-struct Indicator {
-    left: Transition,
-    top: Transition,
-    width: Transition,
-    height: Transition,
+pub(crate) struct Indicator {
+    pub(crate) left: Transition,
+    pub(crate) top: Transition,
+    pub(crate) width: Transition,
+    pub(crate) height: Transition,
 }
 
 impl Indicator {
-    fn at(rect: Bounds<Pixels>) -> Self {
+    pub(crate) fn at(rect: Bounds<Pixels>) -> Self {
         let at = |v: Pixels| Transition::at(f32::from(v), SLIDE, Duration::ZERO, ease);
         Self {
             left: at(rect.origin.x),
@@ -269,14 +309,14 @@ impl Indicator {
         }
     }
 
-    fn set(&mut self, rect: Bounds<Pixels>, now: Instant) {
+    pub(crate) fn set(&mut self, rect: Bounds<Pixels>, now: Instant) {
         self.left.set(f32::from(rect.origin.x), now);
         self.top.set(f32::from(rect.origin.y), now);
         self.width.set(f32::from(rect.size.width), now);
         self.height.set(f32::from(rect.size.height), now);
     }
 
-    fn running(&self, now: Instant) -> bool {
+    pub(crate) fn running(&self, now: Instant) -> bool {
         [&self.left, &self.top, &self.width, &self.height]
             .iter()
             .any(|t| t.running(now))
@@ -378,12 +418,6 @@ impl RenderOnce for SegmentedControl {
 
         let (height, padding) = self.size.metrics();
         let muted = theme.muted_foreground;
-        // `bg-background shadow-sm/5 dark:bg-input`
-        let surface = if theme.is_dark {
-            theme.input
-        } else {
-            theme.background
-        };
         let hovered = state.read(cx).hovered.clone();
         let behavior = self.behavior;
         let on_change = self.on_change.clone();
@@ -399,13 +433,11 @@ impl RenderOnce for SegmentedControl {
                 .top_0()
                 .left_0()
                 .when_some(indicator, |this, (left, top, width, height)| {
-                    this.left(px(left))
-                        .top(px(top))
-                        .w(px(width))
-                        .h(px(height))
-                        .rounded(px(radius::MD))
-                        .bg(surface)
-                        .shadow(shadow_sm(0.05))
+                    indicator_surface(
+                        this.left(px(left)).top(px(top)).w(px(width)).h(px(height)),
+                        &theme,
+                        radius::MD,
+                    )
                 })
                 .into_any_element(),
         );
@@ -424,11 +456,8 @@ impl RenderOnce for SegmentedControl {
                 with_alpha(muted, 0.72)
             };
             let color = state.update(cx, |state, _| {
-                let transition = state.colors[i].get_or_insert(ColorTransition {
-                    from: target_color,
-                    to: target_color,
-                    start: now,
-                });
+                let transition =
+                    state.colors[i].get_or_insert(ColorTransition::at(target_color, now));
                 transition.set(target_color, now);
                 if transition.running(now) {
                     window.request_animation_frame();
@@ -445,16 +474,11 @@ impl RenderOnce for SegmentedControl {
                 window,
                 cx,
             );
-            let icon_color = with_alpha(color, 0.8);
             let parts: Vec<AnyElement> = item
                 .parts
                 .into_iter()
                 .map(|part| match part {
-                    Part::Icon(icon) => div()
-                        .mx(px(-2.))
-                        .flex_shrink_0()
-                        .child(Icon::new(icon).size(16.).color(icon_color))
-                        .into_any_element(),
+                    Part::Icon(icon) => item_icon(icon, color, None),
                     Part::Label(text) => div().child(text).into_any_element(),
                 })
                 .collect();
@@ -494,7 +518,7 @@ impl RenderOnce for SegmentedControl {
                 .when(item.grow, |this| this.flex_grow(1.))
                 .items_center()
                 .justify_center()
-                .gap(px(6.))
+                .gap(px(ITEM_GAP))
                 .h(px(height))
                 .px(px(padding))
                 .rounded(px(radius::MD))
@@ -507,7 +531,7 @@ impl RenderOnce for SegmentedControl {
                 .text_color(color)
                 // Sem medida ainda: a pílula estática no próprio item.
                 .when(is_active && !measured, |this| {
-                    this.bg(surface).shadow(shadow_sm(0.05))
+                    indicator_surface(this, &theme, radius::MD)
                 })
                 .when(ring > 0., |this| {
                     this.shadow(vec![BoxShadow {

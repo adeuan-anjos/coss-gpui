@@ -1,0 +1,494 @@
+//! ChatReplyPreview — `apps/ui/registry/default/chat/chat-reply-preview.tsx`
+//! do coss ui.
+//!
+//! A mensagem respondida "levantada" acima do compositor, numa camada por
+//! cima da conversa ([`super::ChatConversation::overlay`]): um botão que
+//! cobre tudo (`bg-popover/32 backdrop-blur-sm`, clicar cancela) e, por
+//! cima, a mensagem com o rótulo `replyLabel`, o avatar (recebidas) e o
+//! botão de cancelar no canto do balão.
+//!
+//! | Classe do original | Aqui |
+//! |---|---|
+//! | `absolute inset-0 z-40 cursor-default touch-none bg-popover/32` (o botão) | camada `absolute inset_0` com `popover` a 32%, que bloqueia o ponteiro e a roda ([`occlude`](crate::kit::InteractiveElement::occlude)) |
+//! | `before:absolute before:inset-x-0 before:top-0 before:h-6 before:bg-linear-to-b before:from-popover before:to-transparent` | degradê de 24 px no topo |
+//! | `before:pointer-events-none before:content-['']` | o degradê é um filho sem tratadores |
+//! | `backdrop-blur-sm` | `backdrop_blur(px(8.))`: a conversa atrás desfocada com desvio padrão de 8 px (GPUI do fork, correção 26). Só o renderer do Windows desenha o desfoque; nas outras plataformas a camada fica só com o `bg-popover/32` (página "Browser vs GPUI") |
+//! | `pointer-events-none absolute inset-0 z-50 overflow-clip` | camada `absolute inset_0 overflow_hidden`, sem tratadores |
+//! | `ScrollArea` com `**:data-[slot=scroll-area-content]:flex **:data-[slot=scroll-area-content]:min-h-full **:data-[slot=scroll-area-content]:flex-col **:data-[slot=scroll-area-content]:py-4` | [`ScrollArea`] `fill` (o conteúdo já é `flex min-h-full flex-col`) com uma coluna `flex_grow py 16` dentro |
+//! | `[&_[data-slot=scroll-area-scrollbar]]:pointer-events-auto` | a barra do [`ScrollArea`] recebe o ponteiro (a camada em volta não tem tratadores) |
+//! | `relative mx-4 mt-auto shrink-0` (`chat-reply-focus`) | `relative mx 16 mt_auto flex_shrink_0` |
+//! | `absolute -inset-x-4 -top-20 -bottom-4 bg-linear-to-t from-[calc(100%-4rem)] from-popover to-transparent` | `absolute` −16/−80/−16/−16: 64 px de degradê no topo e `popover` cheio abaixo (a mesma conta, sem `calc`) |
+//! | `relative grid items-start gap-y-1` (`grid-cols-1` / `grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2`) | coluna `gap 4`; nas recebidas, a segunda linha é `flex gap 8 items_start` com o avatar de 28 px |
+//! | `col-start-1 row-start-2 w-7` (avatar) | `w 28` |
+//! | `flex h-lh min-w-0 max-w-full items-center gap-2 px-1 font-medium text-muted-foreground text-xs` | `h 16 min_w_0 max_w_full items_center gap 8 px 4`, `MEDIUM`, `muted_foreground`, 12/16 |
+//! | `justify-self-end` / `col-start-2 row-start-1` | `self_end` / recuo de 36 px (28 + 8) |
+//! | `min-w-0 truncate` (`role="status"`) | `min_w_0 truncate` |
+//! | `pointer-events-auto relative row-start-2 max-w-full rounded-2xl bg-popover` com `width: target.width` | `relative max_w_full rounded 16 bg popover`, `w(target.width)` |
+//! | `rounded-se-md` / `rounded-ss-md` (`firstInGroup`) | canto superior do lado da mensagem com 6 px |
+//! | `absolute -top-2.5 z-10 flex rounded-full bg-popover` com `-start-2.5` / `-end-2.5` | `absolute top −10`, `left −10` / `right −10`, `rounded_full bg popover` |
+//! | `Button size="icon-xs" variant="outline"` `size-6 rounded-full before:rounded-full`, `XIcon` | [`Button`] `IconXs` `Outline` 24 px redondo com [`IconName::X`], num [`Tooltip`] |
+//! | `onMouseDown={preventDefault}` (botões) | `window.prevent_default()`: o compositor não perde o foco |
+//! | `invisible` enquanto mede (`origin === null`) | `invisible` até a caixa da âncora ser medida |
+//!
+//! Movimento (`motion/react`, desligado com movimento reduzido): a camada e o
+//! degradê entram em 220 ms; a mensagem sai do lugar do balão original
+//! (`translateY(origin)` → 0, 350 ms, `cubic-bezier(0.3, 0.84, 0.24, 1)`);
+//! rótulo, avatar e botão de cancelar aparecem em 180 ms. Ao sair
+//! ([`ChatReplyPreview::present`] falso), cancelar devolve a mensagem ao
+//! lugar de origem e enviar a desce 6 px apagando (300 ms,
+//! `cubic-bezier(0.22, 1, 0.36, 1)`); no fim, `on_exit_complete` (o
+//! `onExitComplete` do `AnimatePresence` de quem usa).
+//!
+//! O `translateY` é um deslocamento `relative` (`top`): não muda o layout,
+//! como o `transform` do navegador.
+
+use std::rc::Rc;
+use std::time::Instant;
+
+use crate::button::{Button, ButtonSize, ButtonVariant};
+use crate::icon::IconName;
+use crate::kit::base::PopupReference;
+use crate::kit::{
+    AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled,
+    Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
+};
+use crate::scroll_area::ScrollArea;
+use crate::style::cubic_bezier;
+use crate::theme::{ActiveTheme, with_alpha};
+use crate::tooltip::Tooltip;
+
+use super::ChatSide;
+use super::chat_message_bubble::ChatMessageBubble;
+
+type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// `ChatReplyTarget`: o balão de origem no momento da resposta.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChatReplyTarget {
+    /// `source.getBoundingClientRect().top`, em coordenadas da janela.
+    pub top: f32,
+    /// `width`: a largura do balão de origem.
+    pub width: f32,
+    /// `firstInGroup`.
+    pub first_in_group: bool,
+}
+
+impl ChatReplyTarget {
+    /// O alvo a partir da caixa medida do balão (ver
+    /// [`super::ChatMessage::bubble_reference`]).
+    pub fn from_reference(reference: &PopupReference, first_in_group: bool) -> Option<Self> {
+        reference.bounds().map(|bounds| Self {
+            top: f32::from(bounds.origin.y),
+            width: f32::from(bounds.size.width),
+            first_in_group,
+        })
+    }
+}
+
+/// `dismissalRef`: como a resposta saiu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChatReplyDismissal {
+    /// Cancelada: a mensagem volta ao lugar de origem.
+    #[default]
+    Cancel,
+    /// Enviada: a mensagem desce 6 px e some.
+    Send,
+}
+
+const OVERLAY_FADE: f32 = 0.22;
+const PART_FADE: f32 = 0.18;
+const ENTER: f32 = 0.35;
+const LEAVE: f32 = 0.3;
+
+/// Estado guardado entre quadros: quando entrou e quando começou a sair.
+#[derive(Default)]
+struct Presence {
+    shown_at: Option<Instant>,
+    origin: Option<f32>,
+    leaving_at: Option<Instant>,
+    exit_reported: bool,
+}
+
+/// ChatReplyPreview.
+#[derive(IntoElement)]
+pub struct ChatReplyPreview {
+    id: ElementId,
+    target: ChatReplyTarget,
+    side: ChatSide,
+    avatar: Option<AnyElement>,
+    author: SharedString,
+    reply_label: SharedString,
+    cancel_label: SharedString,
+    children: Vec<AnyElement>,
+    present: bool,
+    dismissal: ChatReplyDismissal,
+    source_connected: bool,
+    on_cancel: Option<Handler>,
+    on_exit_complete: Option<Handler>,
+}
+
+impl ChatReplyPreview {
+    /// `id` estável por mensagem (o `key={replyMessage.id}` do original).
+    pub fn new(
+        id: impl Into<ElementId>,
+        target: ChatReplyTarget,
+        side: ChatSide,
+        author: impl Into<SharedString>,
+        reply_label: impl Into<SharedString>,
+        cancel_label: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            target,
+            side,
+            avatar: None,
+            author: author.into(),
+            reply_label: reply_label.into(),
+            cancel_label: cancel_label.into(),
+            children: Vec::new(),
+            present: true,
+            dismissal: ChatReplyDismissal::Cancel,
+            source_connected: true,
+            on_cancel: None,
+            on_exit_complete: None,
+        }
+    }
+
+    /// `avatar` (só nas recebidas).
+    pub fn avatar(mut self, avatar: impl IntoElement) -> Self {
+        self.avatar = Some(avatar.into_any_element());
+        self
+    }
+
+    /// `isPresent` do `AnimatePresence`: falso, a prévia anima a saída e
+    /// chama [`Self::on_exit_complete`]; quem usa a tira depois disso.
+    pub fn present(mut self, present: bool) -> Self {
+        self.present = present;
+        self
+    }
+
+    /// `dismissalRef.current`.
+    pub fn dismissal(mut self, dismissal: ChatReplyDismissal) -> Self {
+        self.dismissal = dismissal;
+        self
+    }
+
+    /// `target.source.isConnected`: o balão de origem ainda existe (senão a
+    /// saída por cancelamento não volta para ele).
+    pub fn source_connected(mut self, connected: bool) -> Self {
+        self.source_connected = connected;
+        self
+    }
+
+    /// `onCancel`: o fundo ou o botão de cancelar.
+    pub fn on_cancel(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_cancel = Some(Rc::new(handler));
+        self
+    }
+
+    /// `onExitComplete` do `AnimatePresence` em volta.
+    pub fn on_exit_complete(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_exit_complete = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl ParentElement for ChatReplyPreview {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+/// Progresso de 0 a 1 de uma animação de `duration` segundos desde `start`.
+fn progress(start: Option<Instant>, now: Instant, duration: f32) -> f32 {
+    match start {
+        Some(start) if duration > 0. => {
+            (now.saturating_duration_since(start).as_secs_f32() / duration).clamp(0., 1.)
+        }
+        _ => 1.,
+    }
+}
+
+impl RenderOnce for ChatReplyPreview {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let own = self.side.is_outgoing();
+        let first = self.target.first_in_group;
+        let reduce = cx.reduce_motion();
+        let anchor = window
+            .use_keyed_state((self.id.clone(), "anchor"), cx, |_, _| {
+                PopupReference::new()
+            })
+            .read(cx)
+            .clone();
+        let presence = window.use_keyed_state((self.id.clone(), "presence"), cx, |_, _| {
+            Presence::default()
+        });
+        let now = Instant::now();
+
+        // `useLayoutEffect`: com a âncora medida, a origem é a distância do
+        // balão de origem até o lugar final do balão (rótulo 16 + espaço 4).
+        let measured = anchor.bounds();
+        presence.update(cx, |p, _| {
+            if p.origin.is_none()
+                && let Some(bounds) = measured
+            {
+                p.origin = Some(self.target.top - f32::from(bounds.origin.y) - 20.);
+                p.shown_at = Some(now);
+            }
+            if !self.present && p.leaving_at.is_none() {
+                p.leaving_at = Some(now);
+            }
+        });
+        let state = presence.read(cx);
+        let origin = state.origin;
+        let shown_at = state.shown_at;
+        let leaving_at = state.leaving_at;
+        let exit_reported = state.exit_reported;
+
+        let returning = self.dismissal == ChatReplyDismissal::Cancel && self.source_connected;
+        let speed = |seconds: f32| if reduce { 0. } else { seconds };
+        // Opacidade de uma parte: entra até 1; ao sair, vai a `rest` (o
+        // valor de quem não está presente).
+        let fade = |seconds: f32, initial: f32, rest: f32| {
+            let enter = initial + (1. - initial) * progress(shown_at, now, speed(seconds));
+            match leaving_at {
+                Some(at) => enter + (rest - enter) * progress(Some(at), now, speed(seconds)),
+                None => enter,
+            }
+        };
+        let overlay_opacity = fade(OVERLAY_FADE, 0., 0.);
+        let label_initial = if !own && first { 1. } else { 0. };
+        let label_opacity = fade(PART_FADE, label_initial, label_initial);
+        let avatar_initial = if first { 1. } else { 0. };
+        let avatar_opacity = fade(PART_FADE, avatar_initial, avatar_initial);
+        let cancel_opacity = fade(PART_FADE, 0., 0.);
+
+        // Deslocamento e opacidade da mensagem.
+        let origin_y = origin.unwrap_or(0.);
+        let enter = cubic_bezier(0.3, 0.84, 0.24, 1., progress(shown_at, now, speed(ENTER)));
+        let mut offset = if reduce { 0. } else { origin_y * (1. - enter) };
+        let mut message_opacity = 1.;
+        let exit_duration = if returning { ENTER } else { LEAVE };
+        let exit_t = leaving_at.map(|at| progress(Some(at), now, speed(exit_duration)));
+        if let Some(t) = exit_t {
+            let eased = if returning {
+                cubic_bezier(0.3, 0.84, 0.24, 1., t)
+            } else {
+                cubic_bezier(0.22, 1., 0.36, 1., t)
+            };
+            let goal = if returning { origin_y } else { 6. };
+            offset += (goal - offset) * eased;
+            if !returning {
+                message_opacity = 1. - eased;
+            }
+        }
+
+        let entering = shown_at.is_some_and(|at| progress(Some(at), now, speed(ENTER)) < 1.);
+        let exiting = exit_t.is_some_and(|t| t < 1.);
+        if entering || exiting || origin.is_none() {
+            window.request_animation_frame();
+        }
+        if exit_t == Some(1.) && !exit_reported {
+            presence.update(cx, |p, _| p.exit_reported = true);
+            if let Some(handler) = self.on_exit_complete.clone() {
+                window.defer(cx, move |window, cx| handler(window, cx));
+            }
+        }
+
+        let cancel = self.on_cancel.clone();
+        let prevent = |_: &crate::kit::MouseDownEvent, window: &mut Window, _: &mut App| {
+            window.prevent_default()
+        };
+
+        // O botão que cobre a conversa.
+        let backdrop = div()
+            .id((self.id.clone(), "backdrop"))
+            .absolute()
+            .inset_0()
+            .opacity(overlay_opacity)
+            .bg(with_alpha(theme.popover, 0.32))
+            .backdrop_blur(px(8.)) // backdrop-blur-sm
+            .occlude()
+            .on_mouse_down(MouseButton::Left, prevent)
+            .when_some(cancel.clone(), |this, cancel| {
+                this.on_click(move |_: &ClickEvent, window, cx| cancel(window, cx))
+            })
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(24.))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(theme.popover, 0.),
+                        linear_color_stop(with_alpha(theme.popover, 0.), 1.),
+                    )),
+            );
+
+        let label = div()
+            .flex()
+            .h(px(16.)) // gpui: h-lh = a altura de linha de text-xs (16 px)
+            .min_w_0()
+            .max_w_full()
+            .items_center()
+            .gap(px(8.))
+            .px(px(4.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme.muted_foreground)
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .opacity(label_opacity)
+            .when(own, |this| this.self_end())
+            // gpui: col-start-2 da grade `grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2` (28 + 8)
+            .when(!own, |this| this.ml(px(36.)))
+            .child(div().min_w_0().truncate().child(if self.present {
+                self.reply_label
+            } else {
+                self.author
+            }));
+
+        let cancel_button = div()
+            .absolute()
+            .top(px(-10.))
+            .when(own, |this| this.left(px(-10.)))
+            .when(!own, |this| this.right(px(-10.)))
+            .flex()
+            .rounded_full()
+            .bg(theme.popover)
+            .opacity(cancel_opacity)
+            // : na captura, antes de o botão
+            // pegar o foco do compositor.
+            .capture_any_mouse_down(|_, window, _| window.prevent_default())
+            .child(
+                Tooltip::new(
+                    (self.id.clone(), "cancel-tooltip"),
+                    Button::new((self.id.clone(), "cancel"))
+                        .size(ButtonSize::IconXs)
+                        .variant(ButtonVariant::Outline)
+                        .radius(999.)
+                        .accessibility_label(self.cancel_label.clone())
+                        .icon(IconName::X)
+                        .when_some(cancel, |this, cancel| {
+                            this.on_click(move |_: &ClickEvent, window, cx| cancel(window, cx))
+                        }),
+                )
+                .content(self.cancel_label.clone()),
+            );
+
+        let corner = if first { 6. } else { 16. };
+        let bubble = div()
+            .relative()
+            .max_w_full()
+            .w(px(self.target.width))
+            .rounded(px(16.))
+            .when(own, |this| this.rounded_tr(px(corner))) // rounded-se-md
+            .when(!own, |this| this.rounded_tl(px(corner))) // rounded-ss-md
+            .bg(theme.popover)
+            .child(
+                ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
+                    .first_in_group(first)
+                    .children(self.children),
+            )
+            .child(cancel_button);
+
+        let message = div()
+            .relative()
+            .top(px(offset))
+            .opacity(message_opacity)
+            .when(origin.is_none(), |this| this.invisible())
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(4.))
+            .when(own, |this| this.items_end())
+            .child(label)
+            .child(if own {
+                bubble.into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .min_w_0()
+                    .max_w_full()
+                    .child(
+                        div()
+                            .w(px(28.))
+                            .flex_shrink_0()
+                            .opacity(avatar_opacity)
+                            .children(self.avatar),
+                    )
+                    .child(div().min_w_0().flex_1().child(bubble))
+                    .into_any_element()
+            });
+
+        // `bg-linear-to-t from-[calc(100%-4rem)] from-popover to-transparent`:
+        // os 64 px de cima desbotam, o resto é `popover` cheio.
+        let fade_backdrop = div()
+            .absolute()
+            .left(px(-16.))
+            .right(px(-16.))
+            .top(px(-80.))
+            .bottom(px(-16.))
+            .flex()
+            .flex_col()
+            .opacity(overlay_opacity)
+            // gpui: from-[calc(100%-4rem)]: os 4rem (64 px) de cima são o degradê
+            .child(div().h(px(64.)).flex_shrink_0().bg(linear_gradient(
+                0.,
+                linear_color_stop(theme.popover, 0.),
+                linear_color_stop(with_alpha(theme.popover, 0.), 1.),
+            )))
+            .child(div().flex_1().bg(theme.popover));
+
+        let focus = div()
+            .relative()
+            .mx(px(16.))
+            .mt_auto()
+            .flex_shrink_0()
+            .child(anchor.measure())
+            .child(fade_backdrop)
+            .child(message);
+
+        div().absolute().inset_0().child(backdrop).child(
+            div().absolute().inset_0().overflow_hidden().child(
+                ScrollArea::new((self.id.clone(), "scroll"))
+                    .fill(true)
+                    .vertical(true)
+                    .surface(theme.popover)
+                    .size_full()
+                    // O conteúdo da área já é `flex min-h-full flex-col` (`fill`);
+                    // esta coluna cresce até ele para o `mt-auto` descer.
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_grow(1.)
+                            .py(px(16.))
+                            .child(focus),
+                    ),
+            ),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::progress;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn progress_is_clamped_and_instant_without_duration() {
+        let start = Instant::now() - Duration::from_millis(100);
+        let now = Instant::now();
+        assert_eq!(progress(Some(start), now, 0.), 1.);
+        assert_eq!(progress(None, now, 0.3), 1.);
+        let mid = progress(Some(start), now, 0.2);
+        assert!(mid > 0.4 && mid < 0.7, "{mid}");
+        assert_eq!(progress(Some(start), now, 0.05), 1.);
+    }
+}

@@ -1,0 +1,136 @@
+//! ChatMessageBubble — `apps/ui/registry/default/chat/chat-message-bubble.tsx`
+//! do coss ui.
+//!
+//! O [`ChatBubble`] de uma mensagem: enviada = `end`/`default`, recebida =
+//! `start`/`muted`; `firstInGroup` falso = `grouped`.
+//!
+//! Com `highlighted`, um anel `ring-2 ring-foreground/25 ring-offset-2
+//! ring-offset-background` nos cantos do balão aparece e some (opacidade
+//! `[0, 1, 0]` em 420 ms, tempos `[0, 0.28, 1]`, `easeOut`).
+//!
+//! O anel é uma camada `pointer-events-none rounded-[inherit]` (não recebe o
+//! ponteiro e segue os cantos do balão).
+//!
+//! Não portados, por serem da escala: `origin-top-right origin-top-left
+//! origin-center` (o ponto fixo da entrada e do pulo).
+//!
+//! Diferenças (página "Browser vs GPUI"): o GPUI não escala elementos, então
+//! a entrada `scale(0.92)` → `1` (mola de 0,35 s) e o pulo de atenção
+//! `scale(1.05)` não existem; o anel do destaque sim.
+
+use std::time::Duration;
+
+use crate::kit::{
+    Animation, AnimationExt as _, AnyElement, App, BoxShadow, ElementId, IntoElement,
+    ParentElement, RenderOnce, StyleRefinement, Styled, Window, div, point,
+    prelude::FluentBuilder as _, px,
+};
+use crate::theme::{ActiveTheme, with_alpha};
+
+use super::chat_bubble::{ChatBubble, ChatBubbleVariant, bubble_corners};
+use super::{ChatSide, keyframes, motion_ease_out};
+
+/// Duração do destaque (`duration: 0.42`).
+pub const HIGHLIGHT_DURATION: Duration = Duration::from_millis(420);
+
+/// ChatMessageBubble (`data-slot="chat-message-bubble"`).
+#[derive(IntoElement)]
+pub struct ChatMessageBubble {
+    id: ElementId,
+    side: ChatSide,
+    first_in_group: bool,
+    highlighted: bool,
+    children: Vec<AnyElement>,
+    style: StyleRefinement,
+}
+
+impl ChatMessageBubble {
+    pub fn new(id: impl Into<ElementId>, side: ChatSide) -> Self {
+        Self {
+            id: id.into(),
+            side,
+            first_in_group: true,
+            highlighted: false,
+            children: Vec::new(),
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// `firstInGroup` (padrão `true`).
+    pub fn first_in_group(mut self, first: bool) -> Self {
+        self.first_in_group = first;
+        self
+    }
+
+    /// `highlighted`: chama a atenção para a mensagem citada.
+    pub fn highlighted(mut self, highlighted: bool) -> Self {
+        self.highlighted = highlighted;
+        self
+    }
+}
+
+impl ParentElement for ChatMessageBubble {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl Styled for ChatMessageBubble {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for ChatMessageBubble {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let align = self.side.align();
+        let grouped = !self.first_in_group;
+        let corners = bubble_corners(align, grouped);
+        let ring_color = with_alpha(theme.foreground, 0.25);
+        let offset_color = theme.background; // ring-offset-2 ring-offset-background
+        let ring = move |opacity: f32| {
+            let shadow = |color, spread: f32| BoxShadow {
+                color: with_alpha(color, opacity),
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(spread),
+                inset: false,
+            };
+            // `ring-offset-2` por baixo do `ring-2`: 2 px de fundo e mais 2
+            // de anel por fora.
+            vec![shadow(ring_color, 4.), shadow(offset_color, 2.)]
+        };
+        let mut bubble = ChatBubble::new()
+            .align(align)
+            .variant(if self.side.is_outgoing() {
+                ChatBubbleVariant::Default
+            } else {
+                ChatBubbleVariant::Muted
+            })
+            .grouped(grouped);
+        *bubble.style() = self.style;
+        bubble
+            .children(self.children)
+            .when(self.highlighted, |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded_tl(corners.top_left)
+                        .rounded_tr(corners.top_right)
+                        .rounded_bl(corners.bottom_left)
+                        .rounded_br(corners.bottom_right)
+                        .with_animation(
+                            (self.id, "highlight"),
+                            Animation::new(HIGHLIGHT_DURATION),
+                            move |this, t| {
+                                let opacity =
+                                    keyframes(t, &[0., 1., 0.], &[0., 0.28, 1.], motion_ease_out);
+                                this.shadow(ring(opacity))
+                            },
+                        ),
+                )
+            })
+    }
+}

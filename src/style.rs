@@ -8,7 +8,7 @@
 //! por dentro. Por isso o anel e o reflexo são bordas de elementos absolutos,
 //! que só pintam a faixa da borda, e não sombras.
 
-use crate::kit::{BoxShadow, Div, Hsla, Styled, div, hsla, point, px};
+use crate::kit::{BoxShadow, Div, Hsla, ParentElement, Styled, div, hsla, point, px};
 use crate::theme::Theme;
 
 fn black(alpha: f32) -> Hsla {
@@ -101,6 +101,33 @@ pub fn edge_highlight(theme: &Theme, radius: f32, light_alpha: f32) -> Div {
             .border_b_1()
             .border_color(black(light_alpha))
     }
+}
+
+/// Superfície elevada do coss ui, sem padding: `relative rounded-<raio> border
+/// bg-<fundo> shadow-xs/5` e o reflexo `before:inset-0
+/// before:rounded-[raio-1px] before:shadow-[0_1px_black/4%]` /
+/// `dark:before:shadow-[0_-1px_white/6%]` ([`edge_highlight`]).
+///
+/// Única cópia dessa receita: o FramePanel (`bg-background`, `rounded-xl`) e o
+/// Card/CardFrame (`bg-card`, `rounded-2xl`) chamam esta função.
+///
+/// O `bg-clip-padding` (ou `not-dark:bg-clip-padding`) do original fica de
+/// fora: o GPUI pinta o fundo por baixo da borda. Desenhar o fundo num filho
+/// dentro da borda não resolve aqui, porque a sombra (que o GPUI pinta inteira
+/// por baixo do elemento) apareceria sob a borda translúcida.
+pub fn raised_surface<E: Styled + ParentElement>(
+    this: E,
+    theme: &Theme,
+    radius: f32,
+    background: Hsla,
+) -> E {
+    this.relative()
+        .rounded(px(radius))
+        .border_1()
+        .border_color(theme.border)
+        .bg(background)
+        .shadow(shadow_xs(0.05))
+        .child(edge_highlight(theme, radius, 0.04))
 }
 
 /// `cubic-bezier(x1, y1, x2, y2)` do CSS: devolve o progresso para o tempo `t`
@@ -264,12 +291,30 @@ pub fn focus_ring_at(theme: &Theme, t: f32) -> Vec<BoxShadow> {
 /// `focus-visible:ring-2` sem afastamento (o anel do `SidebarMenuAction`):
 /// 2 px na cor `color`, encostados no elemento.
 pub fn ring_2(color: crate::kit::Hsla) -> Vec<BoxShadow> {
+    ring_2_at(color, 1.)
+}
+
+/// [`ring_2`] no meio do `transition-[box-shadow]` (o anel do `TabsTab`): em
+/// `t` (0 a 1) a sombra tem `t` da largura e da opacidade.
+pub fn ring_2_at(color: crate::kit::Hsla, t: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: crate::theme::with_alpha(color, t),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(2. * t),
+        inset: false,
+    }]
+}
+
+/// `ring-2 ring-inset`: 2 px na cor `color` por dentro do elemento (o anel
+/// da viewport da `ChatConversation`).
+pub fn ring_2_inset(color: crate::kit::Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
         color,
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: px(2.),
-        inset: false,
+        inset: true,
     }]
 }
 
@@ -285,6 +330,60 @@ pub fn focus_visible_shadows<E: crate::kit::InteractiveElement>(
 pub fn focus_visible_ring<E: crate::kit::InteractiveElement>(this: E, theme: &Theme) -> E {
     let ring = focus_ring(theme);
     this.focus_visible(move |style| style.shadow(ring.clone()))
+}
+
+/// `tabular-nums` do Tailwind (`font-variant-numeric: tabular-nums`): todos
+/// os algarismos com a mesma largura (recurso `tnum` da fonte), para contagens
+/// e números que mudam não sacudirem o que está ao lado. Use com
+/// `.font_features(style::tabular_nums())`.
+pub fn tabular_nums() -> crate::kit::FontFeatures {
+    crate::kit::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+}
+
+/// Um emoji numa linha de texto, posto como o navegador o põe: desenhado com
+/// a fonte colorida de emoji do sistema ([`crate::EMOJI_FONT`]), mas assentado
+/// na linha de base da fonte do texto ([`crate::FONT_SANS`]).
+///
+/// O CSS mede a caixa da linha pela primeira fonte da pilha e só pega o
+/// desenho do emoji da fonte de reserva. O GPUI mede pela fonte da própria
+/// caixa: com a fonte de emoji na caixa, a linha de base cai em outra altura
+/// e o emoji desce (comparação de pixels de 28/11/2026: ~1 px no chip de
+/// reação e no seletor). Aqui a diferença entre as duas linhas de base é
+/// medida pelo próprio GPUI (`layout_line`, as mesmas medidas que ele usa
+/// para pintar) e o emoji sobe ou desce por ela.
+pub fn emoji(
+    text: impl Into<crate::kit::SharedString>,
+    font_size: f32,
+    line_height: f32,
+    window: &crate::kit::Window,
+) -> Div {
+    use crate::kit::{TextRun, black, font};
+    let text = text.into();
+    let size = px(font_size);
+    let line = px(line_height);
+    let baseline = |family: &'static str, sample: &str| {
+        let run = TextRun {
+            len: sample.len(),
+            font: font(family),
+            color: black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let layout = window.text_system().layout_line(sample, size, &[run], None);
+        (line - layout.ascent - layout.descent) / 2. + layout.ascent
+    };
+    let shift = baseline(crate::FONT_SANS, "0") - baseline(crate::EMOJI_FONT, &text);
+    div()
+        .flex()
+        .relative()
+        .top(shift)
+        // gpui: a fonte colorida na caixa (a de reserva do sistema pode ser
+        // monocromática para `❤️`); o deslocamento acima repõe a linha de base.
+        .font_family(crate::EMOJI_FONT)
+        .text_size(size)
+        .line_height(line)
+        .child(text)
 }
 
 #[cfg(test)]

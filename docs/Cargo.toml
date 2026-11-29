@@ -6,3 +6,9 @@ publish = false
 
 [dependencies]
 coss-gpui = { path = ".." }
+
+# A comparação de pixels (`tools/parity`) captura a cena dentro do app
+# (`Window::render_to_image`), com a janela camuflada (`GPUI_WINDOWS_CLOAKED`).
+[target.'cfg(windows)'.dependencies]
+gpui-pre-windows = { version = "=0.3.14", features = ["render-to-image"] }
+image = { version = "0.25", default-features = false, features = ["png"] }

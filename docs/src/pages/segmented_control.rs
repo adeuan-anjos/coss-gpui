@@ -78,7 +78,11 @@ pub const BLOCKS: &[Block] = &[
                 "SegmentedBehavior::ToggleGroup",
                 "The pressed state of an action that may be cleared: pressing the active item releases it.",
             ],
-            &["Switch between related panels", "Tabs", "Not ported yet."],
+            &[
+                "Switch between related panels",
+                "Tabs",
+                "Tabs keep their own indicator and add orientation and panel semantics, with the same sizes and surface.",
+            ],
         ],
     },
     Block::Text(
@@ -227,7 +231,6 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Not ported"),
     Block::Bullets(&[
         "The `render` prop: behavior is picked with `SegmentedBehavior` instead of passing a Base UI primitive.",
-        "Related content (Tabs sharing the segmented look): Tabs is not ported yet.",
         "Links: Navigation items call `on_change` on click; there is no URL or browser history in GPUI.",
     ]),
 ];

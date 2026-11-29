@@ -18,7 +18,7 @@ use crate::kit::{
     AnyElement, App, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
-use crate::style::{edge_highlight, shadow_xs};
+use crate::style::{raised_surface, shadow_xs};
 use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
 
 /// `rounded-2xl` (padrão do Tailwind: o coss não redefine `--radius-2xl`).
@@ -33,18 +33,13 @@ pub fn frame_background(theme: &Theme) -> Hsla {
 
 /// A superfície do FramePanel, sem o padding:
 /// `relative rounded-xl border bg-background bg-clip-padding shadow-xs/5` e o
-/// reflexo `before:shadow-[0_1px_black/4%]` / `dark:before:shadow-[0_-1px_white/6%]`.
+/// reflexo `before:shadow-[0_1px_black/4%]` / `dark:before:shadow-[0_-1px_white/6%]`
+/// ([`raised_surface`] com `bg-background`; o Card usa a mesma com `bg-card`).
 ///
 /// `radius` permite outro raio na mesma superfície (o Item usa `rounded-xl`
 /// também).
 pub fn panel_surface<E: Styled + ParentElement>(this: E, theme: &Theme, radius: f32) -> E {
-    this.relative()
-        .rounded(px(radius))
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.background)
-        .shadow(shadow_xs(0.05))
-        .child(edge_highlight(theme, radius, 0.04))
+    raised_surface(this, theme, radius, theme.background)
 }
 
 /// O anel de foco ([`crate::style::focus_ring`]) sobre a sombra do painel:

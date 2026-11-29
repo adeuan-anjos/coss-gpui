@@ -25,7 +25,7 @@ use crate::kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use crate::popup::{Align, Side, anchor, hover_state};
+use crate::popup::{Align, Side, anchor, focus_visible_within, hover_state};
 use crate::scroll_area::ScrollArea;
 use crate::style::{TRANSITION, ease, popup_surface, shadow_lg};
 use crate::theme::{ActiveTheme, radius};
@@ -68,11 +68,19 @@ pub struct Popover {
     align: Align,
     side_offset: f32,
     open_on_hover: bool,
+    open_on_focus_visible: bool,
     default_open: bool,
     delay: Duration,
     tooltip_style: bool,
     width: Option<f32>,
+    radius: Option<f32>,
+    padding: Option<f32>,
+    pin_on_click: bool,
+    on_open_change: Vec<OpenChange>,
+    anchor_to: Option<crate::kit::base::PopupReference>,
 }
+
+type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 impl Popover {
     pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement) -> Self {
@@ -84,11 +92,56 @@ impl Popover {
             align: Align::Center,
             side_offset: 4.,
             open_on_hover: false,
+            open_on_focus_visible: false,
             default_open: false,
             delay: HOVER_DELAY,
             tooltip_style: false,
             width: None,
+            radius: None,
+            padding: None,
+            pin_on_click: true,
+            on_open_change: Vec::new(),
+            anchor_to: None,
         }
+    }
+
+    /// `anchor` do Base UI: o popup se posiciona contra a caixa de outro
+    /// elemento (registrada com [`crate::kit::base::PopupReference::measure`]),
+    /// não contra o gatilho. O seletor de reação usa a barra de ações inteira.
+    pub fn anchor(mut self, reference: crate::kit::base::PopupReference) -> Self {
+        self.anchor_to = Some(reference);
+        self
+    }
+
+    /// `onOpenChange`: avisa quando o popover abre ou fecha. Vários ouvintes
+    /// podem ser registrados; o aviso nunca sai durante o desenho.
+    pub fn on_open_change(
+        mut self,
+        handler: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_change.push(Rc::new(handler));
+        self
+    }
+
+    /// Raio do popup no lugar do `rounded-lg` (`className="rounded-full"`).
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    /// Padding do conteúdo no lugar do `p-4`
+    /// (`**:data-[slot=popover-viewport]:p-1`).
+    pub fn padding(mut self, padding: f32) -> Self {
+        self.padding = Some(padding);
+        self
+    }
+
+    /// Com [`Self::open_on_hover`], se o clique no gatilho fixa o popover
+    /// aberto (padrão). `false` é o `details.cancel()` do `trigger-press` do
+    /// `ChatReactionChip`: o clique é do gatilho, não do popover.
+    pub fn pin_on_click(mut self, pin: bool) -> Self {
+        self.pin_on_click = pin;
+        self
     }
 
     /// Conteúdo do popover, criado quando ele abre.
@@ -129,6 +182,14 @@ impl Popover {
         self
     }
 
+    /// Com [`Self::open_on_hover`]: o foco do teclado no gatilho também abre,
+    /// e sair do gatilho e do popup fecha (o `onFocus` com `:focus-visible`
+    /// e o `onBlur` do chip de reação do coss).
+    pub fn open_on_focus_visible(mut self, open: bool) -> Self {
+        self.open_on_focus_visible = open;
+        self
+    }
+
     /// Tempo de espera do `open_on_hover` (padrão 300 ms).
     pub fn delay(mut self, delay: Duration) -> Self {
         self.delay = delay;
@@ -150,12 +211,15 @@ impl Popover {
 
 /// Moldura do popup: `rounded-lg border bg-popover shadow-lg/5` com `p-4`, ou
 /// o balão de tooltip.
+#[allow(clippy::too_many_arguments)]
 fn surface(
     id: &ElementId,
     theme: &crate::Theme,
     tooltip_style: bool,
     width: Option<f32>,
     max_height: Option<f32>,
+    radius_override: Option<f32>,
+    padding: Option<f32>,
     content: AnyElement,
 ) -> crate::kit::Div {
     if tooltip_style {
@@ -163,22 +227,26 @@ fn surface(
     }
     // `max-h-(--available-height)` com rolagem quando não cabe na janela; a
     // rolagem usa a Scroll Area (o GPUI não tem barra nativa).
-    popup_surface(theme, radius::LG, shadow_lg(0.05))
-        .when_some(width, |this, w| this.w(px(w)))
-        .child(
-            ScrollArea::new((id.clone(), "viewport"))
-                // `overflow-y-auto`: só vertical; o texto quebra na largura.
-                .vertical(true)
-                .scrollbar_gutter(true)
-                // Divergência intencional: o original rola com `overflow-y-auto`
-                // sem desbotado; seguimos Dialog e Drawer do coss, que usam a
-                // Scroll Area com `scrollFade`.
-                .scroll_fade(true)
-                .content_padding(16.)
-                .max_height((max_height.unwrap_or(f32::MAX) - 2.).max(0.))
-                .surface(theme.popover)
-                .child(content),
-        )
+    popup_surface(
+        theme,
+        radius_override.unwrap_or(radius::LG),
+        shadow_lg(0.05),
+    )
+    .when_some(width, |this, w| this.w(px(w)))
+    .child(
+        ScrollArea::new((id.clone(), "viewport"))
+            // `overflow-y-auto`: só vertical; o texto quebra na largura.
+            .vertical(true)
+            .scrollbar_gutter(true)
+            // Divergência intencional: o original rola com `overflow-y-auto`
+            // sem desbotado; seguimos Dialog e Drawer do coss, que usam a
+            // Scroll Area com `scrollFade`.
+            .scroll_fade(true)
+            .content_padding(padding.unwrap_or(16.))
+            .max_height((max_height.unwrap_or(f32::MAX) - 2.).max(0.))
+            .surface(theme.popover)
+            .child(content),
+    )
 }
 
 impl RenderOnce for Popover {
@@ -193,25 +261,51 @@ impl RenderOnce for Popover {
         let tooltip_style = self.tooltip_style;
         let width = self.width;
         let enter = (self.id.clone(), "enter");
+        let (radius_override, padding) = (self.radius, self.padding);
+        let listeners = self.on_open_change;
 
         if self.open_on_hover {
             let state = hover_state(self.id.clone(), self.default_open, window, cx);
-            let open = state.read(cx).is_open();
+            // `open_on_focus_visible`: o foco do teclado no gatilho (ou dentro
+            // do popup, para onde o Tab leva) também abre.
+            let (focus, focus_visible) = focus_visible_within(self.id.clone(), window, cx);
+            let open = state.read(cx).is_open() || (self.open_on_focus_visible && focus_visible);
+            // `data-pressed` no gatilho só quando um clique abriu o popover.
+            let pressed = state.read(cx).opened_by_press();
             if !open {
                 flip.reset();
             }
+            // O estado de hover não avisa sozinho: compara com o quadro
+            // anterior e avisa depois do desenho.
+            if !listeners.is_empty() {
+                let last = window.use_keyed_state((self.id.clone(), "last-open"), cx, |_, _| open);
+                if *last.read(cx) != open {
+                    last.update(cx, |last, _| *last = open);
+                    let listeners = listeners.clone();
+                    window.defer(cx, move |window, cx| {
+                        for listener in &listeners {
+                            listener(open, window, cx);
+                        }
+                    });
+                }
+            }
+
             let delay = self.delay;
+            let pin_on_click = self.pin_on_click;
             let trigger = div()
                 .id((self.id.clone(), "trigger"))
+                .track_focus(&focus)
                 .flex()
                 // Enter e Espaço alternam, Escape fecha, como no popover de
                 // clique (os atalhos do contexto "Popover" do `gpui-base`).
                 .key_context("Popover")
-                .on_action({
-                    let state = state.clone();
-                    move |_: &Confirm, _, cx| {
-                        state.update(cx, |state, cx| state.toggle_pinned_from_keyboard(cx))
-                    }
+                .when(pin_on_click, |this| {
+                    this.on_action({
+                        let state = state.clone();
+                        move |_: &Confirm, _, cx| {
+                            state.update(cx, |state, cx| state.toggle_pinned_from_keyboard(cx))
+                        }
+                    })
                 })
                 .on_action({
                     let state = state.clone();
@@ -223,13 +317,21 @@ impl RenderOnce for Popover {
                         state.update(cx, |state, cx| state.hover_trigger(*hovered, delay, cx));
                     }
                 })
-                .on_mouse_down(MouseButton::Left, {
-                    let state = state.clone();
-                    move |_, _, cx| state.update(cx, |state, cx| state.toggle_pinned(cx))
+                .when(pin_on_click, |this| {
+                    this.on_mouse_down(MouseButton::Left, {
+                        let state = state.clone();
+                        move |_, _, cx| state.update(cx, |state, cx| state.toggle_pinned(cx))
+                    })
                 })
-                .child(self.trigger);
+                .child(crate::button::PressedScope {
+                    pressed,
+                    child: self.trigger,
+                });
             let popup = Popup::new(self.id.clone(), trigger)
                 .flex()
+                .when_some(self.anchor_to.clone(), |this, reference| {
+                    this.reference(reference)
+                })
                 .anchor(anchor)
                 .offset(px(self.side_offset))
                 .margin(px(crate::popup::COLLISION_PADDING))
@@ -249,6 +351,8 @@ impl RenderOnce for Popover {
                 tooltip_style,
                 width,
                 max_height,
+                radius_override,
+                padding,
                 content(&control, window, cx),
             )
             .child(flip.probe())
@@ -285,29 +389,50 @@ impl RenderOnce for Popover {
         BasePopover::new(self.id)
             .default_open(self.default_open)
             .flex()
+            .when_some(self.anchor_to, |this, reference| this.reference(reference))
             .anchor(anchor)
             .offset(px(self.side_offset))
             .margin(px(crate::popup::COLLISION_PADDING))
             .on_position(observer)
-            .on_open_change(move |open, _, _| {
+            .on_open_change(move |open, window, cx| {
                 if !*open {
                     flip.reset();
                 }
+                for listener in &listeners {
+                    listener(*open, window, cx);
+                }
             })
-            .trigger_with(move |_, _, _| trigger)
+            // `data-pressed` no botão do gatilho enquanto o popover está
+            // aberto (aberto por clique, como no Base UI).
+            .trigger_with(move |open, _, _| {
+                crate::button::PressedScope {
+                    pressed: open,
+                    child: trigger,
+                }
+                .into_any_element()
+            })
             .content(move |_, window, cx| {
                 let control = PopoverControl::base(cx.entity());
                 let inner = content
                     .as_ref()
                     .map(|content| content(&control, window, cx))
                     .unwrap_or_else(|| div().into_any_element());
-                surface(&id, &theme, tooltip_style, width, max_height, inner)
-                    .child(probe.probe())
-                    .with_animation(
-                        enter,
-                        Animation::new(TRANSITION).with_easing(ease),
-                        |this, delta| this.opacity(delta),
-                    )
+                surface(
+                    &id,
+                    &theme,
+                    tooltip_style,
+                    width,
+                    max_height,
+                    radius_override,
+                    padding,
+                    inner,
+                )
+                .child(probe.probe())
+                .with_animation(
+                    enter,
+                    Animation::new(TRANSITION).with_easing(ease),
+                    |this, delta| this.opacity(delta),
+                )
             })
             .into_any_element()
     }
