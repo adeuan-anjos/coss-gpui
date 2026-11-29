@@ -5,6 +5,31 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.2.4 — 2026-11-28
+
+### Scroll Area
+
+- `virtualized(count, render)`: lista virtual (**não existe no coss ui**,
+  extensão do coss-gpui). A viewport vira o `uniform_list` do GPUI e só monta
+  as linhas visíveis, todas da mesma altura, com as mesmas barras, roda suave,
+  teclado e anel de foco da área comum. Rola só na vertical.
+  `track_list_scroll(&UniformListScrollHandle)` lê a posição ou leva uma linha
+  à vista. Exemplo "Virtualized list" com 10 000 linhas na documentação.
+- Com `max_height`, a lista virtual acompanha a altura das linhas até o
+  limite.
+- Correção (toda área): ao passar a ter rolagem, a área pede o próximo quadro
+  com `request_animation_frame`; o `refresh` durante a pintura não fazia nada
+  e a área demorava a entrar no Tab e no teclado.
+
+### GPUI
+
+- Fork em `e704cf5` (correção 11 do README do fork): o `uniform_list` monta a
+  linha que passa sob o espaço interno de baixo, arredonda o espaço interno
+  como o `div`, mede o item no layout só no tamanho `Infer` e não monta a
+  lista inteira com um item de altura zero.
+
+Auditoria: Neon e Astra. Sem quebra de API.
+
 ## v0.2.3 — 2026-11-28
 
 ### Componentes novos
