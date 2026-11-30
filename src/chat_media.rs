@@ -1488,6 +1488,11 @@ impl MediaImageCache {
         self.items.is_empty()
     }
 
+    /// Imagens já decodificadas e entregues ao desenho pelo menos uma vez.
+    pub fn ready(&self) -> usize {
+        self.items.values().filter(|entry| entry.bytes > 0).count()
+    }
+
     fn evict(&mut self, window: &mut Window, cx: &mut App) {
         if self.bytes <= self.budget {
             return;

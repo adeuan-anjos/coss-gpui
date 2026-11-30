@@ -80,8 +80,19 @@ struct Samples {
     drift_max: f32,
     drift_on_load: f32,
     loads: usize,
-    /// Quadros acima de 16 ms: (fase, quadro, ms, mensagens, imagens no cache).
-    slow: Vec<(Phase, usize, f64, usize, usize)>,
+    /// Quadros acima do orçamento de 144 Hz (6,94 ms): (fase, quadro, ms,
+    /// mensagens, imagens no cache, imagens que chegaram ao desenho neste
+    /// quadro).
+    slow: Vec<(Phase, usize, f64, usize, usize, usize)>,
+    /// Tempo entre o fim de uma pintura e o da seguinte (inclui apresentar o
+    /// quadro e esperar a GPU): o que a pessoa sente como travada.
+    /// A janela camuflada anda no ritmo que o sistema der (30 Hz nela); um
+    /// intervalo longo é o que passa de 1,5 × a mediana.
+    intervals: Vec<(Phase, f64)>,
+    last_paint: Option<Instant>,
+    ready: usize,
+    /// (fase, quadro, imagens novas) de cada quadro, para os intervalos longos.
+    fresh: Vec<(Phase, usize, usize)>,
     /// Mensagens carregadas no fim de cada fase.
     loaded: Vec<(Phase, usize, bool, bool)>,
     peak_ws: u64,
@@ -131,14 +142,21 @@ impl Bench {
         let mut samples = self.samples.borrow_mut();
         samples.frame += 1;
         samples.phase_frame += 1;
+        let (images, ready) = {
+            let cache = self.history.read(cx).image_cache().read(cx);
+            (cache.len(), cache.ready())
+        };
+        let fresh = ready.saturating_sub(samples.ready);
+        samples.ready = ready;
         if let Some((phase, ms)) = samples.work.last().copied()
-            && ms > 16.
+            && ms > 6.94
         {
-            let h = self.history.read(cx);
-            let images = h.image_cache().read(cx).len();
+            let len = self.history.read(cx).len();
             let frame = samples.frame;
-            samples.slow.push((phase, frame, ms, h.len(), images));
+            samples.slow.push((phase, frame, ms, len, images, fresh));
         }
+        let (phase, frame) = (self.phase, samples.frame);
+        samples.fresh.push((phase, frame, fresh));
         if self.phase == Phase::Up {
             let h = self.history.read(cx);
             let len = h.len();
@@ -265,15 +283,50 @@ impl Bench {
             let line = stats(phase.name(), values);
             out!("{line}");
         }
+        for phase in [Phase::Up, Phase::Jump, Phase::Down, Phase::Latest] {
+            let values: Vec<f64> = samples
+                .intervals
+                .iter()
+                .skip(1)
+                .filter(|(p, _)| *p == phase)
+                .map(|(_, v)| *v)
+                .collect();
+            let line = stats(&format!("intervalo {}", phase.name()), values);
+            out!("{line}");
+        }
+        let mut sorted: Vec<f64> = samples.intervals.iter().map(|(_, v)| *v).collect();
+        sorted.sort_by(f64::total_cmp);
+        let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.);
+        // `intervals[i]` termina na pintura do quadro `i + 2` (o primeiro não
+        // tem anterior); `fresh[j]` é do quadro `j + 1`.
+        let long: Vec<_> = samples
+            .intervals
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(|(_, (_, ms))| *ms > median * 1.5)
+            .collect();
+        out!(
+            "intervalos longos (acima de 1,5 × a mediana de {median:.1} ms): {}",
+            long.len()
+        );
+        for (i, (phase, ms)) in long.iter().take(12) {
+            let fresh = samples.fresh.get(*i).map_or(0, |f| f.2);
+            out!(
+                "intervalo longo: {} #{} {ms:.1} ms, {fresh} imagens novas no quadro",
+                phase.name(),
+                i + 2
+            );
+        }
         out!(
             "subir: {} páginas entraram; a mensagem no alto andou no máximo {:.2} px fora do passo nesses quadros ({:.2} px em qualquer quadro)",
             samples.loads,
             samples.drift_on_load,
             samples.drift_max
         );
-        for (phase, frame, ms, len, images) in samples.slow.iter().take(12) {
+        for (phase, frame, ms, len, images, fresh) in samples.slow.iter().take(12) {
             out!(
-                "quadro lento: {} #{frame} {ms:.1} ms, {len} mensagens, {images} imagens no cache",
+                "quadro lento: {} #{frame} {ms:.1} ms, {len} mensagens, {images} imagens no cache, {fresh} novas no quadro",
                 phase.name()
             );
         }
@@ -362,6 +415,10 @@ impl Render for Bench {
                             let mut s = samples.borrow_mut();
                             if let Some(start) = s.start.take() {
                                 s.work.push((phase, (now - start).as_secs_f64() * 1000.));
+                            }
+                            if let Some(last) = s.last_paint.replace(now) {
+                                s.intervals
+                                    .push((phase, (now - last).as_secs_f64() * 1000.));
                             }
                         }
                         let Some(bench) = probe.upgrade() else {
