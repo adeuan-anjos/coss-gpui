@@ -1710,7 +1710,7 @@ impl MediaImageCache {
         if self.bytes <= self.budget {
             return;
         }
-        let now = std::time::Instant::now();
+        let now = crate::clock::instant();
         let mut old: Vec<(std::time::Instant, u64)> = self
             .items
             .iter()
@@ -1833,7 +1833,7 @@ impl crate::kit::ImageCache for MediaImageCache {
             .items
             .get(&key)
             .and_then(|entry| entry.failed_at)
-            .is_some_and(|at| at.elapsed() > Self::RETRY)
+            .is_some_and(|at| crate::clock::since(at) > Self::RETRY)
             && let Some(entry) = self.items.remove(&key)
         {
             self.bytes -= entry.bytes;
@@ -1849,14 +1849,14 @@ impl crate::kit::ImageCache for MediaImageCache {
                 key,
                 CacheEntry {
                     load,
-                    last_used: std::time::Instant::now(),
+                    last_used: crate::clock::instant(),
                     bytes: 0,
                     failed_at: None,
                 },
             );
         }
         let entry = self.items.get_mut(&key)?;
-        entry.last_used = std::time::Instant::now();
+        entry.last_used = crate::clock::instant();
         let result = entry.result(window);
         match &result {
             // As do carregador do GPUI chegam aqui prontas pela primeira vez.
@@ -1866,7 +1866,7 @@ impl crate::kit::ImageCache for MediaImageCache {
                 self.evict(window, cx);
             }
             Some(Err(_)) if entry.failed_at.is_none() => {
-                entry.failed_at = Some(std::time::Instant::now());
+                entry.failed_at = Some(crate::clock::instant());
             }
             _ => {}
         }

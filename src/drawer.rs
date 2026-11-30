@@ -89,7 +89,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::icon::IconName;
@@ -380,7 +380,7 @@ impl DrawerHandle {
 
     fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
         let reduce = cx.reduce_motion();
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let parent = self.state.read(cx).parent.clone();
         let weak = self.state.downgrade();
         let focused = window.focused(cx);
@@ -561,7 +561,7 @@ impl RenderOnce for Drawer {
         } else {
             div().flex().children(self.children)
         };
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let (open, progress, running) = {
             let state = handle.state.read(cx);
             (
@@ -608,7 +608,7 @@ fn layer(
     let theme = *cx.theme();
     let viewport = window.viewport_size();
     let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
-    let now = Instant::now();
+    let now = crate::clock::instant();
     let (focus, size, pending_focus, nested) = {
         let state = handle.state.read(cx);
         (

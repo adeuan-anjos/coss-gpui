@@ -21,7 +21,7 @@
 //! o seletor abertos).
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::hover_group::HoverGroup;
@@ -152,7 +152,7 @@ impl RenderOnce for ChatMessageActionToolbar {
         let (focus, focus_visible) =
             crate::popup::focus_visible_within((self.id.clone(), "toolbar"), window, cx);
         let visible = group.hovered() || group.open() || focus_visible;
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let fade = window.use_keyed_state((self.id.clone(), "fade"), cx, move |_, _| {
             Transition::at(
                 if visible { 1. } else { 0. },

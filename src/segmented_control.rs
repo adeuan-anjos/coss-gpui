@@ -339,7 +339,7 @@ struct ControlState {
 impl RenderOnce for SegmentedControl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let count = self.items.len();
         let default_value = self.default_value.clone();
         let state = window.use_keyed_state((self.id.clone(), "segmented-control"), cx, {

@@ -7,7 +7,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::group::Segment;
 use crate::kit::{
@@ -59,7 +59,7 @@ pub(crate) fn focus_progress(
         })
         .read(cx)
         .clone();
-    let now = Instant::now();
+    let now = crate::clock::instant();
     let mut transition = transition.borrow_mut();
     transition.set(on, now);
     if transition.running(now) {

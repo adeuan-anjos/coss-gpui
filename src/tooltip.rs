@@ -184,7 +184,7 @@ impl RenderOnce for Tooltip {
             })
             .read(cx)
             .clone();
-        let now = std::time::Instant::now();
+        let now = crate::clock::instant();
         let (opacity, fading) = {
             let mut fade = fade.borrow_mut();
             fade.set(if open { 1. } else { 0. }, now);

@@ -24,7 +24,7 @@ use crate::kit::{
     Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use std::cell::RefCell;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::style::{Transition, css_ease, ease, shadow_sm};
 use crate::theme::{ActiveTheme, group_opacity};
@@ -257,7 +257,7 @@ pub(crate) fn switch_parts(
         })
         .read(cx)
         .clone();
-    let now = Instant::now();
+    let now = crate::clock::instant();
     let (position, origin, scale, track_mix, animating) = {
         let mut m = motion.borrow_mut();
         let on = if checked { 1. } else { 0. };

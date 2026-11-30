@@ -376,7 +376,7 @@ impl BarState {
     /// `offset`: a posição inicial, para uma área que já começa rolada não
     /// contar como "rolando".
     fn new(offset: Point<Pixels>) -> Self {
-        let now = Instant::now();
+        let now = crate::clock::instant();
         Self {
             wake_at: None,
             hovering: false,
@@ -1118,7 +1118,7 @@ impl Element for Overlay {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let now = Instant::now();
+        let now = crate::clock::instant();
         // O gutter, o Tab e o teclado foram decididos com a rolagem do quadro
         // anterior; se ela mudou (primeira medida, conteúdo ou janela
         // mudaram), desenha de novo. Durante a pintura o `refresh` não faz

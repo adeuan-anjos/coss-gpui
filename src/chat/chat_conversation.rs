@@ -386,9 +386,10 @@ impl ChatScroll {
                         return;
                     }
                 }
-                let start = *glide.start.get_or_insert_with(Instant::now);
-                let t = (start.elapsed().as_secs_f32() / LIST_SCROLL_DURATION.as_secs_f32())
-                    .clamp(0., 1.);
+                let start = *glide.start.get_or_insert_with(crate::clock::instant);
+                let t = (crate::clock::since(start).as_secs_f32()
+                    / LIST_SCROLL_DURATION.as_secs_f32())
+                .clamp(0., 1.);
                 let (offset, max) = state.position();
                 let distance = glide.applied + (max - offset);
                 let goal = distance * crate::style::ease(t);

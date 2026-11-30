@@ -232,7 +232,7 @@ impl Transition {
         Self {
             from: value,
             to: value,
-            start: std::time::Instant::now(),
+            start: crate::clock::instant(),
             delay,
             duration,
             curve,

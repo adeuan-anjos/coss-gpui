@@ -22,7 +22,7 @@
 //! [`style::ease`]: crate::style::ease
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::kit::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement,
@@ -170,7 +170,7 @@ impl RenderOnce for Collapsible {
                 ease,
             ),
         });
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let reduce = cx.reduce_motion();
         let (open, progress, running) = state.update(cx, |inner, _| {
             if let Some(open) = self.open {

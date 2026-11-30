@@ -812,8 +812,8 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         {
             let first = self
                 .scrolled_at
-                .is_none_or(|at| at.elapsed() >= Self::STICKY_DATE);
-            self.scrolled_at = Some(Instant::now());
+                .is_none_or(|at| crate::clock::since(at) >= Self::STICKY_DATE);
+            self.scrolled_at = Some(crate::clock::instant());
             if first {
                 cx.notify();
             }
@@ -828,7 +828,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             .update(cx, |history, cx| {
                                 let done = history
                                     .scrolled_at
-                                    .is_none_or(|at| at.elapsed() >= Self::STICKY_DATE);
+                                    .is_none_or(|at| crate::clock::since(at) >= Self::STICKY_DATE);
                                 if done {
                                     history.sticky_wake = None;
                                     cx.notify();
@@ -872,7 +872,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     fn sticky_date(&self, label: &dyn Fn(&S::Message) -> SharedString) -> Option<SharedString> {
         if self
             .scrolled_at
-            .is_none_or(|at| at.elapsed() >= Self::STICKY_DATE)
+            .is_none_or(|at| crate::clock::since(at) >= Self::STICKY_DATE)
         {
             return None;
         }
@@ -974,7 +974,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             self.jump = Some(Jump {
                                 key: jump.key,
                                 stage: JumpStage::Glide {
-                                    start: Instant::now(),
+                                    start: crate::clock::instant(),
                                     distance: delta,
                                     applied: px(0.),
                                     expected: self.list.logical_scroll_top(),
@@ -1028,7 +1028,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                     .center_delta(ix)
                     .map_or(distance, |remaining| applied + remaining);
                 let view = self.list.viewport_bounds().size.height;
-                let t = (start.elapsed().as_secs_f32()
+                let t = (crate::clock::since(start).as_secs_f32()
                     / Self::jump_duration(distance, view).as_secs_f32())
                 .clamp(0., 1.);
                 let goal = distance * crate::style::ease(t);

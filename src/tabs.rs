@@ -41,7 +41,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::composite::{self, Items};
 use crate::icon::IconName;
@@ -369,7 +369,7 @@ struct TabsState {
 impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let id = self.id.clone();
         let list = self.list;
         let variant = list.variant;

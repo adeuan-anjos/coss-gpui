@@ -30,7 +30,7 @@
 //!   com a curva do `transition` do Tailwind.
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::hover_group::HoverGroup;
 use crate::icon::{Icon, IconName};
@@ -181,7 +181,7 @@ impl RenderOnce for SidebarMenuAction {
             })
             .read(cx)
             .clone();
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let t = {
             let mut slide = slide.borrow_mut();
             if cx.reduce_motion() {

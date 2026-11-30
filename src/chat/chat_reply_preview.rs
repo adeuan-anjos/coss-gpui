@@ -296,7 +296,7 @@ impl RenderOnce for ChatReplyPreview {
         let presence = window.use_keyed_state((self.id.clone(), "presence"), cx, |_, _| {
             Presence::default()
         });
-        let now = Instant::now();
+        let now = crate::clock::instant();
 
         // `useLayoutEffect`: com a âncora medida, a origem é a distância do
         // balão de origem até o lugar final do balão (rótulo 16 + espaço 4).
@@ -634,12 +634,12 @@ impl RenderOnce for ChatReplyPreview {
 #[cfg(test)]
 mod tests {
     use super::progress;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     #[test]
     fn progress_is_clamped_and_instant_without_duration() {
-        let start = Instant::now() - Duration::from_millis(100);
-        let now = Instant::now();
+        let start = crate::clock::instant() - Duration::from_millis(100);
+        let now = crate::clock::instant();
         assert_eq!(progress(Some(start), now, 0.), 1.);
         assert_eq!(progress(None, now, 0.3), 1.);
         let mid = progress(Some(start), now, 0.2);

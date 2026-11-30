@@ -103,7 +103,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::kit::{
     AccessibleAction, AnyElement, App, Bounds, DispatchPhase, ElementId, FocusHandle, Hsla,
@@ -534,7 +534,7 @@ impl Shared {
             state.inset = if self.waveform {
                 0.
             } else {
-                THUMB_SIZE * state.scale.value(Instant::now()) / 2.
+                THUMB_SIZE * state.scale.value(crate::clock::instant()) / 2.
             };
             state.pressed = true;
             state.dragging = true;
@@ -706,7 +706,7 @@ impl RenderOnce for Slider {
         }
         let focus_visible =
             !disabled && focus.is_focused(window) && window.last_input_was_keyboard();
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let reduce = cx.reduce_motion();
         let (value, fraction, scale, ring, flat, extent, animating) = {
             let mut state = state.borrow_mut();

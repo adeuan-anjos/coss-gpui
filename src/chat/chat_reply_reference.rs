@@ -12,7 +12,7 @@
 //! do texto, com raio pequeno.
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
@@ -73,7 +73,7 @@ impl RenderOnce for ChatReplyReference {
         let focus_visible =
             !self.disabled && focus.is_focused(window) && window.last_input_was_keyboard();
         let active = !self.disabled && (*hovered.read(cx) || focus_visible);
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let state = window.use_keyed_state((self.id.clone(), "transition"), cx, move |_, _| {
             Transition::at(
                 if active { 1. } else { 0. },

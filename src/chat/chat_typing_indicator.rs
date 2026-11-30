@@ -17,7 +17,7 @@
 //! (`origin-bottom-left`) não existe no GPUI (página "Browser vs GPUI"). Os
 //! pontos são `block` (caixas, não texto).
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::kit::{
     App, ElementId, InteractiveElement as _, IntoElement, ParentElement, RenderOnce, Role,
@@ -73,7 +73,7 @@ impl RenderOnce for ChatTypingIndicator {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let visible = self.visible;
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let reduce = cx.reduce_motion();
         let presence = window.use_keyed_state((self.id.clone(), "presence"), cx, move |_, _| {
             // Montado já visível, entra animado (`initial` de altura 0).

@@ -38,7 +38,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::kit::{
     AnyElement, App, Bounds, Corners, ElementId, FontWeight, InteractiveElement as _, IntoElement,
@@ -322,7 +322,7 @@ fn indicator_fraction(
         motion.determinate = false;
         return None;
     };
-    let now = Instant::now();
+    let now = crate::clock::instant();
     if !motion.determinate {
         motion.width = Transition::at(fraction, INDICATOR_TRANSITION, Duration::ZERO, ease);
         motion.determinate = true;

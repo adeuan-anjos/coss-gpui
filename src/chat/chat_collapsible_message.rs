@@ -23,7 +23,7 @@
 //! GPUI").
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::collapsible::Collapsible;
 use crate::icon::{Icon, IconName};
@@ -218,7 +218,7 @@ impl RenderOnce for ChatCollapsibleMessage {
         }
         let hovered = window.use_keyed_state((id.clone(), "trigger-hover"), cx, |_, _| false);
         let is_hovered = *hovered.read(cx);
-        let now = Instant::now();
+        let now = crate::clock::instant();
         let color = window.use_keyed_state((id.clone(), "trigger-color"), cx, move |_, _| {
             Transition::at(0., TRANSITION, Duration::ZERO, ease)
         });

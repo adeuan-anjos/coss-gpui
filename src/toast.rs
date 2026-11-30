@@ -280,7 +280,7 @@ impl ToastManager {
         if entry.closing.is_some() {
             return;
         }
-        entry.closing = Some(Instant::now());
+        entry.closing = Some(crate::clock::instant());
         cx.notify();
         // Depois da saída animada, o aviso deixa a lista.
         cx.spawn(async move |this, cx| {
@@ -356,7 +356,7 @@ impl RenderOnce for ToastViewport {
             return div().into_any_element();
         }
         let expanded = state.hovered;
-        let now = Instant::now();
+        let now = crate::clock::instant();
         // Os vivos em ordem (o mais novo primeiro); os que saem guardam o
         // lugar que tinham (`--toast-index`).
         let alive: Vec<u64> = state
