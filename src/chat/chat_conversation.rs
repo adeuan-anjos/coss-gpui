@@ -37,7 +37,8 @@
 //! (`splice` ao acrescentar ou tirar mensagens; acrescentar antes da
 //! primeira visível não move a tela). O `px-4 pb-4` vai em cada linha (e o
 //! `pb-4` na última), e o `content_style` não vale nesse modo. Ir ao fim
-//! anima por até três telas; mais longe, salta.
+//! anima por até três telas; mais longe, a lista salta para perto do fim e
+//! anima o último trecho (o leitor sempre vê a rolagem chegar).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -63,15 +64,24 @@ const AT_BOTTOM: f32 = 64.;
 pub const LIST_OVERDRAW: f32 = 1000.;
 /// Lista virtual: duração da rolagem até o fim (`behavior: "smooth"`).
 const LIST_SCROLL_DURATION: Duration = Duration::from_millis(300);
-/// Lista virtual: acima de tantas telas do fim, ir ao fim salta.
+/// Lista virtual: acima de tantas telas do fim, ir ao fim salta para perto
+/// dele antes de animar.
 const LIST_SCROLL_SCREENS: f32 = 3.;
+/// Lista virtual: de longe, ir ao fim salta para tantas linhas antes dele
+/// (perto de uma tela de mensagens curtas, para sobrar o que animar).
+const LIST_GLIDE_ROWS: usize = 24;
 
-/// A rolagem animada da lista virtual até o fim.
+/// A rolagem animada da lista virtual até o fim. A distância é refeita a
+/// cada quadro (as linhas medidas no caminho mudam o fim): `applied` é o
+/// que já andou.
 #[derive(Clone, Copy)]
 struct ListGlide {
-    start: Instant,
-    distance: Pixels,
+    /// O primeiro quadro da animação (`None` até ele, depois de saltar).
+    start: Option<Instant>,
     applied: Pixels,
+    /// Onde a lista ficou depois do último passo: outro lugar no quadro
+    /// seguinte é o leitor rolando (a animação para e ele fica onde está).
+    left_at: Option<crate::kit::ListOffset>,
 }
 
 type ReachEnd = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -230,6 +240,10 @@ impl ChatScroll {
         if at_bottom {
             state.show_jump = false;
             state.pin_next = true;
+        } else {
+            // Sair do fim interrompe a rolagem até ele.
+            state.glide = None;
+            state.reach_pending = false;
         }
     }
 
@@ -255,26 +269,45 @@ impl ChatScroll {
         }
     }
 
+    /// Para a rolagem animada até o fim, onde estiver (outra navegação
+    /// começou: uma citação, a roda do mouse).
+    pub fn stop_glide(&self) {
+        let mut state = self.0.borrow_mut();
+        if state.glide.take().is_some() {
+            state.at_bottom = false;
+            state.reach_pending = false;
+            state.expected = None;
+        }
+    }
+
     /// `scrollToLatest`: rola suave até o fim e volta a segui-lo.
     pub fn scroll_to_latest(&self, cx: &App) {
         let mut state = self.0.borrow_mut();
         state.at_bottom = true;
         state.show_jump = false;
         if let Some(list) = state.list.clone() {
-            // Lista virtual: anima por até três telas; mais longe, salta.
+            // Lista virtual: anima por até três telas; mais longe, salta para
+            // perto do fim e anima o resto.
             let (offset, max) = state.position();
             let distance = max - offset;
             let screens = list.viewport_bounds().size.height * LIST_SCROLL_SCREENS;
             state.reach_pending = true;
-            if cx.reduce_motion() || distance <= px(0.5) || distance > screens {
+            if cx.reduce_motion() || distance <= px(0.5) {
                 state.glide = None;
                 list.scroll_to_end();
                 state.expected = None;
             } else {
+                if distance > screens {
+                    let count = list.item_count();
+                    list.scroll_to(crate::kit::ListOffset {
+                        item_ix: count.saturating_sub(LIST_GLIDE_ROWS),
+                        offset_in_item: px(0.),
+                    });
+                }
                 state.glide = Some(ListGlide {
-                    start: Instant::now(),
-                    distance,
+                    start: None,
                     applied: px(0.),
+                    left_at: None,
                 });
             }
             return;
@@ -303,11 +336,28 @@ impl ChatScroll {
             let grew = count != state.last_count;
             state.last_count = count;
             if let Some(mut glide) = state.glide {
-                let t = (glide.start.elapsed().as_secs_f32() / LIST_SCROLL_DURATION.as_secs_f32())
+                // O leitor rolou no meio: para onde ele deixou.
+                if let Some(left) = glide.left_at {
+                    let now = list.logical_scroll_top();
+                    if now.item_ix != left.item_ix
+                        || (now.offset_in_item - left.offset_in_item).abs() > px(0.5)
+                    {
+                        state.glide = None;
+                        state.at_bottom = false;
+                        state.reach_pending = false;
+                        state.expected = None;
+                        return;
+                    }
+                }
+                let start = *glide.start.get_or_insert_with(Instant::now);
+                let t = (start.elapsed().as_secs_f32() / LIST_SCROLL_DURATION.as_secs_f32())
                     .clamp(0., 1.);
-                let goal = glide.distance * crate::style::ease(t);
+                let (offset, max) = state.position();
+                let distance = glide.applied + (max - offset);
+                let goal = distance * crate::style::ease(t);
                 crate::scroll_area::scroll_list_by(&list, goal - glide.applied);
                 glide.applied = goal;
+                glide.left_at = Some(list.logical_scroll_top());
                 if t >= 1. {
                     state.glide = None;
                     list.scroll_to_end();

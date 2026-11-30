@@ -18,8 +18,9 @@ use coss_gpui::kit::{
 };
 use coss_gpui::{
     ActiveTheme as _, Avatar, ChatDatePill, ChatDeliveryIndicator, ChatHistory, ChatHistorySource,
-    ChatImage, ChatLocation, ChatMessage, ChatMessageText, ChatReplyReference, ChatRow, ChatSide,
-    ChatSlice, ChatSticker, ChatVideo, DeliveryStatus, MediaDownload,
+    ChatImage, ChatLocation, ChatMessage, ChatMessageActionToolbar, ChatMessageText,
+    ChatReactionChip, ChatReactionPicker, ChatReplyReference, ChatRow, ChatSide, ChatSlice,
+    ChatSticker, ChatVideo, DeliveryStatus, MediaDownload, ReactionOption,
 };
 
 /// Pessoas da conversa (as da demonstração do coss); 0 é quem usa o app.
@@ -585,7 +586,6 @@ pub fn render_row(
                     *width,
                     *height,
                 )
-                .on_click(|_, _, _| {})
                 .into_any_element(),
             );
             if !caption.is_empty() {
@@ -606,14 +606,13 @@ pub fn render_row(
                     *height,
                     Duration::from_secs(*seconds),
                 )
-                .download(if id.is_multiple_of(7) {
-                    MediaDownload::Pending {
-                        size: format!("{:.1} MB", *seconds as f32 * 0.4).into(),
-                    }
-                } else {
-                    MediaDownload::Ready
-                })
-                .on_play(|_, _, _| {})
+                .download(media_download(
+                    id,
+                    id.is_multiple_of(7),
+                    format!("{:.1} MB", *seconds as f32 * 0.4),
+                    window,
+                ))
+                .on_download(move |_, window, _| start_download(id, window))
                 .into_any_element(),
             );
         }
@@ -640,7 +639,6 @@ pub fn render_row(
                 ChatLocation::new(key("map"), file_source(format!("map-{file}.png")))
                     .title(title.clone())
                     .address(address.clone())
-                    .on_click(|_, _, _| {})
                     .into_any_element(),
             )
         }
@@ -652,10 +650,14 @@ pub fn render_row(
         .author(PEOPLE[message.author])
         .avatar(avatar(message.author, cx))
         .bubble(bubble)
+        // Figurinha sem citação: sem balão, mas com a barra e o destaque.
+        .bare(!bubble)
         .highlighted(row.highlighted)
+        .actions(actions(history, id, own, key("actions"), key("picker")))
         .children(body)
         .when_some(attachment, |this, attachment| this.attachment(attachment))
-        .children(below);
+        .children(below)
+        .reactions(reaction_chips(history, id, own));
     if group_end {
         let mut footer = vec![div().child(message.time()).into_any_element()];
         if own {
@@ -688,6 +690,176 @@ pub fn render_row(
         })
         .child(chat)
         .into_any_element()
+}
+
+/// Uma reação de uma mensagem: o emoji, quantas pessoas além de quem usa e
+/// se quem usa reagiu com ele.
+#[derive(Clone)]
+struct Reaction {
+    emoji: SharedString,
+    others: usize,
+    mine: bool,
+}
+
+thread_local! {
+    /// As reações mudadas nesta sessão, por conversa e mensagem.
+    static REACTIONS: std::cell::RefCell<std::collections::HashMap<(u64, u64), Vec<Reaction>>> =
+        Default::default();
+}
+
+/// Os emojis do seletor (os da demonstração do coss).
+fn emoji_options() -> Vec<ReactionOption> {
+    [
+        ("👍", "Thumbs up"),
+        ("❤️", "Heart"),
+        ("😂", "Laugh"),
+        ("😮", "Surprised"),
+        ("😢", "Sad"),
+        ("🙏", "Thanks"),
+    ]
+    .into_iter()
+    .map(|(emoji, label)| ReactionOption::new(emoji, label))
+    .collect()
+}
+
+/// As reações de saída: algumas mensagens já chegam com reações de outros;
+/// as cem últimas, sem nenhuma de quem usa.
+fn initial_reactions(id: u64) -> Vec<Reaction> {
+    let r = |emoji: &str, others: usize, mine: bool| Reaction {
+        emoji: emoji.into(),
+        others,
+        mine,
+    };
+    match id % 11 {
+        3 => vec![r("👍", 2, false)],
+        7 => vec![r("❤️", 1, false), r("😂", 1, false)],
+        9 if id < 99_900 => vec![r("🙏", 0, true)],
+        _ => Vec::new(),
+    }
+}
+
+fn reactions_of(history: &Entity<ChatHistory<MockSource>>, id: u64) -> Vec<Reaction> {
+    let chat = history.entity_id().as_u64();
+    REACTIONS
+        .with(|map| map.borrow().get(&(chat, id)).cloned())
+        .unwrap_or_else(|| initial_reactions(id))
+}
+
+/// Liga ou desliga a reação de quem usa com `emoji` (como o `toggleReaction`
+/// da demonstração do coss) e mede a linha de novo.
+fn toggle_reaction(
+    history: &Entity<ChatHistory<MockSource>>,
+    id: u64,
+    emoji: &SharedString,
+    cx: &mut App,
+) {
+    let mut list = reactions_of(history, id);
+    match list.iter().position(|r| &r.emoji == emoji) {
+        Some(ix) => {
+            list[ix].mine = !list[ix].mine;
+            if !list[ix].mine && list[ix].others == 0 {
+                list.remove(ix);
+            }
+        }
+        None => list.push(Reaction {
+            emoji: emoji.clone(),
+            others: 0,
+            mine: true,
+        }),
+    }
+    let chat = history.entity_id().as_u64();
+    REACTIONS.with(|map| map.borrow_mut().insert((chat, id), list));
+    history.update(cx, |history, cx| {
+        history.update(&id, |_| {}, cx);
+    });
+}
+
+/// A barra de ações da mensagem: o seletor de reação.
+fn actions(
+    history: &Entity<ChatHistory<MockSource>>,
+    id: u64,
+    own: bool,
+    toolbar: ElementId,
+    picker: ElementId,
+) -> ChatMessageActionToolbar {
+    let selected: Vec<SharedString> = reactions_of(history, id)
+        .into_iter()
+        .filter(|r| r.mine)
+        .map(|r| r.emoji)
+        .collect();
+    let history = history.clone();
+    let picker = ChatReactionPicker::new(picker, emoji_options())
+        .selected(selected)
+        .labels("React to message", "React", "Choose a reaction")
+        .popup_align(if own {
+            coss_gpui::Align::Start
+        } else {
+            coss_gpui::Align::End
+        })
+        .on_select(move |emoji, _, cx| toggle_reaction(&history, id, emoji, cx));
+    ChatMessageActionToolbar::new(toolbar, "Message actions")
+        .reaction_picker(move |toolbar| picker.popup_anchor(toolbar))
+}
+
+/// Os chips das reações; clicar alterna a reação de quem usa.
+fn reaction_chips(
+    history: &Entity<ChatHistory<MockSource>>,
+    id: u64,
+    own: bool,
+) -> Vec<AnyElement> {
+    reactions_of(history, id)
+        .into_iter()
+        .map(|reaction| {
+            let count = reaction.others + usize::from(reaction.mine);
+            let people = if count == 1 { "person" } else { "people" };
+            let label = format!(
+                "{} {} reaction, {count} {people}",
+                if reaction.mine { "Remove" } else { "Add" },
+                reaction.emoji
+            );
+            let history = history.clone();
+            let emoji = reaction.emoji.clone();
+            ChatReactionChip::new(
+                ElementId::Name(format!("mock-chip-{id}-{}", reaction.emoji).into()),
+                reaction.emoji.clone(),
+                count,
+                reaction.mine,
+            )
+            .label(label)
+            .popup_align(if own {
+                coss_gpui::Align::End
+            } else {
+                coss_gpui::Align::Start
+            })
+            .on_click(move |_, cx| toggle_reaction(&history, id, &emoji, cx))
+            .into_any_element()
+        })
+        .collect()
+}
+
+/// O estado de download de uma foto ou vídeo ainda não baixado.
+fn media_download(id: u64, pending: bool, size: String, window: &mut Window) -> MediaDownload {
+    if !pending {
+        return MediaDownload::Ready;
+    }
+    let started = DOWNLOADS.with(|d| d.borrow().get(&id).copied());
+    match started.map(|s| coss_gpui::clock::now().duration_since(s)) {
+        None => MediaDownload::Pending { size: size.into() },
+        Some(elapsed) if elapsed < DOWNLOAD => {
+            window.request_animation_frame();
+            MediaDownload::Downloading
+        }
+        Some(_) => MediaDownload::Ready,
+    }
+}
+
+fn start_download(id: u64, window: &mut Window) {
+    DOWNLOADS.with(|d| {
+        d.borrow_mut()
+            .entry(id)
+            .or_insert_with(coss_gpui::clock::now);
+    });
+    window.refresh();
 }
 
 /// Estado simulado do áudio e dos downloads (o app de verdade tem o player e
@@ -723,7 +895,11 @@ pub fn voice(id: u64, seconds: u64, window: &mut Window, cx: &mut App) -> AnyEle
             .started
             .map_or(0., |s| now.duration_since(s).as_secs_f32() * state.speed);
     let mut playing = state.playing;
-    if position >= total {
+    // Tocando até o fim: volta ao começo e para. Pausado, o fim é um lugar
+    // como outro (arrastar ou End até lá não reinicia o áudio).
+    if !playing {
+        position = position.min(total);
+    } else if position >= total {
         position = 0.;
         playing = false;
         VOICE.with(|v| {
@@ -763,8 +939,22 @@ pub fn voice(id: u64, seconds: u64, window: &mut Window, cx: &mut App) -> AnyEle
                 s.started = None;
                 s.playing = false;
             } else {
+                // Do fim, toca de novo do começo.
+                if s.base >= total {
+                    s.base = 0.;
+                }
                 s.started = Some(now);
                 s.playing = true;
+                // Um áudio por vez: os outros pausam onde estão.
+                for (other, o) in v.iter_mut() {
+                    if *other != id && o.playing {
+                        o.base += o
+                            .started
+                            .map_or(0., |t| now.duration_since(t).as_secs_f32() * o.speed);
+                        o.started = None;
+                        o.playing = false;
+                    }
+                }
             }
         });
         window.refresh();
@@ -867,7 +1057,8 @@ pub fn document(
         });
         window.refresh();
     })
-    .on_open(|_, _, _| {})
+    // Sem visualizador nesta página: o aviso chega ao "app" e o portão o vê.
+    .on_open(|_, _, _| coss_gpui::probe::note("open document"))
     .into_any_element()
 }
 

@@ -81,26 +81,57 @@ impl Styled for ChatMessageBubble {
     }
 }
 
+/// O anel do destaque (`highlighted`) numa caixa com estes cantos: a camada
+/// que aparece e some em [`HIGHLIGHT_DURATION`]. Com movimento reduzido, o
+/// anel fica parado enquanto durar o destaque (a animação de uma vez iria
+/// direto ao quadro final, sem anel, e a mensagem citada não se destacaria).
+pub(crate) fn highlight_ring(
+    id: ElementId,
+    corners: crate::kit::Corners<crate::kit::Pixels>,
+    cx: &App,
+) -> AnyElement {
+    let theme = cx.theme();
+    let ring_color = with_alpha(theme.foreground, 0.25);
+    let offset_color = theme.background; // ring-offset-2 ring-offset-background
+    let ring = move |opacity: f32| {
+        let shadow = |color, spread: f32| BoxShadow {
+            color: with_alpha(color, opacity),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(spread),
+            inset: false,
+        };
+        // `ring-offset-2` por baixo do `ring-2`: 2 px de fundo e mais 2
+        // de anel por fora.
+        vec![shadow(ring_color, 4.), shadow(offset_color, 2.)]
+    };
+    let layer = div()
+        .absolute()
+        .inset_0()
+        .rounded_tl(corners.top_left)
+        .rounded_tr(corners.top_right)
+        .rounded_bl(corners.bottom_left)
+        .rounded_br(corners.bottom_right);
+    if cx.reduce_motion() {
+        return layer.shadow(ring(1.)).into_any_element();
+    }
+    layer
+        .with_animation(
+            (id, "highlight"),
+            Animation::new(HIGHLIGHT_DURATION),
+            move |this, t| {
+                let opacity = keyframes(t, &[0., 1., 0.], &[0., 0.28, 1.], motion_ease_out);
+                this.shadow(ring(opacity))
+            },
+        )
+        .into_any_element()
+}
+
 impl RenderOnce for ChatMessageBubble {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
         let align = self.side.align();
         let grouped = !self.first_in_group;
         let corners = bubble_corners(align, grouped);
-        let ring_color = with_alpha(theme.foreground, 0.25);
-        let offset_color = theme.background; // ring-offset-2 ring-offset-background
-        let ring = move |opacity: f32| {
-            let shadow = |color, spread: f32| BoxShadow {
-                color: with_alpha(color, opacity),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(spread),
-                inset: false,
-            };
-            // `ring-offset-2` por baixo do `ring-2`: 2 px de fundo e mais 2
-            // de anel por fora.
-            vec![shadow(ring_color, 4.), shadow(offset_color, 2.)]
-        };
         let mut bubble = ChatBubble::new()
             .align(align)
             .variant(if self.side.is_outgoing() {
@@ -113,24 +144,7 @@ impl RenderOnce for ChatMessageBubble {
         bubble
             .children(self.children)
             .when(self.highlighted, |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded_tl(corners.top_left)
-                        .rounded_tr(corners.top_right)
-                        .rounded_bl(corners.bottom_left)
-                        .rounded_br(corners.bottom_right)
-                        .with_animation(
-                            (self.id, "highlight"),
-                            Animation::new(HIGHLIGHT_DURATION),
-                            move |this, t| {
-                                let opacity =
-                                    keyframes(t, &[0., 1., 0.], &[0., 0.28, 1.], motion_ease_out);
-                                this.shadow(ring(opacity))
-                            },
-                        ),
-                )
+                this.child(highlight_ring(self.id, corners, cx))
             })
     }
 }

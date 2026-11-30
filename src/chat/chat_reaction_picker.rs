@@ -165,8 +165,9 @@ impl RenderOnce for ChatReactionPicker {
                 let on_select = on_select.clone();
                 let control = control.clone();
                 let emoji = option.emoji.clone();
+                let probe_key = format!("{id}/option-{}", option.emoji);
                 // Pela chave (o emoji), não pela posição.
-                Button::new(ElementId::Name(
+                let button = Button::new(ElementId::Name(
                     format!("{id}-option-{}", option.emoji).into(),
                 ))
                 .size(ButtonSize::IconLg)
@@ -180,7 +181,8 @@ impl RenderOnce for ChatReactionPicker {
                         on_select(&emoji, window, cx);
                     }
                     control.close(window, cx);
-                })
+                });
+                crate::probe::wrap(button, || probe_key, "reaction-option", None, true)
             }))
         });
         if let Some(anchor) = self.popup_anchor {

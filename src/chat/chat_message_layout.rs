@@ -59,6 +59,7 @@ pub struct ChatMessageLayout {
     focus: Option<FocusHandle>,
     label: Option<SharedString>,
     style: StyleRefinement,
+    probe: Vec<AnyElement>,
 }
 
 impl ChatMessageLayout {
@@ -73,6 +74,7 @@ impl ChatMessageLayout {
             focus: None,
             label: None,
             style: StyleRefinement::default(),
+            probe: Vec::new(),
         }
     }
 
@@ -106,6 +108,12 @@ impl ChatMessageLayout {
     }
 
     /// `aria-label` do artigo.
+    /// A medida da mensagem para os portões (`coss_gpui::probe`).
+    pub(crate) fn probe(mut self, probe: impl IntoIterator<Item = AnyElement>) -> Self {
+        self.probe.extend(probe);
+        self
+    }
+
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
@@ -171,6 +179,7 @@ impl RenderOnce for ChatMessageLayout {
                 )
             })
             .child(row)
+            .children(self.probe)
     }
 }
 

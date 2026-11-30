@@ -54,6 +54,8 @@ pub struct ChatMessageActionToolbar {
     reaction_picker: Option<PickerBuilder>,
     reply: Option<(SharedString, SharedString, ReplyHandler)>,
     menu: Option<(SharedString, SharedString, MenuBuilder)>,
+    /// Dono das medidas das partes (a mensagem; `coss_gpui::probe`).
+    probe_owner: Option<ElementId>,
 }
 
 impl ChatMessageActionToolbar {
@@ -67,10 +69,18 @@ impl ChatMessageActionToolbar {
             reaction_picker: None,
             reply: None,
             menu: None,
+            probe_owner: None,
         }
     }
 
     /// `side` (o [`super::ChatMessage`] preenche).
+    /// As partes medidas da barra ficam com a chave da mensagem (os
+    /// roteiros acham a barra da mensagem em que o ponteiro está).
+    pub(crate) fn probe_owner(mut self, owner: &ElementId) -> Self {
+        self.probe_owner = Some(owner.clone());
+        self
+    }
+
     pub fn side(mut self, side: ChatSide) -> Self {
         self.side = side;
         self
@@ -183,22 +193,35 @@ impl RenderOnce for ChatMessageActionToolbar {
             .bg(transparent_black()) // bg-transparent
             .p(px(2.))
             .opacity(opacity);
+        let owner = self.probe_owner.clone().unwrap_or_else(|| self.id.clone());
+        let part = |name: &'static str| {
+            let id = owner.clone();
+            move || crate::probe::key(&id, name)
+        };
         if let Some(picker) = self.reaction_picker {
-            toolbar = toolbar.child(
+            toolbar = toolbar.child(crate::probe::wrap(
                 picker(toolbar_ref.clone())
                     .in_toolbar(true)
                     .on_open_change(group.on_open_change()),
-            );
+                part("react"),
+                "react",
+                None,
+                true,
+            ));
         }
         if let Some((label, tooltip, on_reply)) = self.reply {
-            toolbar = toolbar.child(
+            toolbar = toolbar.child(crate::probe::wrap(
                 Tooltip::new(
                     (self.id.clone(), "reply-tooltip"),
                     round_button((self.id.clone(), "reply"), IconName::CornerDownLeft, label)
                         .on_click(move |_: &ClickEvent, window, cx| on_reply(window, cx)),
                 )
                 .content(tooltip),
-            );
+                part("reply"),
+                "reply",
+                None,
+                true,
+            ));
         }
         if let Some((label, tooltip, items)) = self.menu {
             let trigger = round_button((self.id.clone(), "more"), IconName::Ellipsis, label);
@@ -212,7 +235,13 @@ impl RenderOnce for ChatMessageActionToolbar {
             })
             .anchor(toolbar_ref.clone())
             .on_open_change(group.on_open_change());
-            toolbar = toolbar.child(items(menu));
+            toolbar = toolbar.child(crate::probe::wrap(
+                items(menu),
+                part("more"),
+                "more",
+                None,
+                true,
+            ));
         }
         // `self-center`: a barra fica no meio da altura do balão.
         // A caixa da barra é medida por fora (com a borda), como o `anchor`
@@ -225,6 +254,12 @@ impl RenderOnce for ChatMessageActionToolbar {
             .track_focus(&focus)
             .child(toolbar)
             .child(toolbar_ref.measure())
+            .children(crate::probe::here(
+                part("toolbar"),
+                "toolbar",
+                crate::probe::square(),
+                Some(opacity),
+            ))
             .into_any_element()
     }
 }

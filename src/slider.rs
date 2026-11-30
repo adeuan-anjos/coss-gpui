@@ -635,6 +635,28 @@ impl Shared {
         true
     }
 
+    /// Uma tecla de rolagem que chegou como ação (o controle dentro de uma
+    /// área rolável: o GPUI despacha as ações das teclas da área antes do
+    /// `on_key_down` do controle). Como no navegador, o controle focado fica
+    /// com as setas, Page Up/Down, Home e End.
+    fn key_named(&self, key: &str, window: &mut Window, cx: &mut App) {
+        let current = self.state.borrow().latest.clamp(self.min, self.max);
+        if let Some(next) = key_value(
+            key,
+            false,
+            current,
+            self.min,
+            self.max,
+            self.step,
+            self.large_step,
+        ) {
+            let next = next.clamp(self.min, self.max);
+            if self.set_value(next, window, cx) {
+                self.commit(next, window, cx);
+            }
+        }
+    }
+
     /// Incremento e decremento das tecnologias assistivas: um `step`.
     fn step_by(&self, direction: f32, window: &mut Window, cx: &mut App) {
         let current = self.state.borrow().latest.clamp(self.min, self.max);
@@ -685,6 +707,7 @@ impl RenderOnce for Slider {
         let focus_visible =
             !disabled && focus.is_focused(window) && window.last_input_was_keyboard();
         let now = Instant::now();
+        let reduce = cx.reduce_motion();
         let (value, fraction, scale, ring, flat, extent, animating) = {
             let mut state = state.borrow_mut();
             if let Some(value) = self.value {
@@ -700,13 +723,16 @@ impl RenderOnce for Slider {
             let value = state.latest.clamp(min, max);
             let fraction = value_to_fraction(value, min, max);
             let dragging = state.dragging;
+            // Com movimento reduzido, os estados chegam sem animar.
             state
                 .scale
-                .set(if dragging { DRAGGING_SCALE } else { 1. }, now);
-            state.ring.set(if focus_visible { 1. } else { 0. }, now);
+                .set_motion(if dragging { DRAGGING_SCALE } else { 1. }, now, reduce);
+            state
+                .ring
+                .set_motion(if focus_visible { 1. } else { 0. }, now, reduce);
             state
                 .flat
-                .set(if focus_visible || dragging { 1. } else { 0. }, now);
+                .set_motion(if focus_visible || dragging { 1. } else { 0. }, now, reduce);
             let scale = state.scale.value(now);
             // `getInsetPosition`: a posição muda com o valor, medida com o
             // polegar do tamanho de agora.
@@ -1079,12 +1105,35 @@ fn waveform_control(
             let down = shared.clone();
             let increment = shared.clone();
             let decrement = shared.clone();
+            let named = |key: &'static str| {
+                let shared = shared.clone();
+                move |window: &mut Window, cx: &mut App| shared.key_named(key, window, cx)
+            };
+            let (key_up, key_down, key_left, key_right) =
+                (named("up"), named("down"), named("left"), named("right"));
+            let (page_up, page_down) = (named("pageup"), named("pagedown"));
+            let (home, end) = (named("home"), named("end"));
+            use crate::scroll_area::{
+                ScrollLineDown, ScrollLineLeft, ScrollLineRight, ScrollLineUp, ScrollPageDown,
+                ScrollPageUp, ScrollToEnd, ScrollToStart,
+            };
             this.cursor_pointer()
                 .on_key_down(move |event, window, cx| {
                     if keys.key(event, window, cx) {
                         cx.stop_propagation();
                     }
                 })
+                // Dentro de uma área rolável, as mesmas teclas chegam como as
+                // ações dela, antes do `on_key_down`: o controle as pega
+                // (sem propagar) e a área não rola.
+                .on_action(move |_: &ScrollLineUp, window, cx| key_up(window, cx))
+                .on_action(move |_: &ScrollLineDown, window, cx| key_down(window, cx))
+                .on_action(move |_: &ScrollLineLeft, window, cx| key_left(window, cx))
+                .on_action(move |_: &ScrollLineRight, window, cx| key_right(window, cx))
+                .on_action(move |_: &ScrollPageUp, window, cx| page_up(window, cx))
+                .on_action(move |_: &ScrollPageDown, window, cx| page_down(window, cx))
+                .on_action(move |_: &ScrollToStart, window, cx| home(window, cx))
+                .on_action(move |_: &ScrollToEnd, window, cx| end(window, cx))
                 .on_mouse_down(
                     MouseButton::Left,
                     move |event: &MouseDownEvent, window, cx| {

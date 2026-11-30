@@ -109,7 +109,15 @@ impl RenderOnce for ChatReplyReference {
             inset: false,
         };
         let on_click = self.on_click;
+        let quote_key = crate::probe::key(&self.id, "quote");
+        let quote_probe = if self.disabled || on_click.is_none() {
+            crate::probe::here(|| quote_key, "quote", crate::probe::square(), None)
+        } else {
+            crate::probe::here_interactive(|| quote_key, "quote", crate::probe::square(), None)
+        };
         crate::kit::base::Button::new(self.id)
+            .relative()
+            .children(quote_probe)
             .track_focus(&focus)
             .disabled(self.disabled)
             .flex()

@@ -261,6 +261,18 @@ impl Transition {
         }
     }
 
+    /// Como [`Self::set`], ou já no alvo, sem animar, com `reduce` (o
+    /// `motion-reduce:transition-none`).
+    pub(crate) fn set_motion(&mut self, to: f32, now: std::time::Instant, reduce: bool) {
+        if reduce {
+            self.from = to;
+            self.to = to;
+            self.start = now;
+        } else {
+            self.set(to, now);
+        }
+    }
+
     /// Ainda andando (ou esperando o `delay`) em `now`.
     pub(crate) fn running(&self, now: std::time::Instant) -> bool {
         self.from != self.to

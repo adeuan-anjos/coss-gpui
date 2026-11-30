@@ -200,7 +200,10 @@ impl RenderOnce for Tooltip {
             flip.reset();
         }
         let side = flip.side(self.side);
+        // A dica não segura a roda do mouse: rolando a conversa, uma dica que
+        // abriu embaixo do ponteiro deixava a roda parada até ele se mexer.
         let popup = Popup::new(self.id.clone(), trigger)
+            .pass_scroll()
             .flex()
             .anchor(anchor(side, self.align))
             .offset(px(self.side_offset))

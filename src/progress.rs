@@ -327,7 +327,8 @@ fn indicator_fraction(
         motion.width = Transition::at(fraction, INDICATOR_TRANSITION, Duration::ZERO, ease);
         motion.determinate = true;
     }
-    motion.width.set(fraction, now);
+    // `motion-reduce`: a barra vai direto ao valor.
+    motion.width.set_motion(fraction, now, cx.reduce_motion());
     if motion.width.running(now) {
         window.request_animation_frame();
     }

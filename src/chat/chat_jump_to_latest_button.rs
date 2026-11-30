@@ -50,7 +50,15 @@ impl RenderOnce for ChatJumpToLatestButton {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let on_click = self.on_click;
+        let key = crate::probe::key(&self.id, "jump-latest");
         div()
+            .relative()
+            .children(crate::probe::here_interactive(
+                || key,
+                "jump-latest",
+                crate::probe::square(),
+                None,
+            ))
             .rounded_full()
             .bg(with_alpha(theme.popover, 0.9))
             .backdrop_blur(px(4.)) // backdrop-blur-xs

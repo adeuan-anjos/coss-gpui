@@ -167,7 +167,18 @@ impl RenderOnce for ChatReactionChip {
                     .into_any_element()
             }
         };
-        let wrapper = div().flex().child(content);
+        let chip_key = crate::probe::key(&self.id, "chip");
+        let wrapper =
+            div()
+                .relative()
+                .flex()
+                .child(content)
+                .children(crate::probe::here_interactive(
+                    || chip_key,
+                    "reaction-chip",
+                    crate::probe::square(),
+                    Some(self.count as f32),
+                ));
         if self.animate_entrance && !cx.reduce_motion() {
             wrapper
                 .with_animation(

@@ -149,11 +149,16 @@ struct MediaFrame {
     id: ElementId,
     size: Size<Pixels>,
     corners: Corners<Pixels>,
-    image: ImageSource,
+    /// `None`: a mídia ainda não está no aparelho (só a miniatura, ou o
+    /// fundo parado do Skeleton).
+    image: Option<ImageSource>,
     thumbnail: Option<ImageSource>,
     fit: ObjectFit,
     label: SharedString,
     on_click: Option<OnClick>,
+    /// A caixa inteira recebe o foco do teclado com `on_click`; não quando
+    /// um botão dentro dela já faz o mesmo (o tocar do vídeo).
+    tab_stop: bool,
     overlay: Vec<AnyElement>,
     /// A figurinha não tem fundo enquanto carrega.
     skeleton: bool,
@@ -228,12 +233,21 @@ impl MediaFrame {
                 .clone()
         });
         let image = self.image;
-        let probe = crate::probe::here(
-            || crate::probe::key(&self.id, "media"),
-            "media",
-            corners,
-            None,
-        );
+        let probe = if self.on_click.is_some() {
+            crate::probe::here_interactive(
+                || crate::probe::key(&self.id, "media"),
+                "media",
+                corners,
+                None,
+            )
+        } else {
+            crate::probe::here(
+                || crate::probe::key(&self.id, "media"),
+                "media",
+                corners,
+                None,
+            )
+        };
         rounded(div())
             .id(self.id)
             .relative()
@@ -248,27 +262,42 @@ impl MediaFrame {
             .aspect_ratio(f32::from(self.size.width) / f32::from(self.size.height).max(1.))
             .overflow_hidden()
             .aria_label(self.label)
-            .child(
-                img(image.clone())
-                    .id(image_id(&image))
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .rounded_tl(corners.top_left)
-                    .rounded_tr(corners.top_right)
-                    .rounded_bl(corners.bottom_left)
-                    .rounded_br(corners.bottom_right)
-                    .object_fit(self.fit)
-                    .loading_delay(Duration::ZERO)
-                    .with_loading(loading)
-                    .with_fallback(failed),
-            )
+            .map(|this| match &image {
+                Some(image) => this.child(
+                    img(image.clone())
+                        .id(image_id(image))
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .rounded_tl(corners.top_left)
+                        .rounded_tr(corners.top_right)
+                        .rounded_bl(corners.bottom_left)
+                        .rounded_br(corners.bottom_right)
+                        .object_fit(self.fit)
+                        .loading_delay(Duration::ZERO)
+                        .with_loading(loading)
+                        .with_fallback(failed),
+                ),
+                // Ainda não baixada e sem miniatura: o fundo parado do
+                // Skeleton (nada carregando de verdade).
+                None => this.child(
+                    div().absolute().inset_0().child(
+                        Skeleton::new()
+                            .animate(false)
+                            .size_full()
+                            .rounded_tl(corners.top_left)
+                            .rounded_tr(corners.top_right)
+                            .rounded_bl(corners.bottom_left)
+                            .rounded_br(corners.bottom_right),
+                    ),
+                ),
+            })
             .children(self.overlay)
             .children(probe)
             .when_some(self.on_click.zip(focus), |this, (on_click, focus)| {
                 crate::style::focus_visible_ring(
                     this.role(Role::Button)
-                        .track_focus(&focus.tab_stop(true))
+                        .track_focus(&focus.tab_stop(self.tab_stop))
                         .cursor_pointer()
                         .on_click(move |event, window, cx| on_click(event, window, cx)),
                     &theme,
@@ -279,7 +308,12 @@ impl MediaFrame {
 }
 
 /// O botão redondo no meio da mídia (tocar, baixar).
-fn center_button(id: ElementId, icon: IconName, label: SharedString) -> AnyElement {
+fn center_button(
+    id: ElementId,
+    icon: IconName,
+    label: SharedString,
+    on_click: Option<OnClick>,
+) -> AnyElement {
     div()
         .absolute()
         .inset_0()
@@ -292,7 +326,10 @@ fn center_button(id: ElementId, icon: IconName, label: SharedString) -> AnyEleme
                 .size(ButtonSize::IconLg)
                 .radius(f32::INFINITY)
                 .icon(icon)
-                .accessibility_label(label),
+                .accessibility_label(label)
+                .when_some(on_click, |this, handler| {
+                    this.on_click(move |event, window, cx| handler(event, window, cx))
+                }),
         )
         .into_any_element()
 }
@@ -314,10 +351,20 @@ fn download_overlay(
     };
     match download {
         MediaDownload::Ready => None,
-        MediaDownload::Downloading => Some(center().child(Spinner::new()).into_any_element()),
+        MediaDownload::Downloading => Some(
+            center()
+                .child(crate::probe::wrap(
+                    Spinner::new(),
+                    || crate::probe::key(id, "download"),
+                    "download",
+                    Some(1.),
+                    false,
+                ))
+                .into_any_element(),
+        ),
         MediaDownload::Pending { size } => Some(
             center()
-                .child(
+                .child(crate::probe::wrap(
                     Button::new((id.clone(), "download"))
                         .variant(ButtonVariant::Default)
                         .size(ButtonSize::Sm)
@@ -327,7 +374,11 @@ fn download_overlay(
                         .when_some(on_download, |this, handler| {
                             this.on_click(move |event, window, cx| handler(event, window, cx))
                         }),
-                )
+                    || crate::probe::key(id, "download"),
+                    "download",
+                    Some(0.),
+                    true,
+                ))
                 .into_any_element(),
         ),
     }
@@ -422,11 +473,12 @@ impl ChatImage {
 impl RenderOnce for ChatImage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let ready = self.download == MediaDownload::Ready;
-        // Sem a foto no aparelho, só a miniatura.
+        // Sem a foto no aparelho, só a miniatura (ou nada: o arquivo ainda
+        // não existe; mostrar a foto inteira antes de baixar mentiria).
         let image = if ready {
-            self.image
+            Some(self.image)
         } else {
-            self.thumbnail.clone().unwrap_or(self.image)
+            self.thumbnail.clone()
         };
         let overlay = download_overlay(&self.id, &self.download, self.on_download);
         MediaFrame {
@@ -438,6 +490,7 @@ impl RenderOnce for ChatImage {
             fit: ObjectFit::Cover,
             label: self.label,
             on_click: self.on_click.filter(|_| ready),
+            tab_stop: true,
             overlay: overlay.into_iter().collect(),
             skeleton: true,
         }
@@ -526,6 +579,7 @@ impl RenderOnce for ChatVideo {
                 (self.id.clone(), "play").into(),
                 IconName::Play,
                 self.label.clone(),
+                self.on_play.clone().filter(|_| ready),
             )),
         }
         overlay.push(
@@ -545,11 +599,12 @@ impl RenderOnce for ChatVideo {
             id: self.id,
             size: media_size(self.width, self.height),
             corners: self.corners.resolve(),
-            image: self.poster,
+            image: Some(self.poster),
             thumbnail: None,
             fit: ObjectFit::Cover,
             label: self.label,
             on_click: self.on_play.filter(|_| ready),
+            tab_stop: false,
             overlay,
             skeleton: true,
         }
@@ -597,13 +652,15 @@ impl RenderOnce for ChatSticker {
             id: self.id,
             size: size(px(STICKER_SIZE), px(STICKER_SIZE)),
             corners: Corners::all(px(radius::SM)),
-            image: self.image,
+            image: Some(self.image),
             thumbnail: None,
             fit: ObjectFit::Contain,
             label: self.label,
             on_click: self.on_click,
+            tab_stop: true,
             overlay: Vec::new(),
-            skeleton: true,
+            // A figurinha não tem fundo: nem o Skeleton enquanto carrega.
+            skeleton: false,
         }
         .render(window, cx)
     }
@@ -681,15 +738,18 @@ impl RenderOnce for ChatLocation {
                     .rounded_full(),
             )
             .into_any_element();
+        let text_id = (self.id.clone(), "place");
+        let text_click = self.on_click.clone();
         let map = MediaFrame {
             id: self.id,
             size: size(px(LOCATION_SIZE.0), px(LOCATION_SIZE.1)),
             corners: MediaCorners::InBubble.resolve(),
-            image: self.map,
+            image: Some(self.map),
             thumbnail: None,
             fit: ObjectFit::Cover,
             label: self.label,
             on_click: self.on_click,
+            tab_stop: true,
             overlay: vec![pin],
             skeleton: true,
         }
@@ -705,6 +765,13 @@ impl RenderOnce for ChatLocation {
             .when(self.title.is_some() || self.address.is_some(), |this| {
                 this.child(
                     text_block()
+                        // O nome e o endereço abrem o mesmo que o mapa (o
+                        // cartão inteiro é o lugar); o teclado fica no mapa.
+                        .id(text_id)
+                        .when_some(text_click, |this, handler| {
+                            this.cursor_pointer()
+                                .on_click(move |event, window, cx| handler(event, window, cx))
+                        })
                         .when_some(self.title, |this, title| {
                             this.child(
                                 div()
@@ -959,7 +1026,15 @@ fn file_row(
     body: AnyElement,
     trail: Option<AnyElement>,
     trail_value: Option<f32>,
+    gestures: RowGestures,
 ) -> crate::kit::Stateful<crate::kit::Div> {
+    let mark = |key: String, kind: &'static str, value: Option<f32>, interactive: bool| {
+        if interactive {
+            crate::probe::here_interactive(|| key, kind, crate::probe::square(), value)
+        } else {
+            crate::probe::here(|| key, kind, crate::probe::square(), value)
+        }
+    };
     div()
         .id((id.clone(), "row"))
         .relative()
@@ -968,11 +1043,11 @@ fn file_row(
         .gap(px(ROW_GAP))
         .w_full()
         .h(px(ROW_SIDE))
-        .children(crate::probe::here(
-            || crate::probe::key(id, "row"),
+        .children(mark(
+            crate::probe::key(id, "row"),
             "row",
-            crate::probe::square(),
             None,
+            gestures.row,
         ))
         .child(lead)
         .child(
@@ -1001,13 +1076,23 @@ fn file_row(
                 .flex_shrink_0()
                 .size(px(ROW_SIDE))
                 .children(trail)
-                .children(crate::probe::here(
-                    || crate::probe::key(id, "trail"),
+                .children(mark(
+                    crate::probe::key(id, "trail"),
                     "trail",
-                    crate::probe::square(),
                     trail_value,
+                    gestures.trail,
                 )),
         )
+}
+
+/// Que partes da linha de arquivo respondem a um gesto (o portão exige um
+/// roteiro para cada uma).
+#[derive(Clone, Copy, Default)]
+struct RowGestures {
+    /// A linha inteira (o documento baixado abre).
+    row: bool,
+    /// O lugar de trás (a velocidade do áudio).
+    trail: bool,
 }
 
 /// A frente medida: o elemento num invólucro do mesmo tamanho.
@@ -1016,18 +1101,20 @@ fn lead(
     element: AnyElement,
     corners: Corners<Pixels>,
     value: Option<f32>,
+    interactive: bool,
 ) -> AnyElement {
+    let key = crate::probe::key(id, "lead");
+    let probe = if interactive {
+        crate::probe::here_interactive(|| key, "lead", corners, value)
+    } else {
+        crate::probe::here(|| key, "lead", corners, value)
+    };
     div()
         .relative()
         .flex_shrink_0()
         .size(px(ROW_SIDE))
         .child(element)
-        .children(crate::probe::here(
-            || crate::probe::key(id, "lead"),
-            "lead",
-            corners,
-            value,
-        ))
+        .children(probe)
         .into_any_element()
 }
 
@@ -1085,7 +1172,7 @@ impl RenderOnce for ChatVoice {
                                 })
                             }),
                     )
-                    .children(crate::probe::here(
+                    .children(crate::probe::here_interactive(
                         || crate::probe::key(&self.id, "waveform"),
                         "waveform",
                         crate::probe::square(),
@@ -1125,10 +1212,15 @@ impl RenderOnce for ChatVoice {
                     play.into_any_element(),
                     corners,
                     Some(if self.playing { 1. } else { 0. }),
+                    true,
                 ),
                 body.into_any_element(),
                 Some(speed_button.into_any_element()),
                 Some(speed),
+                RowGestures {
+                    row: false,
+                    trail: true,
+                },
             ))
     }
 }
@@ -1322,7 +1414,7 @@ impl RenderOnce for ChatDocument {
                             this.on_click(move |event, window, cx| handler(event, window, cx))
                         }),
                 )
-                .children(crate::probe::here(
+                .children(crate::probe::here_interactive(
                     || crate::probe::key(&self.id, "action"),
                     "action",
                     crate::probe::square(),
@@ -1338,11 +1430,12 @@ impl RenderOnce for ChatDocument {
                 id: (self.id.clone(), "preview").into(),
                 size: size(px(CARD_WIDTH), px(height)),
                 corners: MediaCorners::InBubble.resolve(),
-                image,
+                image: Some(image),
                 thumbnail: None,
                 fit: ObjectFit::Cover,
                 label: fill(&text.preview_of, &self.name),
                 on_click: activate.clone(),
+                tab_stop: true,
                 overlay: Vec::new(),
                 skeleton: true,
             }
@@ -1414,7 +1507,7 @@ impl RenderOnce for ChatDocument {
         let label: SharedString = format!("{}, {details}", self.name).into();
         let row = file_row(
             &self.id,
-            lead(&self.id, tile.into_any_element(), corners, None),
+            lead(&self.id, tile.into_any_element(), corners, None, false),
             body.into_any_element(),
             action,
             Some(if downloading {
@@ -1424,6 +1517,10 @@ impl RenderOnce for ChatDocument {
             } else {
                 0.
             }),
+            RowGestures {
+                row: self.downloaded && open.is_some(),
+                trail: false,
+            },
         )
         .rounded_tl(corners.top_left)
         .rounded_tr(px(INNER_RADIUS))
@@ -1495,8 +1592,24 @@ enum CacheLoad {
 struct CacheEntry {
     load: CacheLoad,
     last_used: std::time::Instant,
-    /// Bytes depois de decodificada (0 enquanto carrega).
+    /// Bytes depois de decodificada (0 enquanto carrega), contados quando a
+    /// decodificação termina, mesmo que a linha já tenha saído da tela.
     bytes: usize,
+    /// Quando a leitura falhou: depois de [`MediaImageCache::RETRY`], tenta
+    /// de novo (o arquivo de um download pode chegar depois no mesmo lugar).
+    failed_at: Option<std::time::Instant>,
+}
+
+/// Bytes de uma imagem decodificada: todos os quadros (uma animada guarda
+/// cada um); 1 no mínimo, para contar como pronta.
+fn image_bytes(image: &crate::kit::RenderImage) -> usize {
+    (0..image.frame_count())
+        .map(|frame| {
+            let size = image.size(frame);
+            size.width.0 as usize * size.height.0 as usize * 4
+        })
+        .sum::<usize>()
+        .max(1)
 }
 
 impl CacheEntry {
@@ -1522,6 +1635,8 @@ impl MediaImageCache {
     pub const DEFAULT_BUDGET: usize = 64 * 1024 * 1024;
     /// Uma imagem usada há menos que isso está na tela e não sai.
     const IN_USE: Duration = Duration::from_millis(250);
+    /// Depois de uma leitura que falhou, quanto esperar para tentar de novo.
+    const RETRY: Duration = Duration::from_secs(2);
 
     pub fn new(budget: usize, cx: &mut App) -> crate::kit::Entity<Self> {
         use crate::kit::AppContext as _;
@@ -1621,6 +1736,14 @@ impl MediaImageCache {
                 if let Some(entry) = cache.items.get_mut(&key)
                     && let CacheLoad::Scaled(slot, task) = &mut entry.load
                 {
+                    // Conta já: a linha pode ter saído da tela no meio, e a
+                    // imagem pronta ocupa a memória do mesmo jeito.
+                    if let Ok(image) = &result
+                        && entry.bytes == 0
+                    {
+                        entry.bytes = image_bytes(image);
+                        cache.bytes += entry.bytes;
+                    }
                     *slot = Some(result);
                     task.take();
                 }
@@ -1660,12 +1783,17 @@ fn decode_scaled(path: &std::path::Path, max_side: u32) -> Decoded {
     ])))
 }
 
-/// Formatos que podem ser animados: ficam com o carregador do GPUI (todos os
-/// quadros, tamanho original).
+/// Formatos que ficam com o carregador do GPUI: os que podem ser animados
+/// (todos os quadros, tamanho original) e o SVG (desenhado, não decodificado
+/// pelo `image`).
 fn maybe_animated(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("gif") || ext.eq_ignore_ascii_case("webp"))
+        .is_some_and(|ext| {
+            ["gif", "webp", "svg"]
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+        })
 }
 
 impl crate::kit::ImageCache for MediaImageCache {
@@ -1679,6 +1807,19 @@ impl crate::kit::ImageCache for MediaImageCache {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         resource.hash(&mut hasher);
         let key = hasher.finish();
+        // Acima do teto (decodificações que terminaram fora da tela também
+        // contam): solta as que não estão em uso, a cada pedido.
+        self.evict(window, cx);
+        // Falhou há tempo: tenta de novo.
+        if self
+            .items
+            .get(&key)
+            .and_then(|entry| entry.failed_at)
+            .is_some_and(|at| at.elapsed() > Self::RETRY)
+            && let Some(entry) = self.items.remove(&key)
+        {
+            self.bytes -= entry.bytes;
+        }
         if !self.items.contains_key(&key) {
             let load = match resource {
                 crate::kit::Resource::Path(path) if !maybe_animated(path) => {
@@ -1692,19 +1833,24 @@ impl crate::kit::ImageCache for MediaImageCache {
                     load,
                     last_used: std::time::Instant::now(),
                     bytes: 0,
+                    failed_at: None,
                 },
             );
         }
         let entry = self.items.get_mut(&key)?;
         entry.last_used = std::time::Instant::now();
         let result = entry.result(window);
-        if entry.bytes == 0
-            && let Some(Ok(image)) = &result
-        {
-            let size = image.size(0);
-            entry.bytes = (size.width.0 as usize * size.height.0 as usize * 4).max(1);
-            self.bytes += entry.bytes;
-            self.evict(window, cx);
+        match &result {
+            // As do carregador do GPUI chegam aqui prontas pela primeira vez.
+            Some(Ok(image)) if entry.bytes == 0 => {
+                entry.bytes = image_bytes(image);
+                self.bytes += entry.bytes;
+                self.evict(window, cx);
+            }
+            Some(Err(_)) if entry.failed_at.is_none() => {
+                entry.failed_at = Some(std::time::Instant::now());
+            }
+            _ => {}
         }
         result
     }

@@ -155,8 +155,9 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "Only the rows within 1000 px of the visible area are built and measured; the others keep their measured height.",
         "Scrolling to within 25 rows of the top of the window loads the previous page (50 messages). The page is inserted before the first visible row and the list keeps its anchor by index, so nothing on screen moves.",
-        "`jump_to` scrolls to a loaded message and highlights it. A message that is not loaded is fetched with a window around it (`around`), so jumping 50,000 messages back costs one page, not a thousand. While that window does not reach the end of the conversation, new messages are counted instead of shown, the jump-to-latest button stays visible, scrolling down loads the next pages, and the button reloads the end.",
-        "The window holds at most 1500 messages; past that, the ones on the far side of the screen are dropped and fetched again if the reader goes back.",
+        "`jump_to` scrolls smoothly to the quoted message and centers it, like the coss chat demo's `scrollIntoView({ block: \"center\", behavior: \"smooth\" })`, and highlights it for 420 ms when it arrives (with reduced motion, it jumps and the ring stays still). From far away the list jumps next to it and animates the last stretch. The latest request wins: a page or quote fetch in flight is cancelled. A message that is not loaded is fetched with a window around it (`around`), so jumping 50,000 messages back costs one page, not a thousand. While that window does not reach the end of the conversation, new messages are counted instead of shown, the jump-to-latest button stays visible, scrolling down loads the next pages, and the button reloads the end.",
+        "The window holds at most 1500 messages; past that, the ones on the far side of the screen are dropped and fetched again if the reader goes back. A message pushed while a new window is loading waits for it.",
+        "Each row of the demo has the action toolbar (shown on hover, with the reaction picker) and the reaction chips, as in the coss chat demo. Apps that use ChatHistory run the same reference behavior suite as this page (`coss_gpui::script::CONVERSATION_SUITE`): hover, react, quote, voice, files, older pages and jump to latest.",
         "Photos, video posters, stickers and maps get their final size from the width and height sent with the message before they load (`media_size`), so a row never changes height when its image arrives. A row whose content changes (an edit, a reaction) goes through `update`, which measures only that row again.",
         "Downloaded photos are decoded off the UI thread at the size they can be shown (the largest media side at the screen scale, plus 25% for the cover crop) instead of their full size: a 4000 × 3000 phone photo takes 2 MB instead of 48. They live in a MediaImageCache with a memory budget (64 MB by default): images not drawn for a while leave memory and the GPU atlas. GPUI's default cache keeps every image, at full size, forever.",
     ]),
@@ -202,7 +203,6 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "The date pill does not stick to the top while scrolling in the virtual list (`sticky top-4` needs the day's group as one element; in the list each message is its own row). It is drawn inline at the start of each day.",
         "The scrollbar thumb reflects the measured rows only, as in Zed: it settles as rows are measured.",
-        "Jump to latest from far away jumps instead of the smooth scroll (smooth up to three screens).",
         "Keyboard scrolling in the virtual list moves without the 150 ms keyboard animation.",
     ]),
 ];

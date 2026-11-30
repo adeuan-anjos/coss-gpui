@@ -16,7 +16,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use crate::kit::{
-    AnyElement, Bounds, Corners, ElementId, IntoElement, Pixels, Styled as _, canvas, px,
+    AnyElement, Bounds, Corners, ElementId, IntoElement, ParentElement as _, Pixels, Styled as _,
+    canvas, px,
 };
 
 /// Uma parte medida no último quadro.
@@ -34,6 +35,8 @@ pub struct Part {
 }
 
 thread_local! {
+    /// A parte de cada chave recortada pelo que a cobre (rolagem, janela).
+    static CLIPS: RefCell<BTreeMap<String, Bounds<Pixels>>> = const { RefCell::new(BTreeMap::new()) };
     static ENABLED: Cell<bool> = const { Cell::new(false) };
     static PARTS: RefCell<BTreeMap<String, Part>> = const { RefCell::new(BTreeMap::new()) };
 }
@@ -55,6 +58,15 @@ pub fn parts() -> Vec<Part> {
 /// Esquece as medidas (antes de um quadro novo que deve medir tudo de novo).
 pub fn clear() {
     PARTS.with(|parts| parts.borrow_mut().clear());
+    CLIPS.with(|clips| clips.borrow_mut().clear());
+}
+
+/// A área da parte que está à vista no último quadro: a caixa recortada
+/// pelas áreas de rolagem em volta (vazia se ela está fora delas).
+pub fn visible(part: &Part) -> Bounds<Pixels> {
+    CLIPS
+        .with(|clips| clips.borrow().get(&part.key).copied())
+        .unwrap_or(part.bounds)
 }
 
 /// A chave de uma parte de um componente.
@@ -76,7 +88,10 @@ pub fn here(
     let key = key();
     Some(
         canvas(
-            move |bounds, _, _| {
+            move |bounds, window, _| {
+                // A área à vista: a caixa recortada pelas rolagens em volta.
+                let clip = window.content_mask().bounds.intersect(&bounds);
+                CLIPS.with(|clips| clips.borrow_mut().insert(key.clone(), clip));
                 PARTS.with(|parts| {
                     parts.borrow_mut().insert(
                         key.clone(),
@@ -103,4 +118,77 @@ pub fn here(
 /// Cantos retos (parte sem raio que importe às regras).
 pub fn square() -> Corners<Pixels> {
     Corners::all(px(0.))
+}
+
+thread_local! {
+    /// As chaves das partes que respondem a um gesto (clique, arraste, hover).
+    static INTERACTIVE: RefCell<std::collections::BTreeSet<String>> =
+        const { RefCell::new(std::collections::BTreeSet::new()) };
+}
+
+/// Como [`here`], para uma parte que responde a um gesto (um botão, a onda do
+/// áudio, a citação, a mensagem que mostra a barra no hover). O portão
+/// reprova uma página que desenha uma parte interativa de um tipo que nenhum
+/// roteiro exercitou: marque aqui, junto do tratador, toda parte com gesto.
+pub fn here_interactive(
+    key: impl FnOnce() -> String,
+    kind: &'static str,
+    corners: Corners<Pixels>,
+    value: Option<f32>,
+) -> Option<AnyElement> {
+    if !enabled() {
+        return None;
+    }
+    let key = key();
+    INTERACTIVE.with(|set| set.borrow_mut().insert(key.clone()));
+    here(move || key, kind, corners, value)
+}
+
+/// A parte responde a um gesto ([`here_interactive`]).
+pub fn is_interactive(part: &Part) -> bool {
+    INTERACTIVE.with(|set| set.borrow().contains(&part.key))
+}
+
+/// Mede um elemento que não aceita filhos (um botão, um interruptor): com as
+/// medidas ligadas, um invólucro `relative flex` do tamanho dele; desligadas,
+/// o próprio elemento, sem invólucro (o layout de um aplicativo não muda).
+pub fn wrap(
+    element: impl IntoElement,
+    key: impl FnOnce() -> String,
+    kind: &'static str,
+    value: Option<f32>,
+    interactive: bool,
+) -> AnyElement {
+    if !enabled() {
+        return element.into_any_element();
+    }
+    let probe = if interactive {
+        here_interactive(key, kind, square(), value)
+    } else {
+        here(key, kind, square(), value)
+    };
+    crate::kit::div()
+        .relative()
+        .flex()
+        .flex_none()
+        .child(element)
+        .children(probe)
+        .into_any_element()
+}
+
+thread_local! {
+    static NOTES: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Um aviso entregue ao aplicativo por um exemplo que não tem o que fazer
+/// com ele (a documentação "abre" uma foto sem visualizador). Os roteiros
+/// contam o aviso como efeito do gesto; um aplicativo não deve usar isto no
+/// lugar do efeito de verdade: um gesto sem tratador fica sem marcação.
+pub fn note(_what: &str) {
+    NOTES.with(|n| n.set(n.get() + 1));
+}
+
+/// Quantos avisos ([`note`]) já houve.
+pub fn notes() -> u64 {
+    NOTES.with(Cell::get)
 }

@@ -52,7 +52,7 @@ fn photo_with_caption(id: &'static str) -> ChatMessage {
     ChatMessage::new(id, ChatSide::Outgoing)
         .attachment(
             ChatImage::new(format!("{id}-image"), file("photo-1.png"), 960, 1280)
-                .on_click(|_, _, _| {}),
+                .on_click(|_, _, _| coss_gpui::probe::note("open")),
         )
         .child(ChatMessageText::new("From this morning, before the rain"))
 }
@@ -66,7 +66,7 @@ pub fn photos_tile(_window: &mut Window, _cx: &mut App) -> AnyElement {
                 .author("Maya")
                 .attachment(
                     ChatImage::new("chat-tile-photo-image", file("photo-2.png"), 1280, 720)
-                        .on_click(|_, _, _| {}),
+                        .on_click(|_, _, _| coss_gpui::probe::note("open")),
                 )
                 .child(ChatMessageText::new("The view from the top")),
         )
@@ -79,7 +79,7 @@ pub fn photos_tile(_window: &mut Window, _cx: &mut App) -> AnyElement {
                     720,
                     Duration::from_secs(74),
                 )
-                .on_play(|_, _, _| {}),
+                .on_play(|_, _, _| coss_gpui::probe::note("play")),
             ),
         )
         .child(
@@ -137,7 +137,7 @@ pub fn files_tile(window: &mut Window, cx: &mut App) -> AnyElement {
                     ChatLocation::new("chat-tile-map-image", file("map-1.png"))
                         .title("Blue Door Café")
                         .address("12 Harbor Street")
-                        .on_click(|_, _, _| {}),
+                        .on_click(|_, _, _| coss_gpui::probe::note("open")),
                 ),
         )
         .into_any_element()
@@ -171,7 +171,7 @@ pub const BLOCKS: &[Block] = &[
                         .author("Maya")
                         .attachment(
                             ChatImage::new("chat-media-hero-image", file("photo-0.png"), 1280, 960)
-                                .on_click(|_, _, _| {}),
+                                .on_click(|_, _, _| coss_gpui::probe::note("open")),
                         ),
                 )
                 .child(photo_with_caption("chat-media-hero-caption"))
@@ -231,7 +231,7 @@ pub const BLOCKS: &[Block] = &[
                                 1280,
                                 720,
                             )
-                            .on_click(|_, _, _| {}),
+                            .on_click(|_, _, _| coss_gpui::probe::note("open")),
                         )
                         .child(ChatMessageText::new("Here it is")),
                 )
@@ -245,7 +245,8 @@ pub const BLOCKS: &[Block] = &[
                         )
                         .download(MediaDownload::Pending {
                             size: "3.1 MB".into(),
-                        }),
+                        })
+                        .on_download(|_, _, _| coss_gpui::probe::note("download")),
                     ),
                 )
                 .into_any_element()
@@ -272,7 +273,7 @@ ChatVideo::new(id, poster, 720, 1280, duration)
                             720,
                             Duration::from_secs(163),
                         )
-                        .on_play(|_, _, _| {}),
+                        .on_play(|_, _, _| coss_gpui::probe::note("play")),
                     ),
                 )
                 .child(
@@ -286,7 +287,8 @@ ChatVideo::new(id, poster, 720, 1280, duration)
                         )
                         .download(MediaDownload::Pending {
                             size: "12.4 MB".into(),
-                        }),
+                        })
+                        .on_download(|_, _, _| coss_gpui::probe::note("download")),
                     ),
                 )
                 .into_any_element()
@@ -409,7 +411,7 @@ ChatVideo::new(id, poster, 720, 1280, duration)
                             ChatLocation::new("chat-media-location-map", file("map-0.png"))
                                 .title("Central Station")
                                 .address("Platform 4, Main Square")
-                                .on_click(|_, _, _| {}),
+                                .on_click(|_, _, _| coss_gpui::probe::note("open")),
                         ),
                 )
                 .into_any_element()

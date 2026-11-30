@@ -46,6 +46,8 @@ pub struct ChatMessage {
     grouped: bool,
     lifted: bool,
     bubble: bool,
+    /// Extensão: sem balão, com barra e destaque ([`Self::bare`]).
+    bare: bool,
     highlighted: bool,
     children: Vec<AnyElement>,
     actions: Option<ChatMessageActionToolbar>,
@@ -80,6 +82,7 @@ impl ChatMessage {
             grouped: false,
             lifted: false,
             bubble: true,
+            bare: false,
             highlighted: false,
             children: Vec::new(),
             actions: None,
@@ -119,6 +122,19 @@ impl ChatMessage {
     /// Esconde autor, avatar e balão guardando o lugar.
     pub fn lifted(mut self, lifted: bool) -> Self {
         self.lifted = lifted;
+        self
+    }
+
+    /// Extensão (**Não existe no coss ui**): sem balão como `bubble(false)`,
+    /// mas na linha do balão, com a barra de ações ao lado e o anel do
+    /// destaque em volta do conteúdo (figurinha, mídia solta: dá para reagir
+    /// e ela se destaca quando citada). `bubble(false)` continua como no
+    /// coss: o conteúdo solto, sem barra (o aviso de mensagem apagada).
+    pub fn bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        if bare {
+            self.bubble = false;
+        }
         self
     }
 
@@ -190,6 +206,9 @@ impl RenderOnce for ChatMessage {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let own = self.side.is_outgoing();
         let lifted = self.lifted;
+        // Com `bubble(false)` (sem `bare`), o coss não mostra a barra.
+        let actions_given = self.actions.is_some();
+        let has_actions = actions_given && (self.bubble || self.bare);
         let group = HoverGroup::new((self.id.clone(), "message"), window, cx);
         let mut content = ChatMessageContent::new();
         let mut children = self.children;
@@ -283,10 +302,50 @@ impl RenderOnce for ChatMessage {
                             }),
                     )
                     .when_some(self.actions, |this, actions| {
-                        this.child(actions.side(self.side).group(&group))
+                        this.child(actions.side(self.side).group(&group).probe_owner(&self.id))
+                    }),
+            );
+        } else if self.bare {
+            // Extensão `bare` (figurinha, mídia solta): a mesma linha do
+            // balão, com a barra de ações ao lado e o anel do destaque em
+            // volta do conteúdo.
+            let corners = crate::kit::Corners::all(px(BUBBLE_RADIUS));
+            let id = self.id.clone();
+            content = content.child(
+                div()
+                    .flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_center()
+                    .gap(px(8.))
+                    .when(own, |this| this.flex_row_reverse())
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .min_w_0()
+                            .max_w(relative(0.83))
+                            .flex_shrink(1.)
+                            .when(lifted, |this| this.invisible())
+                            .children(children)
+                            .when(self.highlighted, |this| {
+                                this.child(super::chat_message_bubble::highlight_ring(
+                                    (id, "bare").into(),
+                                    corners,
+                                    cx,
+                                ))
+                            })
+                            .when_some(self.bubble_reference, |this, reference| {
+                                this.child(reference.measure())
+                            }),
+                    )
+                    .when_some(self.actions, |this, actions| {
+                        this.child(actions.side(self.side).group(&group).probe_owner(&self.id))
                     }),
             );
         } else {
+            // `bubble={false}` do coss: o conteúdo solto.
             content = content.children(children);
         }
         if !self.reactions.is_empty() {
@@ -296,7 +355,35 @@ impl RenderOnce for ChatMessage {
             content = content.child(ChatMessageFooter::new().children(self.footer));
         }
 
-        let mut layout = ChatMessageLayout::new(self.id, self.side.align()).hover_group(&group);
+        // A mensagem medida: com a barra de ações, o hover é um gesto (mostra
+        // a barra); o valor é o destaque da citação.
+        let message_key = crate::probe::key(&self.id, "message");
+        let highlight = Some(if self.highlighted { 1. } else { 0. });
+        let probe = if has_actions {
+            crate::probe::here_interactive(
+                || message_key,
+                "message",
+                crate::probe::square(),
+                highlight,
+            )
+        } else {
+            crate::probe::here(|| message_key, "message", crate::probe::square(), highlight)
+        };
+        // A barra passada que `bubble(false)` não desenha (regra 7 dos
+        // contratos): o portão reprova em vez de a barra sumir calada.
+        let dropped = (actions_given && !has_actions)
+            .then(|| {
+                crate::probe::here(
+                    || crate::probe::key(&self.id, "dropped"),
+                    "dropped",
+                    crate::probe::square(),
+                    None,
+                )
+            })
+            .flatten();
+        let mut layout = ChatMessageLayout::new(self.id, self.side.align())
+            .hover_group(&group)
+            .probe(probe.into_iter().chain(dropped));
         if let Some(author) = self.author.filter(|_| !own && !self.grouped) {
             layout = layout.header(ChatMessageHeader::new().invisible(lifted).child(author));
         }
