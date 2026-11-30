@@ -5,6 +5,68 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.3.2 — 2026-11-30
+
+Correções da lista de mensagens achadas por uso, pelas auditorias Neon e
+Astra e pelo portão novo, e o portão de comportamento. Nada quebra para quem
+usa a v0.3.1. O fork do GPUI vai para `ef5270b` (correções 28 e 29).
+
+### Corrigidos
+
+- **Citação** (`ChatHistory::jump_to`): rola suave até a mensagem citada e a
+  centraliza (o `scrollIntoView({ block: "center", behavior: "smooth" })` do
+  coss), em vez de saltar; de longe, a lista salta para perto dela e anima o
+  último trecho. O destaque vem quando a rolagem termina, por 420 ms como no
+  coss, e aparece também com movimento reduzido. O último pedido vale: uma
+  busca de página ou outra citação em curso é cancelada; perto das pontas,
+  rola só o que dá.
+- **Ir ao fim** (`ChatScroll::scroll_to_latest`): de longe, anima o último
+  trecho em vez de saltar; a roda do mouse ou uma citação no meio param a
+  animação onde estiver (antes ela puxava de volta para o fim).
+- **ChatHistory**: uma mensagem que chega enquanto a janela nova vem não se
+  perde; o teto de 1 500 mensagens solta o lado longe do que está à vista
+  (antes, uma mensagem nova podia tirar da tela as linhas sendo lidas); as
+  linhas da borda são medidas de novo depois do corte; a mesma chave não
+  duplica.
+- **Figurinha sem barra de ações nem destaque**: `ChatMessage::bare(true)`
+  (extensão) deixa a mensagem sem balão, mas na linha dele, com a barra de
+  ações e o anel do destaque. `bubble(false)` segue o coss (o conteúdo solto,
+  sem barra); passar a barra para ele agora reprova no portão (regra 7 dos
+  contratos: peça passada e não desenhada).
+- **Teclado na forma de onda**: dentro de uma área rolável, setas, Page Up/Down,
+  Home e End movem o áudio e não rolam a conversa.
+- **Dica (Tooltip)**: deixa a roda do mouse passar para o que cobre; uma dica
+  aberta embaixo do ponteiro parava a rolagem da conversa.
+- **Foto não baixada** sem miniatura: mostra o fundo do Skeleton parado, não a
+  foto inteira antes de baixar. **Vídeo**: o botão de tocar do meio toca; a
+  caixa não é mais uma parada extra do Tab. **Localização**: o nome e o
+  endereço abrem o mesmo que o mapa. **Figurinha**: sem fundo cinza enquanto
+  carrega.
+- **MediaImageCache**: conta a memória quando a decodificação termina (antes,
+  as que terminavam fora da tela não contavam), todos os quadros das
+  animadas, solta acima do teto a cada pedido, tenta de novo 2 s depois de
+  uma leitura que falhou e deixa o SVG com o carregador do GPUI.
+- **Slider** e **Progress**: com movimento reduzido, chegam ao estado sem
+  animar.
+
+### Novos
+
+- **Portão de comportamento** (recurso `script`): `coss_gpui::script`, os
+  roteiros de interação que a documentação usava, agora na biblioteca para
+  os aplicativos rodarem os mesmos; `coss_gpui::contracts`, as regras de
+  geometria das extensões; e `script::CONVERSATION_SUITE`, a suíte de
+  referência de uma conversa (hover mostra a barra de ações, reagir, chip de
+  reação, citação que rola e destaca, áudio pelo mouse e pelo teclado,
+  documento, download de mídia, páginas antigas e ir ao fim). Um gesto sem
+  efeito reprova, uma rolagem que salta reprova (`glide`), e o portão cobra
+  cobertura: toda parte com gesto desenhada (`probe::here_interactive`) tem
+  de ser exercitada por algum roteiro.
+- `probe::here_interactive`, `probe::wrap`, `probe::visible`, `probe::note`;
+  barra de ações, seletor, chips, citação, botão de ir ao fim e a conversa
+  medidos.
+- Página Chat History: a demonstração ganhou a barra de ações com o seletor
+  de reação e os chips, como a demonstração do chat do coss.
+
 ## v0.3.1 — 2026-11-29
 
 Só acréscimos e correções: nada quebra para quem usa a v0.3.0. O fork do GPUI
