@@ -5,6 +5,50 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.3.1 — 2026-11-29
+
+Só acréscimos e correções: nada quebra para quem usa a v0.3.0. O fork do GPUI
+continua em `5f84fc8`.
+
+### Novos (extensões, não existem no coss ui)
+
+- **ChatHistory** (`ChatHistory`, `ChatHistorySource`, `ChatSlice`,
+  `ChatRow`): a conversa em lista virtual de alturas variáveis sobre o
+  `ScrollArea` (`ChatConversation::rows`, `ScrollArea::variable_list`), com
+  páginas antigas e novas entrando sem a tela pular, salto à citação
+  (`jump_to`) com uma janela em volta dela, botão de ir ao fim e teto de
+  mensagens carregadas. Medido com 100 000 mensagens
+  (`tools/parity/chat-bench.ps1`).
+- **Anexos** (`ChatImage`, `ChatVideo`, `ChatSticker`, `ChatVoice`,
+  `ChatDocument`, `ChatLocation`, `ChatMessage::attachment`): respiro único
+  de 4 px dentro do balão e cantos concêntricos (16 − 4 = 12), tamanho final
+  antes de carregar, download com botão, Spinner e Progress, áudio com forma
+  de onda e velocidade 1×/1,5×/2×, documento com o quadrado colorido do
+  tipo, páginas, tamanho e prévia da primeira página.
+- **MediaImageCache**: fotos decodificadas fora da thread da interface, no
+  tamanho de exibição, com teto de memória (64 MB) e saída das menos usadas.
+- **ChatMediaText**: os textos fixos dos anexos (nomes acessíveis,
+  "páginas", vírgula decimal da velocidade) trocáveis pelo app com
+  `cx.set_global(ChatMediaText { .. })`; o padrão continua em inglês.
+- **Slider** (`ui/slider.tsx`, com a extensão `waveform`), **Progress**
+  (`ui/progress.tsx`), `Button::corners` e `Button::loading` usado pelo
+  download.
+- Medidas das partes (`coss_gpui::probe`, ligadas só com
+  `COSS_DOCS_PROBE`) e o portão das extensões
+  (`tools/parity/extension-gate.ps1`): regras de geometria e roteiros de
+  comportamento dos anexos, nos dois temas.
+
+### Correções
+
+- **ChatDocument**: `downloaded(true)` ignora um `progress` ainda enviado
+  pelo app (antes aparecia a barra sem o botão ao lado). O portão ganhou a
+  regra "barra só com o botão girando".
+- **Bancada do chat**: roda em prioridade Normal e mede o intervalo entre
+  quadros e a carga da CPU. Os "quadros lentos" de 200 ms a 2,3 s vistos ao
+  subir na conversa longa vinham da bancada sem CPU (herdava BelowNormal com
+  outro trabalho rodando), não do código; com a máquina livre, nenhum
+  intervalo passou de 1,5 × a mediana.
+
 ## v0.3.0 — 2026-11-29
 
 Quebra de API no chat e no Skeleton (o Zapzap não usa nenhum dos dois). O fork
