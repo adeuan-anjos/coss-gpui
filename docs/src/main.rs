@@ -9,6 +9,9 @@
 
 mod app;
 mod bench;
+mod gate;
+#[cfg(test)]
+mod headless;
 mod mock_chat;
 mod offscreen;
 mod page;
@@ -43,12 +46,16 @@ fn main() {
     if std::env::var_os("COSS_DOCS_SERVE").is_none() {
         attach_parent_console();
     }
-    // `COSS_DOCS_LIST_SUITE`: os nomes dos roteiros da suíte de referência
-    // da conversa, um por linha (o portão roda cada um), sem abrir janela.
+    // `COSS_DOCS_LIST_SUITE`: a suíte de referência da conversa, um
+    // roteiro por linha com `timed`/`free` (o portão roda cada um), sem abrir janela.
     if std::env::var_os("COSS_DOCS_LIST_SUITE").is_some() {
-        for (name, _) in coss_gpui::script::CONVERSATION_SUITE {
-            println!("{name}");
-        }
+        print!("{}", coss_gpui::script::suite_listing());
+        return;
+    }
+    // `COSS_DOCS_LIST_SCENARIOS`: os roteiros do portão (`gate.rs`), para o
+    // `extension-gate.ps1`.
+    if std::env::var_os("COSS_DOCS_LIST_SCENARIOS").is_some() {
+        print!("{}", gate::listing());
         return;
     }
     coss_gpui::kit::application().run(|cx: &mut App| {

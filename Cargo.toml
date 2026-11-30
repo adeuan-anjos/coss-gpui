@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -13,12 +13,21 @@ gpui-kit = { version = "=0.11.0", default-features = false }
 # A mesma versão que o GPUI usa (sem crate novo): fotos da conversa
 # decodificadas no tamanho de exibição (`chat_media::MediaImageCache`).
 image = { version = "0.25", default-features = false }
+# O portão sem janela (recurso `headless`): o `TestAppContext` do GPUI.
+gpui-pre = { version = "=0.3.14", optional = true, features = ["test-support"] }
+
+[target.'cfg(windows)'.dependencies]
+# O texto do DirectWrite no portão sem janela (`headless`).
+gpui-pre-windows = { version = "=0.3.14", optional = true }
 
 [features]
 # Roteiros de interação e contratos de geometria (`coss_gpui::script`,
 # `coss_gpui::contracts`): os portões da documentação e dos aplicativos.
 # Sem efeito sem um roteiro (`script::start` com `ScriptConfig`).
 script = []
+# Portão sem janela (`coss_gpui::headless`): os roteiros num `TestAppContext`
+# com o relógio simulado e o texto do DirectWrite. Só em testes.
+headless = ["script", "dep:gpui-pre", "dep:gpui-pre-windows"]
 
 [workspace]
 members = [".", "docs"]
@@ -26,6 +35,14 @@ resolver = "3"
 
 [profile.dev]
 debug = 0
+
+# As dependências (o GPUI, o DirectWrite, a decodificação de imagens)
+# otimizadas e o código do projeto sem otimização: o portão sem janela e a
+# documentação de teste desenham ~10 vezes mais rápido, e uma mudança no
+# projeto só recompila o projeto (as dependências compilam uma vez). Os
+# testes (`profile.test`) herdam daqui.
+[profile.dev.package."*"]
+opt-level = 2
 
 # GPUI modificado (eixos de fonte variável etc.): ver README, "GPUI modificado".
 [patch.crates-io]

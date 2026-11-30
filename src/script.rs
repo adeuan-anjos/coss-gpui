@@ -135,6 +135,134 @@ use crate::kit::{
 };
 use crate::probe::Part;
 
+thread_local! {
+    /// As linhas que o roteiro imprimiu (`script: ...`), para quem roda sem
+    /// terminal: os testes sem janela ([`take_log`]).
+    static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Imprime na saída padrão e guarda no registro ([`take_log`]).
+macro_rules! say_out {
+    ($($t:tt)*) => {{
+        let line = format!($($t)*);
+        println!("{line}");
+        LOG.with(|log| log.borrow_mut().push(line));
+    }};
+}
+
+/// Imprime no erro padrão e guarda no registro ([`take_log`]).
+macro_rules! say_err {
+    ($($t:tt)*) => {{
+        let line = format!($($t)*);
+        eprintln!("{line}");
+        LOG.with(|log| log.borrow_mut().push(line));
+    }};
+}
+
+/// As linhas impressas pelo roteiro desde a última chamada (testes sem janela).
+pub fn take_log() -> Vec<String> {
+    LOG.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
+
+thread_local! {
+    /// Variáveis de ambiente desta linha de execução (o teste sem janela roda
+    /// vários roteiros ao mesmo tempo, cada um com a própria página).
+    static VARS: RefCell<BTreeMap<String, String>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// A variável de configuração do portão (`COSS_DOCS_PAGE`,
+/// `ZAPZAP_FRONTEND_OPEN`…): a desta linha de execução ([`set_vars`]), ou a
+/// do processo.
+pub fn var(name: &str) -> Option<String> {
+    VARS.with(|vars| vars.borrow().get(name).cloned())
+        .or_else(|| std::env::var(name).ok())
+}
+
+/// [`var`] tem a variável (desta linha de execução ou do processo).
+pub fn has_var(name: &str) -> bool {
+    var(name).is_some()
+}
+
+/// As variáveis desta linha de execução (o teste sem janela, antes de abrir a
+/// página); vazias, volta às do processo.
+pub fn set_vars(vars: &[(&str, &str)]) {
+    VARS.with(|slot| {
+        *slot.borrow_mut() = vars
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+    });
+}
+
+/// Passos que medem pixels no quadro capturado: só a janela real os faz
+/// (o teste sem janela não desenha pixels). Um roteiro com eles roda também
+/// no portão de janela.
+pub const PIXEL_STEPS: &[&str] = &["ink", "ink-center", "shot"];
+
+/// O roteiro tem um passo de [`PIXEL_STEPS`] (os `suite NOME` expandidos).
+pub fn needs_window(script: &str) -> bool {
+    has_step(script, PIXEL_STEPS)
+}
+
+fn has_step(script: &str, list: &[&str]) -> bool {
+    script.split(';').any(|step| {
+        let mut words = step.split_whitespace();
+        match words.next() {
+            Some("suite") => words.next().is_some_and(|name| {
+                CONVERSATION_SUITE
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .is_some_and(|(_, body)| has_step(body, list))
+            }),
+            Some(word) => list.contains(&word),
+            None => false,
+        }
+    })
+}
+
+/// Passos que medem animação ou a cadência dos quadros (duração mínima,
+/// quadros de um movimento, tempo de destaque, polegar quadro a quadro,
+/// volta da resposta, nada se mexendo a cada quadro). Os roteiros com eles
+/// rodam sozinhos no portão: outros roteiros ao mesmo tempo disputam a placa
+/// de vídeo e mudam o ritmo dos quadros.
+pub const TIMED_STEPS: &[&str] = &[
+    "glide",
+    "click-glide",
+    "dwell",
+    "drag-thumb",
+    "fling",
+    "reply-check",
+    "rigid",
+];
+
+/// O roteiro usa um passo de [`TIMED_STEPS`] (os `suite NOME` expandidos).
+pub fn is_timed(script: &str) -> bool {
+    has_step(script, TIMED_STEPS)
+}
+
+/// A lista da suíte para os portões: `nome<TAB>timed|free<TAB>window|logic`
+/// por linha e, primeiro, `#timed-steps` e `#pixel-steps` (para os roteiros
+/// avulsos).
+pub fn suite_listing() -> String {
+    let mut out = format!(
+        "#timed-steps\t{}\n#pixel-steps\t{}\n",
+        TIMED_STEPS.join(","),
+        PIXEL_STEPS.join(",")
+    );
+    for (name, body) in CONVERSATION_SUITE {
+        out.push_str(&format!(
+            "{name}\t{}\t{}\n",
+            if is_timed(body) { "timed" } else { "free" },
+            if needs_window(body) {
+                "window"
+            } else {
+                "logic"
+            }
+        ));
+    }
+    out
+}
+
 /// O roteiro de referência de uma conversa ([`crate::ChatHistory`]): o que
 /// a pessoa faz numa conversa e o que deve acontecer. A página Chat History
 /// da documentação e cada aplicativo que integra a conversa rodam estes
@@ -293,6 +421,9 @@ pub struct ScriptConfig {
     pub trace_scroll: bool,
     /// Espera antes do primeiro passo (a primeira página mede tudo).
     pub settle: Duration,
+    /// Teste sem janela (`TestAppContext`, relógio simulado): os passos que
+    /// medem pixels (`ink`) ficam com a janela real e são pulados aqui.
+    pub headless: bool,
 }
 
 thread_local! {
@@ -688,7 +819,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
     });
     let script = config.script.clone().filter(|_| !config.serve);
     let settle = if config.settle.is_zero() {
-        Duration::from_millis(1500)
+        Duration::from_millis(6000)
     } else {
         config.settle
     };
@@ -709,22 +840,24 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
     };
     window
         .spawn(cx, async move |cx| {
-            wait(cx, settle.as_millis() as u64).await;
+            // Pronta quando as medidas param de mudar (a página aberta, a
+            // conversa carregada), no máximo `settle`; não um tempo fixo.
+            settled(cx, settle.as_millis() as u64).await;
             dispatch(cx, mouse_move(PARKED, None));
-            wait(cx, 200).await;
+            next_frame(cx).await;
             if let Some(script) = script {
                 let (steps, errors) = parse(&script);
                 for error in errors {
-                    eprintln!("script: FALHOU {error}");
+                    say_err!("script: FALHOU {error}");
                 }
                 for step in steps {
                     if runner.skipping {
                         break;
                     }
                     if let Err(error) = runner.step(cx, step).await {
-                        eprintln!("script: {error}");
+                        say_err!("script: {error}");
                     }
-                    wait(cx, 60).await;
+                    next_frame(cx).await;
                 }
                 runner.report_coverage();
             } else {
@@ -744,7 +877,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                             failed = Some(error);
                             break;
                         }
-                        wait(cx, 60).await;
+                        next_frame(cx).await;
                     }
                     match failed {
                         Some(error) => say(&format!("error {error}")),
@@ -759,8 +892,43 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
 
 /// Redesenha a janela inteira e espera as medidas do quadro novo.
 async fn refresh(cx: &mut AsyncWindowContext) {
+    next_frame(cx).await;
+}
+
+/// Redesenha a janela e espera o quadro novo terminar (as medidas dele), no
+/// máximo 500 ms. Antes era um tempo fixo de 120 ms.
+async fn next_frame(cx: &mut AsyncWindowContext) {
+    let before = crate::probe::frame();
     cx.update(|window, _| window.refresh()).ok();
-    wait(cx, 120).await;
+    for _ in 0..125 {
+        wait(cx, 4).await;
+        if crate::probe::frame() > before {
+            // O quadro que começou já terminou de desenhar quando a tarefa
+            // volta a rodar (o desenho não cede a vez no meio).
+            return;
+        }
+    }
+}
+
+/// A janela pronta: quadros seguidos com as mesmas medidas por 300 ms (a
+/// página aberta, a primeira página da conversa entrou), no máximo `max`
+/// ms. Antes, a abertura esperava um tempo fixo (1,5 s no motor e mais 2 s
+/// em cada roteiro do Zapzap).
+async fn settled(cx: &mut AsyncWindowContext, max: u64) {
+    let start = crate::clock::instant();
+    let mut last = Vec::new();
+    let mut since = start;
+    while crate::clock::since(start) < Duration::from_millis(max.max(300)) {
+        next_frame(cx).await;
+        let now = snapshot(&crate::probe::parts());
+        if now != last || now.is_empty() {
+            last = now;
+            since = crate::clock::instant();
+        } else if crate::clock::since(since) >= Duration::from_millis(300) {
+            return;
+        }
+        wait(cx, 30).await;
+    }
 }
 
 /// A chave pedida: igual, ou o fim da chave medida (`id/parte`).
@@ -1023,8 +1191,11 @@ impl Runner {
     /// que muda, como a fração da barra, não isenta a caixa).
     async fn restless_boxes(&mut self, cx: &mut AsyncWindowContext) -> BTreeSet<String> {
         let a = snapshot(&self.parts());
-        wait(cx, 150).await;
-        refresh(cx).await;
+        // Dois quadros (antes, 150 ms + 120 ms): o que muda sozinho em dois
+        // quadros fica de fora; o que muda mais devagar ainda reprova no
+        // `hold_still` (mais rigoroso, não menos).
+        next_frame(cx).await;
+        next_frame(cx).await;
         let b = snapshot(&self.parts());
         let strip = |v: Vec<(String, [i32; 4], Option<i32>)>| {
             v.into_iter()
@@ -1189,8 +1360,8 @@ impl Runner {
             wait(cx, ms).await;
             return;
         }
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(ms) {
+        let start = crate::clock::instant();
+        while crate::clock::since(start) < Duration::from_millis(ms) {
             wait(cx, 16).await;
             self.sample_rigid();
         }
@@ -1240,7 +1411,16 @@ impl Runner {
         for target in &targets {
             dispatch(cx, mouse_move(PARKED, None));
             self.pointer = PARKED;
-            wait(cx, 250).await;
+            // O ponteiro saiu: espera a tela parar (até 250 ms), não 250 ms.
+            let mut previous = snapshot(&self.parts());
+            for _ in 0..8 {
+                next_frame(cx).await;
+                let now = snapshot(&self.parts());
+                if now == previous {
+                    break;
+                }
+                previous = now;
+            }
             let restless = self.restless_boxes(cx).await;
             let Some(now) = self.parts().into_iter().find(|p| p.key == target.key) else {
                 continue;
@@ -1262,7 +1442,7 @@ impl Runner {
         }
         dispatch(cx, mouse_move(PARKED, None));
         self.pointer = PARKED;
-        println!(
+        say_out!(
             "script: hover-all {}: {} partes, {} mudaram algo",
             area.key,
             targets.len(),
@@ -1272,7 +1452,7 @@ impl Runner {
             return Err(format!("FALHOU hover-all: nada com gesto em {}", area.key));
         }
         for problem in &problems {
-            eprintln!("script: {problem}");
+            say_err!("script: {problem}");
         }
         Ok(())
     }
@@ -1461,7 +1641,7 @@ impl Runner {
                     }
                 }
                 let shown = kinds(&shown);
-                println!(
+                say_out!(
                     "script: reply-check {}: levantada {:.1} × {:.1} em x {:.1} (lugar {:.1} × {:.1} em x {:.1}), peças {:?}",
                     message.key,
                     f32::from(lifted.bounds.size.width),
@@ -1485,8 +1665,8 @@ impl Runner {
         let mut nearest = f32::INFINITY;
         let home_y = f32::from(place_now.bounds.origin.y);
         let mut landed = false;
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(1500) {
+        let start = crate::clock::instant();
+        while crate::clock::since(start) < Duration::from_millis(1500) {
             wait(cx, 16).await;
             self.sample_rigid();
             let frame = self.parts();
@@ -1545,7 +1725,7 @@ impl Runner {
                 problems.join("; ")
             ));
         }
-        println!(
+        say_out!(
             "script: reply-check {}: a mesma mensagem levantada e de volta ao lugar",
             message.key
         );
@@ -1589,7 +1769,7 @@ impl Runner {
                     message.key
                 ));
             }
-            println!(
+            say_out!(
                 "script: reply-check {}: a resposta enviada cita",
                 message.key
             );
@@ -1603,6 +1783,11 @@ impl Runner {
         kind: &str,
         vertical: bool,
     ) -> Result<(), String> {
+        if self.config.headless {
+            // A tinta é pixel: fica com a janela real (portão de janela).
+            say_out!("script: ink {kind}: fica na janela real (teste sem janela)");
+            return Ok(());
+        }
         let Some(grab) = self.config.grab.clone() else {
             return Err("FALHOU ink: esta janela não sabe capturar o quadro".into());
         };
@@ -1692,7 +1877,7 @@ impl Runner {
                 }
             }
             if il == u32::MAX {
-                eprintln!(
+                say_err!(
                     "script: FALHOU ink {}: nenhuma tinta dentro da parte",
                     part.key
                 );
@@ -1703,18 +1888,18 @@ impl Runner {
             let right = l + w - (ir + 1) as f32 / scale;
             let top = it as f32 / scale - t;
             let bottom = t + h - (ib + 1) as f32 / scale;
-            println!(
+            say_out!(
                 "script: ink {}: esquerda {left:.1} direita {right:.1} em cima {top:.1} embaixo {bottom:.1}",
                 part.key
             );
             if (left - right).abs() > 1. {
-                eprintln!(
+                say_err!(
                     "script: FALHOU ink {}: tinta fora do centro na horizontal ({left:.1} px à esquerda, {right:.1} à direita)",
                     part.key
                 );
             }
             if (top - bottom).abs() > 1. {
-                eprintln!(
+                say_err!(
                     "script: FALHOU ink {}: tinta fora do centro na vertical ({top:.1} px em cima, {bottom:.1} embaixo)",
                     part.key
                 );
@@ -1725,7 +1910,7 @@ impl Runner {
 
     fn report_coverage(&self) {
         let list = |set: &BTreeSet<&'static str>| set.iter().copied().collect::<Vec<_>>().join(",");
-        println!(
+        say_out!(
             "script: cobertura desenhados={} exercitados={}",
             list(&self.drawn),
             list(&self.exercised)
@@ -1798,7 +1983,7 @@ impl Runner {
             }
             Step::Notch(at, notches) => {
                 if self.config.trace_scroll {
-                    println!("notch {} {notches}", trace_ms());
+                    say_out!("notch {} {notches}", trace_ms());
                 }
                 let at = self.at(at);
                 if at != self.pointer {
@@ -1858,7 +2043,7 @@ impl Runner {
             }
             Step::Focus => {
                 cx.update(|window, cx| {
-                    println!(
+                    say_out!(
                         "script: foco {}",
                         if window.focused(cx).is_some() {
                             "em algum elemento"
@@ -1881,7 +2066,7 @@ impl Runner {
                 let frozen = at.map(|ms| {
                     let base = match (ms, self.clock) {
                         (ms, Some(base)) if ms > 0. => base,
-                        _ => *self.clock.insert(Instant::now()),
+                        _ => *self.clock.insert(crate::clock::instant()),
                     };
                     base + Duration::from_secs_f32(ms / 1000.)
                 });
@@ -1967,40 +2152,55 @@ impl Runner {
                     .await?;
             }
             Step::Expect(selector, op, value) => {
-                refresh(cx).await;
-                let found = self.select(cx, &selector);
-                let ok = match (op.as_str(), &found) {
-                    ("present", found) => found.is_some(),
-                    ("absent", found) => found.is_none(),
-                    (_, None) => false,
-                    (op, Some(part)) => compare(op, part.value.unwrap_or(f32::NAN), value)?,
+                // Espera o estado chegar (a cada quadro, até 500 ms), em vez
+                // de ler uma vez depois de um tempo fixo.
+                let start = crate::clock::instant();
+                let (found, ok) = loop {
+                    refresh(cx).await;
+                    let found = self.select(cx, &selector);
+                    let ok = match (op.as_str(), &found) {
+                        ("present", found) => found.is_some(),
+                        ("absent", found) => found.is_none(),
+                        (_, None) => false,
+                        (op, Some(part)) => compare(op, part.value.unwrap_or(f32::NAN), value)?,
+                    };
+                    if ok || crate::clock::since(start) >= Duration::from_millis(500) {
+                        break (found, ok);
+                    }
                 };
                 let seen = found.map_or("ausente".to_string(), |p| {
                     p.value
                         .map_or("sem valor".to_string(), |v| format!("{v:.3}"))
                 });
                 if ok {
-                    println!("script: ok {selector} {op} {value} ({seen})");
+                    say_out!("script: ok {selector} {op} {value} ({seen})");
                 } else {
-                    eprintln!("script: FALHOU expect {selector} {op} {value} (medido: {seen})");
+                    say_err!("script: FALHOU expect {selector} {op} {value} (medido: {seen})");
                 }
             }
             Step::ExpectAny(kind, op, value) => {
-                refresh(cx).await;
-                let parts: Vec<Part> = self
-                    .parts()
-                    .into_iter()
-                    .filter(|p| p.kind == kind)
-                    .collect();
-                let ok = match op.as_str() {
-                    "present" => !parts.is_empty(),
-                    "absent" => parts.is_empty(),
-                    op => {
-                        let mut any = false;
-                        for part in &parts {
-                            any |= compare(op, part.value.unwrap_or(f32::NAN), value)?;
+                // Como o `expect`: até 500 ms pelo estado.
+                let start = crate::clock::instant();
+                let (parts, ok) = loop {
+                    refresh(cx).await;
+                    let parts: Vec<Part> = self
+                        .parts()
+                        .into_iter()
+                        .filter(|p| p.kind == kind)
+                        .collect();
+                    let ok = match op.as_str() {
+                        "present" => !parts.is_empty(),
+                        "absent" => parts.is_empty(),
+                        op => {
+                            let mut any = false;
+                            for part in &parts {
+                                any |= compare(op, part.value.unwrap_or(f32::NAN), value)?;
+                            }
+                            any
                         }
-                        any
+                    };
+                    if ok || crate::clock::since(start) >= Duration::from_millis(500) {
+                        break (parts, ok);
                     }
                 };
                 let values: Vec<String> = parts
@@ -2010,9 +2210,9 @@ impl Runner {
                     .map(|v| format!("{v:.2}"))
                     .collect();
                 if ok {
-                    println!("script: ok algum {kind} {op} {value}");
+                    say_out!("script: ok algum {kind} {op} {value}");
                 } else {
-                    eprintln!(
+                    say_err!(
                         "script: FALHOU expect-any {kind} {op} {value} ({} desenhadas; valores {})",
                         parts.len(),
                         values.join(" ")
@@ -2052,9 +2252,9 @@ impl Runner {
                 };
                 let what = if sum { "expect-sum" } else { "expect-count" };
                 if ok {
-                    println!("script: ok {what} {kind}: {count}");
+                    say_out!("script: ok {what} {kind}: {count}");
                 } else {
-                    eprintln!("script: FALHOU {what} {kind}: {count} (esperado {wanted})");
+                    say_err!("script: FALHOU {what} {kind}: {count} (esperado {wanted})");
                 }
             }
             Step::Glide(selector, ms, min) => self.glide(cx, &selector, ms, min).await?,
@@ -2081,7 +2281,7 @@ impl Runner {
                 for _ in 0..tries {
                     refresh(cx).await;
                     if self.select(cx, &wanted).is_some() {
-                        println!("script: ok {kind} à vista");
+                        say_out!("script: ok {kind} à vista");
                         return Ok(());
                     }
                     let Some(boxed) = self.select(cx, &container) else {
@@ -2092,10 +2292,10 @@ impl Runner {
                     wait(cx, 80).await;
                 }
                 if optional {
-                    println!("script: pulado, nenhuma parte {kind} na conversa");
+                    say_out!("script: pulado, nenhuma parte {kind} na conversa");
                     self.skipping = true;
                 } else {
-                    eprintln!("script: FALHOU reveal: nenhuma parte {kind} à vista");
+                    say_err!("script: FALHOU reveal: nenhuma parte {kind} à vista");
                 }
             }
             Step::Centered(selector, container, tol) => {
@@ -2103,18 +2303,19 @@ impl Runner {
                 let (Some(part), Some(boxed)) =
                     (self.select(cx, &selector), self.select(cx, &container))
                 else {
-                    eprintln!(
+                    say_err!(
                         "script: FALHOU centered: `{selector}` ou `{container}` não desenhada"
                     );
                     return Ok(());
                 };
                 let off = center(&part.bounds).1 - center(&boxed.bounds).1;
                 if off.abs() <= tol {
-                    println!("script: ok {} centrada ({off:.1} px)", part.key);
+                    say_out!("script: ok {} centrada ({off:.1} px)", part.key);
                 } else {
-                    eprintln!(
+                    say_err!(
                         "script: FALHOU centered {}: {off:.1} px do centro de {} (tolerância {tol})",
-                        part.key, boxed.key
+                        part.key,
+                        boxed.key
                     );
                 }
             }
@@ -2129,7 +2330,7 @@ impl Runner {
                     }
                     let b = part.bounds;
                     let c = part.corners;
-                    println!(
+                    say_out!(
                         "part {} {}{} x={} y={} w={} h={} raios={}/{}/{}/{} valor={:?}",
                         part.key,
                         part.kind,
@@ -2224,14 +2425,14 @@ impl Runner {
                         None => watch.problems.push(format!("{key} não voltou à tela")),
                     }
                 }
-                println!(
+                say_out!(
                     "script: rigid: {} partes vigiadas em {} quadros, {} problemas",
                     watch.base.len(),
                     watch.frames,
                     watch.problems.len()
                 );
                 for problem in watch.problems.iter().take(8) {
-                    eprintln!("script: FALHOU rigid: {problem}");
+                    say_err!("script: FALHOU rigid: {problem}");
                 }
             }
             Step::ReplyCheck(selector, send) => self.reply_check(cx, &selector, send).await?,
@@ -2240,13 +2441,13 @@ impl Runner {
                 refresh(cx).await;
                 let parts = self.parts();
                 let problems = crate::contracts::check(&parts);
-                println!(
+                say_out!(
                     "script: contratos: {} partes medidas, {} violações",
                     parts.len(),
                     problems.len()
                 );
                 for problem in problems {
-                    eprintln!("script: FALHOU contrato {problem}");
+                    say_err!("script: FALHOU contrato {problem}");
                 }
             }
             Step::Motion(reduce) => {
@@ -2377,7 +2578,7 @@ impl Runner {
                 .min((now - expected(last_pointer)).abs());
             last_pointer = pointer;
             if off > TOLERANCE && off > worst {
-                println!(
+                say_out!(
                     "script: drag-thumb quadro {samples}: polegar em {now:.1}, esperado {:.1} (fração {:.3})",
                     expected(pointer),
                     part.value.unwrap_or(f32::NAN)
@@ -2402,8 +2603,8 @@ impl Runner {
         }
         // Parado no fim com o botão apertado: páginas que chegam não podem
         // tirar o polegar de baixo do ponteiro.
-        let held = Instant::now();
-        while held.elapsed() < Duration::from_millis(hold) {
+        let held = crate::clock::instant();
+        while crate::clock::since(held) < Duration::from_millis(hold) {
             cx.update(|window, _| window.refresh()).ok();
             wait(cx, 60).await;
             check(self, goal);
@@ -2434,21 +2635,21 @@ impl Runner {
         if let (Some(a), Some(b)) = (before_release, after_release)
             && (a - b).abs() > 2.
         {
-            eprintln!(
+            say_err!(
                 "script: FALHOU polegar {key}: a tela andou {:.0} px depois de soltar",
                 (b - a).abs()
             );
         }
-        println!(
+        say_out!(
             "script: drag-thumb {key} até {to}: {samples} quadros, maior distância do ponteiro {worst:.1} px, maior recuo {against:.1} px, fração {reached:.3}"
         );
         if worst > TOLERANCE || against > 1. {
-            eprintln!(
+            say_err!(
                 "script: FALHOU polegar {key}: saiu de baixo do ponteiro ({worst:.1} px; recuo {against:.1} px; tolerância {TOLERANCE} px)"
             );
         }
         if (reached - to).abs() > 0.01 || reached.is_nan() {
-            eprintln!(
+            say_err!(
                 "script: FALHOU polegar {key}: parou em {reached:.3}, pedido {to} (não chegou à ponta)"
             );
         }
@@ -2496,7 +2697,7 @@ impl Runner {
                         .into_iter()
                         .find(|p| p.kind == "history")
                         .and_then(|p| p.value);
-                    println!(
+                    say_out!(
                         "script: fling {key}: salto de {step:.0} px ({previous:.0} -> {now:.0}; carregadas {loaded:?})"
                     );
                 }
@@ -2517,11 +2718,11 @@ impl Runner {
             }
         }
         let moved = (previous - first) * direction;
-        println!(
+        say_out!(
             "script: fling {key}: andou {moved:.0} px em {times} giros de {dy} px, maior passo {biggest:.0} px, maior recuo {against:.0} px"
         );
         if against > 2. || biggest > dy.abs() * 4. || moved < dy.abs() {
-            eprintln!(
+            say_err!(
                 "script: FALHOU rolagem {key}: recuo {against:.0} px, maior passo {biggest:.0} px (giro {dy} px), andou {moved:.0} px"
             );
         }
@@ -2537,13 +2738,13 @@ impl Runner {
         ms: u64,
         min_ms: u64,
     ) -> Result<(), String> {
-        let start = Instant::now();
+        let start = crate::clock::instant();
         let mut samples: Vec<f32> = Vec::new();
         let mut times: Vec<Instant> = Vec::new();
         let mut key: Option<String> = None;
         let mut moved_at: Option<Instant> = None;
-        while start.elapsed() < Duration::from_millis(ms) {
-            if moved_at.is_some_and(|at| at.elapsed() > Duration::from_millis(150)) {
+        while crate::clock::since(start) < Duration::from_millis(ms) {
+            if moved_at.is_some_and(|at| crate::clock::since(at) > Duration::from_millis(150)) {
                 break;
             }
             cx.update(|window, _| window.refresh()).ok();
@@ -2559,30 +2760,30 @@ impl Runner {
             let value = part.value.unwrap_or(center(&part.bounds).1);
             if samples.last() != Some(&value) {
                 if !samples.is_empty() {
-                    moved_at = Some(Instant::now());
+                    moved_at = Some(crate::clock::instant());
                 }
                 samples.push(value);
-                times.push(Instant::now());
+                times.push(crate::clock::instant());
             }
         }
         let Some(key) = key else {
-            eprintln!("script: FALHOU glide `{selector}` não desenhada");
+            say_err!("script: FALHOU glide `{selector}` não desenhada");
             return Ok(());
         };
         if samples.len() < 2 {
-            eprintln!("script: FALHOU glide {key}: não se moveu");
+            say_err!("script: FALHOU glide {key}: não se moveu");
             return Ok(());
         }
         let steps: Vec<f32> = samples.windows(2).map(|w| w[1] - w[0]).collect();
         let total: f32 = steps.iter().map(|s| s.abs()).sum();
         let frames = animated_tail(&steps);
         let biggest = steps.iter().map(|s| s.abs()).fold(0., f32::max);
-        println!(
+        say_out!(
             "script: glide {key}: {} quadros com movimento, {total:.0} px, maior passo {biggest:.0} px, trecho animado final {frames} quadros",
             steps.len()
         );
         if frames < 3 {
-            eprintln!(
+            say_err!(
                 "script: FALHOU glide {key}: a rolagem salta (trecho animado final de {frames} quadro(s); mínimo 3)"
             );
         }
@@ -2596,9 +2797,9 @@ impl Runner {
         } else {
             0
         };
-        println!("script: glide {key}: trecho animado de {lasted} ms");
+        say_out!("script: glide {key}: trecho animado de {lasted} ms");
         if lasted < min_ms {
-            eprintln!(
+            say_err!(
                 "script: FALHOU glide {key}: a rolagem animada durou {lasted} ms (mínimo {min_ms} ms para acompanhar)"
             );
         }
@@ -2616,11 +2817,11 @@ impl Runner {
         min: u64,
         max: u64,
     ) -> Result<(), String> {
-        let deadline = Instant::now() + Duration::from_millis(max + 2000);
+        let deadline = crate::clock::instant() + Duration::from_millis(max + 2000);
         let mut key: Option<String> = None;
         let mut on_since: Option<Instant> = None;
         let mut lasted = None;
-        while Instant::now() < deadline {
+        while crate::clock::instant() < deadline {
             cx.update(|window, _| window.refresh()).ok();
             wait(cx, 30).await;
             let part = match &key {
@@ -2637,9 +2838,9 @@ impl Runner {
                 key = Some(part.key.clone());
             }
             match (on, on_since) {
-                (true, None) => on_since = Some(Instant::now()),
+                (true, None) => on_since = Some(crate::clock::instant()),
                 (false, Some(since)) => {
-                    lasted = Some(since.elapsed().as_millis() as u64);
+                    lasted = Some(crate::clock::since(since).as_millis() as u64);
                     break;
                 }
                 _ => {}
@@ -2647,18 +2848,18 @@ impl Runner {
         }
         let what = key.unwrap_or_else(|| selector.to_string());
         match (on_since, lasted) {
-            (None, _) => eprintln!("script: FALHOU dwell {what}: nunca ficou no estado"),
+            (None, _) => say_err!("script: FALHOU dwell {what}: nunca ficou no estado"),
             (Some(_), None) => {
-                eprintln!("script: FALHOU dwell {what}: não saiu do estado em {max} ms")
+                say_err!("script: FALHOU dwell {what}: não saiu do estado em {max} ms")
             }
             (Some(_), Some(ms)) => {
-                println!("script: dwell {what}: {ms} ms");
+                say_out!("script: dwell {what}: {ms} ms");
                 if ms < min {
-                    eprintln!(
+                    say_err!(
                         "script: FALHOU dwell {what}: durou {ms} ms (mínimo {min} ms para a pessoa ver)"
                     );
                 } else if ms > max {
-                    eprintln!("script: FALHOU dwell {what}: durou {ms} ms (máximo {max} ms)");
+                    say_err!("script: FALHOU dwell {what}: durou {ms} ms (máximo {max} ms)");
                 }
             }
         }

@@ -40,6 +40,11 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
    Nenhum `[patch]` com `path` pode estar no `Cargo.toml` da tag.
 2. **Validar** no coss-gpui: `cargo fmt --all`,
    `cargo clippy --workspace --all-targets` sem avisos e `cargo test --workspace`.
+   Troque a versão (passo 4) antes da última rodada completa do portão
+   (`tools/parity/extension-gate.ps1`, que já inclui a comparação de pixels
+   do chat): no lançamento, `extension-gate.ps1 -Release` reaproveita essa
+   rodada se o código não mudou (hash do conteúdo, `.md` fora) e roda tudo
+   se mudou.
    Mudança visual ou de comportamento conferida pela skill `coss-parity`.
 3. **Dados pessoais**: o repositório é público. Antes de commitar, procure
    caminhos locais e dados do usuário nos arquivos que vão entrar:

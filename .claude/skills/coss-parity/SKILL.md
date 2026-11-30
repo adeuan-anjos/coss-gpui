@@ -596,3 +596,49 @@ grupo. Regra nova:
     exercita aquela forma. Temporizadores do app de exemplo que mexem na
     lista (a resposta simulada) ficam desligados nos roteiros, senão o
     roteiro compete com eles.
+
+Fase 1 da otimização do portão (30/11/2026, a pedido do usuário; nenhuma
+garantia a menos, cada mudança com controle positivo):
+
+17. **Esperar pela condição, não pelo relógio.** A abertura espera as medidas
+    pararem de mudar por 300 ms (no máximo `settle`); `refresh` espera o
+    próximo quadro desenhado (`probe::frame`), não 120 ms; `expect` e
+    `expect-any` tentam a cada quadro até 500 ms. A observação que é a
+    própria garantia (o ponteiro parado por 24 amostras, o `rigid`, a volta
+    da resposta) não encolhe.
+18. **Como rodar** (`tools/parity/gate-lib.ps1`, usado pelos dois portões):
+    o executável é copiado antes (compilar durante a rodada não muda o que é
+    testado); até 4 roteiros ao mesmo tempo, os que medem animação
+    (`script::TIMED_STEPS`) sozinhos; `-Changed` roda só o que o diff pode
+    afetar (`gate-map.json` + o que os arquivos usam, `gate-select.mjs`;
+    roteiro novo precisa de entrada no mapa, senão roda tudo); o portão
+    completo roda uma vez no fim; `-Release` reaproveita a última rodada
+    completa aprovada se o hash do código (sem `.md`) não mudou. Durante o
+    trabalho: `-Changed`; antes de entregar: completo; no lançamento:
+    `-Release` (faça a troca de versão antes da rodada completa).
+19. **Piloto sem janela** (substituído pela regra 20): `hover-still`,
+    `reply` e `reply-content` no `TestAppContext` bateram com a janela real
+    e pegaram os mesmos bugs; depois disso, toda a lógica foi para lá.
+
+Portão sem janela (30/11/2026, decisão do usuário depois do piloto):
+
+20. **Toda a lógica roda sem janela; a janela real fica com os pixels.**
+    Os roteiros (`docs/src/gate.rs`, `frontend/src/gate.rs` no Zapzap)
+    rodam no `TestAppContext` do GPUI (`coss_gpui::headless`, recurso
+    `headless`): relógio simulado, texto do DirectWrite, vários ao mesmo
+    tempo, cada um numa linha de execução nova. A janela real (camuflada)
+    só roda os roteiros com passos de pixels (`script::PIXEL_STEPS`: `ink`)
+    e a comparação com o site (`inkdiff.mjs chat`, achados contra
+    `tools/parity/inkdiff-baseline.json`), no portão completo.
+    - **Portão rápido** (`-Changed`): só sem janela, escolhido pelo diff.
+    - **Completo** (sem opção): sem janela com tudo, mais a janela e os
+      pixels. **Lançamento** (`-Release`): carimbo pelo hash.
+    - Animação nova lê a hora por `coss_gpui::clock::instant()`/`since()`,
+      nunca `Instant::now()` (senão não anda no relógio simulado).
+    - Configuração de página do portão por `coss_gpui::script::var`
+      (variáveis por linha de execução), não `std::env::var`.
+    - Roteiro novo: na lista de `gate.rs` do app e com entrada no
+      `gate-map.json`; o comparador `tools/parity/compare-headless.mjs`
+      confere que os dois sistemas batem.
+    - Dependências otimizadas (`[profile.dev.package."*"] opt-level = 2`):
+      o projeto em debug, o GPUI otimizado.

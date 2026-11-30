@@ -86,7 +86,7 @@ impl DocsApp {
     /// `COSS_DOCS_PAGE` (nome da página), `COSS_DOCS_ANCHOR` (título do
     /// "On This Page"; o último, se repetido) e `COSS_DOCS_THEME` (`light` ou `dark`).
     fn apply_dev_env(&mut self, cx: &mut Context<Self>) {
-        if let Ok(name) = std::env::var("COSS_DOCS_PAGE")
+        if let Some(name) = coss_gpui::script::var("COSS_DOCS_PAGE")
             && let Some(page) = NAV
                 .iter()
                 .flat_map(|group| group.pages.iter().copied())
@@ -94,12 +94,12 @@ impl DocsApp {
         {
             self.page = page;
         }
-        if let Ok(theme) = std::env::var("COSS_DOCS_THEME") {
+        if let Some(theme) = coss_gpui::script::var("COSS_DOCS_THEME") {
             self.follow_system = false;
             self.dark = theme.eq_ignore_ascii_case("dark");
             Theme::set_dark(self.dark, cx);
         }
-        if let Ok(anchor) = std::env::var("COSS_DOCS_ANCHOR")
+        if let Some(anchor) = coss_gpui::script::var("COSS_DOCS_ANCHOR")
             && let Some(entry) = toc(self.page.blocks())
                 .into_iter()
                 .rev()

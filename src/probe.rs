@@ -39,6 +39,9 @@ thread_local! {
     static CLIPS: RefCell<BTreeMap<String, Bounds<Pixels>>> = const { RefCell::new(BTreeMap::new()) };
     static ENABLED: Cell<bool> = const { Cell::new(false) };
     static PARTS: RefCell<BTreeMap<String, Part>> = const { RefCell::new(BTreeMap::new()) };
+    /// Quantos quadros mediram tudo de novo ([`clear`]): os roteiros esperam
+    /// o próximo quadro em vez de um tempo fixo.
+    static FRAME: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Liga as medidas (a documentação, nos portões).
@@ -55,8 +58,14 @@ pub fn parts() -> Vec<Part> {
     PARTS.with(|parts| parts.borrow().values().cloned().collect())
 }
 
+/// Quantos quadros começaram a medir tudo de novo ([`clear`]).
+pub fn frame() -> u64 {
+    FRAME.with(Cell::get)
+}
+
 /// Esquece as medidas (antes de um quadro novo que deve medir tudo de novo).
 pub fn clear() {
+    FRAME.with(|frame| frame.set(frame.get() + 1));
     PARTS.with(|parts| parts.borrow_mut().clear());
     CLIPS.with(|clips| clips.borrow_mut().clear());
     // A marca de gesto também é do quadro: uma parte que perdeu o tratador

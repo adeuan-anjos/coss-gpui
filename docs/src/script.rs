@@ -47,7 +47,7 @@ pub fn trace_area() -> Option<coss_gpui::kit::ScrollHandle> {
 pub fn reveal() -> Option<String> {
     REVEAL
         .with(|r| r.borrow().clone())
-        .or_else(|| std::env::var("COSS_DOCS_REVEAL").ok())
+        .or_else(|| coss_gpui::script::var("COSS_DOCS_REVEAL"))
 }
 
 /// Constrói de novo a página da janela (o passo `reset`).
@@ -74,7 +74,8 @@ pub fn start(window: &mut Window, cx: &mut App, build: BuildRoot) {
         marker_dir: PathBuf::from("target").join("parity"),
         bounds,
         trace_scroll: std::env::var_os("COSS_DOCS_TRACE_SCROLL").is_some(),
-        settle: std::time::Duration::from_millis(1500),
+        settle: std::time::Duration::from_millis(6000),
+        headless: false,
     };
     coss_gpui::script::start(window, cx, config);
 }
