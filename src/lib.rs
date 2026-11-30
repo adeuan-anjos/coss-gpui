@@ -18,6 +18,8 @@ pub mod collapsible;
 pub mod composer;
 mod composite;
 mod context;
+#[cfg(feature = "script")]
+pub mod contracts;
 pub mod drawer;
 pub mod empty;
 mod field;
@@ -35,6 +37,8 @@ pub mod popover;
 mod popup;
 pub mod probe;
 pub mod progress;
+#[cfg(feature = "script")]
+pub mod script;
 pub mod scroll_area;
 pub mod segmented_control;
 pub mod separator;

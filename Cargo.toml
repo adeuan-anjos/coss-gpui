@@ -14,6 +14,12 @@ gpui-kit = { version = "=0.11.0", default-features = false }
 # decodificadas no tamanho de exibição (`chat_media::MediaImageCache`).
 image = { version = "0.25", default-features = false }
 
+[features]
+# Roteiros de interação e contratos de geometria (`coss_gpui::script`,
+# `coss_gpui::contracts`): os portões da documentação e dos aplicativos.
+# Sem efeito sem um roteiro (`script::start` com `ScriptConfig`).
+script = []
+
 [workspace]
 members = [".", "docs"]
 resolver = "3"

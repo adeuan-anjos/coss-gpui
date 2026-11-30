@@ -24,9 +24,13 @@
 //!    mesma caixa, centrada no lugar de trás.
 //! 6. **Barra ligada à ação.** A barra do download começa no corpo e termina
 //!    a 12 px do lugar de trás (o mesmo `gap-3` entre frente e corpo).
+//! 7. **Nada passado e jogado fora.** Uma peça que o aplicativo passou e o
+//!    componente não desenha (a barra de ações de uma mensagem com
+//!    `bubble(false)`, que no coss não tem barra) é um defeito: o componente
+//!    marca a parte `dropped` e a regra reprova.
 
-use coss_gpui::kit::{Bounds, Pixels};
-use coss_gpui::probe::Part;
+use crate::kit::{Bounds, Pixels};
+use crate::probe::Part;
 
 const INSET: f32 = 4.;
 const BUBBLE: f32 = 16.;
@@ -94,6 +98,13 @@ fn sibling<'a>(parts: &'a [Part], part: &Part, name: &str) -> Option<&'a Part> {
 /// Confere as regras; devolve uma linha por violação.
 pub fn check(parts: &[Part]) -> Vec<String> {
     let mut problems = Vec::new();
+    // 7. Nada passado e jogado fora.
+    for part in parts.iter().filter(|p| p.kind == "dropped") {
+        problems.push(format!(
+            "{}: peça passada e não desenhada (barra de ações com `bubble(false)`: use `bare(true)`)",
+            part.key
+        ));
+    }
     let bubbles: Vec<&Part> = parts.iter().filter(|p| p.kind == "bubble").collect();
     let mut columns: Vec<(String, [f32; 3])> = Vec::new();
     for part in parts {
@@ -299,8 +310,8 @@ pub fn check(parts: &[Part]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use coss_gpui::kit::{Bounds, Corners, point, px, size};
-    use coss_gpui::probe::Part;
+    use crate::kit::{Bounds, Corners, point, px, size};
+    use crate::probe::Part;
 
     use super::check;
 
@@ -430,6 +441,25 @@ mod tests {
         let problems = check(&parts);
         assert!(
             problems.iter().any(|p| p.contains("respiro direita")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_dropped_piece_fails() {
+        let mut parts = file_message("doc", 0.);
+        parts.push(part(
+            "sticker/dropped",
+            "dropped",
+            0.,
+            0.,
+            10.,
+            10.,
+            [0.; 4],
+        ));
+        let problems = check(&parts);
+        assert!(
+            problems.iter().any(|p| p.contains("não desenhada")),
             "{problems:?}"
         );
     }

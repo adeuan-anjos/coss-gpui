@@ -81,6 +81,8 @@ const COSS_UI: &[&str] = &[
 const SHARED: &[&str] = &[
     "clock",
     "composite",
+    // As regras de geometria das extensões, sobre as medidas das partes.
+    "contracts",
     // O contexto de desenho das partes (o React.Context do Base UI).
     "context",
     "field",
@@ -90,6 +92,8 @@ const SHARED: &[&str] = &[
     "popup",
     // As medidas das partes para os portões de geometria e comportamento.
     "probe",
+    // Os roteiros de interação dos portões (documentação e aplicativos).
+    "script",
     // O `position: sticky` do CSS (`sticky top-4` da pílula de data do chat).
     "sticky",
     "style",

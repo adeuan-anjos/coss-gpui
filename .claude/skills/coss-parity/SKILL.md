@@ -445,7 +445,8 @@ passo 4.
 `cargo fmt --all`, `cargo clippy --workspace -- -D warnings`, folhas
 (`sheet.ps1`) claro e escuro olhadas uma a uma, a página "Browser vs GPUI"
 atualizada e o README em dia. **Extensões** (o que não existe no coss.com:
-anexos do chat, ChatHistory): `tools/parity/extension-gate.ps1` sem falha.
+anexos do chat, ChatHistory): `tools/parity/extension-gate.ps1` sem falha,
+inclusive a cobertura e a suíte de referência da conversa.
 
 ### Portão das extensões (decisão do usuário de 29/11/2026)
 
@@ -469,3 +470,41 @@ uma extensão:
 5. Capturas ampliadas olhadas e as medidas do passo `parts` conferidas antes
    de mostrar. Downloads (fontes, ferramentas) só com
 autorização do usuário: informe arquivo, origem e tamanho.
+
+### Portão de comportamento (decisão do usuário de 30/11/2026)
+
+Em 30/11/2026 passaram para o usuário a citação que saltava em vez de rolar
+e a conversa do Zapzap sem a barra de ações e sem reações. Causas: a página
+de referência (Chat History) foi montada à mão sem as peças que a demonstração
+do coss usa, o Zapzap copiou essa página, o comportamento do salto foi
+inventado (o coss usa `scrollIntoView` suave e centrado) e o portão só
+exercitava os gestos que eu escolhi (áudio e documento) e só conferia o
+estado final, nunca o movimento. Regras, genéricas (o padrão do erro, não o
+caso):
+
+1. **Comportamento também se porta do fonte.** Cada tratador e efeito do
+   `.tsx` citado (`onClick`, `scrollIntoView`, `setTimeout`, foco) vira código
+   e entra no comentário do módulo, como as classes. Não inventar a
+   interação; na falta de original (extensão), escrever a regra com números
+   antes (duração, curva, onde para, o que destaca e quando).
+2. **Toda parte com gesto é marcada** com `probe::here_interactive` (ou
+   `probe::wrap(.., true)`) junto do tratador. Sem tratador, nada de
+   marcação nem de aparência clicável: botão que não faz nada é defeito
+   (nada de `on_click(|_, _, _| {})`; na documentação, `probe::note`).
+3. **O portão decide o que exercitar**: ele cobra cobertura (todo tipo de
+   parte com gesto desenhado numa página tem de ser exercitado por um
+   roteiro) e reprova gesto sem efeito (`click-part`/`hover-part` sem mudar
+   nada em 600 ms) e rolagem que salta (`glide`/`click-glide`: o último
+   trecho do movimento precisa de 3 quadros ou mais).
+4. **Uma suíte só para a referência e para quem usa.** O comportamento de
+   uma extensão com uso em aplicativo fica numa suíte da biblioteca
+   (`script::CONVERSATION_SUITE`), que a página da documentação e o
+   aplicativo rodam (`tools/parity/extension-gate.ps1` e, no Zapzap,
+   `scripts/frontend-gate.ps1`). Integração nova não copia a página de
+   exemplo: passa na suíte.
+5. **Controle positivo**: ao criar ou mudar uma regra do portão, reintroduza o
+   defeito que ela previne e confira que ela reprova (teste do verificador,
+   como `the_glide_check_tells_animation_from_jumps`), depois desfaça.
+6. **Auditoria Neon + Astra** (`consultar-modelos`, `--task adversaria`) ao
+   terminar uma extensão ou integração, antes de entregar; cada achado
+   conferido no código; o que virar regra genérica entra no portão.

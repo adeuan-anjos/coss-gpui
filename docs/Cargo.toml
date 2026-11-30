@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-coss-gpui = { path = ".." }
+coss-gpui = { path = "..", features = ["script"] }
 
 # A comparação de pixels (`tools/parity`) captura a cena dentro do app
 # (`Window::render_to_image`), com a janela camuflada (`GPUI_WINDOWS_CLOAKED`).

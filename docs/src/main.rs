@@ -9,7 +9,6 @@
 
 mod app;
 mod bench;
-mod contracts;
 mod mock_chat;
 mod offscreen;
 mod page;
@@ -43,6 +42,14 @@ fn main() {
     // lugar deles.
     if std::env::var_os("COSS_DOCS_SERVE").is_none() {
         attach_parent_console();
+    }
+    // `COSS_DOCS_LIST_SUITE`: os nomes dos roteiros da suíte de referência
+    // da conversa, um por linha (o portão roda cada um), sem abrir janela.
+    if std::env::var_os("COSS_DOCS_LIST_SUITE").is_some() {
+        for (name, _) in coss_gpui::script::CONVERSATION_SUITE {
+            println!("{name}");
+        }
+        return;
     }
     coss_gpui::kit::application().run(|cx: &mut App| {
         coss_gpui::kit::init(cx);
