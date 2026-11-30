@@ -7,6 +7,7 @@
 //!
 //! Serve à página "Chat History" e à medida de desempenho (`bench`).
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -19,8 +20,9 @@ use coss_gpui::kit::{
 use coss_gpui::{
     ActiveTheme as _, Avatar, ChatDatePill, ChatDeliveryIndicator, ChatHistory, ChatHistorySource,
     ChatImage, ChatLocation, ChatMessage, ChatMessageActionToolbar, ChatMessageText,
-    ChatReactionChip, ChatReactionPicker, ChatReplyReference, ChatRow, ChatSide, ChatSlice,
-    ChatSticker, ChatVideo, DeliveryStatus, MediaDownload, ReactionOption,
+    ChatReactionChip, ChatReactionPicker, ChatReplyReference, ChatReplyState, ChatRow, ChatSide,
+    ChatSlice, ChatSticker, ChatVideo, ComposerState, DeliveryStatus, MediaDownload,
+    ReactionOption,
 };
 
 /// Pessoas da conversa (as da demonstração do coss); 0 é quem usa o app.
@@ -66,7 +68,7 @@ const DOCUMENTS: &[MockDocument] = &[
     ("Contract draft.docx", 98_000, Some(3), Some(1)),
     ("Slides final v3.pptx", 14_200_000, Some(24), Some(2)),
     ("photos.zip", 48_700_000, None, None),
-    ("Boarding pass.pdf", 6_000, Some(2), None),
+    ("Boarding pass.pdf", 6_000, Some(2), Some(3)),
 ];
 
 const PLACES: &[(&str, &str)] = &[
@@ -80,7 +82,7 @@ const PHOTOS: usize = 120;
 const POSTERS: usize = 48;
 const STICKERS: usize = 24;
 const MAPS: usize = 12;
-const PAGES: usize = 3;
+const PAGES: usize = 4;
 
 #[derive(Clone, Debug)]
 pub enum MockBody {
@@ -284,14 +286,17 @@ pub fn generate(count: usize, seed: u64) -> Vec<Msg> {
 /// A fonte de teste: a conversa inteira na memória, entregue por páginas com
 /// um atraso como o de um banco.
 pub struct MockSource {
-    messages: Rc<Vec<Msg>>,
+    messages: Rc<RefCell<Vec<Msg>>>,
+    /// Apagadas para mim: as páginas seguintes não as trazem mais.
+    deleted: RefCell<std::collections::HashSet<u64>>,
     latency: Duration,
 }
 
 impl MockSource {
     pub fn new(count: usize, latency: Duration) -> Self {
         Self {
-            messages: Rc::new(generate(count, 0x9E37_79B9_7F4A_7C15)),
+            messages: Rc::new(RefCell::new(generate(count, 0x9E37_79B9_7F4A_7C15))),
+            deleted: RefCell::default(),
             latency,
         }
     }
@@ -299,7 +304,44 @@ impl MockSource {
     fn index(&self, id: u64) -> Option<usize> {
         // Ids são 1..=n em ordem.
         let ix = id.checked_sub(1)? as usize;
-        (ix < self.messages.len()).then_some(ix)
+        (ix < self.messages.borrow().len()).then_some(ix)
+    }
+
+    /// A mensagem que quem usa enviou daqui (texto, respondendo a
+    /// `reply_to`), no fim da conversa; o [`ChatHistory::push`] a mostra.
+    pub fn send(&self, text: SharedString, reply_to: Option<u64>) -> Msg {
+        let mut messages = self.messages.borrow_mut();
+        let last = messages.last().cloned();
+        let reply = reply_to
+            .and_then(|id| messages.get(id.checked_sub(1)? as usize).cloned())
+            .map(|quoted| MockReply {
+                id: quoted.id,
+                author: quoted.author,
+                preview: quoted.preview(),
+            });
+        let message = Rc::new(MockMessage {
+            id: messages.len() as u64 + 1,
+            author: 0,
+            day: last.as_ref().map_or(0, |m| m.day),
+            minute: last
+                .as_ref()
+                .map_or(8 * 60, |m| (m.minute + 1).min(23 * 60 + 59)),
+            body: MockBody::Text(text),
+            reply,
+        });
+        messages.push(message.clone());
+        message
+    }
+
+    /// "Apagar para mim": some desta conversa (a lista tira a linha com
+    /// [`ChatHistory::remove`]).
+    pub fn delete(&self, id: u64) {
+        self.deleted.borrow_mut().insert(id);
+    }
+
+    /// A mensagem `id`, se existe.
+    pub fn get(&self, id: u64) -> Option<Msg> {
+        self.index(id).map(|ix| self.messages.borrow()[ix].clone())
     }
 
     fn deliver<T: 'static>(&self, value: T, cx: &mut App) -> Task<T> {
@@ -314,9 +356,23 @@ impl MockSource {
     }
 
     fn slice(&self, range: std::ops::Range<usize>) -> ChatSlice<Msg> {
+        let messages = self.messages.borrow();
+        let deleted = self.deleted.borrow();
         let at_start = range.start == 0;
-        let at_end = range.end >= self.messages.len();
-        ChatSlice::new(self.messages[range].to_vec(), at_start, at_end)
+        let at_end = range.end >= messages.len();
+        ChatSlice::new(
+            messages[range]
+                .iter()
+                .filter(|m| !deleted.contains(&m.id))
+                .cloned()
+                .collect(),
+            at_start,
+            at_end,
+        )
+    }
+
+    fn len(&self) -> usize {
+        self.messages.borrow().len()
     }
 }
 
@@ -329,7 +385,7 @@ impl ChatHistorySource for MockSource {
     }
 
     fn latest(&self, limit: usize, cx: &mut App) -> Task<ChatSlice<Msg>> {
-        let len = self.messages.len();
+        let len = self.len();
         let slice = self.slice(len.saturating_sub(limit)..len);
         self.deliver(slice, cx)
     }
@@ -341,8 +397,8 @@ impl ChatHistorySource for MockSource {
     }
 
     fn newer(&self, after: &u64, limit: usize, cx: &mut App) -> Task<ChatSlice<Msg>> {
-        let start = self.index(*after).map_or(self.messages.len(), |ix| ix + 1);
-        let slice = self.slice(start..(start + limit).min(self.messages.len()));
+        let start = self.index(*after).map_or(self.len(), |ix| ix + 1);
+        let slice = self.slice(start..(start + limit).min(self.len()));
         self.deliver(slice, cx)
     }
 
@@ -353,9 +409,9 @@ impl ChatHistorySource for MockSource {
         after: usize,
         cx: &mut App,
     ) -> Task<Option<ChatSlice<Msg>>> {
-        let slice = self.index(*target).map(|ix| {
-            self.slice(ix.saturating_sub(before)..(ix + after + 1).min(self.messages.len()))
-        });
+        let slice = self
+            .index(*target)
+            .map(|ix| self.slice(ix.saturating_sub(before)..(ix + after + 1).min(self.len())));
         self.deliver(slice, cx)
     }
 }
@@ -528,6 +584,7 @@ fn avatar(author: usize, cx: &App) -> AnyElement {
 /// nas citações.
 pub fn render_row(
     history: &Entity<ChatHistory<MockSource>>,
+    replies: Option<&Replies>,
     row: ChatRow<Msg>,
     window: &mut Window,
     cx: &mut App,
@@ -586,6 +643,15 @@ pub fn render_row(
                     *width,
                     *height,
                 )
+                // Uma em cada cinco recebidas ainda não foi baixada (como no
+                // Zapzap: a suíte acha uma perto do fim para baixar).
+                .download(media_download(
+                    id,
+                    !own && id.is_multiple_of(5),
+                    format!("{:.1} MB", 0.8 + (*file % 7) as f32 * 0.3),
+                    window,
+                ))
+                .on_download(move |_, window, _| start_download(id, window))
                 .into_any_element(),
             );
             if !caption.is_empty() {
@@ -653,7 +719,20 @@ pub fn render_row(
         // Figurinha sem citação: sem balão, mas com a barra e o destaque.
         .bare(!bubble)
         .highlighted(row.highlighted)
-        .actions(actions(history, id, own, key("actions"), key("picker")))
+        .when_some(replies, |this, replies| {
+            let state = replies.state.read(cx);
+            this.bubble_reference(state.bubble(&id))
+                .lifted(state.is_lifted(&id))
+        })
+        .actions(actions(
+            history,
+            replies,
+            id,
+            own,
+            !grouped,
+            key("actions"),
+            key("picker"),
+        ))
         .children(body)
         .when_some(attachment, |this, attachment| this.attachment(attachment))
         .children(below)
@@ -777,16 +856,34 @@ fn toggle_reaction(
 /// A barra de ações da mensagem: o seletor de reação.
 fn actions(
     history: &Entity<ChatHistory<MockSource>>,
+    replies: Option<&Replies>,
     id: u64,
     own: bool,
+    first_in_group: bool,
     toolbar: ElementId,
     picker: ElementId,
 ) -> ChatMessageActionToolbar {
+    let reply = replies.map(|replies| {
+        let replies = replies.clone();
+        let history = history.clone();
+        move |window: &mut Window, cx: &mut App| {
+            // `onReply`: a mensagem sai do balão e o compositor pega o foco.
+            let started = replies
+                .state
+                .update(cx, |state, cx| state.start(id, first_in_group, cx));
+            if started {
+                history.read(cx).scroll().set_at_bottom(false);
+                let input = replies.composer.read(cx).input().clone();
+                input.update(cx, |input, cx| input.focus(window, cx));
+            }
+        }
+    });
     let selected: Vec<SharedString> = reactions_of(history, id)
         .into_iter()
         .filter(|r| r.mine)
         .map(|r| r.emoji)
         .collect();
+    let menu_history = history.clone();
     let history = history.clone();
     let picker = ChatReactionPicker::new(picker, emoji_options())
         .selected(selected)
@@ -799,6 +896,68 @@ fn actions(
         .on_select(move |emoji, _, cx| toggle_reaction(&history, id, emoji, cx));
     ChatMessageActionToolbar::new(toolbar, "Message actions")
         .reaction_picker(move |toolbar| picker.popup_anchor(toolbar))
+        .when_some(reply, |this, reply| {
+            this.reply(
+                format!("Reply to {}", PEOPLE[usize::from(!own)]),
+                "Reply",
+                reply,
+            )
+        })
+        .when(replies.is_some(), |this| {
+            let copy = menu_history.clone();
+            let delete = menu_history;
+            this.menu("More actions", "More", move |menu| {
+                menu.item(
+                    coss_gpui::MenuItem::new("Copy text")
+                        .icon(coss_gpui::IconName::Copy)
+                        .on_click(move |_, cx| {
+                            if let Some(message) = copy.read(cx).source().get(id) {
+                                cx.write_to_clipboard(coss_gpui::kit::ClipboardItem::new_string(
+                                    message.preview().to_string(),
+                                ));
+                            }
+                        }),
+                )
+                .separator()
+                .item(
+                    coss_gpui::MenuItem::new("Delete for me")
+                        .icon(coss_gpui::IconName::Trash)
+                        .destructive()
+                        .on_click(move |_, cx| {
+                            delete.update(cx, |history, cx| {
+                                history.source().delete(id);
+                                history.remove(&id, cx);
+                            });
+                        }),
+                )
+            })
+        })
+}
+
+/// A resposta da conversa: o estado ([`ChatReplyState`]) e o compositor que
+/// pega o foco ao responder.
+#[derive(Clone)]
+pub struct Replies {
+    pub state: Entity<ChatReplyState<u64>>,
+    pub composer: Entity<ComposerState>,
+}
+
+/// O corpo da mensagem levantada na resposta: a citação (sem navegar) e o
+/// texto, ou o que o anexo é.
+pub fn reply_body(message: &MockMessage) -> Vec<AnyElement> {
+    let mut body = Vec::new();
+    if let Some(reply) = &message.reply {
+        body.push(
+            ChatReplyReference::new(
+                ElementId::Name(format!("mock-reply-quote-{}", message.id).into()),
+                PEOPLE[reply.author],
+                reply.preview.clone(),
+            )
+            .into_any_element(),
+        );
+    }
+    body.push(ChatMessageText::new(message.preview()).into_any_element());
+    body
 }
 
 /// Os chips das reações; clicar alterna a reação de quem usa.
@@ -1125,4 +1284,127 @@ pub fn history(
     window.use_keyed_state(id, cx, move |_, cx| {
         ChatHistory::new(MockSource::new(count, latency), cx)
     })
+}
+
+/// O que o compositor faz com o texto enviado.
+type SendHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App)>;
+
+/// A conversa com resposta e compositor (a página Chat History): o
+/// [`ChatHistory`] com a camada da resposta ([`ChatReplyState`]) e, embaixo,
+/// o compositor da demonstração do chat; enviar acrescenta a mensagem (com a
+/// citação, respondendo) no fim da conversa. Esc cancela a resposta.
+pub fn conversation_with_reply(
+    id: &'static str,
+    history: &Entity<ChatHistory<MockSource>>,
+    label: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    use coss_gpui::kit::InteractiveElement as _;
+    let state =
+        window.use_keyed_state(ElementId::Name(format!("{id}-reply").into()), cx, |_, _| {
+            ChatReplyState::<u64>::new()
+        });
+    let composer_id = ElementId::Name(format!("{id}-composer").into());
+    let composer = crate::pages::chat_demo::composer_state(&composer_id, window, cx);
+    let replies = Replies {
+        state: state.clone(),
+        composer: composer.clone(),
+    };
+    let focused = state.read(cx).focused().copied();
+    let overlay = focused.and_then(|key| {
+        let message = history.read(cx).source().get(key)?;
+        let own = message.author == 0;
+        ChatReplyState::preview(
+            &state,
+            id,
+            if own {
+                ChatSide::Outgoing
+            } else {
+                ChatSide::Incoming
+            },
+            PEOPLE[message.author],
+            if own {
+                SharedString::from("Reply to your message")
+            } else {
+                format!("Reply to {}", PEOPLE[message.author]).into()
+            },
+            "Cancel reply",
+            (!own).then(|| avatar(message.author, cx)),
+            reply_body(&message),
+            cx,
+        )
+        // A página fica sobre `background`, não sobre o `popover` do chat do
+        // coss.
+        .map(|preview| preview.surface(cx.theme().background))
+    });
+    let rows = history.clone();
+    let row_replies = replies.clone();
+    let mut conversation = ChatHistory::conversation(
+        history,
+        id,
+        label,
+        "Jump to latest",
+        move |row, window, cx| render_row(&rows, Some(&row_replies), row, window, cx),
+    )
+    .inactive(focused.is_some())
+    .paused(focused.is_some())
+    .sticky_date(|message| day_label(message.day));
+    if let Some(overlay) = overlay {
+        conversation = conversation.overlay(overlay);
+    }
+    let replying = state
+        .read(cx)
+        .replying()
+        .and_then(|key| history.read(cx).source().get(*key))
+        .map(|message| message.author);
+    let placeholder: SharedString = match replying {
+        Some(author) => format!("Reply to {}…", PEOPLE[author]).into(),
+        None => "Message the group…".into(),
+    };
+    let send_history = history.clone();
+    let send_state = state.clone();
+    let on_send: SendHandler = Rc::new(move |text, _window, cx| {
+        let reply_to = send_state.update(cx, |state, cx| state.sent(cx));
+        let message = send_history.read(cx).source().send(text, reply_to);
+        send_history.update(cx, |history, cx| {
+            history.scroll().set_at_bottom(true);
+            history.push(message, cx);
+        });
+    });
+    let composer = crate::pages::chat_demo::demo_composer_notice(
+        composer_id,
+        placeholder,
+        false,
+        false,
+        cx.theme().background,
+        None,
+        on_send,
+        window,
+        cx,
+    );
+    let escape = state.clone();
+    div()
+        .id(ElementId::Name(format!("{id}-with-reply").into()))
+        .on_key_down(move |event, _, cx| {
+            if event.keystroke.key == "escape" && escape.read(cx).replying().is_some() {
+                escape.update(cx, |state, cx| state.cancel(cx));
+                cx.stop_propagation();
+            }
+        })
+        .flex()
+        .flex_col()
+        .size_full()
+        .min_h_0()
+        .child(
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(conversation),
+        )
+        .child(composer)
+        .into_any_element()
 }

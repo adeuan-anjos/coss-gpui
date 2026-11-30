@@ -1050,7 +1050,7 @@ fn render_level(
                     .when_some(item.shortcut.as_ref(), |this, text| {
                         this.child(shortcut(text, theme))
                     });
-                elements.push(interactive_row(
+                let element = interactive_row(
                     row,
                     RowContext {
                         level: level.clone(),
@@ -1061,7 +1061,35 @@ fn render_level(
                     },
                     !item.disabled,
                     activate,
-                ));
+                );
+                // Medidas para os roteiros (`coss_gpui::probe`): cada item com
+                // ação é uma parte com gesto (`menu-item`, valor = posição).
+                elements.push(if crate::probe::enabled() {
+                    let key = format!("{id}/menu-item-{index}");
+                    let probe = if item.disabled {
+                        crate::probe::here(
+                            move || key,
+                            "menu-item",
+                            crate::probe::square(),
+                            Some(index as f32),
+                        )
+                    } else {
+                        crate::probe::here_interactive(
+                            move || key,
+                            "menu-item",
+                            crate::probe::square(),
+                            Some(index as f32),
+                        )
+                    };
+                    div()
+                        .relative()
+                        .w_full()
+                        .child(element)
+                        .children(probe)
+                        .into_any_element()
+                } else {
+                    element
+                });
             }
             Entry::Checkbox(item) => {
                 let index = rows.len();

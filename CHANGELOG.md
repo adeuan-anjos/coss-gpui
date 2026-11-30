@@ -5,6 +5,73 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.3.3 — 2026-11-30
+
+A lista de mensagens completa para usar: responder, o menu da mensagem, a
+data flutuante, a barra de rolagem que acompanha o ponteiro e a citação que
+dá para acompanhar, com o portão cobrando cada um. Nada quebra para quem usa
+a v0.3.2 (`ChatHistoryView` e `ChatMessage` só ganham opções). O fork do GPUI
+vai para `95e859e` (correção 30).
+
+### Corrigidos
+
+- **Arrastar a barra de rolagem da conversa** (`ChatHistory`, desde a
+  v0.3.1): perto do alto o polegar piscava, corria, pulava entre a posição
+  dele e a do ponteiro e parava antes do topo. Causas: as páginas antigas
+  entravam no meio do arrasto, a conversa voltava ao fim (`at_bottom` e a
+  lista crescendo), o arrasto partia da posição de rolagem do começo, e as
+  linhas acima da tela medidas no meio do arrasto mudavam a posição debaixo
+  do ponteiro. Agora nada entra nem sai da janela com o polegar na mão, a
+  conversa não segue o fim enquanto ele é arrastado, o arrasto parte de onde
+  o polegar estava na trilha e as linhas sem medida são medidas quando o
+  ponteiro entra na lista (fork, correção 30). Medido com o passo novo
+  `drag-thumb`: de 355 px longe do ponteiro para 0.
+- **Páginas em cascata**: a janela contava como "à vista" as linhas que a
+  lista só mede (a sobra de 1000 px), e pedia a página anterior sem parar.
+  Agora são as linhas na tela.
+- **Rolagem rápida que saltava uma página**: a página antiga entrava com as
+  linhas sem medida (altura zero) e um giro da roda antes do quadro seguinte
+  ia direto para a primeira delas. Agora a página entra no quadro em que a
+  lista é desenhada e é medida nele.
+- **A tela andava ao chegar a página vizinha**: cada página vem com uma
+  mensagem a mais de cada lado, que não é desenhada; a primeira e a última
+  linha sabem se a vizinha é do mesmo dia e autor.
+- **Citação**: a rolagem dura 450 ms mais 150 ms por tela, até 900 ms (era
+  300 ms), e o destaque fica 2 s (entra em 200 ms, sai nos últimos 500 ms;
+  era o pulso de 420 ms do coss), decisão do usuário. Ir ao fim cancela a
+  busca de uma citação em curso; mensagens que esperavam uma janela
+  cancelada ou que não veio entram.
+- **Vídeo sem `on_play`**: sem o botão de tocar que não fazia nada.
+- **Medidas**: a marca de gesto (`probe::here_interactive`) vale só no
+  quadro em que foi feita.
+
+### Novos
+
+- **`ChatReplyState`** (página Chat Reply): o estado da resposta da
+  demonstração do chat do coss numa peça só (caixa do balão, mensagem
+  levantada, saída, `ChatReplyPreview` ligado). `ChatReplyPreview::surface`
+  (extensão): a cor de quem usa no lugar do `popover`.
+- **`ChatHistoryView`**: `overlay`, `inactive`, `paused`, `empty` e
+  `sticky_date` (a data do dia flutuando no alto enquanto a conversa rola);
+  `ChatHistory::source`.
+- **Destaque que fica** (`ChatMessage::highlight_hold`, extensão), que a
+  `ChatHistory` passa às linhas sozinha.
+- **Portão**: os passos `drag-thumb` (o polegar arrastado como uma pessoa,
+  quadro a quadro: reprova se ele sai de baixo do ponteiro, recua, não chega
+  à ponta ou se a tela anda ao soltar), `fling` (giros a cada quadro:
+  reprova o salto e o recuo), `dwell` (quanto um estado fica: o destaque),
+  duração mínima do trecho animado no `glide`/`click-glide`, e gesto que só
+  "passa" por causa de outra coisa animando não conta mais. A suíte da
+  conversa ganhou `reply`, `menu`, `scrollbar` e `fling`, e a citação cobra
+  400 ms de rolagem e 1,2 s de destaque. Regra 8 dos contratos: documento
+  com páginas sem a prévia da primeira página reprova. Roteiro pulado
+  reprova na documentação; `-Only` sem roteiro reprova.
+- Medidas da barra de rolagem (`scrollbar`), dos itens de menu
+  (`menu-item`), da resposta (`reply-preview`, `reply-cancel`) e da data
+  flutuante (`sticky-date`).
+- Página Chat History: responder, menu "More" (copiar e apagar para mim) e
+  compositor; fotos recebidas por baixar; o cartão de embarque com prévia.
+
 ## v0.3.2 — 2026-11-30
 
 Correções da lista de mensagens achadas por uso, pelas auditorias Neon e

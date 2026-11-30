@@ -117,11 +117,11 @@ pub trait ChatHistorySource: 'static {
 /// O que a linha de uma mensagem recebe para se desenhar.
 pub struct ChatRow<M> {
     pub message: M,
-    /// A mensagem anterior na conversa, se carregada (agrupar por autor,
-    /// pílula de data). Na primeira linha da janela é `None` mesmo que haja
-    /// mensagens antes: elas ainda não foram carregadas.
+    /// A mensagem anterior na conversa (agrupar por autor, pílula de data),
+    /// também na primeira linha da janela: cada página vem com uma mensagem a
+    /// mais de cada lado. `None` só na primeira da conversa.
     pub previous: Option<M>,
-    /// A seguinte, se carregada.
+    /// A seguinte (`None` só na última da conversa).
     pub next: Option<M>,
     /// A mensagem citada que [`ChatHistory::jump_to`] acabou de trazer à
     /// vista (`ChatMessage::highlighted`).
@@ -129,6 +129,8 @@ pub struct ChatRow<M> {
     /// É a primeira mensagem da conversa (não só da janela).
     pub first_in_conversation: bool,
 }
+
+type Arrived<S> = Box<dyn FnOnce(&mut ChatHistory<S>, &mut Context<ChatHistory<S>>)>;
 
 type RenderMessage<M> = Rc<dyn Fn(ChatRow<M>, &mut Window, &mut App) -> AnyElement>;
 
@@ -186,6 +188,14 @@ pub struct ChatHistory<S: ChatHistorySource> {
     /// Mensagens novas que chegaram enquanto uma janela nova vinha: entram
     /// quando ela chegar (ou viram `unseen`, se ela não for o fim).
     pending: Vec<S::Message>,
+    /// Uma página que chegou e entra no próximo desenho da lista.
+    arrived: Option<Arrived<S>>,
+    /// A mensagem logo antes da primeira da janela e a logo depois da
+    /// última (buscadas junto com cada página, não desenhadas): a primeira e
+    /// a última linha sabem se a vizinha é do mesmo dia e do mesmo autor, e
+    /// não mudam de altura quando a página vizinha chega (a tela andava).
+    before: Option<S::Message>,
+    after: Option<S::Message>,
     page: usize,
     images: Entity<MediaImageCache>,
     /// As linhas que a lista montou neste quadro (à vista e a margem de
@@ -193,6 +203,11 @@ pub struct ChatHistory<S: ChatHistorySource> {
     rendered: Rc<std::cell::Cell<Option<(usize, usize)>>>,
     /// As do último quadro desenhado.
     last_rows: Option<(usize, usize)>,
+    /// A rolagem do último quadro e quando ela mudou pela última vez (a data
+    /// flutuante aparece enquanto a conversa rola).
+    last_offset: Option<Pixels>,
+    scrolled_at: Option<Instant>,
+    sticky_wake: Option<Task<()>>,
 }
 
 impl<S: ChatHistorySource> ChatHistory<S> {
@@ -204,12 +219,30 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     /// Teto da janela; passando, solta as mensagens do lado longe da tela.
     pub const MAX_LOADED: usize = 1500;
     /// Quanto tempo a mensagem citada fica destacada depois que a rolagem
-    /// termina (o `setTimeout(..., 420)` do coss; o anel dura o mesmo).
-    pub const HIGHLIGHT: Duration = Duration::from_millis(420);
-    /// Duração da rolagem até a citação (a mesma do botão de ir ao fim).
-    pub const JUMP_DURATION: Duration = Duration::from_millis(300);
+    /// termina. O coss pulsa o anel por 420 ms; aqui (decisão do usuário de
+    /// 30/11/2026, "durar o suficiente pra pessoa acompanhar") ele entra em
+    /// 200 ms, fica e sai nos últimos 500 ms, como o destaque do WhatsApp.
+    pub const HIGHLIGHT: Duration = Duration::from_millis(2000);
+    /// Duração da rolagem até a citação: [`Self::JUMP_MIN`] mais
+    /// [`Self::JUMP_PER_SCREEN`] por tela de distância, até [`Self::JUMP_MAX`]
+    /// (o coss usa o `scrollIntoView` suave do navegador, rápido demais para
+    /// acompanhar numa conversa longa).
+    pub const JUMP_MIN: Duration = Duration::from_millis(450);
+    pub const JUMP_PER_SCREEN: Duration = Duration::from_millis(150);
+    pub const JUMP_MAX: Duration = Duration::from_millis(900);
     /// Citação longe e abaixo: a lista salta para tantas linhas antes dela.
     const NEAR_ROWS: usize = 12;
+
+    /// A duração da rolagem até a citação para `distance` px numa área de
+    /// `view` px.
+    pub fn jump_duration(distance: Pixels, view: Pixels) -> Duration {
+        let screens = if view > px(0.) {
+            (distance.abs() / view).min(3.)
+        } else {
+            0.
+        };
+        (Self::JUMP_MIN + Self::JUMP_PER_SCREEN.mul_f32(screens)).min(Self::JUMP_MAX)
+    }
 
     /// Começa pelo fim da conversa.
     pub fn new(source: S, cx: &mut Context<Self>) -> Self {
@@ -234,10 +267,16 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             highlight_task: None,
             unseen: 0,
             pending: Vec::new(),
+            arrived: None,
+            before: None,
+            after: None,
             page: Self::PAGE,
             images: MediaImageCache::new(MediaImageCache::DEFAULT_BUDGET, cx),
             rendered: Rc::default(),
             last_rows: None,
+            last_offset: None,
+            scrolled_at: None,
+            sticky_wake: None,
         };
         history.load_latest(cx);
         history
@@ -247,6 +286,12 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     pub fn with_page_size(mut self, page: usize) -> Self {
         self.page = page.max(1);
         self
+    }
+
+    /// A fonte das mensagens (o app acrescenta a que enviou nela antes do
+    /// [`Self::push`]).
+    pub fn source(&self) -> &S {
+        &self.source
     }
 
     pub fn scroll(&self) -> &ChatScroll {
@@ -389,8 +434,11 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         // rolagem mudaria o alvo de lugar).
         self.task = None;
         self.loading = None;
+        self.arrived = None;
         self.highlight = None;
         self.highlight_task = None;
+        // Mensagens que esperavam a janela cancelada entram agora.
+        self.take_pending(cx);
         // A rolagem até o fim em curso também para.
         self.scroll.stop_glide();
         if self.index_of(&key).is_some() {
@@ -403,7 +451,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         }
         self.jump = None;
         let half = self.page;
-        let task = self.source.around(&key, half, half, cx);
+        let task = self.source.around(&key, half + 1, half + 1, cx);
         self.loading = Some(Load::Window);
         self.task = Some(cx.spawn(async move |this, cx| {
             let slice = task.await;
@@ -419,6 +467,9 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             stage: JumpStage::Locate { placed: false },
                         });
                     }
+                } else {
+                    // A citada não existe mais: as que esperavam entram.
+                    history.take_pending(cx);
                 }
                 cx.notify();
             })
@@ -440,6 +491,12 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         self.jump = None;
         self.highlight = None;
         self.highlight_task = None;
+        // Uma busca em curso (a janela de uma citação) perde a vez: chegando
+        // depois, ela trocaria o fim pela janela antiga.
+        self.task = None;
+        self.loading = None;
+        self.arrived = None;
+        self.take_pending(cx);
         if self.at_end {
             self.scroll.scroll_to_latest(cx);
             cx.notify();
@@ -450,7 +507,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
 
     /// Troca a janela pelo fim da conversa.
     fn load_latest(&mut self, cx: &mut Context<Self>) {
-        let task = self.source.latest(self.page, cx);
+        let task = self.source.latest(self.page + 1, cx);
         self.loading = Some(Load::Window);
         self.task = Some(cx.spawn(async move |this, cx| {
             let slice = task.await;
@@ -478,7 +535,19 @@ impl<S: ChatHistorySource> ChatHistory<S> {
 
     /// Uma janela nova no lugar da atual.
     fn replace(&mut self, slice: ChatSlice<S::Message>) {
-        self.messages = slice.messages.into();
+        let mut messages: VecDeque<S::Message> = slice.messages.into();
+        // A mensagem a mais de cada lado é só vizinha (a janela não a desenha).
+        self.before = if !slice.at_start && messages.len() > 1 {
+            messages.pop_front()
+        } else {
+            None
+        };
+        self.after = if !slice.at_end && messages.len() > 1 {
+            messages.pop_back()
+        } else {
+            None
+        };
+        self.messages = messages;
         self.first = 0;
         self.reindex();
         self.at_start = slice.at_start;
@@ -487,6 +556,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             self.unseen = 0;
         }
         self.list.reset(self.messages.len());
+        self.list.measure_unmeasured();
         self.last_rows = None;
         // Longe do fim, a conversa não segue mensagens novas e mostra o
         // botão de ir ao fim.
@@ -520,31 +590,50 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         let Some(first) = self.messages.front().map(S::key) else {
             return;
         };
-        let task = self.source.older(&first, self.page, cx);
+        let task = self.source.older(&first, self.page + 1, cx);
         self.loading = Some(Load::Older);
         self.task = Some(cx.spawn(async move |this, cx| {
             let slice = task.await;
             this.update(cx, |history, cx| {
-                history.loading = None;
-                // A janela mudou no meio (uma citação, o fim): descarta.
-                if history.messages.front().map(S::key).as_ref() != Some(&first) {
-                    return;
-                }
-                let count = slice.messages.len();
-                history.at_start = slice.at_start || count == 0;
-                for message in slice.messages.into_iter().rev() {
-                    history.first -= 1;
-                    history.positions.insert(S::key(&message), history.first);
-                    history.messages.push_front(message);
-                }
-                // Antes da primeira visível: a lista mantém a âncora.
-                history.list.splice(0..0, count);
-                // A antiga primeira agora tem anterior (agrupamento, data).
-                if count > 0 {
-                    history.list.remeasure_items(count..count + 1);
-                }
-                let visible = history.visible_range(count);
-                history.trim(visible, cx);
+                // A página entra no quadro em que a lista é desenhada, logo
+                // antes do layout (`apply_arrived`): entrando aqui, um giro da
+                // roda antes do quadro seguinte via as linhas novas sem
+                // medida (altura zero) e saltava a página inteira.
+                history.arrived = Some(Box::new(move |history, cx| {
+                    history.loading = None;
+                    // A janela mudou no meio (uma citação, o fim): descarta. Com o
+                    // polegar da barra na mão, também (a página voltaria a mudar a
+                    // lista debaixo do ponteiro); ao soltar, ela é pedida de novo.
+                    if history.messages.front().map(S::key).as_ref() != Some(&first)
+                        || history.list.is_scrollbar_dragging()
+                    {
+                        return;
+                    }
+                    let mut messages = slice.messages;
+                    history.at_start = slice.at_start || messages.is_empty();
+                    // A mais antiga da página vira a vizinha de antes; a antiga
+                    // primeira já tinha esta vizinha, e não muda de altura.
+                    history.before = if !history.at_start && messages.len() > 1 {
+                        Some(messages.remove(0))
+                    } else {
+                        None
+                    };
+                    let count = messages.len();
+                    for message in messages.into_iter().rev() {
+                        history.first -= 1;
+                        history.positions.insert(S::key(&message), history.first);
+                        history.messages.push_front(message);
+                    }
+                    // Antes da primeira visível: a lista mantém a âncora.
+                    history.list.splice(0..0, count);
+                    // Medidas já no próximo quadro: sem medida, as linhas novas
+                    // têm altura zero, e uma rolagem rápida que chegasse ao
+                    // "alto" saltava a página inteira de uma vez.
+                    history.list.measure_unmeasured();
+                    let visible = history.visible_range(count);
+                    history.trim(visible, cx);
+                    cx.notify();
+                }));
                 cx.notify();
             })
             .ok();
@@ -556,38 +645,56 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         let Some(last) = self.messages.back().map(S::key) else {
             return;
         };
-        let task = self.source.newer(&last, self.page, cx);
+        let task = self.source.newer(&last, self.page + 1, cx);
         self.loading = Some(Load::Newer);
         self.task = Some(cx.spawn(async move |this, cx| {
             let slice = task.await;
             this.update(cx, |history, cx| {
-                history.loading = None;
-                if history.messages.back().map(S::key).as_ref() != Some(&last) {
-                    return;
-                }
-                let count = slice.messages.len();
-                let old_len = history.messages.len();
-                history.at_end = slice.at_end || count == 0;
-                for message in slice.messages {
-                    let position = history.first + history.messages.len() as i64;
-                    history.positions.insert(S::key(&message), position);
-                    history.messages.push_back(message);
-                }
-                history.list.splice(old_len..old_len, count);
-                if old_len > 0 {
-                    history.list.remeasure_items(old_len - 1..old_len);
-                }
-                if history.at_end {
-                    history.unseen = 0;
-                    history.scroll.set_detached(false);
-                }
-                let visible = history.visible_range(0);
-                history.trim(visible, cx);
+                history.arrived = Some(Box::new(move |history, cx| {
+                    history.loading = None;
+                    if history.messages.back().map(S::key).as_ref() != Some(&last)
+                        || history.list.is_scrollbar_dragging()
+                    {
+                        return;
+                    }
+                    let mut messages = slice.messages;
+                    let old_len = history.messages.len();
+                    history.at_end = slice.at_end || messages.is_empty();
+                    history.after = if !history.at_end && messages.len() > 1 {
+                        messages.pop()
+                    } else {
+                        None
+                    };
+                    let count = messages.len();
+                    for message in messages {
+                        let position = history.first + history.messages.len() as i64;
+                        history.positions.insert(S::key(&message), position);
+                        history.messages.push_back(message);
+                    }
+                    history.list.splice(old_len..old_len, count);
+                    history.list.measure_unmeasured();
+                    if history.at_end {
+                        history.unseen = 0;
+                        history.scroll.set_detached(false);
+                    }
+                    let visible = history.visible_range(0);
+                    history.trim(visible, cx);
+                    cx.notify();
+                }));
                 cx.notify();
             })
             .ok();
         }));
         cx.notify();
+    }
+
+    /// A página que chegou, aplicada no desenho da lista (antes do layout
+    /// dela no mesmo quadro: as linhas novas são medidas antes de qualquer
+    /// rolagem chegar).
+    fn apply_arrived(&mut self, cx: &mut Context<Self>) {
+        if let Some(apply) = self.arrived.take() {
+            apply(self, cx);
+        }
     }
 
     /// As linhas perto da tela (a primeira à vista e uma tela de cada lado).
@@ -603,7 +710,8 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     /// Janela maior que o teto: solta mensagens do lado longe de `keep`.
     fn trim(&mut self, keep: Range<usize>, _cx: &mut Context<Self>) {
         let len = self.messages.len();
-        if len <= Self::MAX_LOADED {
+        // Arrastando a barra: o corte espera (a próxima página o faz).
+        if len <= Self::MAX_LOADED || self.list.is_scrollbar_dragging() {
             return;
         }
         let extra = len - Self::MAX_LOADED;
@@ -614,30 +722,29 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             let drop = extra.min(room_before);
             for message in self.messages.drain(..drop) {
                 self.positions.remove(&S::key(&message));
+                // A última que sai fica de vizinha da nova primeira.
+                self.before = Some(message);
             }
             self.first += drop as i64;
             self.list.splice(0..drop, 0);
             if drop > 0 {
                 self.at_start = false;
-                // A nova primeira perdeu a anterior (data, agrupamento).
-                if !self.messages.is_empty() {
-                    self.list.remeasure_items(0..1);
-                }
             }
         } else {
             let drop = extra.min(room_after);
-            for message in self.messages.drain(len - drop..) {
+            let mut dropped = self.messages.drain(len - drop..);
+            if let Some(first) = dropped.next() {
+                // A primeira que sai fica de vizinha da nova última.
+                self.positions.remove(&S::key(&first));
+                self.after = Some(first);
+            }
+            for message in dropped {
                 self.positions.remove(&S::key(&message));
             }
             self.list.splice(len - drop..len, 0);
             if drop > 0 {
                 self.at_end = false;
                 self.scroll.set_detached(true);
-                // A nova última perdeu a seguinte (rodapé, fim do grupo).
-                let len = self.messages.len();
-                if len > 0 {
-                    self.list.remeasure_items(len - 1..len);
-                }
             }
         }
     }
@@ -660,12 +767,63 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     fn after_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Perto de uma borda da janela: a próxima página, depois do quadro
         // (a lista está no meio do desenho).
-        let rendered = self.rendered.take();
+        // As linhas que estão na tela, pelas posições medidas: as desenhadas
+        // neste quadro incluem as de fora dela (a sobra de 1000 px e a
+        // medida de todas antes do arrasto da barra), e uma linha 0 medida
+        // fora da tela pedia a página anterior sem parar.
+        let rendered = self.rendered.take().and(self.on_screen_rows());
         if rendered.is_some() {
             self.last_rows = rendered;
         }
+        // A data flutuante: a rolagem mudou agora (a pessoa rolando, não
+        // uma página entrando, que mantém a distância até o fim).
+        let offset =
+            self.list.max_offset_for_scrollbar().y + self.list.scroll_px_offset_for_scrollbar().y;
+        if self
+            .last_offset
+            .is_some_and(|last| (last - offset).abs() > px(0.5))
+        {
+            let first = self
+                .scrolled_at
+                .is_none_or(|at| at.elapsed() >= Self::STICKY_DATE);
+            self.scrolled_at = Some(Instant::now());
+            if first {
+                cx.notify();
+            }
+            // Um despertador por vez: quando a rolagem para, a data some.
+            if self.sticky_wake.is_none() {
+                self.sticky_wake = Some(cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor()
+                            .timer(Duration::from_millis(200))
+                            .await;
+                        let done = this
+                            .update(cx, |history, cx| {
+                                let done = history
+                                    .scrolled_at
+                                    .is_none_or(|at| at.elapsed() >= Self::STICKY_DATE);
+                                if done {
+                                    history.sticky_wake = None;
+                                    cx.notify();
+                                }
+                                done
+                            })
+                            .unwrap_or(true);
+                        if done {
+                            break;
+                        }
+                    }
+                }));
+            }
+        }
+        self.last_offset = Some(offset);
+        // Com o polegar da barra arrastado, nada entra nem sai da janela: uma
+        // página que entrasse no meio mudaria a altura da lista debaixo do
+        // ponteiro (o polegar piscava, corria e parava antes do alto). Ao
+        // soltar, o quadro seguinte busca o que faltar.
         if self.loading.is_none()
             && self.jump.is_none()
+            && !self.list.is_scrollbar_dragging()
             && let Some((first, last)) = rendered
         {
             let rows = first..last + 1;
@@ -676,6 +834,61 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             });
         }
         self.step_jump(window, cx);
+    }
+
+    /// Quanto a data flutuante fica depois da última rolagem.
+    pub const STICKY_DATE: Duration = Duration::from_millis(1200);
+
+    /// A data flutuante a mostrar agora: a da primeira linha na tela, se a
+    /// conversa rolou há pouco e a pílula da própria linha não está à vista
+    /// (ela já mostra a data).
+    fn sticky_date(&self, label: &dyn Fn(&S::Message) -> SharedString) -> Option<SharedString> {
+        if self
+            .scrolled_at
+            .is_none_or(|at| at.elapsed() >= Self::STICKY_DATE)
+        {
+            return None;
+        }
+        let (first, _) = self.on_screen_rows()?;
+        let message = self.messages.get(first)?;
+        let text = label(message);
+        let previous = match first.checked_sub(1) {
+            Some(p) => self.messages.get(p),
+            None => self.before.as_ref(),
+        };
+        let starts_day = previous.is_none_or(|p| label(p) != text);
+        // O começo do dia com a linha descendo da borda: a pílula dela está
+        // à vista.
+        if starts_day
+            && self
+                .row_position(first)
+                .is_some_and(|(top, _)| top > px(-24.))
+        {
+            return None;
+        }
+        Some(text)
+    }
+
+    /// A primeira e a última linha com alguma parte na área visível.
+    fn on_screen_rows(&self) -> Option<(usize, usize)> {
+        let len = self.messages.len();
+        if len == 0 {
+            return None;
+        }
+        let first = self.list.logical_scroll_top().item_ix.min(len - 1);
+        let bottom =
+            -self.list.scroll_px_offset_for_scrollbar().y + self.list.viewport_bounds().size.height;
+        let mut last = first;
+        // Uma linha ainda sem medida tem altura zero: não está na tela.
+        while last + 1 < len
+            && let (Some(top), Some(end)) =
+                (self.list.item_top(last + 1), self.list.item_top(last + 2))
+            && top < bottom
+            && end > top
+        {
+            last += 1;
+        }
+        Some((first, last))
     }
 
     /// Onde a linha `ix` está em relação ao alto da área visível e a altura
@@ -758,7 +971,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                         self.scroll.set_at_bottom(false);
                         self.list.scroll_to(ListOffset {
                             item_ix: if above {
-                                ix + 1
+                                (ix + Self::NEAR_ROWS).min(self.messages.len().saturating_sub(1))
                             } else {
                                 ix.saturating_sub(Self::NEAR_ROWS)
                             },
@@ -787,8 +1000,10 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                 let distance = self
                     .center_delta(ix)
                     .map_or(distance, |remaining| applied + remaining);
-                let t = (start.elapsed().as_secs_f32() / Self::JUMP_DURATION.as_secs_f32())
-                    .clamp(0., 1.);
+                let view = self.list.viewport_bounds().size.height;
+                let t = (start.elapsed().as_secs_f32()
+                    / Self::jump_duration(distance, view).as_secs_f32())
+                .clamp(0., 1.);
                 let goal = distance * crate::style::ease(t);
                 crate::scroll_area::scroll_list_by(&self.list, goal - applied);
                 if t >= 1. {
@@ -830,6 +1045,11 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             label: label.into(),
             jump_label: jump_label.into(),
             render: Rc::new(render),
+            overlay: None,
+            inactive: false,
+            paused: false,
+            empty: None,
+            sticky_date: None,
         }
     }
 
@@ -840,11 +1060,14 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                 .highlight
                 .as_ref()
                 .is_some_and(|key| *key == S::key(&message)),
-            previous: ix
-                .checked_sub(1)
-                .and_then(|p| self.messages.get(p))
-                .cloned(),
-            next: self.messages.get(ix + 1).cloned(),
+            previous: match ix.checked_sub(1) {
+                Some(p) => self.messages.get(p).cloned(),
+                None => self.before.clone(),
+            },
+            next: match self.messages.get(ix + 1) {
+                Some(next) => Some(next.clone()),
+                None => self.after.clone(),
+            },
             first_in_conversation: ix == 0 && self.at_start,
             message,
         })
@@ -864,12 +1087,70 @@ pub struct ChatHistoryView<S: ChatHistorySource> {
     label: SharedString,
     jump_label: SharedString,
     render: RenderMessage<S::Message>,
+    overlay: Option<AnyElement>,
+    inactive: bool,
+    paused: bool,
+    empty: Option<AnyElement>,
+    sticky_date: Option<Rc<StickyLabel<S::Message>>>,
+}
+
+type StickyLabel<M> = dyn Fn(&M) -> SharedString;
+
+impl<S: ChatHistorySource> ChatHistoryView<S> {
+    /// [`ChatConversation::overlay`]: a camada por cima da conversa (a
+    /// resposta levantada, [`crate::chat::ChatReplyPreview`]).
+    pub fn overlay(mut self, overlay: impl IntoElement) -> Self {
+        self.overlay = Some(overlay.into_any_element());
+        self
+    }
+
+    /// [`ChatConversation::inactive`]: a conversa por trás da resposta
+    /// levantada (sem foco nem leitores de tela).
+    pub fn inactive(mut self, inactive: bool) -> Self {
+        self.inactive = inactive;
+        self
+    }
+
+    /// [`ChatScroll::paused`]: a rolagem não segue o fim (`paused:
+    /// replyFocus !== null` da demonstração do coss).
+    pub fn paused(mut self, paused: bool) -> Self {
+        self.paused = paused;
+        self
+    }
+
+    /// A data flutuante no alto da conversa enquanto ela rola (a do dia da
+    /// primeira mensagem na tela, numa [`crate::chat::ChatDatePill`]), como
+    /// o WhatsApp. `label` dá o texto do dia de uma mensagem (o mesmo da
+    /// pílula da linha); mensagens com o mesmo texto são do mesmo dia.
+    pub fn sticky_date(mut self, label: impl Fn(&S::Message) -> SharedString + 'static) -> Self {
+        self.sticky_date = Some(Rc::new(label));
+        self
+    }
+
+    /// O que mostrar numa conversa sem nenhuma mensagem (o
+    /// [`crate::chat::ChatEmptyState`]), depois de a busca terminar.
+    pub fn empty(mut self, empty: impl IntoElement) -> Self {
+        self.empty = Some(empty.into_any_element());
+        self
+    }
 }
 
 impl<S: ChatHistorySource> RenderOnce for ChatHistoryView<S> {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.entity
+            .update(cx, |history, cx| history.apply_arrived(cx));
         let history = self.entity.read(cx);
-        let scroll = history.scroll.clone();
+        let scroll = history.scroll.clone().paused(self.paused);
+        let empty = (history.messages.is_empty() && history.loading.is_none())
+            .then_some(self.empty)
+            .flatten();
+        let overlay = self.overlay;
+        let inactive = self.inactive;
+        let sticky = self
+            .sticky_date
+            .as_ref()
+            .and_then(|label| history.sticky_date(label.as_ref()));
+        let sticky_probe = self.id.clone();
         let loading = history.loading;
         let images = history.images.clone();
         let entity = self.entity.clone();
@@ -930,14 +1211,55 @@ impl<S: ChatHistorySource> RenderOnce for ChatHistoryView<S> {
                         }));
                         let row = history.row(ix);
                         match row {
-                            Some(row) => render(row, window, cx),
+                            // O destaque de uma citação fica o tempo da
+                            // lista (o ChatMessage lê de um contexto).
+                            Some(row) => crate::context::Provider::new(
+                                crate::chat::HighlightHold(ChatHistory::<S>::HIGHLIGHT),
+                                render(row, window, cx),
+                            )
+                            .into_any_element(),
                             None => div().into_any_element(),
                         }
                     })
                     .on_jump_to_latest(move |_, cx| {
                         jump.update(cx, |history, cx| history.scroll_to_latest(cx));
-                    }),
+                    })
+                    .inactive(inactive)
+                    .when_some(overlay, |this, overlay| this.overlay(overlay)),
             )
+            .when_some(sticky, |this, label| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top(px(8.))
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .relative()
+                                .child(crate::chat::ChatDatePill::new(label))
+                                .children(crate::probe::here(
+                                    || crate::probe::key(&sticky_probe, "sticky-date"),
+                                    "sticky-date",
+                                    crate::probe::square(),
+                                    None,
+                                )),
+                        ),
+                )
+            })
+            .when_some(empty, |this, empty| {
+                this.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(empty),
+                )
+            })
             .when(
                 matches!(loading, Some(Load::Older) | Some(Load::Window)),
                 |this| this.child(spinner(true)),

@@ -40,7 +40,9 @@ $scenarios = @(
     # Foto e vídeo não baixados, a foto, o vídeo e o mapa: cada gesto avisa o app.
     @{ Name = 'media-photo'; Page = 'Chat Media'; Anchor = 'Photo'; Theme = 'dark'; Coverage = 'Chat Media'; Script = 'wait 1000; click-part kind:download:last; click-part kind:media:0' },
     @{ Name = 'media-video'; Page = 'Chat Media'; Anchor = 'Video'; Theme = 'dark'; Coverage = 'Chat Media'; Script = 'wait 1000; click-part kind:download:last; click-part kind:media:0' },
-    @{ Name = 'media-more'; Page = 'Chat Media'; Anchor = 'Location'; Theme = 'dark'; Coverage = 'Chat Media'; Script = 'wait 1000; click-part kind:media:last' }
+    @{ Name = 'media-more'; Page = 'Chat Media'; Anchor = 'Location'; Theme = 'dark'; Coverage = 'Chat Media'; Script = 'wait 1000; click-part kind:media:last' },
+    # Responder na página da extensão (a mesma conversa da Chat History).
+    @{ Name = 'chat-reply'; Page = 'Chat Reply'; Theme = 'dark'; Script = 'wait 2500; suite reply' }
 )
 # A suíte de referência da conversa, um roteiro por janela, com a página
 # rolada para a conversa caber inteira na janela.
@@ -50,7 +52,11 @@ if ($suite.Count -eq 0) { throw 'a suíte de referência veio vazia' }
 foreach ($name in $suite) {
     $scenarios += @{ Name = "history-$name"; Page = 'Chat History'; Theme = 'dark'; Coverage = 'Chat History'; Script = "wait 2500; wheel 700 200 -300; wait 600; suite $name" }
 }
-if ($Only) { $scenarios = @($scenarios | Where-Object { $_.Name -like $Only }) }
+if ($Only) {
+    $scenarios = @($scenarios | Where-Object { $_.Name -like $Only })
+    # Um filtro que não acha nada não pode passar sem rodar nada.
+    if ($scenarios.Count -eq 0) { Write-Output "FALHA nenhum roteiro com o nome '$Only'"; exit 1 }
+}
 
 $failures = 0
 $drawn = @{}
@@ -84,6 +90,8 @@ foreach ($s in $scenarios) {
         $bad += 'FALHOU nenhuma parte medida (COSS_DOCS_PROBE ou anexos fora da página)'
     }
     $skipped = @($out | Where-Object { $_ -match 'script: pulado' })
+    # A página de referência tem tudo o que a suíte exercita: pular é falha.
+    if ($skipped.Count) { $bad += 'FALHOU pulado: a página não tem o que ele exercita' }
     if ($bad.Count -eq 0) {
         $note = if ($skipped.Count) { ' (pulado: a página não tem o que ele exercita)' } elseif ($measured.Count) { " ($($measured -join ', ') partes)" } else { '' }
         Write-Output ("ok    {0}{1}" -f $s.Name, $note)

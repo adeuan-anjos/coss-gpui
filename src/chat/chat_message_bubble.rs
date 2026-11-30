@@ -32,6 +32,16 @@ use super::{ChatSide, keyframes, motion_ease_out};
 
 /// Duração do destaque (`duration: 0.42`).
 pub const HIGHLIGHT_DURATION: Duration = Duration::from_millis(420);
+/// Extensão: a duração do destaque que fica, fornecida pela lista em volta
+/// ([`crate::ChatHistory`] põe cada linha dentro de um
+/// [`crate::context::Provider`] com ela); um [`super::ChatMessage`] dentro
+/// dela usa essa duração sem o aplicativo precisar pedir.
+pub(crate) struct HighlightHold(pub Duration);
+
+/// Extensão ([`ChatMessageBubble::highlight_hold`]): entrada e saída do anel
+/// que fica.
+pub const HIGHLIGHT_FADE_IN: Duration = Duration::from_millis(200);
+pub const HIGHLIGHT_FADE_OUT: Duration = Duration::from_millis(500);
 
 /// ChatMessageBubble (`data-slot="chat-message-bubble"`).
 #[derive(IntoElement)]
@@ -40,6 +50,7 @@ pub struct ChatMessageBubble {
     side: ChatSide,
     first_in_group: bool,
     highlighted: bool,
+    highlight_hold: Option<Duration>,
     children: Vec<AnyElement>,
     style: StyleRefinement,
 }
@@ -51,6 +62,7 @@ impl ChatMessageBubble {
             side,
             first_in_group: true,
             highlighted: false,
+            highlight_hold: None,
             children: Vec::new(),
             style: StyleRefinement::default(),
         }
@@ -65,6 +77,14 @@ impl ChatMessageBubble {
     /// `highlighted`: chama a atenção para a mensagem citada.
     pub fn highlighted(mut self, highlighted: bool) -> Self {
         self.highlighted = highlighted;
+        self
+    }
+
+    /// Extensão do coss-gpui: o anel do destaque aparece, **fica** e some em
+    /// `duration` (em vez do pulso de 420 ms do coss), para quem vem de uma
+    /// citação ter tempo de achar a mensagem ([`crate::ChatHistory`]).
+    pub fn highlight_hold(mut self, duration: Option<Duration>) -> Self {
+        self.highlight_hold = duration;
         self
     }
 }
@@ -85,9 +105,13 @@ impl Styled for ChatMessageBubble {
 /// que aparece e some em [`HIGHLIGHT_DURATION`]. Com movimento reduzido, o
 /// anel fica parado enquanto durar o destaque (a animação de uma vez iria
 /// direto ao quadro final, sem anel, e a mensagem citada não se destacaria).
+///
+/// `hold` (extensão): em vez do pulso, entra em [`HIGHLIGHT_FADE_IN`], fica
+/// e sai em [`HIGHLIGHT_FADE_OUT`] no fim de `hold`.
 pub(crate) fn highlight_ring(
     id: ElementId,
     corners: crate::kit::Corners<crate::kit::Pixels>,
+    hold: Option<Duration>,
     cx: &App,
 ) -> AnyElement {
     let theme = cx.theme();
@@ -114,6 +138,26 @@ pub(crate) fn highlight_ring(
         .rounded_br(corners.bottom_right);
     if cx.reduce_motion() {
         return layer.shadow(ring(1.)).into_any_element();
+    }
+    if let Some(hold) = hold {
+        let total = hold.as_secs_f32().max(0.001);
+        let fade_in = (HIGHLIGHT_FADE_IN.as_secs_f32() / total).min(0.4);
+        let fade_out = 1. - (HIGHLIGHT_FADE_OUT.as_secs_f32() / total).min(0.4);
+        return layer
+            .with_animation(
+                (id, "highlight-hold"),
+                Animation::new(hold),
+                move |this, t| {
+                    let opacity = keyframes(
+                        t,
+                        &[0., 1., 1., 0.],
+                        &[0., fade_in, fade_out, 1.],
+                        motion_ease_out,
+                    );
+                    this.shadow(ring(opacity))
+                },
+            )
+            .into_any_element();
     }
     layer
         .with_animation(
@@ -144,7 +188,7 @@ impl RenderOnce for ChatMessageBubble {
         bubble
             .children(self.children)
             .when(self.highlighted, |this| {
-                this.child(highlight_ring(self.id, corners, cx))
+                this.child(highlight_ring(self.id, corners, self.highlight_hold, cx))
             })
     }
 }

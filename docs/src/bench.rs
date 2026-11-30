@@ -403,7 +403,7 @@ impl Render for Bench {
                         "bench-chat",
                         "Bench conversation",
                         "Jump to latest",
-                        move |row, window, cx| mock_chat::render_row(&rows, row, window, cx),
+                        move |row, window, cx| mock_chat::render_row(&rows, None, row, window, cx),
                     )),
             )
             .child(

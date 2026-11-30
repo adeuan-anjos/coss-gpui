@@ -575,12 +575,18 @@ impl RenderOnce for ChatVideo {
         let mut overlay = Vec::new();
         match download_overlay(&self.id, &self.download, self.on_download) {
             Some(download) => overlay.push(download),
-            None => overlay.push(center_button(
-                (self.id.clone(), "play").into(),
-                IconName::Play,
-                self.label.clone(),
-                self.on_play.clone().filter(|_| ready),
-            )),
+            // Sem `on_play`, nada de botão de tocar: um botão que não faz nada
+            // é defeito (o selo com o ícone de vídeo e a duração continua).
+            None => {
+                if let Some(on_play) = self.on_play.clone().filter(|_| ready) {
+                    overlay.push(center_button(
+                        (self.id.clone(), "play").into(),
+                        IconName::Play,
+                        self.label.clone(),
+                        Some(on_play),
+                    ))
+                }
+            }
         }
         overlay.push(
             div()
@@ -1441,6 +1447,16 @@ impl RenderOnce for ChatDocument {
             }
             .render(window, cx)
         });
+        // Documento de páginas (PDF, DOCX, PPTX) sem a primeira página: a
+        // regra 8 dos contratos reprova (o cartão de embarque passou assim).
+        let missing_preview = (self.pages.is_some() && preview.is_none()).then(|| {
+            crate::probe::here(
+                || crate::probe::key(&self.id, "no-preview"),
+                "no-preview",
+                crate::probe::square(),
+                None,
+            )
+        });
         let corners = lead_corners(preview.is_none());
         let tile = Badge::new((self.id.clone(), "kind"))
             .variant(document_tone(&self.kind))
@@ -1543,8 +1559,10 @@ impl RenderOnce for ChatDocument {
             .w(px(CARD_WIDTH))
             // Encolhe até o balão (`max-w-[83%]`) numa coluna estreita.
             .max_w_full()
+            .relative()
             .children(preview)
             .child(row)
+            .children(missing_preview.flatten())
     }
 }
 

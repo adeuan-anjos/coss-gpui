@@ -368,8 +368,13 @@ impl ChatScroll {
                 window.request_animation_frame();
                 return;
             }
-            // Mensagem nova seguindo o fim: já monta este quadro no fim.
-            if !state.paused && !state.detached && (state.pin_next || (state.at_bottom && grew)) {
+            // Mensagem nova seguindo o fim: já monta este quadro no fim. Com o
+            // polegar da barra na mão do leitor, a posição é dele.
+            if !state.paused
+                && !state.detached
+                && !list.is_scrollbar_dragging()
+                && (state.pin_next || (state.at_bottom && grew))
+            {
                 state.pin_next = false;
                 list.scroll_to_end();
                 state.expected = None;
@@ -406,7 +411,13 @@ impl ChatScroll {
             state.expected = Some(offset);
         }
         let mut reach_end = None;
-        let reader = state.expected.is_some_and(|expected| expected != offset);
+        // O polegar da barra arrastado também é o leitor rolando (e nada o
+        // puxa de volta ao fim enquanto ele segura).
+        let dragging = state
+            .list
+            .as_ref()
+            .is_some_and(|list| list.is_scrollbar_dragging());
+        let reader = dragging || state.expected.is_some_and(|expected| expected != offset);
         if reader {
             // O leitor rolou.
             state.at_bottom = distance < px(AT_BOTTOM) && !state.detached;
@@ -437,7 +448,11 @@ impl ChatScroll {
         };
         state.last_max = Some(max);
         state.last_distance = Some(distance);
-        if state.at_bottom && (resized || state.expected.is_none()) && distance > px(0.5) {
+        if !dragging
+            && state.at_bottom
+            && (resized || state.expected.is_none())
+            && distance > px(0.5)
+        {
             state.pin_to_end();
             state.expected = Some(max);
             window.request_animation_frame();

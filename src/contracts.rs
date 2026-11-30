@@ -28,6 +28,10 @@
 //!    componente não desenha (a barra de ações de uma mensagem com
 //!    `bubble(false)`, que no coss não tem barra) é um defeito: o componente
 //!    marca a parte `dropped` e a regra reprova.
+//! 8. **Documento de páginas com prévia.** Um documento com número de
+//!    páginas (PDF, DOCX, PPTX) mostra a primeira página, como o WhatsApp; o
+//!    `ChatDocument` sem ela marca `no-preview` e a regra reprova (o "Cartão
+//!    de embarque.pdf" passou sem prévia).
 
 use crate::kit::{Bounds, Pixels};
 use crate::probe::Part;
@@ -285,6 +289,13 @@ pub fn check(parts: &[Part]) -> Vec<String> {
             }
         }
     }
+    // 8. Documento de páginas sem a primeira página.
+    for part in parts.iter().filter(|p| p.kind == "no-preview") {
+        problems.push(format!(
+            "{}: documento com páginas sem a prévia da primeira página",
+            owner(part)
+        ));
+    }
     // 5. Mesma caixa para o botão em todos os estados.
     let actions: Vec<&Part> = parts.iter().filter(|p| p.kind == "action").collect();
     if let Some(first) = actions.first() {
@@ -460,6 +471,25 @@ mod tests {
         let problems = check(&parts);
         assert!(
             problems.iter().any(|p| p.contains("não desenhada")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_paged_document_without_preview_fails() {
+        let mut parts = file_message("doc", 0.);
+        parts.push(part(
+            "doc/no-preview",
+            "no-preview",
+            0.,
+            0.,
+            10.,
+            10.,
+            [0.; 4],
+        ));
+        let problems = check(&parts);
+        assert!(
+            problems.iter().any(|p| p.contains("sem a prévia")),
             "{problems:?}"
         );
     }

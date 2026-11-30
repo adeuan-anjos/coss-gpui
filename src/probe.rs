@@ -59,6 +59,9 @@ pub fn parts() -> Vec<Part> {
 pub fn clear() {
     PARTS.with(|parts| parts.borrow_mut().clear());
     CLIPS.with(|clips| clips.borrow_mut().clear());
+    // A marca de gesto também é do quadro: uma parte que perdeu o tratador
+    // (o documento baixando) não fica interativa por ter sido antes.
+    INTERACTIVE.with(|set| set.borrow_mut().clear());
 }
 
 /// A área da parte que está à vista no último quadro: a caixa recortada
@@ -191,4 +194,37 @@ pub fn note(_what: &str) {
 /// Quantos avisos ([`note`]) já houve.
 pub fn notes() -> u64 {
     NOTES.with(Cell::get)
+}
+
+/// Mede uma parte desenhada direto na pintura (a barra de rolagem, que não é
+/// um elemento com filhos): o mesmo que [`here`]/[`here_interactive`], com a
+/// caixa já em coordenadas da janela.
+pub fn record(
+    key: String,
+    kind: &'static str,
+    bounds: Bounds<Pixels>,
+    value: Option<f32>,
+    interactive: bool,
+    window: &crate::kit::Window,
+) {
+    if !enabled() {
+        return;
+    }
+    if interactive {
+        INTERACTIVE.with(|set| set.borrow_mut().insert(key.clone()));
+    }
+    let clip = window.content_mask().bounds.intersect(&bounds);
+    CLIPS.with(|clips| clips.borrow_mut().insert(key.clone(), clip));
+    PARTS.with(|parts| {
+        parts.borrow_mut().insert(
+            key.clone(),
+            Part {
+                key,
+                kind,
+                bounds,
+                corners: square(),
+                value,
+            },
+        )
+    });
 }

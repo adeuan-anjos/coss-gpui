@@ -52,6 +52,7 @@ pub use chat_members::{ChatMemberEntry, ChatMemberList, ChatMemberSection};
 pub use chat_message::{ATTACHMENT_INSET, AttachmentInset, ChatMessage};
 pub use chat_message_actions::ChatMessageActionToolbar;
 pub use chat_message_bubble::ChatMessageBubble;
+pub(crate) use chat_message_bubble::HighlightHold;
 pub use chat_message_info::{ChatMessageInfo, ChatMessageInfoGroup};
 pub use chat_message_layout::{
     ChatAlign, ChatMessageAvatar, ChatMessageContent, ChatMessageFooter, ChatMessageHeader,

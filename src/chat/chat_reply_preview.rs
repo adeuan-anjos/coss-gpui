@@ -126,6 +126,7 @@ pub struct ChatReplyPreview {
     source_connected: bool,
     on_cancel: Option<Handler>,
     on_exit_complete: Option<Handler>,
+    surface: Option<crate::kit::Hsla>,
 }
 
 impl ChatReplyPreview {
@@ -152,7 +153,17 @@ impl ChatReplyPreview {
             source_connected: true,
             on_cancel: None,
             on_exit_complete: None,
+            surface: None,
         }
+    }
+
+    /// Extensão do coss-gpui: a cor da superfície em que a conversa está (o
+    /// coss usa `popover`, a cor da janela do chat dele). Num app em que a
+    /// conversa fica sobre `background`, o fundo atrás da mensagem levantada
+    /// ficava num bloco mais claro.
+    pub fn surface(mut self, surface: crate::kit::Hsla) -> Self {
+        self.surface = Some(surface);
+        self
     }
 
     /// `avatar` (só nas recebidas).
@@ -213,6 +224,8 @@ fn progress(start: Option<Instant>, now: Instant, duration: f32) -> f32 {
 impl RenderOnce for ChatReplyPreview {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
+        // `popover` do coss, ou a superfície de quem usa (extensão).
+        let surface = self.surface.unwrap_or(theme.popover);
         let own = self.side.is_outgoing();
         let first = self.target.first_in_group;
         let reduce = cx.reduce_motion();
@@ -308,7 +321,7 @@ impl RenderOnce for ChatReplyPreview {
             .absolute()
             .inset_0()
             .opacity(overlay_opacity)
-            .bg(with_alpha(theme.popover, 0.32))
+            .bg(with_alpha(surface, 0.32))
             .backdrop_blur(px(8.)) // backdrop-blur-sm
             .occlude()
             .on_mouse_down(MouseButton::Left, prevent)
@@ -324,8 +337,8 @@ impl RenderOnce for ChatReplyPreview {
                     .h(px(24.))
                     .bg(linear_gradient(
                         180.,
-                        linear_color_stop(theme.popover, 0.),
-                        linear_color_stop(with_alpha(theme.popover, 0.), 1.),
+                        linear_color_stop(surface, 0.),
+                        linear_color_stop(with_alpha(surface, 0.), 1.),
                     )),
             );
 
@@ -358,7 +371,7 @@ impl RenderOnce for ChatReplyPreview {
             .when(!own, |this| this.right(px(-10.)))
             .flex()
             .rounded_full()
-            .bg(theme.popover)
+            .bg(surface)
             .opacity(cancel_opacity)
             // : na captura, antes de o botão
             // pegar o foco do compositor.
@@ -372,11 +385,25 @@ impl RenderOnce for ChatReplyPreview {
                         .radius(999.)
                         .accessibility_label(self.cancel_label.clone())
                         .icon(IconName::X)
-                        .when_some(cancel, |this, cancel| {
+                        .when_some(cancel.clone(), |this, cancel| {
                             this.on_click(move |_: &ClickEvent, window, cx| cancel(window, cx))
                         }),
                 )
                 .content(self.cancel_label.clone()),
+            )
+            // Medidas para os roteiros (`coss_gpui::probe`): cancelar.
+            .children(
+                cancel
+                    .is_some()
+                    .then(|| {
+                        crate::probe::here_interactive(
+                            || crate::probe::key(&self.id, "reply-cancel"),
+                            "reply-cancel",
+                            crate::probe::square(),
+                            None,
+                        )
+                    })
+                    .flatten(),
             );
 
         let corner = if first { 6. } else { 16. };
@@ -387,7 +414,7 @@ impl RenderOnce for ChatReplyPreview {
             .rounded(px(16.))
             .when(own, |this| this.rounded_tr(px(corner))) // rounded-se-md
             .when(!own, |this| this.rounded_tl(px(corner))) // rounded-ss-md
-            .bg(theme.popover)
+            .bg(surface)
             .child(
                 ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
                     .first_in_group(first)
@@ -440,10 +467,10 @@ impl RenderOnce for ChatReplyPreview {
             // gpui: from-[calc(100%-4rem)]: os 4rem (64 px) de cima são o degradê
             .child(div().h(px(64.)).flex_shrink_0().bg(linear_gradient(
                 0.,
-                linear_color_stop(theme.popover, 0.),
-                linear_color_stop(with_alpha(theme.popover, 0.), 1.),
+                linear_color_stop(surface, 0.),
+                linear_color_stop(with_alpha(surface, 0.), 1.),
             )))
-            .child(div().flex_1().bg(theme.popover));
+            .child(div().flex_1().bg(surface));
 
         let focus = div()
             .relative()
@@ -451,6 +478,14 @@ impl RenderOnce for ChatReplyPreview {
             .mt_auto()
             .flex_shrink_0()
             .child(anchor.measure())
+            // A resposta levantada medida (`reply-preview`; valor 1 enquanto
+            // `present`, 0 saindo).
+            .children(crate::probe::here(
+                || crate::probe::key(&self.id, "reply-preview"),
+                "reply-preview",
+                crate::probe::square(),
+                Some(if self.present { 1. } else { 0. }),
+            ))
             .child(fade_backdrop)
             .child(message);
 
@@ -459,7 +494,7 @@ impl RenderOnce for ChatReplyPreview {
                 ScrollArea::new((self.id.clone(), "scroll"))
                     .fill(true)
                     .vertical(true)
-                    .surface(theme.popover)
+                    .surface(surface)
                     .size_full()
                     // O conteúdo da área já é `flex min-h-full flex-col` (`fill`);
                     // esta coluna cresce até ele para o `mt-auto` descer.

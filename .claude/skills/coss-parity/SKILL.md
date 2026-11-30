@@ -507,4 +507,35 @@ caso):
    como `the_glide_check_tells_animation_from_jumps`), depois desfaça.
 6. **Auditoria Neon + Astra** (`consultar-modelos`, `--task adversaria`) ao
    terminar uma extensão ou integração, antes de entregar; cada achado
-   conferido no código; o que virar regra genérica entra no portão.
+   conferido no código; o que virar regra genérica entra no portão. Sem
+   cota de um deles, outro modelo de outra família como segunda revisão
+   (`--task pesquisa-codigo -m sol-xhigh`), dito ao usuário.
+
+Em 30/11/2026, de novo: a barra de rolagem quebrada ao arrastar (desde a
+v0.3.1, quando a conversa passou a carregar páginas), responder sem botão no
+app, PDF sem prévia, citação rápida demais e destaque curto. O portão não via
+porque nenhum roteiro arrastava a barra, rolava rápido ou respondia, só
+conferia o fim de cada movimento, e o que o app não desenhava não entrava na
+cobertura. Regras novas:
+
+7. **Interação de verdade, quadro a quadro.** Arrastar a barra de toda lista
+   rolável até o alto, o meio e o fim com o botão apertado (`drag-thumb`:
+   o polegar fica a 4 px do ponteiro em todo quadro e chega à ponta), rolar
+   rápido (`fling`: sem salto nem recuo) e conferir que soltar não mexe na
+   tela. Mudança no que entra ou sai de uma lista (páginas, corte) passa por
+   esses roteiros.
+8. **Tempo para a pessoa acompanhar.** Animação que leva a algum lugar tem
+   duração mínima no trecho animado (`click-glide … MIN`) e destaque tem
+   tempo mínimo e máximo à vista (`dwell`). Nada de "rápido demais" passar
+   porque chegou ao lugar certo.
+9. **Toda peça portada que o app precisa tem roteiro na suíte.** Responder,
+   menu, barra, data: a suíte exercita cada uma como obrigatória; o app que
+   não a tem reprova. Roteiro pulado só com o motivo anunciado
+   (`$pending` do `frontend-gate.ps1`, impresso como PENDENTE).
+10. **Dados de exemplo completos.** Cada estado que o componente tem aparece
+    nos dados de exemplo (foto por baixar, documento com prévia, mensagem
+    enviada com cada estado de entrega) e um contrato cobra o que deve vir
+    junto (regra 8: documento com páginas tem prévia).
+11. **O binário do portão é o compilado agora.** `cargo clippy` e `cargo
+    test` não recompilam o executável da documentação: rode `cargo build -p
+    coss-gpui-docs` (e `cargo build` no app) antes de cada portão.

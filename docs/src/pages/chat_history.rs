@@ -82,7 +82,7 @@ pub fn history_tile(window: &mut Window, cx: &mut App) -> AnyElement {
                     "chat-feature-history",
                     "Long conversation",
                     "Jump to latest",
-                    move |row, window, cx| mock_chat::render_row(&rows, row, window, cx),
+                    move |row, window, cx| mock_chat::render_row(&rows, None, row, window, cx),
                 )),
         )
         .into_any_element()
@@ -134,13 +134,13 @@ pub const BLOCKS: &[Block] = &[
                         )
                         .child(status),
                 )
-                .child(div().h(px(560.)).w_full().flex().flex_col().child(
-                    ChatHistory::conversation(
-                        &history,
+                .child(div().h(px(640.)).w_full().flex().flex_col().child(
+                    mock_chat::conversation_with_reply(
                         "chat-history-conversation",
+                        &rows,
                         "Conversation with Maya, Jordan and Alex",
-                        "Jump to latest",
-                        move |row, window, cx| mock_chat::render_row(&rows, row, window, cx),
+                        window,
+                        cx,
                     ),
                 ))
                 .into_any_element()
@@ -155,9 +155,12 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "Only the rows within 1000 px of the visible area are built and measured; the others keep their measured height.",
         "Scrolling to within 25 rows of the top of the window loads the previous page (50 messages). The page is inserted before the first visible row and the list keeps its anchor by index, so nothing on screen moves.",
-        "`jump_to` scrolls smoothly to the quoted message and centers it, like the coss chat demo's `scrollIntoView({ block: \"center\", behavior: \"smooth\" })`, and highlights it for 420 ms when it arrives (with reduced motion, it jumps and the ring stays still). From far away the list jumps next to it and animates the last stretch. The latest request wins: a page or quote fetch in flight is cancelled. A message that is not loaded is fetched with a window around it (`around`), so jumping 50,000 messages back costs one page, not a thousand. While that window does not reach the end of the conversation, new messages are counted instead of shown, the jump-to-latest button stays visible, scrolling down loads the next pages, and the button reloads the end.",
+        "`jump_to` scrolls smoothly to the quoted message and centers it, like the coss chat demo's `scrollIntoView({ block: \"center\", behavior: \"smooth\" })`, but slower so the reader can follow: 450 ms plus 150 ms per screen of distance, up to 900 ms. When it arrives the message is highlighted for 2 s (the ring fades in over 200 ms, stays and fades out over the last 500 ms; coss pulses it for 420 ms). With reduced motion it jumps and the ring stays still. From far away the list jumps next to it and animates the last stretch. The latest request wins: a page or quote fetch in flight is cancelled. A message that is not loaded is fetched with a window around it (`around`), so jumping 50,000 messages back costs one page, not a thousand. While that window does not reach the end of the conversation, new messages are counted instead of shown, the jump-to-latest button stays visible, scrolling down loads the next pages, and the button reloads the end.",
         "The window holds at most 1500 messages; past that, the ones on the far side of the screen are dropped and fetched again if the reader goes back. A message pushed while a new window is loading waits for it.",
-        "Each row of the demo has the action toolbar (shown on hover, with the reaction picker) and the reaction chips, as in the coss chat demo. Apps that use ChatHistory run the same reference behavior suite as this page (`coss_gpui::script::CONVERSATION_SUITE`): hover, react, quote, voice, files, older pages and jump to latest.",
+        "Each row of the demo has the action toolbar (shown on hover: the reaction picker, reply and the More menu with Copy text and Delete for me) and the reaction chips, as in the coss chat demo. Replying lifts the message above the composer (Chat Reply page); sending appends it, quoting the lifted one. Apps that use ChatHistory run the same reference behavior suite as this page (`coss_gpui::script::CONVERSATION_SUITE`): hover, react, quote, reply, menu, voice, files, dragging the scrollbar thumb to the top, the middle and the end, fast wheel scrolling, older pages and jump to latest.",
+        "Dragging the scrollbar thumb keeps it under the pointer: rows not measured yet are measured when the pointer enters the list (GPUI fork fix 30), and while the thumb is held no page enters or leaves the window (it would change the list height under the pointer). Releasing at the top loads the previous page without moving the screen.",
+        "Each page comes with one more message on each side that is not drawn, so the first and last rows know whether their neighbor is from the same day and sender: a row never changes when the neighboring page arrives.",
+        "While the conversation scrolls, the date of the first visible message floats at the top (`sticky_date`), as in WhatsApp, and fades away 1.2 s after scrolling stops.",
         "Photos, video posters, stickers and maps get their final size from the width and height sent with the message before they load (`media_size`), so a row never changes height when its image arrives. A row whose content changes (an edit, a reaction) goes through `update`, which measures only that row again.",
         "Downloaded photos are decoded off the UI thread at the size they can be shown (the largest media side at the screen scale, plus 25% for the cover crop) instead of their full size: a 4000 × 3000 phone photo takes 2 MB instead of 48. They live in a MediaImageCache with a memory budget (64 MB by default): images not drawn for a while leave memory and the GPU atlas. GPUI's default cache keeps every image, at full size, forever.",
     ]),
@@ -190,6 +193,14 @@ pub const BLOCKS: &[Block] = &[
                 "Media for a ChatMessage, given to ChatMessage::attachment: it fills the bubble with 4 px around and the caption keeps the text padding. MediaDownload shows the download button or the Spinner. See the Chat Media page.",
             ],
             &[
+                "ChatHistoryView: overlay, inactive, paused, empty, sticky_date",
+                "The reply overlay (Chat Reply page), the conversation behind it, the empty state and the floating date.",
+            ],
+            &[
+                "ChatHistory::source()",
+                "The app's source, where a sent message is added before push.",
+            ],
+            &[
                 "ChatConversation::rows, ChatScroll::virtualized",
                 "The virtual conversation on its own, without the paging model.",
             ],
@@ -201,8 +212,10 @@ pub const BLOCKS: &[Block] = &[
     },
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The date pill does not stick to the top while scrolling in the virtual list (`sticky top-4` needs the day's group as one element; in the list each message is its own row). It is drawn inline at the start of each day.",
-        "The scrollbar thumb reflects the measured rows only, as in Zed: it settles as rows are measured.",
+        "The coss `sticky top-4` date pill needs the day's group as one element; in the list each message is its own row. The pill is drawn inline at the start of each day, and `sticky_date` floats the current day while scrolling instead.",
+        "The scrollbar thumb covers the loaded window, not the whole conversation (as in WhatsApp and Telegram): reaching the top loads the previous page.",
+        "Home and End reach the ends of the loaded window, not of the conversation.",
+        "Scrolling does not close an open menu or reaction picker (`use-chat-popup-dismissal.ts` is not ported).",
         "Keyboard scrolling in the virtual list moves without the 150 ms keyboard animation.",
     ]),
 ];

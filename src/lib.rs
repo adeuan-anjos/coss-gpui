@@ -13,6 +13,7 @@ pub mod card;
 pub mod chat;
 pub mod chat_history;
 pub mod chat_media;
+pub mod chat_reply;
 pub mod clock;
 pub mod collapsible;
 pub mod composer;
@@ -73,6 +74,7 @@ pub use chat_media::{
     MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS, document_tone, format_duration,
     media_size, next_voice_speed,
 };
+pub use chat_reply::ChatReplyState;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
 pub use composer::{
     ActionAlign, Composer, ComposerActionGroup, ComposerActions, ComposerChangeReason,

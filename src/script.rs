@@ -51,6 +51,12 @@
 //!   efeito`. Um botão que não faz nada é um defeito;
 //! - `drag-part SEL FX1 FX2`: arrasta na altura do meio da parte;
 //! - `wheel-part SEL DY [N]`: N giros de DY px da roda sobre a parte;
+//! - `drag-thumb SEL F [MS]`: arrasta o polegar da barra vertical de dentro
+//!   da parte SEL, um movimento por quadro, até a fração F da trilha (0: o
+//!   alto; 1: o fim), segura MS ms (padrão 800) e solta; reprova o polegar
+//!   que sai de baixo do ponteiro (mais de 4 px), recua ou não chega à ponta;
+//! - `fling SEL DY [N]`: N giros rápidos (padrão 30) de DY px sobre a parte;
+//!   reprova a rolagem que volta contra o giro ou salta (página que entra);
 //! - `expect SEL OP [VALOR]`: confere o estado da parte; OP é `==`, `>`, `<`,
 //!   `~` (a 0,06), `present` ou `absent`;
 //! - `expect-any TIPO OP [VALOR]`: alguma parte desse tipo satisfaz (com
@@ -58,7 +64,9 @@
 //! - `mark TIPO` e `expect-count TIPO +N|-N|==N|>N|<N`: quantas partes do
 //!   tipo (+N/-N em relação ao `mark`); `expect-sum` faz o mesmo com a soma
 //!   dos valores (as reações de todos os chips);
-//! - `glide SEL MS`: segue o valor da parte (ou a altura dela, sem valor) a
+//! - `dwell SEL MIN [MAX]`: quanto tempo a parte fica com valor 1 (o
+//!   destaque da citação); reprova abaixo de MIN ms ou acima de MAX;
+//! - `glide SEL MS [MIN]`: segue o valor da parte (ou a altura dela, sem valor) a
 //!   cada quadro, até ela ficar parada por 150 ms depois de se mover (no
 //!   máximo MS ms), e reprova uma rolagem que não anima: o último
 //!   trecho do movimento precisa durar 3 quadros ou mais (um salto de longe
@@ -126,11 +134,12 @@ pub const CONVERSATION_SUITE: &[(&str, &str)] = &[
         "reaction-chip",
         "click-part kind:reaction-chip:last; wait 400; click-part kind:reaction-chip:last; wait 400",
     ),
-    // A citação rola suave até a mensagem citada, centrada, e a destaca
-    // quando chega.
+    // A citação rola suave até a mensagem citada, centrada (a rolagem dura
+    // 400 ms ou mais, para acompanhar), e a destaca quando chega por 1,2 s
+    // ou mais; depois o destaque some.
     (
         "quote",
-        "reveal quote kind:conversation; park; wait 400; expect-any message == 0; click-glide kind:quote:last kind:conversation 1500; centered kind:message:=1 kind:conversation 40; wait 700; expect-any message == 0",
+        "reveal quote kind:conversation; park; wait 400; expect-any message == 0; click-glide kind:quote:last kind:conversation 2500 400; centered kind:message:=1 kind:conversation 40; dwell kind:message:=1 1200 3000; expect-any message == 0",
     ),
     // Áudio: tocar, a onda se preencher, a velocidade 1 → 1,5 → 2 → 1, pausar.
     (
@@ -164,6 +173,33 @@ pub const CONVERSATION_SUITE: &[(&str, &str)] = &[
     (
         "media-open",
         "reveal? gesture:media kind:conversation; click-part gesture:media:last",
+    ),
+    // Responder: o botão da barra levanta a mensagem acima do compositor,
+    // que pega o foco; Enter envia a resposta (uma mensagem a mais, a
+    // levantada some). De novo, e o botão de cancelar desfaz.
+    (
+        "reply",
+        "hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; type Resposta de teste; mark history; key enter; wait 1200; expect-any reply-preview absent; expect-sum history +1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; click-part kind:reply-cancel; wait 800; expect-any reply-preview absent",
+    ),
+    // O menu "mais" da mensagem: abre com os itens; o último (apagar para
+    // mim) tira a mensagem da conversa e fecha o menu.
+    (
+        "menu",
+        "park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:more; wait 500; expect-any menu-item present; mark history; click-part kind:menu-item:last; wait 800; expect-any menu-item absent; expect-sum history -1",
+    ),
+    // A barra de rolagem: o polegar arrastado até o alto, o meio e o fim
+    // fica debaixo do ponteiro a cada quadro e chega às pontas; soltar no
+    // alto busca a página anterior sem mover a tela.
+    (
+        "scrollbar",
+        "drag-thumb kind:conversation 0 1200; wait 1200; drag-thumb kind:conversation 0.5 400; drag-thumb kind:conversation 1 800; wait 600; expect-any jump-latest absent",
+    ),
+    // Rolagem rápida: a roda girando a cada quadro, para cima (as páginas
+    // antigas entram sem a tela voltar; a data do dia flutua no alto e some
+    // quando a rolagem para) e para baixo.
+    (
+        "fling",
+        "fling kind:conversation 150 40; expect-any sticky-date present; wait 1600; expect-any sticky-date absent; fling kind:conversation 400 30; fling kind:conversation -400 30",
     ),
     // Subir na conversa carrega as páginas antigas; o botão de ir ao fim
     // aparece e leva de volta, rolando.
@@ -297,14 +333,23 @@ enum Step {
     HoverPart(String, f32, f32),
     DragPart(String, f32, f32),
     WheelPart(String, f32, u32),
+    /// A área, a fração da trilha aonde levar o polegar e se segura o
+    /// botão parado no fim antes de soltar (ms).
+    DragThumb(String, f32, u64),
+    /// A área, os pixels de cada giro e quantos giros seguidos.
+    Fling(String, f32, u32),
     Expect(String, String, f32),
     ExpectAny(String, String, f32),
     Mark(String),
     /// O tipo, a condição e se conta a soma dos valores (`expect-sum`).
     ExpectCount(String, String, bool),
-    Glide(String, u64),
-    /// Clica na parte e segue outra desde o clique (`click-glide`).
-    ClickGlide(String, String, u64),
+    /// A parte, o prazo e a duração mínima do movimento (ms).
+    Glide(String, u64, u64),
+    /// Clica na parte e segue outra desde o clique (`click-glide`), com a
+    /// duração mínima do movimento.
+    ClickGlide(String, String, u64, u64),
+    /// A parte, o mínimo e o máximo (ms) que ela fica no estado (`dwell`).
+    Dwell(String, u64, u64),
     /// O tipo, a caixa a rolar, quantas vezes e se pula o roteiro sem achar.
     Reveal(String, String, u32, bool),
     Centered(String, String, f32),
@@ -383,6 +428,16 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             "drag-part" if args.len() >= 3 => {
                 steps.push(Step::DragPart(args[0].to_string(), num(1), num(2)))
             }
+            "drag-thumb" if args.len() >= 2 => steps.push(Step::DragThumb(
+                args[0].to_string(),
+                num(1).clamp(0., 1.),
+                opt(2, 800.).max(0.) as u64,
+            )),
+            "fling" if args.len() >= 2 => steps.push(Step::Fling(
+                args[0].to_string(),
+                num(1),
+                opt(2, 30.).max(1.) as u32,
+            )),
             "wheel-part" if args.len() >= 2 => steps.push(Step::WheelPart(
                 args[0].to_string(),
                 num(1),
@@ -413,10 +468,18 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[0].to_string(),
                 args[1].to_string(),
                 num(2).max(0.) as u64,
+                opt(3, 0.).max(0.) as u64,
             )),
-            "glide" if args.len() >= 2 => {
-                steps.push(Step::Glide(args[0].to_string(), num(1).max(0.) as u64))
-            }
+            "glide" if args.len() >= 2 => steps.push(Step::Glide(
+                args[0].to_string(),
+                num(1).max(0.) as u64,
+                opt(2, 0.).max(0.) as u64,
+            )),
+            "dwell" if args.len() >= 2 => steps.push(Step::Dwell(
+                args[0].to_string(),
+                num(1).max(0.) as u64,
+                opt(2, 10_000.).max(0.) as u64,
+            )),
             "reveal" | "reveal?" if args.len() >= 2 => steps.push(Step::Reveal(
                 args[0].to_string(),
                 args[1].to_string(),
@@ -464,6 +527,8 @@ struct Runner {
     config: ScriptConfig,
     pointer: Point<f32>,
     pressed: Option<MouseButton>,
+    /// As partes que mudavam sozinhas logo antes do gesto em curso.
+    restless: BTreeSet<String>,
     origin: Point<f32>,
     input: Option<mpsc::Receiver<String>>,
     /// O instante do último `clock 0`.
@@ -512,6 +577,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
         config,
         pointer: PARKED,
         pressed: None,
+        restless: BTreeSet::new(),
         origin: point(0., 0.),
         input,
         clock: None,
@@ -618,6 +684,25 @@ fn snapshot(parts: &[Part]) -> Vec<(String, [i32; 4], Option<i32>)> {
         )
     }))
     .collect()
+}
+
+/// As chaves que mudaram (caixa ou valor), apareceram ou sumiram entre duas
+/// medidas.
+fn changed_keys(
+    a: &[(String, [i32; 4], Option<i32>)],
+    b: &[(String, [i32; 4], Option<i32>)],
+) -> BTreeSet<String> {
+    let map = |list: &[(String, [i32; 4], Option<i32>)]| {
+        list.iter()
+            .map(|(k, bounds, value)| (k.clone(), (*bounds, *value)))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let (a, b) = (map(a), map(b));
+    a.keys()
+        .chain(b.keys())
+        .filter(|key| a.get(*key) != b.get(*key))
+        .cloned()
+        .collect()
 }
 
 /// Uma linha na saída padrão, já enviada.
@@ -765,18 +850,35 @@ impl Runner {
         ))
     }
 
-    /// Um gesto deve mudar alguma parte medida em até 600 ms.
+    /// As partes que mudam sozinhas agora (um áudio tocando, uma barra
+    /// entrando, uma página chegando): duas medidas a 150 ms uma da outra.
+    async fn restless(&mut self, cx: &mut AsyncWindowContext) -> BTreeSet<String> {
+        let a = snapshot(&self.parts());
+        wait(cx, 150).await;
+        refresh(cx).await;
+        let b = snapshot(&self.parts());
+        changed_keys(&a, &b)
+    }
+
+    /// Um gesto deve mudar alguma parte medida em até 600 ms. Partes que já
+    /// mudavam sozinhas antes do gesto (`restless`) não contam: um botão
+    /// morto não passa por causa de outra coisa animando na tela.
     async fn effect(
         &mut self,
         cx: &mut AsyncWindowContext,
         before: &[(String, [i32; 4], Option<i32>)],
         what: &str,
     ) -> Result<(), String> {
+        let restless = std::mem::take(&mut self.restless);
         for _ in 0..10 {
             wait(cx, 60).await;
             cx.update(|window, _| window.refresh()).ok();
             wait(cx, 0).await;
-            if snapshot(&self.parts()) != before {
+            let now = snapshot(&self.parts());
+            if changed_keys(before, &now)
+                .iter()
+                .any(|key| !restless.contains(key))
+            {
                 return Ok(());
             }
         }
@@ -957,6 +1059,7 @@ impl Runner {
                 // mudar algo, como a barra de ações): compara depois dele.
                 self.pointer_to(cx, &part, fx, fy).await;
                 refresh(cx).await;
+                self.restless = self.restless(cx).await;
                 let before = snapshot(&self.parts());
                 let at = self.pointer;
                 dispatch(cx, mouse_down(at));
@@ -968,6 +1071,7 @@ impl Runner {
             Step::HoverPart(selector, fx, fy) => {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
+                self.restless = self.restless(cx).await;
                 let before = snapshot(&self.parts());
                 self.pointer_to(cx, &part, fx, fy).await;
                 self.effect(cx, &before, &format!("ponteiro sobre {}", part.key))
@@ -988,6 +1092,8 @@ impl Runner {
                 self.effect(cx, &before, &format!("arraste em {}", part.key))
                     .await?;
             }
+            Step::DragThumb(area, to, hold) => self.drag_thumb(cx, &area, to, hold).await?,
+            Step::Fling(area, dy, times) => self.fling(cx, &area, dy, times).await?,
             Step::WheelPart(selector, dy, times) => {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
@@ -1091,8 +1197,9 @@ impl Runner {
                     eprintln!("script: FALHOU {what} {kind}: {count} (esperado {wanted})");
                 }
             }
-            Step::Glide(selector, ms) => self.glide(cx, &selector, ms).await?,
-            Step::ClickGlide(selector, track, ms) => {
+            Step::Glide(selector, ms, min) => self.glide(cx, &selector, ms, min).await?,
+            Step::Dwell(selector, min, max) => self.dwell(cx, &selector, min, max).await?,
+            Step::ClickGlide(selector, track, ms, min) => {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
                 self.pointer_to(cx, &part, 0.5, 0.5).await;
@@ -1103,7 +1210,7 @@ impl Runner {
                 dispatch(cx, mouse_up(at));
                 // Sem esperar o efeito: a rolagem é seguida desde o clique (o
                 // `glide` reprova o clique que não move nada).
-                self.glide(cx, &track, ms).await?;
+                self.glide(cx, &track, ms, min).await?;
             }
             Step::Reveal(kind, container, tries, optional) => {
                 let wanted = if kind.contains(':') {
@@ -1228,6 +1335,253 @@ impl Runner {
         );
     }
 
+    /// O polegar da barra vertical dentro da área `area` e a trilha dele.
+    fn thumb_in(&mut self, area: &Part) -> Option<(Part, Part)> {
+        let parts = self.parts();
+        let a = area.bounds;
+        let inside = |p: &Part| {
+            let (x, y) = center(&p.bounds);
+            x >= f32::from(a.left()) - 1.
+                && x <= f32::from(a.right()) + 1.
+                && y >= f32::from(a.top()) - 1.
+                && y <= f32::from(a.bottom()) + 1.
+        };
+        let thumb = parts
+            .iter()
+            .filter(|p| p.kind == "scrollbar" && inside(p))
+            // A área mais de dentro: a trilha mais curta.
+            .min_by(|x, y| {
+                f32::from(x.bounds.size.height).total_cmp(&f32::from(y.bounds.size.height))
+            })?
+            .clone();
+        let track = parts
+            .iter()
+            .find(|p| p.kind == "scrollbar-track" && owner(p) == owner(&thumb))?
+            .clone();
+        Some((thumb, track))
+    }
+
+    /// Arrasta o polegar da barra vertical da área `area` com o botão
+    /// apertado, como uma pessoa (um movimento a cada quadro), até a fração
+    /// `to` da trilha (0: o alto; 1: o fim; nas pontas, passa 24 px além),
+    /// segura `hold` ms e solta. Reprova (`FALHOU polegar`) se, em algum
+    /// quadro, o polegar ficar a mais de 4 px de onde o ponteiro o leva, andar
+    /// contra o ponteiro ou não chegar à fração pedida: o arrasto que pisca,
+    /// salta ou para antes do alto.
+    async fn drag_thumb(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        area: &str,
+        to: f32,
+        hold: u64,
+    ) -> Result<(), String> {
+        const TOLERANCE: f32 = 4.;
+        let area = self.part(cx, area).await?;
+        let (thumb, _) = self
+            .thumb_in(&area)
+            .ok_or_else(|| format!("FALHOU drag-thumb: {} sem barra de rolagem", area.key))?;
+        // O ponteiro chega ao polegar antes de apertar (a pessoa passa pela
+        // área: a barra aparece e a lista termina de medir as linhas).
+        let (hx, hy) = center(&thumb.bounds);
+        self.pointer = point(hx, hy);
+        dispatch(cx, mouse_move(self.pointer, None));
+        for _ in 0..4 {
+            refresh(cx).await;
+        }
+        let area = self.part(cx, &area.key).await?;
+        let (thumb, track) = self
+            .thumb_in(&area)
+            .ok_or_else(|| format!("FALHOU drag-thumb: {} sem barra de rolagem", area.key))?;
+        let area_key = area.key.clone();
+        self.exercised(&thumb);
+        let key = thumb.key.clone();
+        let top = |b: &Bounds<Pixels>| f32::from(b.origin.y);
+        let track_top = top(&track.bounds);
+        let room = f32::from(track.bounds.size.height) - f32::from(thumb.bounds.size.height);
+        let (x, y0) = center(&thumb.bounds);
+        let start_top = top(&thumb.bounds);
+        let mut goal = track_top + room * to + (y0 - start_top);
+        if to <= 0. {
+            goal -= 24.;
+        } else if to >= 1. {
+            goal += 24.;
+        }
+        let expected = |pointer: f32| (start_top + pointer - y0).clamp(track_top, track_top + room);
+        let direction = (goal - y0).signum();
+        self.pointer = point(x, y0);
+        dispatch(cx, mouse_move(self.pointer, None));
+        wait(cx, 40).await;
+        dispatch(cx, mouse_down(self.pointer));
+        self.pressed = Some(MouseButton::Left);
+        wait(cx, 40).await;
+        let mut worst = 0f32;
+        let mut against = 0f32;
+        let mut previous = start_top;
+        let mut samples = 0;
+        // O ponteiro do movimento anterior: o polegar pode estar um quadro
+        // atrás (a amostra chega antes do quadro do último movimento).
+        let mut last_pointer = y0;
+        let mut check = |runner: &mut Self, pointer: f32| {
+            let Some(part) = runner.parts().into_iter().find(|p| p.key == key) else {
+                return;
+            };
+            let now = top(&part.bounds);
+            let off = (now - expected(pointer))
+                .abs()
+                .min((now - expected(last_pointer)).abs());
+            last_pointer = pointer;
+            if off > TOLERANCE && off > worst {
+                println!(
+                    "script: drag-thumb quadro {samples}: polegar em {now:.1}, esperado {:.1} (fração {:.3})",
+                    expected(pointer),
+                    part.value.unwrap_or(f32::NAN)
+                );
+            }
+            worst = worst.max(off);
+            against = against.max((previous - now) * direction);
+            previous = now;
+            samples += 1;
+        };
+        // Apertado e parado: o polegar não sai do lugar.
+        refresh(cx).await;
+        check(self, y0);
+        let moves = 45;
+        for i in 1..=moves {
+            let y = y0 + (goal - y0) * i as f32 / moves as f32;
+            self.pointer = point(x, y);
+            dispatch(cx, mouse_move(self.pointer, Some(MouseButton::Left)));
+            cx.update(|window, _| window.refresh()).ok();
+            wait(cx, 40).await;
+            check(self, y);
+        }
+        // Parado no fim com o botão apertado: páginas que chegam não podem
+        // tirar o polegar de baixo do ponteiro.
+        let held = Instant::now();
+        while held.elapsed() < Duration::from_millis(hold) {
+            cx.update(|window, _| window.refresh()).ok();
+            wait(cx, 60).await;
+            check(self, goal);
+        }
+        let reached = self
+            .parts()
+            .into_iter()
+            .find(|p| p.key == key)
+            .and_then(|p| p.value)
+            .unwrap_or(f32::NAN);
+        let area_value = |runner: &mut Self| {
+            runner
+                .parts()
+                .into_iter()
+                .find(|p| p.key == area_key)
+                .and_then(|p| p.value)
+        };
+        let before_release = area_value(self);
+        dispatch(cx, mouse_up(self.pointer));
+        self.pressed = None;
+        // Solto: o que chegar depois (páginas que esperavam o arrasto) não
+        // move a tela (a área com valor: a distância até o fim na conversa,
+        // que não muda com linhas entrando acima).
+        for _ in 0..8 {
+            refresh(cx).await;
+        }
+        let after_release = area_value(self);
+        if let (Some(a), Some(b)) = (before_release, after_release)
+            && (a - b).abs() > 2.
+        {
+            eprintln!(
+                "script: FALHOU polegar {key}: a tela andou {:.0} px depois de soltar",
+                (b - a).abs()
+            );
+        }
+        println!(
+            "script: drag-thumb {key} até {to}: {samples} quadros, maior distância do ponteiro {worst:.1} px, maior recuo {against:.1} px, fração {reached:.3}"
+        );
+        if worst > TOLERANCE || against > 1. {
+            eprintln!(
+                "script: FALHOU polegar {key}: saiu de baixo do ponteiro ({worst:.1} px; recuo {against:.1} px; tolerância {TOLERANCE} px)"
+            );
+        }
+        if (reached - to).abs() > 0.01 || reached.is_nan() {
+            eprintln!(
+                "script: FALHOU polegar {key}: parou em {reached:.3}, pedido {to} (não chegou à ponta)"
+            );
+        }
+        Ok(())
+    }
+
+    /// Rolagem rápida: `times` giros de `dy` px da roda sobre a área, um a
+    /// cada quadro, seguindo o valor da área (a distância até o fim, na
+    /// conversa). Reprova (`FALHOU rolagem`) se ela andar contra o giro (a
+    /// tela que volta quando uma página entra) ou saltar mais de 4 giros num
+    /// quadro.
+    async fn fling(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        area: &str,
+        dy: f32,
+        times: u32,
+    ) -> Result<(), String> {
+        let part = self.part(cx, area).await?;
+        self.exercised(&part);
+        let key = part.key.clone();
+        let (x, y) = center(&part.bounds);
+        let value = |runner: &mut Self| {
+            runner
+                .parts()
+                .into_iter()
+                .find(|p| p.key == key)
+                .map(|p| p.value.unwrap_or(center(&p.bounds).1))
+        };
+        // Giro positivo sobe: a distância até o fim cresce.
+        let direction = dy.signum();
+        let mut previous = value(self).unwrap_or(0.);
+        let first = previous;
+        let mut against = 0f32;
+        let mut biggest = 0f32;
+        for _ in 0..times {
+            self.wheel(cx, point(x, y), dy);
+            cx.update(|window, _| window.refresh()).ok();
+            wait(cx, 33).await;
+            if let Some(now) = value(self) {
+                let step = (now - previous) * direction;
+                if step > dy.abs() * 4. {
+                    let loaded = self
+                        .parts()
+                        .into_iter()
+                        .find(|p| p.kind == "history")
+                        .and_then(|p| p.value);
+                    println!(
+                        "script: fling {key}: salto de {step:.0} px ({previous:.0} -> {now:.0}; carregadas {loaded:?})"
+                    );
+                }
+                against = against.max(-step);
+                biggest = biggest.max(step);
+                previous = now;
+            }
+        }
+        // Assenta (a página que pediu chega) e confere de novo.
+        for _ in 0..12 {
+            cx.update(|window, _| window.refresh()).ok();
+            wait(cx, 60).await;
+            if let Some(now) = value(self) {
+                let step = (now - previous) * direction;
+                against = against.max(-step);
+                biggest = biggest.max(step);
+                previous = now;
+            }
+        }
+        let moved = (previous - first) * direction;
+        println!(
+            "script: fling {key}: andou {moved:.0} px em {times} giros de {dy} px, maior passo {biggest:.0} px, maior recuo {against:.0} px"
+        );
+        if against > 2. || biggest > dy.abs() * 4. || moved < dy.abs() {
+            eprintln!(
+                "script: FALHOU rolagem {key}: recuo {against:.0} px, maior passo {biggest:.0} px (giro {dy} px), andou {moved:.0} px"
+            );
+        }
+        Ok(())
+    }
+
     /// Segue a parte a cada quadro por `ms` e reprova o movimento que não
     /// anima: o último trecho contínuo precisa de 3 quadros ou mais.
     async fn glide(
@@ -1235,9 +1589,11 @@ impl Runner {
         cx: &mut AsyncWindowContext,
         selector: &str,
         ms: u64,
+        min_ms: u64,
     ) -> Result<(), String> {
         let start = Instant::now();
         let mut samples: Vec<f32> = Vec::new();
+        let mut times: Vec<Instant> = Vec::new();
         let mut key: Option<String> = None;
         let mut moved_at: Option<Instant> = None;
         while start.elapsed() < Duration::from_millis(ms) {
@@ -1260,6 +1616,7 @@ impl Runner {
                     moved_at = Some(Instant::now());
                 }
                 samples.push(value);
+                times.push(Instant::now());
             }
         }
         let Some(key) = key else {
@@ -1282,6 +1639,82 @@ impl Runner {
             eprintln!(
                 "script: FALHOU glide {key}: a rolagem salta (trecho animado final de {frames} quadro(s); mínimo 3)"
             );
+        }
+        // Rápida demais para acompanhar: quanto durou o trecho animado final
+        // (o salto de longe não conta; o caminho que a pessoa vê, sim).
+        let n = times.len();
+        let lasted = if frames > 0 && n > frames {
+            times[n - 1]
+                .saturating_duration_since(times[n - 1 - frames])
+                .as_millis() as u64
+        } else {
+            0
+        };
+        println!("script: glide {key}: trecho animado de {lasted} ms");
+        if lasted < min_ms {
+            eprintln!(
+                "script: FALHOU glide {key}: a rolagem animada durou {lasted} ms (mínimo {min_ms} ms para acompanhar)"
+            );
+        }
+        Ok(())
+    }
+
+    /// Quanto tempo a parte do seletor fica com valor 1 (o destaque da
+    /// citação): reprova abaixo de `min` ms (some rápido demais para ver) ou
+    /// acima de `max` (não some). Começa a contar quando a parte aparece com
+    /// valor 1.
+    async fn dwell(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        selector: &str,
+        min: u64,
+        max: u64,
+    ) -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_millis(max + 2000);
+        let mut key: Option<String> = None;
+        let mut on_since: Option<Instant> = None;
+        let mut lasted = None;
+        while Instant::now() < deadline {
+            cx.update(|window, _| window.refresh()).ok();
+            wait(cx, 30).await;
+            let part = match &key {
+                Some(k) => self.parts().into_iter().find(|p| &p.key == k),
+                None => self.select(cx, selector),
+            };
+            let on = part
+                .as_ref()
+                .is_some_and(|p| p.value.is_some_and(|v| v >= 0.5));
+            if let Some(part) = &part
+                && key.is_none()
+                && on
+            {
+                key = Some(part.key.clone());
+            }
+            match (on, on_since) {
+                (true, None) => on_since = Some(Instant::now()),
+                (false, Some(since)) => {
+                    lasted = Some(since.elapsed().as_millis() as u64);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let what = key.unwrap_or_else(|| selector.to_string());
+        match (on_since, lasted) {
+            (None, _) => eprintln!("script: FALHOU dwell {what}: nunca ficou no estado"),
+            (Some(_), None) => {
+                eprintln!("script: FALHOU dwell {what}: não saiu do estado em {max} ms")
+            }
+            (Some(_), Some(ms)) => {
+                println!("script: dwell {what}: {ms} ms");
+                if ms < min {
+                    eprintln!(
+                        "script: FALHOU dwell {what}: durou {ms} ms (mínimo {min} ms para a pessoa ver)"
+                    );
+                } else if ms > max {
+                    eprintln!("script: FALHOU dwell {what}: durou {ms} ms (máximo {max} ms)");
+                }
+            }
         }
         Ok(())
     }

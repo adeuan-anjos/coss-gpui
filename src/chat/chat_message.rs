@@ -49,6 +49,7 @@ pub struct ChatMessage {
     /// Extensão: sem balão, com barra e destaque ([`Self::bare`]).
     bare: bool,
     highlighted: bool,
+    highlight_hold: Option<std::time::Duration>,
     children: Vec<AnyElement>,
     actions: Option<ChatMessageActionToolbar>,
     reactions: Vec<AnyElement>,
@@ -84,6 +85,7 @@ impl ChatMessage {
             bubble: true,
             bare: false,
             highlighted: false,
+            highlight_hold: None,
             children: Vec::new(),
             actions: None,
             reactions: Vec::new(),
@@ -149,6 +151,13 @@ impl ChatMessage {
         self
     }
 
+    /// Extensão do coss-gpui ([`super::ChatMessageBubble::highlight_hold`]):
+    /// o destaque fica `duration` em vez do pulso de 420 ms.
+    pub fn highlight_hold(mut self, duration: Option<std::time::Duration>) -> Self {
+        self.highlight_hold = duration;
+        self
+    }
+
     /// Conteúdo de texto (`children` string do original).
     pub fn text(self, text: impl Into<SharedString>) -> Self {
         self.child(ChatMessageText::new(text))
@@ -203,7 +212,13 @@ impl ParentElement for ChatMessage {
 }
 
 impl RenderOnce for ChatMessage {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Dentro de uma ChatHistory, o destaque fica o tempo dela (extensão).
+        if self.highlight_hold.is_none() {
+            self.highlight_hold =
+                crate::context::current::<super::chat_message_bubble::HighlightHold>()
+                    .map(|hold| hold.0);
+        }
         let own = self.side.is_outgoing();
         let lifted = self.lifted;
         // Com `bubble(false)` (sem `bare`), o coss não mostra a barra.
@@ -264,6 +279,7 @@ impl RenderOnce for ChatMessage {
             let bubble = ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
                 .first_in_group(!self.grouped)
                 .highlighted(self.highlighted)
+                .highlight_hold(self.highlight_hold)
                 .when(lifted, |this| this.invisible())
                 .when(attached, |this| {
                     this.p(px(ATTACHMENT_INSET)) // gpui: extensão (p-1 com anexo)
@@ -333,6 +349,7 @@ impl RenderOnce for ChatMessage {
                                 this.child(super::chat_message_bubble::highlight_ring(
                                     (id, "bare").into(),
                                     corners,
+                                    self.highlight_hold,
                                     cx,
                                 ))
                             })

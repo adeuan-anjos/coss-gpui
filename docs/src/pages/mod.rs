@@ -7,6 +7,7 @@ pub mod chat_demo;
 pub mod chat_drawer;
 pub mod chat_history;
 pub mod chat_media;
+pub mod chat_reply;
 pub mod collapsible;
 pub mod composer;
 pub mod drawer;

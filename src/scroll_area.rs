@@ -216,7 +216,21 @@ impl Scroller {
     /// linhas que vão aparecendo, para o polegar não fugir do ponteiro.
     fn drag_started(&self) {
         if let Self::List(list) = self {
+            list.measure_unmeasured();
             list.scrollbar_drag_started();
+        }
+    }
+
+    /// Lista de alturas variáveis com linhas ainda sem medida: mede todas no
+    /// próximo quadro (correção 30 do fork). Com o ponteiro na área, antes de
+    /// a pessoa pegar o polegar: uma linha acima da tela medida no meio do
+    /// arrasto muda a posição debaixo do ponteiro e o polegar foge dele.
+    fn measure_before_drag(&self, window: &mut Window) {
+        if let Self::List(list) = self
+            && list.unmeasured_count() > 0
+        {
+            list.measure_unmeasured();
+            window.request_animation_frame();
         }
     }
 
@@ -283,7 +297,10 @@ enum Axis {
 struct Drag {
     axis: Axis,
     pointer: Point<Pixels>,
-    offset: Point<Pixels>,
+    /// Onde o polegar começava na trilha (px) quando o botão desceu: o
+    /// arrasto anda a partir dele, não da posição de rolagem, que muda
+    /// quando a lista mede linhas ou recebe outras no meio.
+    thumb_start: Pixels,
 }
 
 /// Transição de opacidade como a do CSS: ao mudar o alvo, parte do valor atual.
@@ -887,6 +904,7 @@ impl ScrollArea {
     ) -> AnyElement {
         // Os eixos com rolagem deste quadro (gutter, Tab e teclado).
         let max = handle.max_offset();
+        let probe_id = crate::probe::enabled().then(|| self.id.clone());
         div()
             .id(self.id)
             .relative()
@@ -898,6 +916,7 @@ impl ScrollArea {
             .refine_style(&self.style)
             .child(viewport)
             .child(Overlay {
+                probe_id,
                 overflow: (max.x > px(0.5), max.y > px(0.5)),
                 handle,
                 bars,
@@ -913,6 +932,9 @@ impl ScrollArea {
 
 /// As barras e o desbotado, pintados por cima da área inteira.
 struct Overlay {
+    /// Com as medidas ligadas ([`crate::probe`]): a chave do polegar e da
+    /// trilha (`id/scrollbar`, valor = fração rolada, 0 no alto e 1 no fim).
+    probe_id: Option<ElementId>,
     handle: Scroller,
     /// Os eixos com rolagem usados no layout deste quadro (gutter, Tab e
     /// teclado dependem deles).
@@ -1146,6 +1168,37 @@ impl Element for Overlay {
 
         let tracks = std::mem::take(tracks);
         let track_hitboxes = std::mem::take(track_hitboxes);
+        // Ponteiro na área: as linhas sem medida da lista são medidas antes
+        // de a pessoa pegar o polegar.
+        if self.bars.borrow().hovering {
+            self.handle.measure_before_drag(window);
+        }
+        // O polegar vertical medido: os roteiros o arrastam (`drag-thumb`).
+        if let Some(id) = &self.probe_id
+            && let Some(track) = tracks.iter().find(|t| t.axis == Axis::Vertical)
+        {
+            let fraction = if max.y > px(0.) {
+                (-offset.y / max.y).clamp(0., 1.)
+            } else {
+                0.
+            };
+            crate::probe::record(
+                crate::probe::key(id, "scrollbar"),
+                "scrollbar",
+                track.thumb,
+                Some(fraction),
+                true,
+                window,
+            );
+            crate::probe::record(
+                crate::probe::key(id, "scrollbar-track"),
+                "scrollbar-track",
+                track.track,
+                None,
+                false,
+                window,
+            );
+        }
         let opacity = {
             let mut bars = self.bars.borrow_mut();
             if bars.last_offset != offset {
@@ -1210,29 +1263,11 @@ impl Element for Overlay {
                     let Some(track) = tracks.iter().find(|t| t.axis == drag.axis) else {
                         return;
                     };
-                    let (start, delta) = match drag.axis {
-                        Axis::Vertical => {
-                            let room = track.track.size.height - track.thumb.size.height;
-                            let max = handle.max_offset().y;
-                            let start = if max > px(0.) {
-                                (-drag.offset.y / max) * room
-                            } else {
-                                px(0.)
-                            };
-                            (start, event.position.y - drag.pointer.y)
-                        }
-                        Axis::Horizontal => {
-                            let room = track.track.size.width - track.thumb.size.width;
-                            let max = handle.max_offset().x;
-                            let start = if max > px(0.) {
-                                (-drag.offset.x / max) * room
-                            } else {
-                                px(0.)
-                            };
-                            (start, event.position.x - drag.pointer.x)
-                        }
+                    let delta = match drag.axis {
+                        Axis::Vertical => event.position.y - drag.pointer.y,
+                        Axis::Horizontal => event.position.x - drag.pointer.x,
                     };
-                    handle.set_offset(offset_for(track, &handle, start + delta));
+                    handle.set_offset(offset_for(track, &handle, drag.thumb_start + delta));
                     window.refresh();
                 } else if hovering != state.hovering {
                     state.hovering = hovering;
@@ -1272,11 +1307,30 @@ impl Element for Overlay {
                     };
                     handle.set_offset(offset_for(track, &handle, pointer - len / 2.));
                 }
+                let thumb_start = if track.thumb.contains(&event.position) {
+                    match track.axis {
+                        Axis::Vertical => track.thumb.top() - track.track.top(),
+                        Axis::Horizontal => track.thumb.left() - track.track.left(),
+                    }
+                } else {
+                    // Clique na trilha: o polegar foi centralizado no ponteiro
+                    // (dentro da trilha).
+                    match track.axis {
+                        Axis::Vertical => {
+                            (event.position.y - track.track.top() - track.thumb.size.height / 2.)
+                                .clamp(px(0.), track.track.size.height - track.thumb.size.height)
+                        }
+                        Axis::Horizontal => {
+                            (event.position.x - track.track.left() - track.thumb.size.width / 2.)
+                                .clamp(px(0.), track.track.size.width - track.thumb.size.width)
+                        }
+                    }
+                };
                 handle.drag_started();
                 bars.borrow_mut().drag = Some(Drag {
                     axis: track.axis,
                     pointer: event.position,
-                    offset: handle.offset(),
+                    thumb_start,
                 });
                 cx.stop_propagation();
                 window.prevent_default();
