@@ -17,6 +17,9 @@ GPUI Kit. O objetivo é paridade pixel perfect com o site do coss.
 - O GPUI vem do fork privado `adeuan-anjos/gpui-anjos` (`[patch.crates-io]`).
   Correções no GPUI e atualizações dele seguem a skill `gpui-anjos`
   (`.claude/skills/gpui-anjos/SKILL.md`); nada de PR para o Zed.
+- Cópias temporárias (clone do fork, worktree de agente) compilam com
+  `CARGO_TARGET_DIR` em `D:\cargo-temp\<nome>`, nunca no `%TEMP%` (disco C),
+  e são apagadas com a pasta do `target` ao terminar (skill `gpui-anjos`).
 - **Versões por tag** (decisão do usuário de 28/11/2026): o Zapzap importa o
   coss-gpui por `git` + `tag = "vX.Y.Z"`, nunca por caminho ou branch.
   Lançar uma versão, levá-la ao Zapzap ou testar lá antes da tag segue a skill

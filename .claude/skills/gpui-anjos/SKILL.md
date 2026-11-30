@@ -29,6 +29,13 @@ nesse fork**. Não abra PR, issue nem discussão no Zed.
   credenciais do Git do Windows (Git Credential Manager), sem configuração extra.
 - Não existe cópia fixa no computador. Clone numa pasta temporária quando
   precisar e apague ao terminar.
+- **Compilação de cópia temporária vai para o disco D** (decisão do usuário
+  de 29/11/2026): o Cargo cria o `target` dentro da pasta do projeto, e o
+  `%TEMP%` fica no C (cada cópia compilando o GPUI ocupava 2 a 6 GB; foram
+  22 GB). Antes de compilar um clone ou worktree temporário (do fork ou do
+  coss-gpui), defina `$env:CARGO_TARGET_DIR = 'D:\cargo-temp\<nome da
+  cópia>'` só naquele processo (nunca com `setx`). Ao terminar, apague o
+  clone **e** essa pasta.
 
 Regra de ouro: **nunca reescreva a `main`** (nada de rebase, amend ou
 force-push nela). Os `Cargo.lock` dos projetos apontam para commits dela; se
