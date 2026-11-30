@@ -222,8 +222,8 @@ impl Scroller {
     }
 
     /// Lista de alturas variáveis com linhas ainda sem medida: mede todas no
-    /// próximo quadro (correção 30 do fork). Com o ponteiro na área, antes de
-    /// a pessoa pegar o polegar: uma linha acima da tela medida no meio do
+    /// próximo quadro (correção 30 do fork). Com o ponteiro na barra, antes
+    /// de a pessoa pegar o polegar: uma linha acima da tela medida no meio do
     /// arrasto muda a posição debaixo do ponteiro e o polegar foge dele.
     fn measure_before_drag(&self, window: &mut Window) {
         if let Self::List(list) = self
@@ -1168,9 +1168,13 @@ impl Element for Overlay {
 
         let tracks = std::mem::take(tracks);
         let track_hitboxes = std::mem::take(track_hitboxes);
-        // Ponteiro na área: as linhas sem medida da lista são medidas antes
-        // de a pessoa pegar o polegar.
-        if self.bars.borrow().hovering {
+        // Ponteiro na barra: as linhas sem medida da lista são medidas antes
+        // de a pessoa pegar o polegar (na área toda, cada página que entrasse
+        // rolando com o ponteiro na conversa custaria um quadro de 15 ms).
+        if track_hitboxes
+            .iter()
+            .any(|hitbox| hitbox.is_hovered(window))
+        {
             self.handle.measure_before_drag(window);
         }
         // O polegar vertical medido: os roteiros o arrastam (`drag-thumb`).

@@ -459,6 +459,10 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                 history.loading = None;
                 if let Some(slice) = slice {
                     history.replace(slice);
+                    // A janela em volta da citada, medida de uma vez: a
+                    // rolagem até ela precisa da distância (uma vez por
+                    // salto; abrir a conversa e as páginas não pagam isso).
+                    history.list.measure_unmeasured();
                     history.take_pending(cx);
                     history.scroll.set_at_bottom(false);
                     if history.index_of(&key).is_some() {
@@ -556,7 +560,6 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             self.unseen = 0;
         }
         self.list.reset(self.messages.len());
-        self.list.measure_unmeasured();
         self.last_rows = None;
         // Longe do fim, a conversa não segue mensagens novas e mostra o
         // botão de ir ao fim.
@@ -598,7 +601,9 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                 // A página entra no quadro em que a lista é desenhada, logo
                 // antes do layout (`apply_arrived`): entrando aqui, um giro da
                 // roda antes do quadro seguinte via as linhas novas sem
-                // medida (altura zero) e saltava a página inteira.
+                // medida (altura zero) e saltava a página inteira. O layout
+                // mede as linhas novas perto da tela (a sobra de 1000 px);
+                // medir a página toda de uma vez custava 15 ms por página.
                 history.arrived = Some(Box::new(move |history, cx| {
                     history.loading = None;
                     // A janela mudou no meio (uma citação, o fim): descarta. Com o
@@ -626,10 +631,6 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                     }
                     // Antes da primeira visível: a lista mantém a âncora.
                     history.list.splice(0..0, count);
-                    // Medidas já no próximo quadro: sem medida, as linhas novas
-                    // têm altura zero, e uma rolagem rápida que chegasse ao
-                    // "alto" saltava a página inteira de uma vez.
-                    history.list.measure_unmeasured();
                     let visible = history.visible_range(count);
                     history.trim(visible, cx);
                     cx.notify();
@@ -672,7 +673,6 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                         history.messages.push_back(message);
                     }
                     history.list.splice(old_len..old_len, count);
-                    history.list.measure_unmeasured();
                     if history.at_end {
                         history.unseen = 0;
                         history.scroll.set_detached(false);

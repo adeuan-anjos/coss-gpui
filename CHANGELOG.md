@@ -5,6 +5,24 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.3.4 — 2026-11-30
+
+Desempenho da lista de mensagens de volta ao da v0.3.2, sem perder as
+correções da v0.3.3. Nada muda na API.
+
+### Corrigidos
+
+- **Quadro de 15 ms a cada página antiga** (v0.3.3): a página nova era
+  medida inteira de uma vez. Agora o layout do quadro em que ela entra mede
+  só as linhas perto da tela (a sobra de 1000 px), o que já impede o salto
+  da rolagem rápida; a janela em volta de uma citação distante continua
+  medida de uma vez (a rolagem até ela precisa da distância).
+- **Medir antes do arrasto só com o ponteiro na barra**: na área toda, cada
+  página que entrasse rolando com o ponteiro na conversa pagava a medida.
+- Medido (`scripts/frontend-bench.ps1 -Conversation`, release, 1 500
+  quadros): trabalho médio 3,05 ms (v0.3.2: 3,02; v0.3.3: 3,8), máximo
+  18,2 ms (v0.3.2: 17,8; v0.3.3: 30,6), 3 quadros lentos (v0.3.2: 4).
+
 ## v0.3.3 — 2026-11-30
 
 A lista de mensagens completa para usar: responder, o menu da mensagem, a
