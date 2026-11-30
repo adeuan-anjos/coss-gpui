@@ -121,7 +121,7 @@ struct ScrollState {
     /// o fim e mantém o botão de ir ao fim.
     detached: bool,
     /// Extensão: com `paused`, a lista ficou presa pelo alto (nada se move
-    /// quando a área muda de altura, como com a barra da resposta).
+    /// quando a área muda de altura).
     frozen: bool,
 }
 
@@ -354,10 +354,17 @@ impl ChatScroll {
                     freeze_top(&list);
                 }
             } else if !state.paused && state.frozen {
+                // Solta (`useLayoutEffect(…, [paused])`): com `atBottom`
+                // (uma mensagem enviada daqui ligou), vai ao fim, mesmo com a
+                // enviada abaixo da tela; senão, `updatePosition` (o cancelar
+                // da demonstração): no fim se a leitura está a 64 px dele.
                 state.frozen = false;
                 let (offset, max) = state.position();
-                if max - offset <= px(0.5) && state.at_bottom {
+                if state.at_bottom {
                     list.scroll_to_end();
+                    state.expected = None;
+                } else {
+                    state.at_bottom = max - offset < px(AT_BOTTOM) && !state.detached;
                 }
             }
         }

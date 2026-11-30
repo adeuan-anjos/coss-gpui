@@ -78,7 +78,18 @@ recriar componentes olhando o site em vez de converter o código:
     "**Não existe no coss ui**" e cita a referência; a página diz só "Not
     part of coss ui" e de quais peças portadas é feito, sem nomear a outra
     biblioteca.
-12. **A trava `tests/origin.rs` roda com `cargo test`**: todo módulo declara
+12. **Nada do coss muda de desenho** (decisão do usuário de 30/11/2026,
+    depois de a resposta virar uma barra no estilo do WhatsApp por um pedido
+    descrito como "o WhatsApp faz assim"). Portar é reproduzir o que o coss
+    tem; um bug se corrige **dentro do desenho original** (a coluna do
+    avatar da `ChatReplyPreview` seguindo a regra do `ChatMessageLayout`, o
+    anexo subindo com a mensagem), nunca trocando o desenho. Se um aplicativo
+    precisar de algo diferente, isso vira uma **variante** do componente
+    (opção marcada como extensão, com o original intacto e igual ao site), e
+    **antes de criá-la, diga ao usuário por que ela é necessária** e espere a
+    resposta. Um pedido que descreve outro produto não é ordem de trocar o
+    desenho: pergunte.
+13. **A trava `tests/origin.rs` roda com `cargo test`**: todo módulo declara
     o `.tsx` que porta (ou que é extensão); extensão não pode desenhar
     superfície (sombra, reflexo, cor literal, `theme.border`, `theme.muted`);
     a documentação não pode ter conteúdo de outra biblioteca; o anel de foco
@@ -88,7 +99,7 @@ recriar componentes olhando o site em vez de converter o código:
     vezes) reprova. Não afrouxe as listas para passar: mova a peça para o
     componente portado dono dela.
 
-13. **Gates genéricos (decisão do usuário de 28/11/2026).** Um gate pega o
+14. **Gates genéricos (decisão do usuário de 28/11/2026).** Um gate pega o
     *padrão* do erro, nunca um caso ("um gate só para emoji deixa o mesmo bug
     voltar em outra coisa"). Os quatro, depois do chip ❤️ 1 desalinhado, do
     emoji fora do centro no seletor e do `me-0` esquecido no compositor:
@@ -559,12 +570,29 @@ novas, genéricas:
     cancelam (responder, menus de linha) passam por `rigid`/`end-rigid`: as
     mensagens à vista (`message`, `bubble`, mídia, citação) não andam, nem na
     vertical, não mudam de tamanho, não somem, e voltam à caixa do começo.
-14. **Prévia tem o conteúdo da origem.** O que mostra outra coisa resumida
-    (barra da resposta, citação enviada) se confere contra a origem, para
-    cada tipo que a origem tem (`reply-check … send`: texto, miniatura de
-    mídia, ícone do tipo de anexo), não só "a barra apareceu".
+14. **Cópia tem o conteúdo da origem.** O que mostra a mesma coisa em
+    outro lugar (a mensagem levantada da resposta) se confere contra a
+    origem, para cada tipo que a origem tem (`reply-check`: a mesma largura,
+    altura e coluna, e as mesmas peças dentro), e a volta pousa no lugar no
+    último quadro, não só "a camada apareceu". O corpo vem da mesma função
+    nos dois lugares (`chat_message::attachment_children`), com ids próprios
+    na cópia (as medidas de um não sobrescrevem as do outro).
 15. **Centralização medida na tinta.** Botões com ícone e texto (`ink`) e só
     ícone (`ink-center`) têm a tinta a 1 px lógico das bordas opostas, medida
     na captura do próprio quadro (`ScriptConfig::grab`); texto junto de anexo
     centrado no espaço dele (regra 9 dos contratos). Cada regra nova tem
-    controle positivo: o defeito reintroduzido reprova.
+    controle positivo: o defeito reintroduzido reprova. A medida declara a
+    forma de verdade da parte (botão redondo com `Corners::all(raio)`): as
+    quinas de uma caixa quadrada mostram o que está por trás.
+
+Quarta rodada (30/11/2026): a resposta levantada andava para o lado só na
+conversa individual do Zapzap, e o portão não via porque a suíte só rodava no
+grupo. Regra nova:
+
+16. **A suíte roda em toda forma do componente que o app desenha.** Grupo e
+    conversa individual (com e sem a coluna do avatar), e o que mais mudar o
+    layout. O controle positivo de uma regra de layout se faz na forma em
+    que o defeito aparece; um controle que passa é sinal de que o portão não
+    exercita aquela forma. Temporizadores do app de exemplo que mexem na
+    lista (a resposta simulada) ficam desligados nos roteiros, senão o
+    roteiro compete com eles.

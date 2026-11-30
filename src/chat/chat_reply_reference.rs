@@ -10,22 +10,15 @@
 //! (`focus-visible:rounded-sm focus-visible:text-primary focus-visible:ring-2
 //! focus-visible:ring-current`): texto na cor primária e anel de 2 px na cor
 //! do texto, com raio pequeno.
-//!
-//! **Extensão (não existe no coss, que só cita texto):** a citação de um
-//! anexo ([`ChatReplyReference::quote`], um [`crate::ChatQuote`]) mostra o
-//! ícone do tipo antes do texto ("Mensagem de voz", o nome do documento) e
-//! a miniatura da mídia no fim (32 px, `rounded-sm`, como a do
-//! [`crate::Item`]), como o WhatsApp. A medida `quote` tem o valor do que a
-//! citação mostra (1 texto + 2 miniatura + 4 ícone).
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    App, BoxShadow, ClickEvent, ElementId, FontWeight, ImageSource, IntoElement, ObjectFit,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled,
-    StyledImage as _, Window, div, img, point, prelude::FluentBuilder as _, px,
+    App, BoxShadow, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, Styled, Window, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use crate::style::{TRANSITION, Transition, ease};
 use crate::theme::{ActiveTheme, lerp_color, radius, with_alpha};
@@ -40,8 +33,6 @@ pub struct ChatReplyReference {
     preview: SharedString,
     disabled: bool,
     on_click: Option<ClickHandler>,
-    icon: Option<IconName>,
-    thumbnail: Option<ImageSource>,
 }
 
 impl ChatReplyReference {
@@ -56,18 +47,7 @@ impl ChatReplyReference {
             preview: preview.into(),
             disabled: false,
             on_click: None,
-            icon: None,
-            thumbnail: None,
         }
-    }
-
-    /// Extensão: a citação inteira de um [`crate::ChatQuote`] (autor, texto,
-    /// ícone do tipo e miniatura).
-    pub fn quote(id: impl Into<ElementId>, quote: &crate::ChatQuote) -> Self {
-        let mut this = Self::new(id, quote.author.clone(), quote.text.clone());
-        this.icon = quote.icon;
-        this.thumbnail = quote.thumbnail.clone();
-        this
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -130,22 +110,11 @@ impl RenderOnce for ChatReplyReference {
         };
         let on_click = self.on_click;
         let quote_key = crate::probe::key(&self.id, "quote");
-        let mask = 1.
-            + if self.thumbnail.is_some() { 2. } else { 0. }
-            + if self.icon.is_some() { 4. } else { 0. };
         let quote_probe = if self.disabled || on_click.is_none() {
-            crate::probe::here(|| quote_key, "quote", crate::probe::square(), Some(mask))
+            crate::probe::here(|| quote_key, "quote", crate::probe::square(), None)
         } else {
-            crate::probe::here_interactive(
-                || quote_key,
-                "quote",
-                crate::probe::square(),
-                Some(mask),
-            )
+            crate::probe::here_interactive(|| quote_key, "quote", crate::probe::square(), None)
         };
-        let kind_icon = self.icon;
-        let thumbnail = self.thumbnail;
-        let thumb = thumbnail.clone();
         crate::kit::base::Button::new(self.id)
             .relative()
             .children(quote_probe)
@@ -180,54 +149,20 @@ impl RenderOnce for ChatReplyReference {
                     .opacity(0.64 + 0.36 * t)
                     .child(Icon::new(IconName::CornerDownRight).size(14.).color(color)),
             )
-            .child({
-                let text = div()
-                    .text_color(preview)
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .child(self.preview);
-                let column = div()
+            .child(
+                div()
                     .flex()
                     .min_w_0()
                     .flex_col()
                     .gap(px(2.))
-                    .child(div().font_weight(FontWeight::MEDIUM).child(self.author));
-                match kind_icon {
-                    // Só texto: exatamente o `<span>` do coss.
-                    None => column
-                        .when(thumbnail.is_some(), |this| this.flex_1())
-                        .child(text),
-                    // Extensão: o ícone do tipo antes do texto.
-                    Some(icon) => column.flex_1().child(
+                    .child(div().font_weight(FontWeight::MEDIUM).child(self.author))
+                    .child(
                         div()
-                            .flex()
-                            .items_start()
-                            .gap(px(4.)) // gpui: extensão (gap-1 entre o ícone do tipo e o texto)
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .mt(px(1.)) // gpui: extensão (ícone de 14 px na linha de 16)
-                                    .flex_shrink_0()
-                                    .child(Icon::new(icon).size(14.).color(preview)),
-                            )
-                            .child(text.min_w_0()),
+                            .text_color(preview)
+                            .line_clamp(2)
+                            .text_ellipsis()
+                            .child(self.preview),
                     ),
-                }
-            })
-            .when_some(thumb, |this, source| {
-                this.w_full().child(
-                    div()
-                        .flex_shrink_0()
-                        .size(px(32.)) // gpui: extensão (a imagem `sm` do Item)
-                        .overflow_hidden()
-                        .rounded(px(radius::SM))
-                        .child(
-                            img(source)
-                                .size_full()
-                                .rounded(px(radius::SM))
-                                .object_fit(ObjectFit::Cover),
-                        ),
-                )
-            })
+            )
     }
 }

@@ -72,6 +72,98 @@ pub struct AttachmentInset {
     pub corners: Corners<Pixels>,
 }
 
+/// Extensão: o corpo de um balão com anexo (ver o módulo): a citação acima,
+/// o anexo com os cantos concêntricos e a legenda abaixo, com os recuos do
+/// balão de texto. O [`ChatMessage`] e a mensagem levantada da resposta
+/// ([`super::ChatReplyPreview::attachment`]) desenham o mesmo corpo.
+pub(crate) fn attachment_children(
+    id: &ElementId,
+    side: ChatSide,
+    grouped: bool,
+    mut children: Vec<AnyElement>,
+    attachment: AnyElement,
+    split: usize,
+) -> Vec<AnyElement> {
+    let after = children.split_off(split.min(children.len()));
+    let before = children;
+    let mut corners = bubble_corners(side.align(), grouped);
+    for corner in [
+        &mut corners.top_left,
+        &mut corners.top_right,
+        &mut corners.bottom_left,
+        &mut corners.bottom_right,
+    ] {
+        *corner = (*corner - px(ATTACHMENT_INSET)).max(px(0.));
+    }
+    // Com a citação acima, o anexo não encosta no alto do balão: os
+    // cantos de cima são os de dentro (`rounded-2xl` menos o respiro).
+    if !before.is_empty() {
+        corners.top_left = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
+        corners.top_right = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
+    }
+    // Citação e legenda com o recuo do balão de texto (`px-3.5
+    // py-2.5`) dos dois lados: 4 (p-1 ou gap-1) + 6 = 10 px acima e
+    // abaixo do texto, centrado no espaço dele. Antes a legenda só
+    // tinha os 4 px do vão até a mídia acima e 10 abaixo (texto
+    // grudado no alto).
+    let id = id.clone();
+    let text = |items: Vec<AnyElement>, part: &'static str| {
+        let key = crate::probe::key(&id, part);
+        div()
+            .flex()
+            .flex_col()
+            // `w-0 min-w-full`: o texto quebra na largura do anexo em
+            // vez de alargar o balão (a mídia ocupa o balão inteiro).
+            .w(px(0.)) // gpui: extensão (w-0)
+            .min_w_full()
+            .px(px(10.)) // gpui: extensão (px-2.5: 4 + 10 = o px-3.5 do balão)
+            .py(px(6.)) // gpui: extensão (py-1.5: 4 + 6 = o py-2.5)
+            // O texto sem o recuo, medido (regra 9 dos contratos:
+            // centrado no espaço dele).
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.)) // gap-2 do balão
+                    .children(items)
+                    .children(crate::probe::here(
+                        || key,
+                        "attachment-text",
+                        crate::probe::square(),
+                        None,
+                    )),
+            )
+            .into_any_element()
+    };
+    children = Vec::new();
+    if !before.is_empty() {
+        children.push(text(before, "text-before"));
+    }
+    let attachment_key = crate::probe::key(&id, "attachment");
+    children.push(
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .child(crate::context::Provider::new(
+                AttachmentInset { corners },
+                attachment,
+            ))
+            .children(crate::probe::here(
+                || attachment_key,
+                "attachment",
+                crate::probe::square(),
+                None,
+            ))
+            .into_any_element(),
+    );
+    if !after.is_empty() {
+        children.push(text(after, "text-after"));
+    }
+    children
+}
+
 impl ChatMessage {
     /// `id` estável (a chave da mensagem, não a posição).
     pub fn new(id: impl Into<ElementId>, side: ChatSide) -> Self {
@@ -230,83 +322,14 @@ impl RenderOnce for ChatMessage {
         let mut attached = false;
         if let Some((attachment, split)) = self.attachment {
             attached = true;
-            let after = children.split_off(split.min(children.len()));
-            let before = children;
-            let mut corners = bubble_corners(self.side.align(), self.grouped);
-            for corner in [
-                &mut corners.top_left,
-                &mut corners.top_right,
-                &mut corners.bottom_left,
-                &mut corners.bottom_right,
-            ] {
-                *corner = (*corner - px(ATTACHMENT_INSET)).max(px(0.));
-            }
-            // Com a citação acima, o anexo não encosta no alto do balão: os
-            // cantos de cima são os de dentro (`rounded-2xl` menos o respiro).
-            if !before.is_empty() {
-                corners.top_left = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
-                corners.top_right = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
-            }
-            // Citação e legenda com o recuo do balão de texto (`px-3.5
-            // py-2.5`) dos dois lados: 4 (p-1 ou gap-1) + 6 = 10 px acima e
-            // abaixo do texto, centrado no espaço dele. Antes a legenda só
-            // tinha os 4 px do vão até a mídia acima e 10 abaixo (texto
-            // grudado no alto).
-            let id = self.id.clone();
-            let text = |items: Vec<AnyElement>, part: &'static str| {
-                let key = crate::probe::key(&id, part);
-                div()
-                    .flex()
-                    .flex_col()
-                    // `w-0 min-w-full`: o texto quebra na largura do anexo em
-                    // vez de alargar o balão (a mídia ocupa o balão inteiro).
-                    .w(px(0.)) // gpui: extensão (w-0)
-                    .min_w_full()
-                    .px(px(10.)) // gpui: extensão (px-2.5: 4 + 10 = o px-3.5 do balão)
-                    .py(px(6.)) // gpui: extensão (py-1.5: 4 + 6 = o py-2.5)
-                    // O texto sem o recuo, medido (regra 9 dos contratos:
-                    // centrado no espaço dele).
-                    .child(
-                        div()
-                            .relative()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.)) // gap-2 do balão
-                            .children(items)
-                            .children(crate::probe::here(
-                                || key,
-                                "attachment-text",
-                                crate::probe::square(),
-                                None,
-                            )),
-                    )
-                    .into_any_element()
-            };
-            children = Vec::new();
-            if !before.is_empty() {
-                children.push(text(before, "text-before"));
-            }
-            let attachment_key = crate::probe::key(&self.id, "attachment");
-            children.push(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .child(crate::context::Provider::new(
-                        AttachmentInset { corners },
-                        attachment,
-                    ))
-                    .children(crate::probe::here(
-                        || attachment_key,
-                        "attachment",
-                        crate::probe::square(),
-                        None,
-                    ))
-                    .into_any_element(),
+            children = attachment_children(
+                &self.id,
+                self.side,
+                self.grouped,
+                children,
+                attachment,
+                split,
             );
-            if !after.is_empty() {
-                children.push(text(after, "text-after"));
-            }
         }
         if self.bubble {
             let bubble = ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
@@ -325,7 +348,8 @@ impl RenderOnce for ChatMessage {
                     || crate::probe::key(&self.id, "bubble"),
                     "bubble",
                     bubble_corners(self.side.align(), self.grouped),
-                    None,
+                    // 1 levantado pela resposta (guarda o lugar sem pintar).
+                    Some(if lifted { 1. } else { 0. }),
                 ));
             content = content.child(
                 div()
@@ -374,6 +398,14 @@ impl RenderOnce for ChatMessage {
                             .flex_shrink(1.)
                             .when(lifted, |this| this.invisible())
                             .children(children)
+                            // O conteúdo solto medido, como o `bubble`
+                            // (1 levantado pela resposta).
+                            .children(crate::probe::here(
+                                || crate::probe::key(&id, "bare"),
+                                "bare",
+                                corners,
+                                Some(if lifted { 1. } else { 0. }),
+                            ))
                             .when(self.highlighted, |this| {
                                 this.child(super::chat_message_bubble::highlight_ring(
                                     (id, "bare").into(),

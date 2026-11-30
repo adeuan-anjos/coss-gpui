@@ -61,11 +61,13 @@
 //!   tamanho, e nenhuma some da tela; no `end-rigid`, todas na caixa do
 //!   começo (abrir e cancelar uma ação não desloca bolhas);
 //! - `reply-check SEL`: põe a mensagem que contém a parte longe da borda de
-//!   baixo, vigia as mensagens (`rigid`), responde a ela e confere o
-//!   valor da `reply-content` (1 texto, 2 miniatura, 4 ícone do tipo) contra
-//!   o que a mensagem tem (`media` pede a miniatura; `lead`/`waveform` sem
-//!   mídia, o ícone); depois Esc tira a barra. Com `send`, responde de novo
-//!   e envia: a citação da enviada mostra o mesmo que a barra;
+//!   baixo, vigia as mensagens (`rigid`) e responde a ela: a mensagem
+//!   levantada (`reply-bubble`) tem a caixa do balão do lugar (`bubble`, ou
+//!   `bare` sem balão), a mesma largura, altura e coluna, e as mesmas peças
+//!   dentro (citação, mídia, frente do arquivo, onda, texto do anexo); Esc a
+//!   devolve, e no último quadro dela ela está no balão do lugar, que volta
+//!   a aparecer no mesmo quadro em que ela sai (sem salto nem quadro vazio).
+//!   Com `send`, responde de novo e envia: a enviada tem a citação;
 //! - `ink SEL` / `ink-center SEL`: na captura do quadro (`grab`), a tinta
 //!   de cada parte (um tipo: todas à vista; um seletor: aquela) fica à mesma
 //!   distância, a 1 px lógico, das bordas da esquerda e da direita e das de
@@ -197,22 +199,22 @@ pub const CONVERSATION_SUITE: &[(&str, &str)] = &[
         "media-open",
         "reveal? gesture:media kind:conversation; click-part gesture:media:last",
     ),
-    // Responder: o botão da barra de ações mostra a barra da resposta acima
-    // do compositor (que pega o foco) e a mensagem fica parada no lugar:
-    // abrir e cancelar não move nem muda o tamanho de nenhuma mensagem
-    // (`rigid`); os botões de dentro centrados. Enter envia a resposta (uma
-    // mensagem a mais, a barra some). De novo, e o botão de cancelar desfaz.
+    // Responder: o botão da barra de ações levanta a mensagem acima do
+    // compositor (`ChatReplyPreview` do coss), que pega o foco; o lugar dela
+    // fica guardado e nenhuma mensagem anda (`rigid`); o botão de cancelar
+    // centrado. Enter envia a resposta (uma mensagem a mais, a levantada
+    // desce e some). De novo, e o botão de cancelar a devolve.
     (
         "reply",
         "park; wait 300; reply-check kind:message:last; park; wait 400; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; ink-center kind:reply-cancel; type Resposta de teste; mark history; key enter; wait 1200; expect-any reply-preview absent; expect-sum history +1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; click-part kind:reply-cancel; wait 800; expect-any reply-preview absent",
     ),
-    // A prévia da resposta tem o conteúdo da mensagem em todo tipo: texto,
-    // a miniatura de uma foto, vídeo ou mapa, o ícone e o nome de um áudio
-    // ou documento; abrir e cancelar não mexe em nenhuma mensagem. A
-    // resposta enviada cita com o mesmo conteúdo da barra.
+    // A mensagem levantada é a mesma mensagem em todo tipo (texto, foto,
+    // vídeo, mapa, áudio, documento, figurinha solta): a mesma caixa, na
+    // mesma coluna, com as mesmas peças; abrir e cancelar não mexe em
+    // nenhuma mensagem e ela volta exatamente ao balão do lugar.
     (
         "reply-content",
-        "park; wait 300; reply-check kind:message:last; reveal media kind:conversation; park; wait 300; reply-check kind:media:last send; reveal waveform kind:conversation; park; wait 300; reply-check kind:waveform:last send; reveal action kind:conversation; park; wait 300; reply-check kind:action:last send",
+        "park; wait 300; reply-check kind:message:last; reveal media kind:conversation; park; wait 300; reply-check kind:media:last send; reveal waveform kind:conversation; park; wait 300; reply-check kind:waveform:last send; reveal action kind:conversation; park; wait 300; reply-check kind:action:last send; reveal bare kind:conversation; park; wait 300; reply-check kind:bare:last",
     ),
     // Passar o ponteiro por tudo o que tem gesto (mensagens, botões, chips,
     // a barra de rolagem e a trilha dela) não muda a caixa de nada, com a
@@ -419,8 +421,8 @@ enum Step {
     Rigid(Vec<String>),
     EndRigid,
     /// `reply-check SELETOR`: responde à mensagem que contém a parte e
-    /// confere que a barra da resposta mostra o conteúdo dela (texto,
-    /// miniatura da mídia, ícone do tipo); depois Esc a tira.
+    /// confere que a levantada é a mesma mensagem (caixa, coluna e peças
+    /// do balão do lugar); Esc a devolve, e ela pousa no lugar sem salto.
     ReplyCheck(String, bool),
     /// `ink TIPO` (e `ink-center TIPO`): na captura, a tinta (ícone e texto)
     /// de cada parte do tipo fica à mesma distância das bordas da esquerda e
@@ -627,6 +629,19 @@ struct Runner {
     /// `rigid`: as caixas do começo e o que já reprovou.
     rigid: Option<RigidWatch>,
 }
+
+/// O que uma mensagem tem dentro e a levantada da resposta precisa ter
+/// também (`reply-check`).
+const REPLY_CONTENT_KINDS: &[&str] = &[
+    "quote",
+    "media",
+    "lead",
+    "waveform",
+    "row",
+    "action",
+    "attachment",
+    "attachment-text",
+];
 
 /// Tipos de parte que nenhum hover pode tirar da tela.
 const STEADY_KINDS: &[&str] = &[
@@ -1301,73 +1316,249 @@ impl Runner {
                 }
             }
         }
+        // O balão do lugar (ou o conteúdo solto) e as peças dentro dele.
         let parts = self.parts();
-        let inside = |kind: &str| {
-            parts
-                .iter()
-                .any(|p| p.kind == kind && contains(&message.bounds, center(&p.bounds)))
+        let Some(place) = parts
+            .iter()
+            .filter(|p| {
+                matches!(p.kind, "bubble" | "bare") && contains(&message.bounds, center(&p.bounds))
+            })
+            .max_by(|a, b| area_of(&a.bounds).total_cmp(&area_of(&b.bounds)))
+            .cloned()
+        else {
+            return Err(format!(
+                "FALHOU reply-check {}: a mensagem não tem balão nem conteúdo solto medido",
+                message.key
+            ));
         };
-        let media = inside("media");
-        let file = inside("lead") || inside("waveform");
+        // As peças de dentro, cada uma relativa ao balão: tipo, caixa e cantos
+        // (a ordem, o tamanho e o raio de cada uma contam, não só o tipo).
+        let layout_in =
+            |parts: &[Part], within: &Bounds<Pixels>| -> Vec<(&'static str, [f32; 8])> {
+                let mut out: Vec<(&'static str, [f32; 8])> = parts
+                    .iter()
+                    .filter(|p| REPLY_CONTENT_KINDS.contains(&p.kind))
+                    .filter(|p| contains(within, center(&p.bounds)))
+                    .map(|p| {
+                        (
+                            p.kind,
+                            [
+                                f32::from(p.bounds.origin.x) - f32::from(within.origin.x),
+                                f32::from(p.bounds.origin.y) - f32::from(within.origin.y),
+                                f32::from(p.bounds.size.width),
+                                f32::from(p.bounds.size.height),
+                                f32::from(p.corners.top_left),
+                                f32::from(p.corners.top_right),
+                                f32::from(p.corners.bottom_right),
+                                f32::from(p.corners.bottom_left),
+                            ],
+                        )
+                    })
+                    .collect();
+                out.sort_by(|a, b| {
+                    a.0.cmp(b.0)
+                        .then(a.1[1].total_cmp(&b.1[1]))
+                        .then(a.1[0].total_cmp(&b.1[0]))
+                });
+                out
+            };
+        let expected = layout_in(&parts, &place.bounds);
+        // As peças que já existiam (as da mensagem do lugar): a levantada
+        // pode passar por cima delas, e só conta o que é dela.
+        let before: BTreeSet<String> = parts.iter().map(|p| p.key.clone()).collect();
         // Abrir e cancelar a resposta não move nem muda o tamanho de nenhuma
-        // mensagem (só a lista inteira pode andar junta).
-        let rigid: Vec<String> = ["message", "bubble", "media", "lead", "quote", "attachment"]
-            .into_iter()
-            .map(str::to_string)
-            .collect();
+        // mensagem: o lugar da levantada fica guardado.
+        let rigid: Vec<String> = [
+            "message",
+            "bubble",
+            "bare",
+            "media",
+            "lead",
+            "quote",
+            "attachment",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
         Box::pin(self.step(cx, Step::Rigid(rigid))).await?;
-        // O que a barra precisa mostrar: o texto sempre; a miniatura de uma
-        // mídia; o ícone do tipo de um anexo sem imagem (áudio, documento).
-        let required = 1 | if media { 2 } else { 0 } | if file && !media { 4 } else { 0 };
         Box::pin(self.step(cx, Step::HoverPart(message.key.clone(), 0.5, 0.5))).await?;
         self.pause(cx, 400).await;
         Box::pin(self.step(cx, Step::ClickPart("same:reply".into(), 0.5, 0.5))).await?;
-        self.pause(cx, 500).await;
+        // A entrada leva 350 ms.
+        self.pause(cx, 700).await;
         refresh(cx).await;
-        let shown = self
-            .parts()
-            .into_iter()
-            .find(|p| p.kind == "reply-content")
-            .and_then(|p| p.value)
-            .map(|v| v as u32);
-        let result: Result<(), String> = match shown {
-            None => Err(format!(
-                "FALHOU reply-check {}: a barra da resposta não apareceu",
-                message.key
-            )),
-            Some(shown) if shown & required != required => Err(format!(
-                "FALHOU reply-check {}: a prévia da resposta mostra {} e a mensagem tem {} (1 texto, 2 miniatura, 4 ícone do tipo)",
-                message.key, shown, required
-            )),
-            Some(shown) => {
+        let now = self.parts();
+        let lifted = now
+            .iter()
+            .find(|p| p.kind == "reply-bubble" && p.value == Some(1.))
+            .cloned();
+        let place_now = now
+            .iter()
+            .find(|p| p.key == place.key)
+            .cloned()
+            .unwrap_or(place.clone());
+        let mut problems = Vec::new();
+        match &lifted {
+            None => problems.push("a mensagem não foi levantada".to_string()),
+            Some(lifted) => {
+                if place_now.value != Some(1.) {
+                    problems.push("o balão do lugar continua à vista com a levantada".into());
+                }
+                let dw =
+                    f32::from(lifted.bounds.size.width) - f32::from(place_now.bounds.size.width);
+                let dh =
+                    f32::from(lifted.bounds.size.height) - f32::from(place_now.bounds.size.height);
+                let dx = f32::from(lifted.bounds.origin.x) - f32::from(place_now.bounds.origin.x);
+                if dw.abs() > 0.5 || dh.abs() > 0.5 {
+                    problems.push(format!(
+                        "a levantada tem outro tamanho que a do lugar ({dw:+.1} × {dh:+.1} px): falta ou sobra conteúdo"
+                    ));
+                }
+                if dx.abs() > 0.5 {
+                    problems.push(format!(
+                        "a levantada está {dx:+.1} px para o lado da do lugar"
+                    ));
+                }
+                let fresh: Vec<Part> = now
+                    .iter()
+                    .filter(|p| !before.contains(&p.key))
+                    .cloned()
+                    .collect();
+                let shown = layout_in(&fresh, &lifted.bounds);
+                let kinds =
+                    |l: &[(&'static str, [f32; 8])]| l.iter().map(|p| p.0).collect::<Vec<_>>();
+                if kinds(&shown) != kinds(&expected) {
+                    problems.push(format!(
+                        "a levantada tem as peças {:?} e a do lugar {:?}",
+                        kinds(&shown),
+                        kinds(&expected)
+                    ));
+                } else {
+                    for (a, b) in shown.iter().zip(&expected) {
+                        if a.1.iter().zip(&b.1).any(|(x, y)| (x - y).abs() > 0.5) {
+                            problems.push(format!(
+                                "a peça {} da levantada está em outra caixa ou com outros cantos (x, y, l, a, cantos {:?} contra {:?})",
+                                a.0, a.1, b.1
+                            ));
+                        }
+                    }
+                }
+                // Levantada de verdade: acima do compositor, no fim da
+                // conversa (`py-4`: 16 px até a borda de baixo), não parada
+                // sobre o lugar dela.
+                if let Some(area) = now.iter().find(|p| p.kind == "conversation") {
+                    let area = crate::probe::visible(area);
+                    let area_bottom = f32::from(area.origin.y) + f32::from(area.size.height);
+                    let bottom =
+                        f32::from(lifted.bounds.origin.y) + f32::from(lifted.bounds.size.height);
+                    let fits =
+                        f32::from(lifted.bounds.size.height) + 56. < f32::from(area.size.height);
+                    if fits && (area_bottom - 16. - bottom).abs() > 1. {
+                        problems.push(format!(
+                            "a levantada não está acima do compositor: termina a {:.1} px da borda de baixo da conversa (16 no coss)",
+                            area_bottom - bottom
+                        ));
+                    }
+                }
+                let shown = kinds(&shown);
                 println!(
-                    "script: reply-check {}: a prévia mostra {shown} (precisa de {required})",
-                    message.key
+                    "script: reply-check {}: levantada {:.1} × {:.1} em x {:.1} (lugar {:.1} × {:.1} em x {:.1}), peças {:?}",
+                    message.key,
+                    f32::from(lifted.bounds.size.width),
+                    f32::from(lifted.bounds.size.height),
+                    f32::from(lifted.bounds.origin.x),
+                    f32::from(place_now.bounds.size.width),
+                    f32::from(place_now.bounds.size.height),
+                    f32::from(place_now.bounds.origin.x),
+                    shown
                 );
-                Ok(())
             }
-        };
+        }
+        // Esc: a levantada volta, quadro a quadro, até o balão do lugar.
         Box::pin(self.step(
             cx,
             Step::Key(Keystroke::parse("escape").map_err(|e| e.to_string())?),
         ))
         .await?;
-        self.pause(cx, 500).await;
-        refresh(cx).await;
-        if self.parts().iter().any(|p| p.kind == "reply-preview") {
-            eprintln!("script: FALHOU reply-check: Esc não tirou a barra da resposta");
+        let mut last: Option<Bounds<Pixels>> = None;
+        let mut flight = 0usize;
+        let mut nearest = f32::INFINITY;
+        let home_y = f32::from(place_now.bounds.origin.y);
+        let mut landed = false;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(1500) {
+            wait(cx, 16).await;
+            self.sample_rigid();
+            let frame = self.parts();
+            let flying = frame.iter().find(|p| p.kind == "reply-bubble");
+            let home = frame.iter().find(|p| p.key == place.key);
+            match flying {
+                Some(flying) => {
+                    // A volta só se aproxima do lugar (nada de subir mais
+                    // antes de voltar, nem de ir e vir).
+                    let away = (f32::from(flying.bounds.origin.y) - home_y).abs();
+                    if away > nearest + 0.5 {
+                        problems.push(format!(
+                            "ao cancelar, a levantada se afastou do lugar ({nearest:.1} → {away:.1} px)"
+                        ));
+                    }
+                    nearest = nearest.min(away);
+                    flight += 1;
+                    last = Some(flying.bounds);
+                }
+                None => {
+                    match home {
+                        Some(home) if home.value == Some(1.) => {
+                            problems
+                                .push("um quadro sem a levantada e com o lugar ainda vazio".into());
+                        }
+                        Some(home) => {
+                            if let Some(last) = last {
+                                let dx = f32::from(last.origin.x) - f32::from(home.bounds.origin.x);
+                                let dy = f32::from(last.origin.y) - f32::from(home.bounds.origin.y);
+                                if dx.abs() > 0.5 || dy.abs() > 0.5 {
+                                    problems.push(format!(
+                                        "ao cancelar, a levantada parou a {dx:+.1}, {dy:+.1} px do lugar e saltou para ele"
+                                    ));
+                                }
+                            }
+                        }
+                        None => problems.push("o balão do lugar sumiu ao cancelar".into()),
+                    }
+                    landed = true;
+                    break;
+                }
+            }
+        }
+        if !landed {
+            problems.push("Esc não tirou a mensagem levantada".into());
+        } else if flight < 3 {
+            problems.push(format!(
+                "a volta ao lugar não foi vista ({flight} quadros com a levantada saindo)"
+            ));
         }
         Box::pin(self.step(cx, Step::EndRigid)).await?;
-        let shown = result.and(shown.ok_or_else(|| "sem barra".to_string()))?;
+        if !problems.is_empty() {
+            return Err(format!(
+                "FALHOU reply-check {}: {}",
+                message.key,
+                problems.join("; ")
+            ));
+        }
+        println!(
+            "script: reply-check {}: a mesma mensagem levantada e de volta ao lugar",
+            message.key
+        );
         if send {
-            // A resposta enviada cita com o mesmo conteúdo da barra.
+            // Enviar: a nova mensagem cita a respondida e a levantada some.
             dispatch(cx, mouse_move(PARKED, None));
             self.pointer = PARKED;
             self.pause(cx, 300).await;
+            let quotes = self.parts().iter().filter(|p| p.kind == "quote").count();
             Box::pin(self.step(cx, Step::HoverPart(message.key.clone(), 0.5, 0.5))).await?;
             self.pause(cx, 400).await;
             Box::pin(self.step(cx, Step::ClickPart("same:reply".into(), 0.5, 0.5))).await?;
-            self.pause(cx, 400).await;
+            self.pause(cx, 500).await;
             Box::pin(self.step(cx, Step::Type("Resposta de teste".into()))).await?;
             Box::pin(self.step(
                 cx,
@@ -1376,20 +1567,30 @@ impl Runner {
             .await?;
             self.pause(cx, 1500).await;
             refresh(cx).await;
-            let newest = self
-                .on_screen_of(cx, "quote")
-                .into_iter()
-                .max_by(|a, b| center(&a.bounds).1.total_cmp(&center(&b.bounds).1))
-                .and_then(|p| p.value)
-                .map(|v| v as u32);
-            if newest != Some(shown) {
+            let parts = self.parts();
+            if parts.iter().any(|p| p.kind == "reply-bubble") {
                 return Err(format!(
-                    "FALHOU reply-check {}: a citação da resposta enviada mostra {:?}, a barra mostrava {shown}",
-                    message.key, newest
+                    "FALHOU reply-check {}: a levantada ficou depois de enviar",
+                    message.key
+                ));
+            }
+            let newest = self
+                .on_screen_of(cx, "message")
+                .into_iter()
+                .max_by(|a, b| center(&a.bounds).1.total_cmp(&center(&b.bounds).1));
+            let quoted = newest.as_ref().is_some_and(|newest| {
+                parts
+                    .iter()
+                    .any(|p| p.kind == "quote" && contains(&newest.bounds, center(&p.bounds)))
+            });
+            if !quoted {
+                return Err(format!(
+                    "FALHOU reply-check {}: a resposta enviada não tem a citação ({quotes} citações antes)",
+                    message.key
                 ));
             }
             println!(
-                "script: reply-check {}: a resposta enviada cita {shown}",
+                "script: reply-check {}: a resposta enviada cita",
                 message.key
             );
         }

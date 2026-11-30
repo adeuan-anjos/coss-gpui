@@ -486,6 +486,24 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         true
     }
 
+    /// Para a rolagem até uma citação em curso e tira o destaque (o
+    /// `cancelJumpRef.current?.()` e `setHighlightedId(null)` do `onReply`
+    /// da demonstração do coss): responder no meio dela não deixa a lista
+    /// andando atrás da mensagem levantada.
+    pub fn cancel_jump(&mut self, cx: &mut Context<Self>) {
+        if self.loading == Some(Load::Window) {
+            self.task = None;
+            self.loading = None;
+            self.take_pending(cx);
+        }
+        self.jump = None;
+        self.arrived = None;
+        self.highlight = None;
+        self.highlight_task = None;
+        self.scroll.stop_glide();
+        cx.notify();
+    }
+
     /// Uma rolagem até citação em curso.
     pub fn is_jumping(&self) -> bool {
         self.jump.is_some()

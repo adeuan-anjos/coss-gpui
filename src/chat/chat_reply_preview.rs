@@ -41,6 +41,27 @@
 //!
 //! O `translateY` é um deslocamento `relative` (`top`): não muda o layout,
 //! como o `transform` do navegador.
+//!
+//! `useLayoutEffect(…, [isPresent, target])`: a origem é medida de novo ao
+//! sair (a rolagem ou o teclado podem ter mexido no balão de origem), pela
+//! caixa do balão de origem ([`ChatReplyPreview::source`]); sem ela, fica a
+//! origem da entrada.
+//!
+//! Correções de bugs do original, dentro do mesmo desenho:
+//!
+//! - **Coluna do avatar só com avatar.** O `.tsx` reserva a coluna
+//!   `grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2` em toda recebida, mas o
+//!   `ChatMessageLayout` só a tem com o avatar
+//!   (`has-[>[data-slot=chat-message-avatar]]:grid-cols-[auto_minmax(0,1fr)]`):
+//!   numa conversa sem avatares (a conversa individual) a mensagem levantada
+//!   andava 36 px para a direita e, ao cancelar, voltava para a esquerda.
+//!   Aqui a coluna (e o recuo do rótulo) segue a regra do layout: só com
+//!   [`ChatReplyPreview::avatar`].
+//! - **Anexo junto** (extensão [`super::ChatMessage::attachment`]): a
+//!   mensagem levantada desenha o mesmo corpo do balão do lugar
+//!   ([`ChatReplyPreview::attachment`], `p-1 gap-1` e cantos concêntricos) e
+//!   o conteúdo solto da figurinha ([`ChatReplyPreview::bare`]); antes só o
+//!   texto subia.
 
 use std::rc::Rc;
 use std::time::Instant;
@@ -59,6 +80,8 @@ use crate::theme::{ActiveTheme, with_alpha};
 use crate::tooltip::Tooltip;
 
 use super::ChatSide;
+use super::chat_bubble::bubble_corners;
+use super::chat_message::{ATTACHMENT_INSET, attachment_children};
 use super::chat_message_bubble::ChatMessageBubble;
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -107,6 +130,9 @@ struct Presence {
     shown_at: Option<Instant>,
     origin: Option<f32>,
     leaving_at: Option<Instant>,
+    /// Onde a mensagem estava quando a saída começou (o `animate` do
+    /// `motion` parte do valor atual, mesmo no meio da entrada).
+    leave_from: Option<f32>,
     exit_reported: bool,
 }
 
@@ -127,6 +153,10 @@ pub struct ChatReplyPreview {
     on_cancel: Option<Handler>,
     on_exit_complete: Option<Handler>,
     surface: Option<crate::kit::Hsla>,
+    /// O anexo e quantos filhos vieram antes dele.
+    attachment: Option<(AnyElement, usize)>,
+    bare: bool,
+    source: Option<PopupReference>,
 }
 
 impl ChatReplyPreview {
@@ -154,6 +184,9 @@ impl ChatReplyPreview {
             on_cancel: None,
             on_exit_complete: None,
             surface: None,
+            attachment: None,
+            bare: false,
+            source: None,
         }
     }
 
@@ -166,7 +199,30 @@ impl ChatReplyPreview {
         self
     }
 
-    /// `avatar` (só nas recebidas).
+    /// Extensão ([`super::ChatMessage::attachment`]): o anexo da mensagem
+    /// levantada, com o mesmo corpo do balão do lugar. Os filhos dados antes
+    /// desta chamada ficam acima dele; os dados depois, abaixo.
+    pub fn attachment(mut self, attachment: impl IntoElement) -> Self {
+        self.attachment = Some((attachment.into_any_element(), self.children.len()));
+        self
+    }
+
+    /// Extensão ([`super::ChatMessage::bare`]): o conteúdo solto, sem balão
+    /// (a figurinha), como no lugar.
+    pub fn bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
+    /// `target.source`: a caixa do balão de origem (a mesma do
+    /// `ChatMessage::bubble_reference`), medida de novo ao sair.
+    pub fn source(mut self, source: PopupReference) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    /// `avatar` (só nas recebidas). Sem avatar, a mensagem não reserva a
+    /// coluna dele (a regra do `ChatMessageLayout`).
     pub fn avatar(mut self, avatar: impl IntoElement) -> Self {
         self.avatar = Some(avatar.into_any_element());
         self
@@ -227,6 +283,8 @@ impl RenderOnce for ChatReplyPreview {
         // `popover` do coss, ou a superfície de quem usa (extensão).
         let surface = self.surface.unwrap_or(theme.popover);
         let own = self.side.is_outgoing();
+        // A coluna do avatar, como no `ChatMessageLayout`: só com avatar.
+        let column = !own && self.avatar.is_some();
         let first = self.target.first_in_group;
         let reduce = cx.reduce_motion();
         let anchor = window
@@ -252,12 +310,28 @@ impl RenderOnce for ChatReplyPreview {
             }
             if !self.present && p.leaving_at.is_none() {
                 p.leaving_at = Some(now);
+                p.leave_from = Some(match (p.origin, reduce) {
+                    (Some(origin), false) => {
+                        let t = progress(p.shown_at, now, ENTER);
+                        origin * (1. - cubic_bezier(0.3, 0.84, 0.24, 1., t))
+                    }
+                    _ => 0.,
+                });
+                // `useLayoutEffect(…, [isPresent])`: a origem de novo, da
+                // caixa atual do balão de origem.
+                if let (Some(source), Some(bounds)) = (
+                    self.source.as_ref().and_then(PopupReference::bounds),
+                    measured,
+                ) {
+                    p.origin = Some(f32::from(source.origin.y) - f32::from(bounds.origin.y) - 20.);
+                }
             }
         });
         let state = presence.read(cx);
         let origin = state.origin;
         let shown_at = state.shown_at;
         let leaving_at = state.leaving_at;
+        let leave_from = state.leave_from;
         let exit_reported = state.exit_reported;
 
         let returning = self.dismissal == ChatReplyDismissal::Cancel && self.source_connected;
@@ -292,7 +366,8 @@ impl RenderOnce for ChatReplyPreview {
                 cubic_bezier(0.22, 1., 0.36, 1., t)
             };
             let goal = if returning { origin_y } else { 6. };
-            offset += (goal - offset) * eased;
+            let from = leave_from.unwrap_or(offset);
+            offset = from + (goal - from) * eased;
             if !returning {
                 message_opacity = 1. - eased;
             }
@@ -357,7 +432,7 @@ impl RenderOnce for ChatReplyPreview {
             .opacity(label_opacity)
             .when(own, |this| this.self_end())
             // gpui: col-start-2 da grade `grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2` (28 + 8)
-            .when(!own, |this| this.ml(px(36.)))
+            .when(column, |this| this.ml(px(36.)))
             .child(div().min_w_0().truncate().child(if self.present {
                 self.reply_label
             } else {
@@ -399,7 +474,10 @@ impl RenderOnce for ChatReplyPreview {
                         crate::probe::here_interactive(
                             || crate::probe::key(&self.id, "reply-cancel"),
                             "reply-cancel",
-                            crate::probe::square(),
+                            // O botão é redondo (`size-6 rounded-full`): as
+                            // quinas da caixa mostram o balão por trás, que não
+                            // é tinta do botão.
+                            crate::kit::Corners::all(px(12.)),
                             None,
                         )
                     })
@@ -407,6 +485,38 @@ impl RenderOnce for ChatReplyPreview {
             );
 
         let corner = if first { 6. } else { 16. };
+        // O corpo do balão: com anexo, o mesmo do balão do lugar (extensão).
+        let mut children = self.children;
+        let attached = self.attachment.is_some();
+        if let Some((attachment, split)) = self.attachment {
+            children =
+                attachment_children(&self.id, self.side, !first, children, attachment, split);
+        }
+        let content = if self.bare {
+            // Extensão `bare`: o conteúdo solto (a figurinha), sem balão.
+            div()
+                .flex()
+                .flex_col()
+                .children(children)
+                .into_any_element()
+        } else {
+            ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
+                .first_in_group(first)
+                .when(attached, |this| {
+                    this.p(px(ATTACHMENT_INSET)) // gpui: extensão (p-1 com anexo)
+                        .gap(px(ATTACHMENT_INSET)) // gpui: extensão (gap-1 com anexo)
+                })
+                .children(children)
+                // O balão levantado medido como o do lugar (as regras dos
+                // anexos valem nele também).
+                .children(crate::probe::here(
+                    || crate::probe::key(&self.id, "bubble"),
+                    "bubble",
+                    bubble_corners(self.side.align(), !first),
+                    Some(0.),
+                ))
+                .into_any_element()
+        };
         let bubble = div()
             .relative()
             .max_w_full()
@@ -414,12 +524,22 @@ impl RenderOnce for ChatReplyPreview {
             .rounded(px(16.))
             .when(own, |this| this.rounded_tr(px(corner))) // rounded-se-md
             .when(!own, |this| this.rounded_tl(px(corner))) // rounded-ss-md
-            .bg(surface)
-            .child(
-                ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
-                    .first_in_group(first)
-                    .children(self.children),
-            )
+            // gpui: extensão `bare`: a figurinha solta não ganha fundo (no
+            // lugar ela também não tem).
+            .when(!self.bare, |this| this.bg(surface))
+            // `pointer-events-auto`: o balão recebe o ponteiro; um clique
+            // nele não chega ao fundo (que cancela).
+            .occlude()
+            .child(content)
+            // A mensagem levantada medida: os roteiros a comparam com a do
+            // lugar (mesma caixa, mesmo conteúdo, de volta ao lugar ao
+            // cancelar). Valor 1 enquanto `present`.
+            .children(crate::probe::here(
+                || crate::probe::key(&self.id, "reply-bubble"),
+                "reply-bubble",
+                crate::probe::square(),
+                Some(if self.present { 1. } else { 0. }),
+            ))
             .child(cancel_button);
 
         let message = div()
@@ -433,7 +553,7 @@ impl RenderOnce for ChatReplyPreview {
             .gap(px(4.))
             .when(own, |this| this.items_end())
             .child(label)
-            .child(if own {
+            .child(if !column {
                 bubble.into_any_element()
             } else {
                 div()
