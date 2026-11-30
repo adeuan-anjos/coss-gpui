@@ -11,10 +11,13 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod chat;
+pub mod chat_history;
+pub mod chat_media;
 pub mod clock;
 pub mod collapsible;
 pub mod composer;
 mod composite;
+mod context;
 pub mod drawer;
 pub mod empty;
 mod field;
@@ -30,11 +33,14 @@ pub mod label;
 pub mod menu;
 pub mod popover;
 mod popup;
+pub mod probe;
+pub mod progress;
 pub mod scroll_area;
 pub mod segmented_control;
 pub mod separator;
 pub mod sidebar;
 pub mod skeleton;
+pub mod slider;
 pub mod spinner;
 pub mod sticky;
 pub mod style;
@@ -57,6 +63,12 @@ pub use card::{
     CardTitle,
 };
 pub use chat::*;
+pub use chat_history::{ChatHistory, ChatHistorySource, ChatHistoryView, ChatRow, ChatSlice};
+pub use chat_media::{
+    ChatDocument, ChatImage, ChatLocation, ChatSticker, ChatVideo, ChatVoice, MediaCorners,
+    MediaDownload, MediaImageCache, VOICE_SPEEDS, document_tone, format_duration, media_size,
+    next_voice_speed,
+};
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
 pub use composer::{
     ActionAlign, Composer, ComposerActionGroup, ComposerActions, ComposerChangeReason,
@@ -89,6 +101,7 @@ pub use menu::{
 };
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
+pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
 pub use scroll_area::ScrollArea;
 pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
@@ -96,6 +109,7 @@ pub use segmented_control::{
 pub use separator::{Orientation, Separator};
 pub use sidebar::SidebarMenuAction;
 pub use skeleton::Skeleton;
+pub use slider::{Slider, SliderValue, waveform_bars};
 pub use spinner::Spinner;
 pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};

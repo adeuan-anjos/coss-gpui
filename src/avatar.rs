@@ -26,7 +26,7 @@ pub const DEFAULT_SIZE: f32 = 32.;
 
 /// Id da imagem, tirado da origem dela: sem id, o `img` do GPUI não guarda o
 /// estado de carregamento e nunca mostra o `with_loading`.
-fn image_id(image: &ImageSource) -> ElementId {
+pub(crate) fn image_id(image: &ImageSource) -> ElementId {
     let key = match image {
         ImageSource::Resource(resource) => {
             let mut hasher = DefaultHasher::new();

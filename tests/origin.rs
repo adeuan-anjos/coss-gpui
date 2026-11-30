@@ -81,11 +81,15 @@ const COSS_UI: &[&str] = &[
 const SHARED: &[&str] = &[
     "clock",
     "composite",
+    // O contexto de desenho das partes (o React.Context do Base UI).
+    "context",
     "field",
     "hover_group",
     "icon",
     "lib",
     "popup",
+    // As medidas das partes para os portões de geometria e comportamento.
+    "probe",
     // O `position: sticky` do CSS (`sticky top-4` da pílula de data do chat).
     "sticky",
     "style",

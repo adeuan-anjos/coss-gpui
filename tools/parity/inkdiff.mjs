@@ -72,8 +72,15 @@ const PRESS_WAIT = 600;
 /// `rect` (expressão JavaScript) quando o trecho junta mais de um elemento.
 /// Dá `null` enquanto o elemento ainda não existe (a página monta depois de
 /// carregar; com vários Edges ao mesmo tempo, demora mais).
-const RECT = (region) => `(() => { try { return ${region.rect ?? `(() => { const r = document.querySelector(${JSON.stringify(region.root)}).getBoundingClientRect();
-  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`}; } catch { return null; } })()`;
+/// Com `inflate`, a caixa cresce tanto em cada lado (o que o exemplo desenha
+/// para fora dela, como o polegar do Slider).
+const RECT = (region) => `(() => { try { const b = ${region.rect ?? `(() => { const r = document.querySelector(${JSON.stringify(region.root)}).getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`}; const i = ${region.inflate ?? 0};
+  return { x: b.x - i, y: b.y - i, width: b.width + 2 * i, height: b.height + 2 * i }; } catch { return null; } })()`;
+
+/// `reset` da documentação, com a espera `settle` do trecho (o mesmo estado
+/// final dos dois lados para um exemplo que muda sozinho).
+const RESET = (region, reveal) => `reset ${reveal}${region.settle ? `; wait ${region.settle}` : ''}`;
 
 /// Alvos de interação no trecho (coordenadas relativas a ele). `margin`
 /// amplia a busca para fora do trecho e procura no documento inteiro: os
@@ -94,14 +101,19 @@ const TARGETS = (region, margin = 0) => `(() => {
       || (el.hasAttribute('tabindex') && el.tabIndex >= 0);
     const hoverish = /(^|\\s)\\S*hover:/.test(cls) || /(^|\\s)group\\/\\S+/.test(cls);
     if (!interactive && !hoverish) continue;
-    const b = el.getBoundingClientRect();
+    // O campo nativo escondido do Base UI (clip-path: inset(50%), o
+    // input type=range do polegar do Slider) recebe o foco, mas o
+    // ponteiro acerta o elemento visível em volta dele: o alvo é esse.
+    const hidden = tag === 'input' && /inset\\(50%\\)/.test(getComputedStyle(el).clipPath || '') && el.parentElement;
+    const target = hidden ? el.parentElement : el;
+    const b = target.getBoundingClientRect();
     if (b.width < 2 || b.height < 2) continue;
-    const cs = getComputedStyle(el);
+    const cs = getComputedStyle(target);
     if (cs.visibility === 'hidden' || cs.display === 'none') continue;
     const x = b.x + b.width / 2, y = b.y + b.height / 2;
     if (x < r.x || y < r.y || x > r.right || y > r.bottom) continue;
     const hit = document.elementFromPoint(x, y);
-    if (!hit || !(hit === el || el.contains(hit))) continue;
+    if (!hit || !(hit === target || target.contains(hit))) continue;
     const key = Math.round(x / 3) + ':' + Math.round(y / 3);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -206,7 +218,10 @@ async function chromeSteps(browser, state, rect) {
       // não bastava para um botão (o chip de reação não abria a lista).
       await browser.key('Shift');
       await browser.eval(`(() => { const el = document.elementFromPoint(${at.x}, ${at.y});
-        const f = el && el.closest('button,a,input,textarea,select,[tabindex],[contenteditable]:not([contenteditable=false])');
+        // O alvo de um campo nativo escondido (o polegar do Slider) é o elemento
+        // visível em volta dele: o foco vai para o campo de dentro.
+        const hidden = el && [...el.querySelectorAll('input')].find((i) => /inset\\(50%\\)/.test(getComputedStyle(i).clipPath || ''));
+        const f = el && (el.closest('button,a,input,textarea,select,[tabindex],[contenteditable]:not([contenteditable=false])') ?? hidden);
         if (f) f.focus({ focusVisible: true }); })()`);
     }
   }
@@ -214,8 +229,9 @@ async function chromeSteps(browser, state, rect) {
 
 /// Os mesmos passos no roteiro da documentação, em coordenadas relativas ao
 /// exemplo (`origin ID`, já definido).
-function docsSteps(state, id) {
-  const at = (t) => `${t.x} ${t.y}`;
+function docsSteps(state, id, inflate = 0) {
+  // Do lado do Edge as posições partem da caixa crescida por `inflate`.
+  const at = (t) => `${t.x - inflate} ${t.y - inflate}`;
   return state.steps.map(([kind, t]) => {
     if (kind === 'move') return `move ${at(t)}`;
     if (kind === 'click') return `click ${at(t)}; wait ${PRESS_WAIT}`;
@@ -263,6 +279,7 @@ for (const region of regions) {
 async function chromeFresh(worker, region) {
   await worker.browser.goto(config.url, worker.loaded ? 1500 : 2500);
   worker.loaded = true;
+  if (region.settle) await sleep(region.settle);
   const rect = await chromeRect(worker.browser, region);
   await worker.browser.eval(ISOLATE(region));
   return rect;
@@ -306,8 +323,10 @@ function keepDocs(result, shots) {
   for (const shot of shots) {
     const name = shot.name.slice(result.tag.length + 1);
     if (name.startsWith('check-')) { (result.checks ??= []).push(shot.path); continue; }
-    const box = shot.bounds.get(result.region.id);
-    if (!box) throw new Error(`a documentação não desenhou o trecho ${result.region.id} (${name})`);
+    const drawn = shot.bounds.get(result.region.id);
+    if (!drawn) throw new Error(`a documentação não desenhou o trecho ${result.region.id} (${name})`);
+    const i = result.region.inflate ?? 0;
+    const box = { x: drawn.x - i, y: drawn.y - i, width: drawn.width + 2 * i, height: drawn.height + 2 * i };
     result.docsBounds.set(name, box);
   }
 }
@@ -337,7 +356,7 @@ async function runUnit(worker, unit) {
       }
       return { rest, targets, loop };
     })();
-    const ours = docs.run(`reset ${reveal}; origin ${id}; shot ${tag}-rest`);
+    const ours = docs.run(`${RESET(region, reveal)}; origin ${id}; shot ${tag}-rest`);
     const [{ rest, targets, loop }, shots] = await Promise.all([chrome, ours]);
     keepDocs(result, shots);
     result.probe = result.docsBounds.get('rest');
@@ -394,7 +413,7 @@ async function runUnit(worker, unit) {
       }
       await browser.motion(true);
     })();
-    const script = [`clock 0; reset ${reveal}; origin ${id}; shot ${tag}-check-${unit.states[0].name}; motion full`,
+    const script = [`clock 0; ${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${unit.states[0].name}; motion full`,
       ...unit.states.map((s) => `clock ${s.at}; shot ${tag}-${s.name}`), 'motion reduce; clock off'].join('; ');
     const [, shots] = await Promise.all([chrome, docs.run(script)]);
     keepDocs(result, shots);
@@ -413,8 +432,8 @@ async function runUnit(worker, unit) {
         await sleep(300);
       }
     })();
-    const script = [`reset ${reveal}; origin ${id}; shot ${tag}-check-${unit.states[0].name}`, ...unit.states.map((s) =>
-      `${docsSteps(s, id)}; wait ${HOVER_WAIT}; shot ${tag}-${s.name}; origin; move 1 1; origin ${id}; wait 300`)].join('; ');
+    const script = [`${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${unit.states[0].name}`, ...unit.states.map((s) =>
+      `${docsSteps(s, id, region.inflate)}; wait ${HOVER_WAIT}; shot ${tag}-${s.name}; origin; move 1 1; origin ${id}; wait 300`)].join('; ');
     const [, shots] = await Promise.all([chrome, docs.run(script)]);
     keepDocs(result, shots);
     return;
@@ -456,7 +475,7 @@ async function runUnit(worker, unit) {
     if (state.steps.some(([k]) => k === 'down')) await browser.mouse(1, 1, 'mouseReleased', 'left');
     await browser.mouse(1, 1);
   })();
-  const ours = docs.run(`reset ${reveal}; origin ${id}; shot ${tag}-check-${state.name}; ${docsSteps(state, id)}; wait ${wait}; shot ${tag}-${state.name}`);
+  const ours = docs.run(`${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${state.name}; ${docsSteps(state, id, region.inflate)}; wait ${wait}; shot ${tag}-${state.name}`);
   const [, shots] = await Promise.all([chrome, ours]);
   keepDocs(result, shots);
 }

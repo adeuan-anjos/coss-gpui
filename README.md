@@ -118,6 +118,8 @@ componentes compartilham a mesma versão do GPUI.
 | Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
 | Card, CardFrame | `ui/card.tsx` | feito: cabeçalho com ação, painel, rodapé, regras de contexto, moldura com cartões recortados, contorno externo (extensão); exemplos com Field/Select/Empty pendentes |
 | Chat UI | `chat/*.tsx` | feito: conversa com rolagem que segue o fim, mensagem (grupo e direta), balões, texto com menções, mensagem longa, citação, barra de ações, seletor e chips de reação, data, não lidas, entrega, digitando, membros, informações da mensagem, estados (vazio, carregando, barra de status), resposta em foco (`ChatReplyPreview`), data que gruda no alto, o demo completo na gaveta (cenários, membros e informações da mensagem aninhados) e a seção de layouts; faltam as confirmações (AlertDialog) e o desfoque do fundo (o GPUI não tem) |
+| ChatHistory, ChatSlice, ChatHistorySource | não existe no coss (extensão) | feito: conversa em lista virtual de alturas variáveis (`ChatConversation::rows`, `ScrollArea::variable_list`), páginas antigas e novas sem a tela pular, salto à citação com janela em volta dela, teto de 1500 mensagens carregadas; medido com 100 000 mensagens (`tools/parity/chat-bench.ps1`) |
+| ChatImage, ChatVideo, ChatSticker, ChatVoice, ChatDocument, ChatLocation, MediaImageCache, `ChatMessage::attachment` | não existe no coss (extensão) | feito: anexo encostado no balão (`p-1`, cantos concêntricos, legenda com o recuo do texto), tamanho final antes de carregar, download (botão, Spinner, Progress), áudio com forma de onda (o Slider com `waveform`) e velocidade 1×/1,5×/2×, documento com quadrado colorido do tipo, páginas, tamanho e prévia da primeira página, cache de fotos com teto e decodificação no tamanho de exibição; sem álbuns |
 | Collapsible | `ui/collapsible.tsx` | feito: gatilho, painel com altura animada (200 ms), controlado ou não |
 | Composer | `ui/composer.tsx` | feito: layouts empilhado e adaptativo, linhas mín./máx., envio por Enter, `ComposerSubmit`, desabilitado/somente leitura, menções e ações (tokens, chips), filtro, emoji, resultados assíncronos; falta o exemplo de pessoas e tags e o do Drawer |
 | Drawer | `ui/drawer.tsx` | feito: quatro lados, variantes default/straight/inset, cabeçalho, painel rolável, rodapé, alça, botão de fechar, modal com foco preso, Escape e clique fora, entrada e saída animadas, gavetas aninhadas (altura, deslocamento e escurecimento); gesto de arrastar, pontos de parada, escala das de trás e DrawerMenu pendentes |
@@ -129,9 +131,11 @@ componentes compartilham a mesma versão do GPUI.
 | Label | `ui/label.tsx` | feito |
 | Menu | `ui/menu.tsx` | feito: itens, ícones, atalhos, checkbox, switch, radio, rótulos, separadores, submenus, links, teclado, hover |
 | Popover | `ui/popover.tsx` | feito: clique ou hover, `tooltipStyle`, título, descrição, fechar |
+| Progress, ProgressLabel, ProgressTrack, ProgressIndicator, ProgressValue | `ui/progress.tsx` | feito: indeterminado, `min`/`max`, largura animada (500 ms), valor em porcentagem ou formatado |
 | Scroll Area | `ui/scroll-area.tsx` | feito: barras do Base UI, arrasto, clique na trilha, fade, gutter, dois eixos |
 | Separator | `ui/separator.tsx` | feito |
 | Skeleton | `ui/skeleton.tsx` | feito: brilho de 120° fixo na janela, ciclo de 2 s |
+| Slider, SliderValue | `ui/slider.tsx` | feito: um polegar horizontal, `thumbAlignment="edge"`, controlado ou não, arrasto, teclado, `step`/`largeStep`; sem faixa nem vertical; extensão `waveform` (forma de onda do áudio do chat) |
 | Spinner | `ui/spinner.tsx` | feito |
 | Switch | `ui/switch.tsx` | feito: estado próprio ou controlado, tamanho do polegar |
 | Tabs, TabsList, TabsTab, TabsPanel | `ui/tabs.tsx` | feito: 2 variantes, 3 tamanhos, horizontal/vertical, indicador deslizante, teclado, ícones, badges, tooltips |

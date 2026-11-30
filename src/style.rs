@@ -96,11 +96,28 @@ pub fn edge_highlight(theme: &Theme, radius: f32, light_alpha: f32) -> Div {
             .border_t_1()
             .border_color(hsla(0., 0., 1., 0.06))
     } else {
-        line.top(px(1.))
-            .bottom(px(-1.))
-            .border_b_1()
-            .border_color(black(light_alpha))
+        edge_shadow_below(line, light_alpha)
     }
+}
+
+/// Só a sombra de baixo do reflexo, nos dois temas: o
+/// `before:shadow-[0_1px_--theme(--color-black/<alpha>)]` sem o
+/// `dark:before:shadow-[…white…]` (o polegar do Slider). Com raio
+/// `radius`, o mesmo desenho do tema claro de [`edge_highlight`].
+pub fn edge_shadow(radius: f32, alpha: f32) -> Div {
+    let line = div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .rounded(px((radius - 1.).max(0.)));
+    edge_shadow_below(line, alpha)
+}
+
+fn edge_shadow_below(line: Div, alpha: f32) -> Div {
+    line.top(px(1.))
+        .bottom(px(-1.))
+        .border_b_1()
+        .border_color(black(alpha))
 }
 
 /// Superfície elevada do coss ui, sem padding: `relative rounded-<raio> border
@@ -302,6 +319,20 @@ pub fn ring_2_at(color: crate::kit::Hsla, t: f32) -> Vec<BoxShadow> {
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: px(2. * t),
+        inset: false,
+    }]
+}
+
+/// `ring-[3px]` sem afastamento (o `has-focus-visible:ring-[3px]
+/// ring-ring/24` do polegar do Slider) no meio do `transition-[box-shadow]`:
+/// em `t` (0 a 1) a sombra tem `t` da largura e da opacidade. `scale` é o
+/// `scale` do elemento, que aumenta a sombra junto.
+pub fn ring_3_at(color: crate::kit::Hsla, t: f32, scale: f32) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: crate::theme::with_alpha(color, t),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(3. * t * scale),
         inset: false,
     }]
 }

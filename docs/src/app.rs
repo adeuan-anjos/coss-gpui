@@ -487,15 +487,22 @@ fn table(
             .w_full()
             .when(!header, |this| this.border_t_1().border_color(theme.border))
             .children(cells.iter().enumerate().map(move |(ix, cell)| {
+                // A última coluna (a descrição) fica com o resto; as outras,
+                // 20% (35% numa tabela de duas colunas).
+                let last = ix + 1 == cells.len();
                 div()
-                    .w(relative(if ix == 3 { 0.4 } else { 0.2 }))
+                    .when(last, |this| this.flex_1())
+                    .when(!last, |this| {
+                        this.w(relative(if cells.len() == 2 { 0.35 } else { 0.2 }))
+                            .flex_shrink_0()
+                    })
                     .min_w_0()
                     .px(px(12.))
                     .py(px(8.))
                     .text_size(px(13.))
                     .line_height(px(18.))
                     .when(header, |this| this.font_weight(FontWeight::MEDIUM))
-                    .when(!header && ix < 3, |this| {
+                    .when(!header && !last, |this| {
                         this.font_family(MONO).text_size(px(12.))
                     })
                     .child(*cell)
@@ -724,6 +731,9 @@ fn card_row(theme: &Theme, card_bg: coss_gpui::kit::Hsla) -> Div {
 
 impl Render for DocsApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // As medidas das partes valem para o quadro que começa agora (uma
+        // parte que não for mais desenhada some delas).
+        coss_gpui::probe::clear();
         // `COSS_DOCS_TRACE_SCROLL=1`: a posição da coluna principal a cada
         // quadro, para conferir a curva da rolagem.
         if std::env::var_os("COSS_DOCS_TRACE_SCROLL").is_some() {

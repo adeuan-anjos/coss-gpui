@@ -84,6 +84,9 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::Text(
         "GPUI rounds lengths written in code to the device pixel (`max_w(px(434.664))` becomes 434.5 at 200%). A text that fits its box by a fraction of a pixel in Chrome can then break one word earlier. The chat page compares its blocks at a site width where the grid gives whole pixels.",
     ),
+    Block::Text(
+        "A box narrower than a word: the browser never breaks inside a word, and a centered item of width 0 (`w-0 items-center`, the scale under the Slider in Form Integration) shows its number on one line, overflowing on both sides. GPUI broke the text between characters (\"10\" on two lines); those labels use `whitespace_nowrap`.",
+    ),
     Block::H2("Icons and `currentColor`"),
     Block::Text(
         "Lucide icons are drawn with `stroke=\"currentColor\"`: in the browser an icon takes the text color of its parent, so the arrow of a primary button is dark. GPUI painted an SVG only with an explicit color; the modified GPUI now uses the surrounding text color when the SVG has none, and `Icon` without `color` follows it. Inside a `Button`, icons go through `Button::icon` or `Button::icon_sized`, which also apply the 80% opacity of `[&_svg]:opacity-80`.",
@@ -95,6 +98,7 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::Bullets(&[
         "Input, Textarea, Input Group, Group text, Toggle, Tooltip, Popover, Menu, Frame panels and outline Items draw it as the top or bottom border of an absolute child shifted by 1 px (`style::edge_highlight`): the same pixel row as the browser, with a corner taper that differs by a fraction of a pixel.",
         "Button still draws it as a 1 px inset shadow just inside the border, one row from where the browser puts it; the difference is 4 to 6% opacity on one pixel row.",
+        "The Slider thumb has only the light-theme shadow (`before:shadow-[0_1px_--theme(--color-black/4%)]`, no dark variant), so both themes draw the bottom row (`style::edge_shadow`).",
     ]),
     Block::H2("Shadows under translucent surfaces"),
     Block::Text(
@@ -123,6 +127,9 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::H2("Clipping to rounded corners"),
     Block::Text(
         "`overflow: hidden` with `border-radius` clips to the rounded shape in the browser. GPUI clips to the rectangle, so a Scroll Area's content can reach into the corners by a pixel; content usually has padding and never gets there.",
+    ),
+    Block::Text(
+        "The Progress indicator is a square bar clipped by its fully rounded track (`overflow-hidden rounded-full`). It is painted with the clip already applied: the track's radius on the left end, and on the right only as much radius as the bar reaches into the track's right curve (none until the last 3 px, the full radius at 100%). Exact at both ends; in the last 3 px the curve is a rounded corner instead of the arc of the track.",
     ),
     Block::H2("Animations"),
     Block::Text(
@@ -157,6 +164,10 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::Text(
         "Chrome animates each mouse-wheel notch: 100 px per notch (three 33.3 px lines), along an ease-in-out curve that lasts 200 ms up to 120 px and shrinks to 100 ms from 480 px, and a notch that arrives mid-animation continues from the current position at the current speed. Stock GPUI jumped three line heights (about 78 px with the default text) in a single frame, which reads as stutter. Our fork ports Chromium's `ScrollOffsetAnimationCurve` behind `smooth_wheel_scroll()`; Scroll Area turns it on, and so do the panes of this site; GPUI's `List` has it too (`List::smooth_wheel_scroll`). Keyboard scrolling uses the same curve with Chrome's constant 150 ms (`ScrollHandle::animate_offset_to`). Touchpad deltas stay immediate.",
     ),
+    Block::H2("Virtual lists"),
+    Block::Text(
+        "In the browser a thousand rows in an `overflow-y-auto` are cheap; in GPUI every child is built and measured each frame, so long lists use GPUI's virtual lists: `uniform_list` for rows of one height (`ScrollArea::virtualized`) and `list` for rows of different heights (`ScrollArea::variable_list`, the chat history). The second only knows the height of rows it has measured, so the scrollbar thumb settles as rows appear, as in Zed. Its `scroll_by` starts from the logical anchor, which for a bottom-aligned list resting at the end is past the last row: scrolling up from there landed beyond the end and snapped back. coss-gpui scrolls it from the real offset instead (`scroll_area::scroll_list_by`). GPUI's default image cache keeps every decoded image, at full size, forever; the chat history uses a cache with a memory budget that decodes photos at display size (`MediaImageCache`).",
+    ),
     Block::H2("Text caret"),
     Block::Text(
         "Chrome draws the caret as tall as the font (18 px for 14 px Cal Sans), not as tall as the line. The editor in `gpui-base` drew it at 85% of the line height, and coss fields use the whole field height as line height (`leading-7.5`), which gave a 25.5 px caret. Our fork of `gpui-base` adds `set_caret_height`; fields use 18 px. Disabled fields also fade only once (64% for the whole field), and leave the Tab order like a disabled `<input>`.",
@@ -184,6 +195,9 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::H2("Rotated and scaled boxes"),
     Block::Text(
         "GPUI cannot rotate or scale an element. The two tilted cards behind the Empty icon (`-rotate-10 scale-84` from a bottom corner) are painted as paths with the same transform (translate, then rotate, then scale around the origin): fill, a scaled 1 px border and the 1 px highlight. Scale animations have no equivalent: the chat bubble entrance spring, the attention pulse of a quoted message, the emoji pop of a reaction chip and `active:scale-95` are not drawn; the highlight ring, opacity and height animations are. Circles are the exception: the typing dots scale by changing their size around the center.",
+    ),
+    Block::Text(
+        "The Slider thumb grows the same way while dragged (`data-dragging:scale-120` with `transition-[box-shadow,scale]`): its size, border, highlight and focus ring grow by 20% around the same center in 150 ms.",
     ),
     Block::H2("Sticky, masks and backdrop blur"),
     Block::Text(

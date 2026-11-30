@@ -40,14 +40,16 @@ mod chat_states;
 mod chat_typing_indicator;
 mod chat_unread_divider;
 
-pub use chat_bubble::{ChatBubble, ChatBubbleReactions, ChatBubbleVariant};
+pub use chat_bubble::{
+    BUBBLE_RADIUS, ChatBubble, ChatBubbleReactions, ChatBubbleVariant, bubble_corners,
+};
 pub use chat_collapsible_message::{ChatCollapsibleMessage, split_chat_message_preview};
-pub use chat_conversation::{ChatConversation, ChatScroll};
+pub use chat_conversation::{ChatConversation, ChatScroll, LIST_OVERDRAW};
 pub use chat_date_pill::ChatDatePill;
 pub use chat_delivery_indicator::{ChatDeliveryIndicator, DeliveryStatus};
 pub use chat_jump_to_latest_button::ChatJumpToLatestButton;
 pub use chat_members::{ChatMemberEntry, ChatMemberList, ChatMemberSection};
-pub use chat_message::ChatMessage;
+pub use chat_message::{ATTACHMENT_INSET, AttachmentInset, ChatMessage};
 pub use chat_message_actions::ChatMessageActionToolbar;
 pub use chat_message_bubble::ChatMessageBubble;
 pub use chat_message_info::{ChatMessageInfo, ChatMessageInfoGroup};

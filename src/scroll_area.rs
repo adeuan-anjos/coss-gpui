@@ -28,6 +28,15 @@
 //! GPUI, cada filho é montado e medido a cada quadro. Na lista virtual, a
 //! viewport é o `uniform_list` do GPUI, que só monta as linhas visíveis (todas
 //! da mesma altura), com as mesmas barras, roda e teclado da área comum.
+//!
+//! [`ScrollArea::variable_list`] (também extensão) faz o mesmo com linhas de
+//! alturas diferentes: a viewport é o `list` do GPUI (o que o Zed usa nas
+//! conversas), guiado por um `ListState` da aplicação. Só as linhas à vista
+//! (e uma margem acima e abaixo) são montadas; as outras guardam a altura
+//! medida. As barras leem a posição do `ListState`: a altura total é a das
+//! linhas já medidas, como no Zed, e o polegar se ajusta conforme elas
+//! aparecem. As teclas rolam sem a animação de 150 ms do teclado (o
+//! `ListState` não anima `scroll_by`).
 
 use std::cell::RefCell;
 use std::ops::Range;
@@ -38,11 +47,11 @@ use crate::kit::base::{StyledExt as _, TestSupportExt as _};
 use crate::kit::{
     AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, FocusHandle,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
-    IntoElement, KeyBinding, LayoutId, ListSizingBehavior, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position, RenderOnce,
-    ScrollAnimationKind, ScrollHandle, StatefulInteractiveElement as _, Style, StyleRefinement,
-    Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop, linear_gradient, point,
-    prelude::FluentBuilder as _, px, relative, size, uniform_list,
+    IntoElement, KeyBinding, LayoutId, ListOffset, ListSizingBehavior, ListState, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position,
+    RenderOnce, ScrollAnimationKind, ScrollHandle, Size, StatefulInteractiveElement as _, Style,
+    StyleRefinement, Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop,
+    linear_gradient, list, point, prelude::FluentBuilder as _, px, relative, size, uniform_list,
 };
 use crate::style::ease;
 use crate::theme::{ActiveTheme, with_alpha};
@@ -146,6 +155,121 @@ fn animate_to(
 fn scroll_key(moved: bool, cx: &mut App) {
     if !moved {
         cx.propagate();
+    }
+}
+
+/// Rola a lista de alturas variáveis em `delta` (positivo desce), a partir
+/// da posição real e dentro dos limites.
+///
+/// O `ListState::scroll_by` do GPUI parte da âncora lógica: numa lista
+/// alinhada pelo fim e parada no fim, ela é "depois da última linha", e subir
+/// 48 px dali cai além do fim (a lista desenha no fim de novo). Aqui a conta
+/// parte do deslocamento da barra (o real) e vai pelo mesmo caminho da barra,
+/// que limita às bordas e volta a colar no fim quando chega lá.
+pub fn scroll_list_by(list: &ListState, delta: Pixels) {
+    let max = list.max_offset_for_scrollbar().y;
+    let top = -list.scroll_px_offset_for_scrollbar().y;
+    let goal = (top.min(max) + delta).max(px(0.)).min(max);
+    list.set_offset_from_scrollbar(point(px(0.), -goal));
+}
+
+/// De onde a área lê e muda a posição: o `ScrollHandle` (área comum e lista
+/// de alturas iguais) ou o `ListState` da lista de alturas variáveis.
+#[derive(Clone)]
+enum Scroller {
+    Handle(ScrollHandle),
+    List(ListState),
+}
+
+impl Scroller {
+    /// Posição atual (`y` negativo: quanto já rolou), como no `ScrollHandle`.
+    fn offset(&self) -> Point<Pixels> {
+        match self {
+            Self::Handle(handle) => handle.offset(),
+            Self::List(list) => list.scroll_px_offset_for_scrollbar(),
+        }
+    }
+
+    fn max_offset(&self) -> Point<Pixels> {
+        match self {
+            Self::Handle(handle) => handle.max_offset(),
+            Self::List(list) => list.max_offset_for_scrollbar(),
+        }
+    }
+
+    /// Tamanho da parte visível.
+    fn view(&self) -> Size<Pixels> {
+        match self {
+            Self::Handle(handle) => handle.bounds().size,
+            Self::List(list) => list.viewport_bounds().size,
+        }
+    }
+
+    fn set_offset(&self, offset: Point<Pixels>) {
+        match self {
+            Self::Handle(handle) => handle.set_offset(offset),
+            Self::List(list) => list.set_offset_from_scrollbar(offset),
+        }
+    }
+
+    /// Arrasto do polegar: a lista congela a altura total enquanto mede as
+    /// linhas que vão aparecendo, para o polegar não fugir do ponteiro.
+    fn drag_started(&self) {
+        if let Self::List(list) = self {
+            list.scrollbar_drag_started();
+        }
+    }
+
+    fn drag_ended(&self) {
+        if let Self::List(list) = self {
+            list.scrollbar_drag_ended();
+        }
+    }
+
+    /// Tecla de rolagem: `delta` positivo desce. Devolve se andou.
+    fn key_by(&self, delta: Point<Pixels>, window: &mut Window, cx: &mut App) -> bool {
+        match self {
+            Self::Handle(handle) => scroll_by(handle, delta, window, cx),
+            Self::List(list) => {
+                let before = list.scroll_px_offset_for_scrollbar();
+                scroll_list_by(list, delta.y);
+                let moved = list.scroll_px_offset_for_scrollbar() != before;
+                if moved {
+                    window.refresh();
+                }
+                moved
+            }
+        }
+    }
+
+    /// Home (`start`) e End.
+    fn key_to_edge(&self, start: bool, window: &mut Window, cx: &mut App) -> bool {
+        match self {
+            Self::Handle(handle) => {
+                let target = handle.target_offset();
+                let y = if start {
+                    px(0.)
+                } else {
+                    -handle.max_offset().y
+                };
+                animate_to(handle, point(target.x, y), window, cx)
+            }
+            Self::List(list) => {
+                let before = list.scroll_px_offset_for_scrollbar();
+                let max = list.max_offset_for_scrollbar().y;
+                if start {
+                    list.scroll_to(ListOffset::default());
+                } else {
+                    list.scroll_to_end();
+                }
+                window.refresh();
+                if start {
+                    before.y < px(0.)
+                } else {
+                    -before.y < max
+                }
+            }
+        }
     }
 }
 
@@ -284,6 +408,14 @@ struct VirtualList {
     render: RenderRange,
 }
 
+type RenderItem = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
+
+/// As linhas de [`ScrollArea::variable_list`].
+struct VariableList {
+    state: ListState,
+    render: RenderItem,
+}
+
 #[derive(IntoElement)]
 pub struct ScrollArea {
     id: ElementId,
@@ -291,6 +423,7 @@ pub struct ScrollArea {
     children: Vec<AnyElement>,
     handle: Option<ScrollHandle>,
     virtual_list: Option<VirtualList>,
+    variable_list: Option<VariableList>,
     list_handle: Option<UniformListScrollHandle>,
     scroll_fade: bool,
     scrollbar_gutter: bool,
@@ -312,6 +445,7 @@ impl ScrollArea {
             children: Vec::new(),
             handle: None,
             virtual_list: None,
+            variable_list: None,
             list_handle: None,
             scroll_fade: false,
             scrollbar_gutter: false,
@@ -427,6 +561,25 @@ impl ScrollArea {
         self
     }
 
+    /// Extensão (não existe no coss): lista virtual de linhas de **alturas
+    /// diferentes**, o `list` do GPUI. A aplicação guarda o `ListState` (quantas
+    /// linhas há, onde está a rolagem) e avisa as mudanças por ele
+    /// (`splice` ao acrescentar ou tirar linhas, `remeasure_items` quando a
+    /// altura de uma linha muda); `render` monta a linha de um índice e só é
+    /// chamado para as linhas perto da área visível. Rola só na vertical; os
+    /// filhos de `child` e o [`Self::track_scroll`] são ignorados.
+    pub fn variable_list(
+        mut self,
+        state: &ListState,
+        render: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.variable_list = Some(VariableList {
+            state: state.clone(),
+            render: Box::new(render),
+        });
+        self
+    }
+
     /// Com [`Self::virtualized`]: usa um `UniformListScrollHandle` da
     /// aplicação, para ler a posição ou levar uma linha à vista
     /// (`scroll_to_item`). Ocupa o lugar de [`Self::track_scroll`].
@@ -440,27 +593,20 @@ impl ScrollArea {
 /// rolagem (`tabIndex=0` do Base UI).
 fn scroll_keys<E: InteractiveElement + Styled>(
     this: E,
-    handle: &ScrollHandle,
+    scroller: &Scroller,
     focus: &FocusHandle,
     ring: Vec<BoxShadow>,
     radius: Pixels,
 ) -> E {
     let step = |dx: f32, dy: f32| {
-        let handle = handle.clone();
-        move |window: &mut Window, cx: &mut App| {
-            scroll_by(&handle, point(px(dx), px(dy)), window, cx)
-        }
+        let scroller = scroller.clone();
+        move |window: &mut Window, cx: &mut App| scroller.key_by(point(px(dx), px(dy)), window, cx)
     };
     let page = |sign: f32| {
-        let handle = handle.clone();
+        let scroller = scroller.clone();
         move |window: &mut Window, cx: &mut App| {
-            let height = handle.bounds().size.height;
-            scroll_by(
-                &handle,
-                point(px(0.), height * PAGE_FRACTION * sign),
-                window,
-                cx,
-            )
+            let height = scroller.view().height;
+            scroller.key_by(point(px(0.), height * PAGE_FRACTION * sign), window, cx)
         }
     };
     let (up, down) = (step(0., -LINE_STEP), step(0., LINE_STEP));
@@ -469,12 +615,7 @@ fn scroll_keys<E: InteractiveElement + Styled>(
     let page_down = Rc::new(page(1.));
     let (space_up, space_down) = (page_up.clone(), page_down.clone());
     let (space_focus_up, space_focus_down) = (focus.clone(), focus.clone());
-    let (start, end) = (handle.clone(), handle.clone());
-    // Home e End: até a borda, com a mesma animação do teclado.
-    let to_edge = |handle: &ScrollHandle, y: Pixels, window: &mut Window, cx: &mut App| {
-        let target = handle.target_offset();
-        animate_to(handle, point(target.x, y), window, cx)
-    };
+    let (start, end) = (scroller.clone(), scroller.clone());
     this.track_focus(&focus.clone().tab_stop(true))
         .key_context(CONTEXT)
         .rounded(radius)
@@ -514,12 +655,11 @@ fn scroll_keys<E: InteractiveElement + Styled>(
             scroll_key(moved, cx)
         })
         .on_action(move |_: &ScrollToStart, window, cx| {
-            let moved = to_edge(&start, px(0.), window, cx);
+            let moved = start.key_to_edge(true, window, cx);
             scroll_key(moved, cx)
         })
         .on_action(move |_: &ScrollToEnd, window, cx| {
-            let bottom = -end.max_offset().y;
-            let moved = to_edge(&end, bottom, window, cx);
+            let moved = end.key_to_edge(false, window, cx);
             scroll_key(moved, cx)
         })
 }
@@ -544,7 +684,9 @@ impl RenderOnce for ScrollArea {
             .take()
             .unwrap_or_else(|| crate::style::focus_ring(&theme));
         let virtual_list = self.virtual_list.is_some();
-        let handle_offset = if virtual_list {
+        let handle_offset = if let Some(variable) = &self.variable_list {
+            Some(variable.state.scroll_px_offset_for_scrollbar())
+        } else if virtual_list {
             self.list_handle
                 .as_ref()
                 .map(|list| list.0.borrow().base_handle.offset())
@@ -575,8 +717,12 @@ impl RenderOnce for ScrollArea {
                 .unwrap_or_else(|| state.read(cx).handle.clone()),
         };
         let bars = state.read(cx).bars.clone();
+        let scroller = match &self.variable_list {
+            Some(variable) => Scroller::List(variable.state.clone()),
+            None => Scroller::Handle(handle.clone()),
+        };
         // Medido no quadro anterior: o `data-has-overflow-*` do Base UI.
-        let max = handle.max_offset();
+        let max = scroller.max_offset();
         let overflow_x = max.x > px(0.5);
         let overflow_y = max.y > px(0.5);
         let gutter = self.scrollbar_gutter;
@@ -598,6 +744,36 @@ impl RenderOnce for ScrollArea {
         // (`tabIndex=0` do Base UI), com o anel de foco do original. Numa
         // lista (menus), quem cuida do teclado é o dono da lista.
         let keys = (overflow_x || overflow_y) && !self.list;
+
+        if let Some(variable) = self.variable_list.take() {
+            // A lista do GPUI não é interativa: o foco, o anel e as teclas
+            // ficam num invólucro do tamanho dela.
+            let viewport = div()
+                .id((self.id.clone(), "viewport"))
+                .test_support()
+                .map(|this| match self.max_height {
+                    Some(max) => this.w_full().max_h(px(max)),
+                    None => this.size_full(),
+                })
+                .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
+                .child(
+                    list(variable.state, variable.render)
+                        // A roda anima como a da área comum.
+                        .smooth_wheel_scroll()
+                        .size_full(),
+                )
+                .when(keys, |this| {
+                    scroll_keys(this, &scroller, &focus, ring.clone(), radius)
+                });
+            return self.root(
+                viewport.into_any_element(),
+                scroller,
+                bars,
+                &theme,
+                radius,
+                border,
+            );
+        }
 
         if let Some(list) = self.virtual_list.take() {
             let list_handle = list_handle.unwrap_or_default();
@@ -626,11 +802,11 @@ impl RenderOnce for ScrollArea {
             // div, que a lista não expõe como método).
             viewport.style().smooth_wheel_scroll = Some(true);
             let viewport = viewport.when(keys, |this| {
-                scroll_keys(this, &handle, &focus, ring.clone(), radius)
+                scroll_keys(this, &scroller, &focus, ring.clone(), radius)
             });
             return self.root(
                 viewport.into_any_element(),
-                handle,
+                scroller,
                 bars,
                 &theme,
                 radius,
@@ -655,7 +831,7 @@ impl RenderOnce for ScrollArea {
             .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
             .when(gutter && overflow_x, |this| this.pb(px(GUTTER)))
             .when(keys, |this| {
-                scroll_keys(this, &handle, &focus, ring.clone(), radius)
+                scroll_keys(this, &scroller, &focus, ring.clone(), radius)
             });
         let children = std::mem::take(&mut self.children);
         let viewport = if self.list {
@@ -694,7 +870,7 @@ impl RenderOnce for ScrollArea {
                 .child(content)
                 .into_any_element()
         };
-        self.root(viewport, handle, bars, &theme, radius, border)
+        self.root(viewport, scroller, bars, &theme, radius, border)
     }
 }
 
@@ -703,7 +879,7 @@ impl ScrollArea {
     fn root(
         self,
         viewport: AnyElement,
-        handle: ScrollHandle,
+        handle: Scroller,
         bars: Rc<RefCell<BarState>>,
         theme: &crate::theme::Theme,
         radius: Pixels,
@@ -737,7 +913,7 @@ impl ScrollArea {
 
 /// As barras e o desbotado, pintados por cima da área inteira.
 struct Overlay {
-    handle: ScrollHandle,
+    handle: Scroller,
     /// Os eixos com rolagem usados no layout deste quadro (gutter, Tab e
     /// teclado dependem deles).
     overflow: (bool, bool),
@@ -757,10 +933,10 @@ struct Track {
 
 /// Geometria do Base UI: trilha com `m-1`, encurtada pelo canto quando há as
 /// duas barras; polegar proporcional à fração visível.
-fn tracks(bounds: Bounds<Pixels>, handle: &ScrollHandle) -> Vec<Track> {
+fn tracks(bounds: Bounds<Pixels>, handle: &Scroller) -> Vec<Track> {
     let max = handle.max_offset();
     let offset = handle.offset();
-    let view = handle.bounds().size;
+    let view = handle.view();
     let overflow_x = max.x > px(0.5);
     let overflow_y = max.y > px(0.5);
     let corner = |other: bool| if other { px(SCROLLBAR_SIZE) } else { px(0.) };
@@ -803,7 +979,7 @@ fn tracks(bounds: Bounds<Pixels>, handle: &ScrollHandle) -> Vec<Track> {
 }
 
 /// Posição de rolagem para o polegar começar em `thumb_start` (px na trilha).
-fn offset_for(track: &Track, handle: &ScrollHandle, thumb_start: Pixels) -> Point<Pixels> {
+fn offset_for(track: &Track, handle: &Scroller, thumb_start: Pixels) -> Point<Pixels> {
     let max = handle.max_offset();
     let mut offset = handle.offset();
     match track.axis {
@@ -1026,6 +1202,7 @@ impl Element for Overlay {
                 // `mouse up`): o arrasto termina aqui.
                 if state.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
                     state.drag = None;
+                    handle.drag_ended();
                     window.refresh();
                     return;
                 }
@@ -1095,6 +1272,7 @@ impl Element for Overlay {
                     };
                     handle.set_offset(offset_for(track, &handle, pointer - len / 2.));
                 }
+                handle.drag_started();
                 bars.borrow_mut().drag = Some(Drag {
                     axis: track.axis,
                     pointer: event.position,
@@ -1108,11 +1286,13 @@ impl Element for Overlay {
 
         window.on_mouse_event({
             let bars = self.bars.clone();
+            let handle = self.handle.clone();
             move |event: &MouseUpEvent, phase, window, _| {
                 if phase == DispatchPhase::Capture
                     && event.button == MouseButton::Left
                     && bars.borrow_mut().drag.take().is_some()
                 {
+                    handle.drag_ended();
                     window.refresh();
                 }
             }

@@ -1,0 +1,1673 @@
+//! Mídia nas mensagens do chat — **Não existe no coss ui** (extensão do
+//! coss-gpui).
+//!
+//! O chat do coss só tem texto: a demonstração mostra o botão de anexar do
+//! compositor (`PlusIcon`, "Attachments aren't connected in this demo"), sem
+//! nenhum balão de mídia. Estas peças põem foto, vídeo, figurinha, áudio,
+//! documento e localização numa [`ChatMessage`](crate::ChatMessage), montadas
+//! só com componentes portados:
+//!
+//! | Parte | De onde vem |
+//! |---|---|
+//! | foto, pôster, mapa, figurinha | `img` com `object-cover`, como a foto do [`crate::Avatar`] (`absolute inset-0 size-full rounded-[inherit] object-cover`) |
+//! | carregando | [`crate::Skeleton`] do tamanho da mídia |
+//! | não carregou | [`crate::Skeleton`] parado com o ícone [`IconName::Image`] |
+//! | botões sobre a mídia (tocar, baixar) | [`crate::Button`] `default` redondo (o `secondary` é translúcido e some sobre a foto) |
+//! | duração do vídeo | [`crate::Badge`] `default` (opaco sobre qualquer foto) |
+//! | baixando | [`crate::Spinner`] (foto, vídeo, documento) e a barra do [`crate::Progress`] (documento) |
+//! | áudio: forma de onda | [`crate::Slider`] controlado com [`Slider::waveform`] (extensão do Slider) |
+//! | áudio: tocar, velocidade | [`crate::Button`] `default` redondo e `secondary` `xs` redondo |
+//! | documento: tipo | [`crate::Badge`] nas variantes coloridas (`error`, `info`, `success`, `warning`, `secondary`), `size-10 rounded-lg` |
+//! | documento: baixar | [`crate::Button`] `outline` redondo com o ícone de download |
+//! | lugar no balão | [`ChatMessage::attachment`](crate::ChatMessage::attachment): `p-1`, mídia encostada, texto com o recuo do balão de texto |
+//! | cantos | os do balão menos o respiro de 4 px ([`crate::AttachmentInset`]); sem balão, [`bubble_corners`] |
+//! | textos | `text-sm font-medium` e `text-xs text-muted-foreground`, os do [`crate::ChatMessageInfo`] |
+//! | foco pelo Tab | [`crate::style::focus_visible_ring`] (o anel do Button) |
+//!
+//! **Altura final antes de carregar.** Numa lista virtual
+//! ([`crate::ChatHistory`]) uma linha que muda de altura depois de medida
+//! empurra a conversa. Toda mídia recebe as dimensões originais (o WhatsApp
+//! manda largura e altura com a mensagem) e ocupa desde o primeiro quadro o
+//! tamanho de [`media_size`]: a imagem só preenche uma caixa que já existe.
+//!
+//! A mídia não toca nem abre nada: `on_click`/`on_play` avisam a aplicação,
+//! que tem o visualizador e o player.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use crate::avatar::image_id;
+use crate::badge::{Badge, BadgeVariant};
+use crate::button::{Button, ButtonSize, ButtonVariant};
+use crate::chat::{ATTACHMENT_INSET, AttachmentInset, BUBBLE_RADIUS, ChatSide, bubble_corners};
+use crate::icon::{Icon, IconName};
+use crate::kit::{
+    AnyElement, App, ClickEvent, Corners, ElementId, FocusHandle, FontWeight, ImageSource,
+    InteractiveElement as _, IntoElement, ObjectFit, ParentElement, Pixels, RenderOnce, Role,
+    SharedString, Size, StatefulInteractiveElement as _, Styled, StyledImage as _, Window, div,
+    img, prelude::FluentBuilder as _, px, size,
+};
+use crate::progress::Progress;
+use crate::skeleton::Skeleton;
+use crate::slider::Slider;
+use crate::spinner::Spinner;
+use crate::theme::{ActiveTheme, radius};
+
+/// Largura máxima de uma foto ou vídeo (o balão é `max-w-[83%]` da linha;
+/// numa coluna de conversa de 360 px sobram ~290).
+pub const MEDIA_MAX_WIDTH: f32 = 280.;
+/// Altura máxima (fotos em pé não passam de uma tela pequena).
+pub const MEDIA_MAX_HEIGHT: f32 = 320.;
+/// Menor lado (panoramas e tiras finas são cortados, não encolhidos).
+pub const MEDIA_MIN_SIDE: f32 = 120.;
+/// Lado da figurinha (512 × 512 no WhatsApp, mostrada a 160).
+pub const STICKER_SIZE: f32 = 160.;
+/// O mapa da localização.
+pub const LOCATION_SIZE: (f32, f32) = (MEDIA_MAX_WIDTH, 140.);
+
+/// O tamanho em que uma mídia de `width` × `height` aparece: cabe em
+/// [`MEDIA_MAX_WIDTH`] × [`MEDIA_MAX_HEIGHT`] mantendo a proporção, com cada
+/// lado de pelo menos [`MEDIA_MIN_SIDE`] (o excesso é cortado pelo
+/// `object-cover`), em pixels inteiros. Dimensões desconhecidas (0) viram um
+/// quadrado. É o mesmo antes e depois de a imagem carregar.
+pub fn media_size(width: u32, height: u32) -> Size<Pixels> {
+    fit(
+        width,
+        height,
+        MEDIA_MAX_WIDTH,
+        MEDIA_MAX_HEIGHT,
+        MEDIA_MIN_SIDE,
+    )
+}
+
+fn fit(width: u32, height: u32, max_w: f32, max_h: f32, min: f32) -> Size<Pixels> {
+    if width == 0 || height == 0 {
+        let side = max_w.min(max_h);
+        return size(px(side), px(side));
+    }
+    let (w, h) = (width as f32, height as f32);
+    let scale = (max_w / w).min(max_h / h);
+    let (w, h) = (w * scale, h * scale);
+    size(
+        px(w.clamp(min.min(max_w), max_w).round()),
+        px(h.clamp(min.min(max_h), max_h).round()),
+    )
+}
+
+/// Duração como o WhatsApp mostra: `0:07`, `12:30`, `1:02:03`.
+pub fn format_duration(duration: Duration) -> SharedString {
+    let total = duration.as_secs();
+    let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}").into()
+    } else {
+        format!("{m}:{s:02}").into()
+    }
+}
+
+/// Os cantos de uma mídia: sem balão, os do balão da mensagem (a mídia faz
+/// o papel dele); dentro do balão, os dele menos o respiro (concêntricos).
+#[derive(Clone, Copy, Debug)]
+pub enum MediaCorners {
+    /// No [`ChatMessage::attachment`](crate::ChatMessage::attachment): os
+    /// cantos do balão menos os 4 px do respiro, lidos do balão em volta
+    /// (fora de um, `rounded-2xl` menos 4 px).
+    InBubble,
+    /// A mensagem é só a mídia (`ChatMessage::bubble(false)`): a mídia tem a
+    /// forma do balão, com o canto de cima menor quando abre um grupo.
+    Bare { side: ChatSide, grouped: bool },
+}
+
+impl MediaCorners {
+    fn resolve(self) -> Corners<Pixels> {
+        match self {
+            Self::InBubble => crate::context::current::<AttachmentInset>()
+                .map(|inset| inset.corners)
+                .unwrap_or_else(|| Corners::all(px(BUBBLE_RADIUS - ATTACHMENT_INSET))),
+            Self::Bare { side, grouped } => bubble_corners(side.align(), grouped),
+        }
+    }
+}
+
+type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// Estado de download de uma mídia que ainda não está no aparelho.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MediaDownload {
+    /// Já está aqui (padrão).
+    Ready,
+    /// Falta baixar: mostra a miniatura e o botão com o tamanho.
+    Pending { size: SharedString },
+    /// Baixando.
+    Downloading,
+}
+
+/// A caixa de uma mídia com imagem: tamanho fixo, cantos, imagem por cima
+/// de um Skeleton, foco e clique. Base de [`ChatImage`], [`ChatVideo`],
+/// [`ChatSticker`] e [`ChatLocation`].
+struct MediaFrame {
+    id: ElementId,
+    size: Size<Pixels>,
+    corners: Corners<Pixels>,
+    image: ImageSource,
+    thumbnail: Option<ImageSource>,
+    fit: ObjectFit,
+    label: SharedString,
+    on_click: Option<OnClick>,
+    overlay: Vec<AnyElement>,
+    /// A figurinha não tem fundo enquanto carrega.
+    skeleton: bool,
+}
+
+impl MediaFrame {
+    fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = *cx.theme();
+        let corners = self.corners;
+        let rounded = move |this: crate::kit::Div| {
+            this.rounded_tl(corners.top_left)
+                .rounded_tr(corners.top_right)
+                .rounded_bl(corners.bottom_left)
+                .rounded_br(corners.bottom_right)
+        };
+        let skeleton = self.skeleton;
+        let thumbnail = self.thumbnail.clone();
+        // Enquanto carrega: a miniatura (o `jpegThumbnail` do WhatsApp,
+        // ampliada) ou o Skeleton.
+        let loading = move || {
+            let base = div().absolute().inset_0();
+            match &thumbnail {
+                Some(thumb) => rounded(base)
+                    .child(
+                        img(thumb.clone())
+                            .id(image_id(thumb))
+                            .size_full()
+                            .rounded_tl(corners.top_left)
+                            .rounded_tr(corners.top_right)
+                            .rounded_bl(corners.bottom_left)
+                            .rounded_br(corners.bottom_right)
+                            .object_fit(ObjectFit::Cover),
+                    )
+                    .into_any_element(),
+                None if skeleton => base
+                    .child(
+                        Skeleton::new()
+                            .size_full()
+                            .rounded_tl(corners.top_left)
+                            .rounded_tr(corners.top_right)
+                            .rounded_bl(corners.bottom_left)
+                            .rounded_br(corners.bottom_right),
+                    )
+                    .into_any_element(),
+                None => base.into_any_element(),
+            }
+        };
+        let muted = theme.muted_foreground;
+        let failed = move || {
+            div()
+                .absolute()
+                .inset_0()
+                .child(
+                    Skeleton::new()
+                        .animate(false)
+                        .size_full()
+                        .rounded_tl(corners.top_left)
+                        .rounded_tr(corners.top_right)
+                        .rounded_bl(corners.bottom_left)
+                        .rounded_br(corners.bottom_right)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(IconName::Image).size(24.).color(muted)),
+                )
+                .into_any_element()
+        };
+        let focus: Option<FocusHandle> = self.on_click.as_ref().map(|_| {
+            window
+                .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
+        let image = self.image;
+        let probe = crate::probe::here(
+            || crate::probe::key(&self.id, "media"),
+            "media",
+            corners,
+            None,
+        );
+        rounded(div())
+            .id(self.id)
+            .relative()
+            .flex_shrink_0()
+            // A largura de `media_size` cabe no balão de uma conversa larga;
+            // numa coluna estreita ela encolhe até o balão
+            // (`max-w-[83%]`) e a altura acompanha pela proporção. A altura
+            // sai do layout, não da imagem: fica a mesma antes e depois de
+            // carregar.
+            .w(self.size.width)
+            .max_w_full()
+            .aspect_ratio(f32::from(self.size.width) / f32::from(self.size.height).max(1.))
+            .overflow_hidden()
+            .aria_label(self.label)
+            .child(
+                img(image.clone())
+                    .id(image_id(&image))
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .rounded_tl(corners.top_left)
+                    .rounded_tr(corners.top_right)
+                    .rounded_bl(corners.bottom_left)
+                    .rounded_br(corners.bottom_right)
+                    .object_fit(self.fit)
+                    .loading_delay(Duration::ZERO)
+                    .with_loading(loading)
+                    .with_fallback(failed),
+            )
+            .children(self.overlay)
+            .children(probe)
+            .when_some(self.on_click.zip(focus), |this, (on_click, focus)| {
+                crate::style::focus_visible_ring(
+                    this.role(Role::Button)
+                        .track_focus(&focus.tab_stop(true))
+                        .cursor_pointer()
+                        .on_click(move |event, window, cx| on_click(event, window, cx)),
+                    &theme,
+                )
+            })
+            .into_any_element()
+    }
+}
+
+/// O botão redondo no meio da mídia (tocar, baixar).
+fn center_button(id: ElementId, icon: IconName, label: SharedString) -> AnyElement {
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            Button::new(id)
+                .variant(ButtonVariant::Default)
+                .size(ButtonSize::IconLg)
+                .radius(f32::INFINITY)
+                .icon(icon)
+                .accessibility_label(label),
+        )
+        .into_any_element()
+}
+
+/// O estado de download por cima da mídia: botão com o tamanho, ou o
+/// Spinner. `Ready` não mostra nada.
+fn download_overlay(
+    id: &ElementId,
+    download: &MediaDownload,
+    on_download: Option<OnClick>,
+) -> Option<AnyElement> {
+    let center = || {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+    };
+    match download {
+        MediaDownload::Ready => None,
+        MediaDownload::Downloading => Some(center().child(Spinner::new()).into_any_element()),
+        MediaDownload::Pending { size } => Some(
+            center()
+                .child(
+                    Button::new((id.clone(), "download"))
+                        .variant(ButtonVariant::Default)
+                        .size(ButtonSize::Sm)
+                        .radius(f32::INFINITY)
+                        .icon(IconName::Download)
+                        .label(size.clone())
+                        .when_some(on_download, |this, handler| {
+                            this.on_click(move |event, window, cx| handler(event, window, cx))
+                        }),
+                )
+                .into_any_element(),
+        ),
+    }
+}
+
+/// Foto numa mensagem.
+///
+/// ```ignore
+/// ChatMessage::new(id, side).bubble(false).child(
+///     ChatImage::new(("photo", id), photo, 1600, 1200)
+///         .corners(MediaCorners::Bare { side, grouped })
+///         .on_click(open_viewer),
+/// )
+/// ```
+#[derive(IntoElement)]
+pub struct ChatImage {
+    id: ElementId,
+    image: ImageSource,
+    width: u32,
+    height: u32,
+    thumbnail: Option<ImageSource>,
+    corners: MediaCorners,
+    label: SharedString,
+    download: MediaDownload,
+    on_download: Option<OnClick>,
+    on_click: Option<OnClick>,
+}
+
+impl ChatImage {
+    /// `width` × `height`: as dimensões originais da foto (definem o
+    /// tamanho antes de carregar).
+    pub fn new(
+        id: impl Into<ElementId>,
+        image: impl Into<ImageSource>,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            image: image.into(),
+            width,
+            height,
+            thumbnail: None,
+            corners: MediaCorners::InBubble,
+            label: "Photo".into(),
+            download: MediaDownload::Ready,
+            on_download: None,
+            on_click: None,
+        }
+    }
+
+    /// Miniatura mostrada enquanto a foto carrega (ou antes de baixar).
+    pub fn thumbnail(mut self, thumbnail: impl Into<ImageSource>) -> Self {
+        self.thumbnail = Some(thumbnail.into());
+        self
+    }
+
+    pub fn corners(mut self, corners: MediaCorners) -> Self {
+        self.corners = corners;
+        self
+    }
+
+    /// Nome acessível (padrão "Photo").
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn download(mut self, download: MediaDownload) -> Self {
+        self.download = download;
+        self
+    }
+
+    pub fn on_download(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_download = Some(Rc::new(handler));
+        self
+    }
+
+    /// Abrir a foto (o visualizador é da aplicação).
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ChatImage {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ready = self.download == MediaDownload::Ready;
+        // Sem a foto no aparelho, só a miniatura.
+        let image = if ready {
+            self.image
+        } else {
+            self.thumbnail.clone().unwrap_or(self.image)
+        };
+        let overlay = download_overlay(&self.id, &self.download, self.on_download);
+        MediaFrame {
+            id: self.id,
+            size: media_size(self.width, self.height),
+            corners: self.corners.resolve(),
+            image,
+            thumbnail: self.thumbnail,
+            fit: ObjectFit::Cover,
+            label: self.label,
+            on_click: self.on_click.filter(|_| ready),
+            overlay: overlay.into_iter().collect(),
+            skeleton: true,
+        }
+        .render(window, cx)
+    }
+}
+
+/// Vídeo numa mensagem: o pôster (primeiro quadro), o botão de tocar e a
+/// duração. Tocar é da aplicação (`on_play`).
+#[derive(IntoElement)]
+pub struct ChatVideo {
+    id: ElementId,
+    poster: ImageSource,
+    width: u32,
+    height: u32,
+    duration: Duration,
+    corners: MediaCorners,
+    label: SharedString,
+    download: MediaDownload,
+    on_download: Option<OnClick>,
+    on_play: Option<OnClick>,
+}
+
+impl ChatVideo {
+    pub fn new(
+        id: impl Into<ElementId>,
+        poster: impl Into<ImageSource>,
+        width: u32,
+        height: u32,
+        duration: Duration,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            poster: poster.into(),
+            width,
+            height,
+            duration,
+            corners: MediaCorners::InBubble,
+            label: "Play video".into(),
+            download: MediaDownload::Ready,
+            on_download: None,
+            on_play: None,
+        }
+    }
+
+    pub fn corners(mut self, corners: MediaCorners) -> Self {
+        self.corners = corners;
+        self
+    }
+
+    /// Nome acessível do botão de tocar (padrão "Play video").
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn download(mut self, download: MediaDownload) -> Self {
+        self.download = download;
+        self
+    }
+
+    pub fn on_download(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_download = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn on_play(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_play = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ChatVideo {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ready = self.download == MediaDownload::Ready;
+        let mut overlay = Vec::new();
+        match download_overlay(&self.id, &self.download, self.on_download) {
+            Some(download) => overlay.push(download),
+            None => overlay.push(center_button(
+                (self.id.clone(), "play").into(),
+                IconName::Play,
+                self.label.clone(),
+            )),
+        }
+        overlay.push(
+            div()
+                .absolute()
+                .left(px(8.))
+                .bottom(px(8.))
+                .child(
+                    Badge::new((self.id.clone(), "duration"))
+                        .variant(BadgeVariant::Default)
+                        .icon(IconName::Video)
+                        .label(format_duration(self.duration)),
+                )
+                .into_any_element(),
+        );
+        MediaFrame {
+            id: self.id,
+            size: media_size(self.width, self.height),
+            corners: self.corners.resolve(),
+            image: self.poster,
+            thumbnail: None,
+            fit: ObjectFit::Cover,
+            label: self.label,
+            on_click: self.on_play.filter(|_| ready),
+            overlay,
+            skeleton: true,
+        }
+        .render(window, cx)
+    }
+}
+
+/// Figurinha: a imagem sem balão e sem fundo, num quadrado de
+/// [`STICKER_SIZE`] (`object-contain`). Use com `ChatMessage::bubble(false)`.
+#[derive(IntoElement)]
+pub struct ChatSticker {
+    id: ElementId,
+    image: ImageSource,
+    label: SharedString,
+    on_click: Option<OnClick>,
+}
+
+impl ChatSticker {
+    pub fn new(id: impl Into<ElementId>, image: impl Into<ImageSource>) -> Self {
+        Self {
+            id: id.into(),
+            image: image.into(),
+            label: "Sticker".into(),
+            on_click: None,
+        }
+    }
+
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ChatSticker {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        MediaFrame {
+            id: self.id,
+            size: size(px(STICKER_SIZE), px(STICKER_SIZE)),
+            corners: Corners::all(px(radius::SM)),
+            image: self.image,
+            thumbnail: None,
+            fit: ObjectFit::Contain,
+            label: self.label,
+            on_click: self.on_click,
+            overlay: Vec::new(),
+            skeleton: true,
+        }
+        .render(window, cx)
+    }
+}
+
+/// Localização: o mapa (a imagem vem da aplicação) encostado no balão e,
+/// embaixo, o nome e o endereço com o recuo do texto. Vai no
+/// [`ChatMessage::attachment`](crate::ChatMessage::attachment).
+#[derive(IntoElement)]
+pub struct ChatLocation {
+    id: ElementId,
+    map: ImageSource,
+    title: Option<SharedString>,
+    address: Option<SharedString>,
+    label: SharedString,
+    on_click: Option<OnClick>,
+}
+
+impl ChatLocation {
+    pub fn new(id: impl Into<ElementId>, map: impl Into<ImageSource>) -> Self {
+        Self {
+            id: id.into(),
+            map: map.into(),
+            title: None,
+            address: None,
+            label: "Location".into(),
+            on_click: None,
+        }
+    }
+
+    /// O nome do lugar (`text-sm font-medium`).
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// O endereço (`text-xs text-muted-foreground`).
+    pub fn address(mut self, address: impl Into<SharedString>) -> Self {
+        self.address = Some(address.into());
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    /// Abrir no mapa.
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ChatLocation {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        // O alfinete: um Badge `destructive` redondo (vermelho opaco, legível
+        // sobre qualquer mapa, claro ou escuro, nos dois temas).
+        let pin = div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                Badge::new((self.id.clone(), "pin"))
+                    .variant(BadgeVariant::Destructive)
+                    .icon(IconName::Pin)
+                    .w(px(24.)) // gpui: o alfinete (size-6)
+                    .h(px(24.))
+                    .rounded_full(),
+            )
+            .into_any_element();
+        let map = MediaFrame {
+            id: self.id,
+            size: size(px(LOCATION_SIZE.0), px(LOCATION_SIZE.1)),
+            corners: MediaCorners::InBubble.resolve(),
+            image: self.map,
+            thumbnail: None,
+            fit: ObjectFit::Cover,
+            label: self.label,
+            on_click: self.on_click,
+            overlay: vec![pin],
+            skeleton: true,
+        }
+        .render(window, cx);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(ATTACHMENT_INSET))
+            .w(px(LOCATION_SIZE.0))
+            // Encolhe até o balão (`max-w-[83%]`) numa coluna estreita.
+            .max_w_full()
+            .child(map)
+            .when(self.title.is_some() || self.address.is_some(), |this| {
+                this.child(
+                    text_block()
+                        .when_some(self.title, |this, title| {
+                            this.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.)) // text-sm
+                                    .line_height(px(20.))
+                                    .font_weight(FontWeight::MEDIUM) // font-medium
+                                    .child(title),
+                            )
+                        })
+                        .when_some(self.address, |this, address| {
+                            this.child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.)) // text-xs
+                                    .line_height(px(16.))
+                                    .text_color(theme.muted_foreground) // text-muted-foreground
+                                    .child(address),
+                            )
+                        }),
+                )
+            })
+    }
+}
+
+/// O texto embaixo de uma mídia encostada: o recuo que põe o texto onde ele
+/// estaria num balão de texto (`px-2.5 pb-1.5` + os 4 px do balão = `px-3.5
+/// py-2.5`).
+fn text_block() -> crate::kit::Div {
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .px(px(10.)) // px-2.5
+        .pb(px(6.)) // pb-1.5
+}
+
+/// Largura do áudio e do documento: a mesma da foto mais larga, para todos
+/// os anexos terem o mesmo balão.
+pub const CARD_WIDTH: f32 = MEDIA_MAX_WIDTH;
+
+/// As velocidades do áudio, na ordem do botão (a primeira é a inicial).
+pub const VOICE_SPEEDS: [f32; 3] = [1., 1.5, 2.];
+
+/// A velocidade seguinte do botão: 1× → 1,5× → 2× → 1×.
+pub fn next_voice_speed(speed: f32) -> f32 {
+    VOICE_SPEEDS
+        .iter()
+        .copied()
+        .find(|next| *next > speed + 0.01)
+        .unwrap_or(VOICE_SPEEDS[0])
+}
+
+type OnSeek = Rc<dyn Fn(Duration, &mut Window, &mut App)>;
+type OnSpeed = Rc<dyn Fn(f32, &mut Window, &mut App)>;
+
+/// Mensagem de voz, como nos apps de mensagem: tocar/pausar, a forma de onda
+/// que se preenche enquanto toca (clicar ou arrastar nela leva a outro
+/// ponto; setas, Home e End pelo teclado), o tempo e a velocidade (1× →
+/// 1,5× → 2×). A forma de onda é o [`Slider`] portado com
+/// [`Slider::waveform`]. O áudio é da aplicação: ela guarda posição, estado
+/// e velocidade e é avisada por `on_toggle`, `on_seek` e `on_speed`. Altura
+/// fixa (nada muda de tamanho ao tocar). Vai no
+/// [`ChatMessage::attachment`](crate::ChatMessage::attachment).
+#[derive(IntoElement)]
+pub struct ChatVoice {
+    id: ElementId,
+    duration: Duration,
+    position: Duration,
+    playing: bool,
+    speed: f32,
+    waveform: Rc<[u8]>,
+    label: SharedString,
+    on_toggle: Option<OnClick>,
+    on_seek: Option<OnSeek>,
+    on_speed: Option<OnSpeed>,
+}
+
+impl ChatVoice {
+    pub fn new(id: impl Into<ElementId>, duration: Duration) -> Self {
+        Self {
+            id: id.into(),
+            duration,
+            position: Duration::ZERO,
+            playing: false,
+            speed: VOICE_SPEEDS[0],
+            waveform: Rc::from([]),
+            label: "Voice message".into(),
+            on_toggle: None,
+            on_seek: None,
+            on_speed: None,
+        }
+    }
+
+    /// Os volumes do áudio (o WhatsApp manda 64 bytes, de 0 a 100); qualquer
+    /// quantidade e escala servem. Sem eles, as barras ficam baixas e iguais.
+    pub fn waveform(mut self, samples: impl Into<Rc<[u8]>>) -> Self {
+        self.waveform = samples.into();
+        self
+    }
+
+    /// Onde a reprodução está. Parado no começo, o tempo mostrado é a
+    /// duração; depois, o decorrido.
+    pub fn position(mut self, position: Duration) -> Self {
+        self.position = position.min(self.duration);
+        self
+    }
+
+    pub fn playing(mut self, playing: bool) -> Self {
+        self.playing = playing;
+        self
+    }
+
+    /// Velocidade mostrada no botão (`1×`, `1.5×`, `2×`).
+    pub fn speed(mut self, speed: f32) -> Self {
+        self.speed = speed;
+        self
+    }
+
+    /// Nome acessível da forma de onda (padrão "Voice message").
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = label.into();
+        self
+    }
+
+    pub fn on_toggle(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle = Some(Rc::new(handler));
+        self
+    }
+
+    /// A pessoa clicou, arrastou ou usou o teclado na forma de onda.
+    pub fn on_seek(mut self, handler: impl Fn(Duration, &mut Window, &mut App) + 'static) -> Self {
+        self.on_seek = Some(Rc::new(handler));
+        self
+    }
+
+    /// O botão de velocidade, com a velocidade seguinte
+    /// ([`next_voice_speed`]).
+    pub fn on_speed(mut self, handler: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
+        self.on_speed = Some(Rc::new(handler));
+        self
+    }
+}
+
+/// `1×`, `1.5×`, `2×`.
+fn speed_label(speed: f32) -> SharedString {
+    if (speed - speed.round()).abs() < 0.01 {
+        format!("{}×", speed.round() as u32).into()
+    } else {
+        format!("{speed:.1}×").into()
+    }
+}
+
+/// O lado da frente de uma linha de arquivo (o play do áudio, o quadrado do
+/// tipo do documento) e do lugar de trás (velocidade, baixar): `size-10`.
+pub const ROW_SIDE: f32 = 40.;
+/// O espaço entre frente, corpo e lugar de trás (`gap-3`).
+pub const ROW_GAP: f32 = 12.;
+/// O raio de dentro do balão: `rounded-2xl` menos o respiro (concêntrico).
+pub const INNER_RADIUS: f32 = BUBBLE_RADIUS - ATTACHMENT_INSET;
+
+/// Os cantos da frente de uma linha de arquivo: concêntricos com o balão
+/// onde ela encosta nele (esquerda e embaixo; em cima só sem nada acima) e
+/// [`INNER_RADIUS`] nos de dentro.
+fn lead_corners(touches_top: bool) -> Corners<Pixels> {
+    let inset = MediaCorners::InBubble.resolve();
+    let inner = px(INNER_RADIUS);
+    Corners {
+        top_left: if touches_top { inset.top_left } else { inner },
+        top_right: inner,
+        bottom_right: inner,
+        bottom_left: inset.bottom_left,
+    }
+}
+
+/// A linha de um anexo de arquivo, a mesma para o áudio e o documento:
+/// `[frente 40 × 40] gap-3 [corpo] gap-3 [lugar 40 × 40]`, sem recuo próprio
+/// (o respiro é o `p-1` do balão). Áudio e documento empilhados ficam com a
+/// frente, o começo do corpo e o lugar de trás nas mesmas colunas.
+fn file_row(
+    id: &ElementId,
+    lead: AnyElement,
+    body: AnyElement,
+    trail: Option<AnyElement>,
+    trail_value: Option<f32>,
+) -> crate::kit::Stateful<crate::kit::Div> {
+    div()
+        .id((id.clone(), "row"))
+        .relative()
+        .flex()
+        .items_center()
+        .gap(px(ROW_GAP))
+        .w_full()
+        .h(px(ROW_SIDE))
+        .children(crate::probe::here(
+            || crate::probe::key(id, "row"),
+            "row",
+            crate::probe::square(),
+            None,
+        ))
+        .child(lead)
+        .child(
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .child(body)
+                .children(crate::probe::here(
+                    || crate::probe::key(id, "body"),
+                    "body",
+                    crate::probe::square(),
+                    None,
+                )),
+        )
+        .child(
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .size(px(ROW_SIDE))
+                .children(trail)
+                .children(crate::probe::here(
+                    || crate::probe::key(id, "trail"),
+                    "trail",
+                    crate::probe::square(),
+                    trail_value,
+                )),
+        )
+}
+
+/// A frente medida: o elemento num invólucro do mesmo tamanho.
+fn lead(
+    id: &ElementId,
+    element: AnyElement,
+    corners: Corners<Pixels>,
+    value: Option<f32>,
+) -> AnyElement {
+    div()
+        .relative()
+        .flex_shrink_0()
+        .size(px(ROW_SIDE))
+        .child(element)
+        .children(crate::probe::here(
+            || crate::probe::key(id, "lead"),
+            "lead",
+            corners,
+            value,
+        ))
+        .into_any_element()
+}
+
+impl RenderOnce for ChatVoice {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let total = self.duration.as_secs_f32().max(0.1);
+        let shown = if self.playing || !self.position.is_zero() {
+            self.position
+        } else {
+            self.duration
+        };
+        let fraction = (self.position.as_secs_f32() / total).clamp(0., 1.);
+        let seek = self.on_seek.clone();
+        let speed = self.speed;
+        let corners = lead_corners(true);
+        let play = Button::new((self.id.clone(), "toggle"))
+            .variant(ButtonVariant::Default)
+            .size(ButtonSize::IconXl)
+            .corners(corners)
+            .icon(if self.playing {
+                IconName::Pause
+            } else {
+                IconName::Play
+            })
+            .accessibility_label(if self.playing { "Pause" } else { "Play" })
+            .when_some(self.on_toggle, |this, handler| {
+                this.on_click(move |event, window, cx| handler(event, window, cx))
+            });
+        // Forma de onda e tempo: 24 + 16 = os 40 da frente, centralizados
+        // juntos com o play (respiro igual em cima e embaixo).
+        let body = div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .relative()
+                    .h(px(crate::slider::WAVEFORM_HEIGHT))
+                    .child(
+                        Slider::new((self.id.clone(), "position"), self.position.as_secs_f32())
+                            .min(0.)
+                            .max(total)
+                            .step(0.1)
+                            .large_step(5.)
+                            .waveform(self.waveform)
+                            .accessibility_label(self.label)
+                            .when_some(seek, |this, seek| {
+                                this.on_value_change(move |value, window, cx| {
+                                    seek(Duration::from_secs_f32(value.max(0.)), window, cx)
+                                })
+                            }),
+                    )
+                    .children(crate::probe::here(
+                        || crate::probe::key(&self.id, "waveform"),
+                        "waveform",
+                        crate::probe::square(),
+                        Some(fraction),
+                    )),
+            )
+            .child(
+                div()
+                    .h(px(16.))
+                    .text_size(px(12.)) // text-xs
+                    .line_height(px(16.))
+                    .text_color(theme.muted_foreground) // text-muted-foreground
+                    .font_features(crate::style::tabular_nums())
+                    .child(format_duration(shown)),
+            );
+        let speed_button = Button::new((self.id.clone(), "speed"))
+            .variant(ButtonVariant::Secondary)
+            .size(ButtonSize::Xs)
+            .radius(f32::INFINITY)
+            .label(speed_label(speed))
+            .accessibility_label(format!("Playback speed {}", speed_label(speed)))
+            .when_some(self.on_speed, |this, handler| {
+                this.on_click(move |_, window, cx| handler(next_voice_speed(speed), window, cx))
+            });
+        div()
+            .id(self.id.clone())
+            .w(px(CARD_WIDTH))
+            // Encolhe até o balão (`max-w-[83%]`) numa coluna estreita.
+            .max_w_full()
+            .child(file_row(
+                &self.id,
+                lead(
+                    &self.id,
+                    play.into_any_element(),
+                    corners,
+                    Some(if self.playing { 1. } else { 0. }),
+                ),
+                body.into_any_element(),
+                Some(speed_button.into_any_element()),
+                Some(speed),
+            ))
+    }
+}
+
+/// O tom do quadrado do tipo de um documento: as variantes coloridas do
+/// [`Badge`] (`bg-<cor>/8 dark:bg-<cor>/16`, texto `<cor>-foreground`).
+pub fn document_tone(kind: &str) -> BadgeVariant {
+    match kind.to_ascii_lowercase().as_str() {
+        "pdf" => BadgeVariant::Error,
+        "doc" | "docx" | "odt" | "rtf" | "txt" | "md" | "pages" => BadgeVariant::Info,
+        "xls" | "xlsx" | "ods" | "csv" | "numbers" => BadgeVariant::Success,
+        "ppt" | "pptx" | "odp" | "key" | "zip" | "rar" | "7z" | "tar" | "gz" => {
+            BadgeVariant::Warning
+        }
+        _ => BadgeVariant::Secondary,
+    }
+}
+
+/// A extensão do nome (`relatorio.pdf` → `PDF`), até 4 letras; vazio sem
+/// extensão.
+fn extension(name: &str) -> SharedString {
+    name.rsplit_once('.')
+        .map(|(_, ext)| ext)
+        .filter(|ext| !ext.is_empty() && ext.len() <= 4 && !ext.contains(' '))
+        .map(|ext| ext.to_ascii_uppercase())
+        .unwrap_or_default()
+        .into()
+}
+
+/// A prévia da primeira página: a largura do documento e a altura pela
+/// proporção, entre 80 e 160.
+const PREVIEW_MIN_HEIGHT: f32 = 80.;
+const PREVIEW_MAX_HEIGHT: f32 = 160.;
+
+/// Documento: a prévia da primeira página quando houver (encostada no
+/// balão, como uma foto) e, embaixo, o quadrado colorido do tipo (um
+/// [`Badge`] de 40 px), o nome, "páginas · tamanho · tipo" e o botão de
+/// baixar. Baixando, o [`Spinner`] no lugar do botão e a barra do
+/// [`Progress`] na borda de baixo; baixado, o botão some e a linha inteira
+/// abre o arquivo (`on_open`). Altura fixa em todos os estados. Vai no
+/// [`ChatMessage::attachment`](crate::ChatMessage::attachment).
+#[derive(IntoElement)]
+pub struct ChatDocument {
+    id: ElementId,
+    name: SharedString,
+    kind: SharedString,
+    pages: Option<u32>,
+    size: Option<SharedString>,
+    preview: Option<(ImageSource, u32, u32)>,
+    progress: Option<f32>,
+    downloaded: bool,
+    on_download: Option<OnClick>,
+    on_open: Option<OnClick>,
+}
+
+impl ChatDocument {
+    /// `name`: o nome do arquivo, com a extensão (que vira o tipo).
+    pub fn new(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Self {
+        let name = name.into();
+        Self {
+            id: id.into(),
+            kind: extension(&name),
+            name,
+            pages: None,
+            size: None,
+            preview: None,
+            progress: None,
+            downloaded: false,
+            on_download: None,
+            on_open: None,
+        }
+    }
+
+    /// O tipo mostrado no quadrado e nos detalhes (padrão: a extensão do
+    /// nome); também escolhe a cor ([`document_tone`]).
+    pub fn kind(mut self, kind: impl Into<SharedString>) -> Self {
+        self.kind = kind.into();
+        self
+    }
+
+    /// Quantas páginas (PDF, documentos de texto).
+    pub fn pages(mut self, pages: Option<u32>) -> Self {
+        self.pages = pages;
+        self
+    }
+
+    /// O tamanho já escrito ("2.4 MB").
+    pub fn size(mut self, size: impl Into<SharedString>) -> Self {
+        self.size = Some(size.into());
+        self
+    }
+
+    /// A primeira página (a miniatura que vem com a mensagem), com as
+    /// dimensões dela.
+    pub fn preview(mut self, image: impl Into<ImageSource>, width: u32, height: u32) -> Self {
+        self.preview = Some((image.into(), width, height));
+        self
+    }
+
+    /// Baixando: de 0 a 1.
+    pub fn progress(mut self, progress: Option<f32>) -> Self {
+        self.progress = progress;
+        self
+    }
+
+    /// Já está no aparelho: sem botão; a linha abre o arquivo.
+    pub fn downloaded(mut self, downloaded: bool) -> Self {
+        self.downloaded = downloaded;
+        self
+    }
+
+    /// O botão de baixar.
+    pub fn on_download(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_download = Some(Rc::new(handler));
+        self
+    }
+
+    /// Abrir o arquivo baixado (clique na linha ou na prévia).
+    pub fn on_open(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open = Some(Rc::new(handler));
+        self
+    }
+
+    /// "2 pages · 6 KB · PDF".
+    fn details(&self) -> SharedString {
+        let pages = self.pages.map(|pages| {
+            if pages == 1 {
+                "1 page".to_string()
+            } else {
+                format!("{pages} pages")
+            }
+        });
+        [
+            pages,
+            self.size.as_ref().map(|s| s.to_string()),
+            (!self.kind.is_empty()).then(|| self.kind.to_string()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
+        .into()
+    }
+}
+
+impl RenderOnce for ChatDocument {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let details = self.details();
+        let downloading = self.progress.is_some();
+        let open = self.on_open.clone().filter(|_| self.downloaded);
+        // O que a prévia faz: abrir o baixado ou baixar.
+        let activate = if self.downloaded {
+            open.clone()
+        } else if downloading {
+            None
+        } else {
+            self.on_download.clone()
+        };
+        // Baixar e baixando são o mesmo botão (`loading` do Button: o
+        // Spinner no lugar do ícone, na mesma caixa); baixado, o lugar fica
+        // vazio e a linha abre o arquivo.
+        let action = (!self.downloaded).then(|| {
+            div()
+                .relative()
+                .child(
+                    Button::new((self.id.clone(), "download"))
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::IconSm)
+                        .radius(f32::INFINITY)
+                        .icon(IconName::Download)
+                        .loading(downloading)
+                        .accessibility_label(if downloading {
+                            format!("Downloading {}", self.name)
+                        } else {
+                            format!("Download {}", self.name)
+                        })
+                        .when_some(self.on_download.clone(), |this, handler| {
+                            this.on_click(move |event, window, cx| handler(event, window, cx))
+                        }),
+                )
+                .children(crate::probe::here(
+                    || crate::probe::key(&self.id, "action"),
+                    "action",
+                    crate::probe::square(),
+                    Some(if downloading { 1. } else { 0. }),
+                ))
+                .into_any_element()
+        });
+        let preview = self.preview.map(|(image, width, height)| {
+            let height = (CARD_WIDTH * height as f32 / width.max(1) as f32)
+                .clamp(PREVIEW_MIN_HEIGHT, PREVIEW_MAX_HEIGHT)
+                .round();
+            MediaFrame {
+                id: (self.id.clone(), "preview").into(),
+                size: size(px(CARD_WIDTH), px(height)),
+                corners: MediaCorners::InBubble.resolve(),
+                image,
+                thumbnail: None,
+                fit: ObjectFit::Cover,
+                label: format!("Preview of {}", self.name).into(),
+                on_click: activate.clone(),
+                overlay: Vec::new(),
+                skeleton: true,
+            }
+            .render(window, cx)
+        });
+        let corners = lead_corners(preview.is_none());
+        let tile = Badge::new((self.id.clone(), "kind"))
+            .variant(document_tone(&self.kind))
+            .label(if self.kind.is_empty() {
+                SharedString::from("FILE")
+            } else {
+                self.kind.clone()
+            })
+            .w(px(ROW_SIDE))
+            .h(px(ROW_SIDE))
+            .rounded_tl(corners.top_left)
+            .rounded_tr(corners.top_right)
+            .rounded_br(corners.bottom_right)
+            .rounded_bl(corners.bottom_left);
+        // Nome e, embaixo, os detalhes; baixando, a barra no lugar deles,
+        // do começo do corpo até o gap-3 antes do botão que gira.
+        let second = match self.progress {
+            Some(progress) => div()
+                .relative()
+                .flex()
+                .items_center()
+                .h(px(16.))
+                .child(
+                    div().flex_1().child(
+                        Progress::new(Some(progress * 100.))
+                            .id((self.id.clone(), "progress"))
+                            .accessibility_label("Download progress"),
+                    ),
+                )
+                .children(crate::probe::here(
+                    || crate::probe::key(&self.id, "progress"),
+                    "progress",
+                    crate::probe::square(),
+                    Some(progress),
+                ))
+                .into_any_element(),
+            None => div()
+                .truncate()
+                .text_size(px(12.)) // text-xs
+                .line_height(px(16.))
+                .text_color(theme.muted_foreground) // text-muted-foreground
+                .font_features(crate::style::tabular_nums())
+                .child(details.clone())
+                .into_any_element(),
+        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(14.)) // text-sm
+                    .line_height(px(20.))
+                    .font_weight(FontWeight::MEDIUM) // font-medium
+                    .child(self.name.clone()),
+            )
+            .child(second);
+        let focus: Option<FocusHandle> = open.as_ref().map(|_| {
+            window
+                .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        });
+        let label: SharedString = format!("{}, {details}", self.name).into();
+        let row = file_row(
+            &self.id,
+            lead(&self.id, tile.into_any_element(), corners, None),
+            body.into_any_element(),
+            action,
+            Some(if downloading {
+                1.
+            } else if self.downloaded {
+                2.
+            } else {
+                0.
+            }),
+        )
+        .rounded_tl(corners.top_left)
+        .rounded_tr(px(INNER_RADIUS))
+        .rounded_br(px(INNER_RADIUS))
+        .rounded_bl(corners.bottom_left)
+        .aria_label(label)
+        .when_some(open.zip(focus), |this, (open, focus)| {
+            crate::style::focus_visible_ring(
+                this.role(Role::Button)
+                    .track_focus(&focus.tab_stop(true))
+                    .cursor_pointer()
+                    .on_click(move |event, window, cx| open(event, window, cx)),
+                &theme,
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(ATTACHMENT_INSET))
+            .w(px(CARD_WIDTH))
+            // Encolhe até o balão (`max-w-[83%]`) numa coluna estreita.
+            .max_w_full()
+            .children(preview)
+            .child(row)
+    }
+}
+
+/// Cache de imagens da conversa, com teto de memória e decodificação no
+/// tamanho de exibição.
+///
+/// O `img` do GPUI guarda para sempre toda imagem que já carregou (o cache
+/// de recursos da aplicação) e a decodifica no tamanho original: uma foto de
+/// celular de 4000 × 3000 ocupa 48 MB, e rolando por milhares delas a memória
+/// só cresce. Com este cache em volta da conversa (`div().image_cache(..)`, o
+/// [`crate::ChatHistory`] já põe):
+///
+/// - cada foto de arquivo (`ImageSource::Resource(Resource::Path)`, a mídia
+///   baixada) é decodificada fora da thread da interface e reduzida ao
+///   tamanho em que pode aparecer: o maior lado da mídia
+///   ([`MEDIA_MAX_HEIGHT`]) na escala da tela, com folga de 25% para o corte
+///   do `object-cover` (800 px a 200%), e a orientação do EXIF aplicada;
+/// - cada imagem decodificada conta pelos bytes (largura × altura × 4);
+///   passando do teto, as menos usadas recentemente saem da memória e do
+///   atlas da GPU. Uma imagem desenhada no último quarto de segundo nunca sai
+///   (está na tela).
+///
+/// GIF e WebP (podem ser animados) e endereços (`Resource::Uri`) seguem pelo
+/// carregador do GPUI, em tamanho original, ainda com o teto. Imagens em
+/// memória (`ImageSource::Image`) não passam por cache nenhum de elemento:
+/// ficam no cache do GPUI.
+pub struct MediaImageCache {
+    this: crate::kit::WeakEntity<Self>,
+    items: std::collections::HashMap<u64, CacheEntry>,
+    budget: usize,
+    /// Lado máximo fixo ([`Self::set_max_side`]); sem ele, pela escala da tela.
+    max_side: Option<u32>,
+    bytes: usize,
+}
+
+type Decoded = Result<std::sync::Arc<crate::kit::RenderImage>, crate::kit::ImageCacheError>;
+
+enum CacheLoad {
+    /// Pelo carregador do GPUI (animadas, endereços).
+    Gpui(crate::kit::ImageCacheItem),
+    /// Decodificada aqui, reduzida; `None` enquanto decodifica.
+    Scaled(Option<Decoded>, Option<crate::kit::Task<()>>),
+}
+
+struct CacheEntry {
+    load: CacheLoad,
+    last_used: std::time::Instant,
+    /// Bytes depois de decodificada (0 enquanto carrega).
+    bytes: usize,
+}
+
+impl CacheEntry {
+    fn result(&self, window: &Window) -> Option<Decoded> {
+        match &self.load {
+            CacheLoad::Gpui(item) => item.use_image(window),
+            CacheLoad::Scaled(result, _) => result.clone(),
+        }
+    }
+
+    fn image(&self) -> Option<std::sync::Arc<crate::kit::RenderImage>> {
+        match &self.load {
+            CacheLoad::Gpui(item) => item.get().and_then(Result::ok),
+            CacheLoad::Scaled(result, _) => result.clone().and_then(Result::ok),
+        }
+    }
+}
+
+impl MediaImageCache {
+    /// Teto padrão: 64 MB de imagens decodificadas (~35 fotos de 800 × 600;
+    /// uma tela mostra até ~12). Medido: com 128 MB o processo chega a ~460 MB
+    /// de memória privada numa rolagem longa; com 32 MB, a ~260 MB.
+    pub const DEFAULT_BUDGET: usize = 64 * 1024 * 1024;
+    /// Uma imagem usada há menos que isso está na tela e não sai.
+    const IN_USE: Duration = Duration::from_millis(250);
+
+    pub fn new(budget: usize, cx: &mut App) -> crate::kit::Entity<Self> {
+        use crate::kit::AppContext as _;
+        let cache = cx.new(|cx| Self {
+            this: cx.entity().downgrade(),
+            items: Default::default(),
+            budget,
+            max_side: None,
+            bytes: 0,
+        });
+        cx.observe_release(&cache, |cache, cx| {
+            for (_, entry) in cache.items.drain() {
+                if let Some(image) = entry.image() {
+                    cx.drop_image(image, None);
+                }
+            }
+        })
+        .detach();
+        cache
+    }
+
+    /// Maior lado das fotos decodificadas, fixo (padrão: pela escala da
+    /// tela, ver o tipo).
+    pub fn set_max_side(&mut self, max_side: u32) {
+        self.max_side = Some(max_side.max(1));
+    }
+
+    /// Teto de memória das imagens decodificadas.
+    pub fn set_budget(&mut self, budget: usize) {
+        self.budget = budget;
+    }
+
+    /// Bytes das imagens decodificadas guardadas.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Imagens guardadas (inclusive as que ainda carregam).
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    fn evict(&mut self, window: &mut Window, cx: &mut App) {
+        if self.bytes <= self.budget {
+            return;
+        }
+        let now = std::time::Instant::now();
+        let mut old: Vec<(std::time::Instant, u64)> = self
+            .items
+            .iter()
+            .filter(|(_, entry)| entry.bytes > 0 && now - entry.last_used > Self::IN_USE)
+            .map(|(key, entry)| (entry.last_used, *key))
+            .collect();
+        old.sort_unstable();
+        for (_, key) in old {
+            if self.bytes <= self.budget {
+                break;
+            }
+            if let Some(entry) = self.items.remove(&key) {
+                self.bytes -= entry.bytes;
+                if let Some(image) = entry.image() {
+                    cx.drop_image(image, Some(window));
+                }
+            }
+        }
+    }
+
+    /// Começa a decodificar `path` fora da thread da interface; avisa a view
+    /// que pediu quando terminar.
+    fn decode(
+        &self,
+        key: u64,
+        path: std::sync::Arc<std::path::Path>,
+        window: &Window,
+        cx: &mut App,
+    ) -> crate::kit::Task<()> {
+        let max_side = self
+            .max_side
+            .unwrap_or_else(|| (MEDIA_MAX_HEIGHT * window.scale_factor() * 1.25).ceil() as u32);
+        let this = self.this.clone();
+        let view = window.current_view();
+        let work = cx
+            .background_executor()
+            .spawn(async move { decode_scaled(&path, max_side) });
+        cx.spawn(async move |cx| {
+            let result = work.await;
+            this.update(cx, |cache, _| {
+                if let Some(entry) = cache.items.get_mut(&key)
+                    && let CacheLoad::Scaled(slot, task) = &mut entry.load
+                {
+                    *slot = Some(result);
+                    task.take();
+                }
+            })
+            .ok();
+            cx.update(|cx| cx.notify(view));
+        })
+    }
+}
+
+/// Lê, decodifica e reduz uma foto para caber em `max_side` px, em BGRA (o
+/// formato do `RenderImage`), com a orientação do EXIF.
+fn decode_scaled(path: &std::path::Path, max_side: u32) -> Decoded {
+    use crate::kit::ImageCacheError;
+    use image::ImageDecoder as _;
+    let error = |e: &dyn std::fmt::Display| ImageCacheError::Asset(e.to_string().into());
+    let bytes = std::fs::read(path).map_err(|e| ImageCacheError::Io(std::sync::Arc::new(e)))?;
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| error(&e))?
+        .into_decoder()
+        .map_err(|e| error(&e))?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut picture = image::DynamicImage::from_decoder(decoder).map_err(|e| error(&e))?;
+    picture.apply_orientation(orientation);
+    if picture.width() > max_side || picture.height() > max_side {
+        picture = picture.thumbnail(max_side, max_side);
+    }
+    let mut data = picture.into_rgba8();
+    for pixel in data.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
+    }
+    Ok(std::sync::Arc::new(crate::kit::RenderImage::new(vec![
+        image::Frame::new(data),
+    ])))
+}
+
+/// Formatos que podem ser animados: ficam com o carregador do GPUI (todos os
+/// quadros, tamanho original).
+fn maybe_animated(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("gif") || ext.eq_ignore_ascii_case("webp"))
+}
+
+impl crate::kit::ImageCache for MediaImageCache {
+    fn load(
+        &mut self,
+        resource: &crate::kit::Resource,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Decoded> {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        resource.hash(&mut hasher);
+        let key = hasher.finish();
+        if !self.items.contains_key(&key) {
+            let load = match resource {
+                crate::kit::Resource::Path(path) if !maybe_animated(path) => {
+                    CacheLoad::Scaled(None, Some(self.decode(key, path.clone(), window, cx)))
+                }
+                _ => CacheLoad::Gpui(crate::kit::ImageCacheItem::new(resource, cx)),
+            };
+            self.items.insert(
+                key,
+                CacheEntry {
+                    load,
+                    last_used: std::time::Instant::now(),
+                    bytes: 0,
+                },
+            );
+        }
+        let entry = self.items.get_mut(&key)?;
+        entry.last_used = std::time::Instant::now();
+        let result = entry.result(window);
+        if entry.bytes == 0
+            && let Some(Ok(image)) = &result
+        {
+            let size = image.size(0);
+            entry.bytes = (size.width.0 as usize * size.height.0 as usize * 4).max(1);
+            self.bytes += entry.bytes;
+            self.evict(window, cx);
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, extension, format_duration, media_size, next_voice_speed};
+    use crate::kit::px;
+
+    #[test]
+    fn media_keeps_the_aspect_inside_the_box() {
+        // Paisagem 4:3: largura máxima.
+        let s = media_size(1600, 1200);
+        assert_eq!((s.width, s.height), (px(280.), px(210.)));
+        // Retrato 3:4: altura máxima.
+        let s = media_size(1200, 1600);
+        assert_eq!((s.width, s.height), (px(240.), px(320.)));
+        // Panorama: o lado curto não fica abaixo do mínimo (corte).
+        let s = media_size(4000, 500);
+        assert_eq!((s.width, s.height), (px(280.), px(120.)));
+        // Sem dimensões: quadrado.
+        let s = media_size(0, 0);
+        assert_eq!(s.width, s.height);
+    }
+
+    #[test]
+    fn speed_cycles_one_and_a_half_two() {
+        assert_eq!(next_voice_speed(1.), 1.5);
+        assert_eq!(next_voice_speed(1.5), 2.);
+        assert_eq!(next_voice_speed(2.), 1.);
+    }
+
+    #[test]
+    fn the_kind_comes_from_the_name() {
+        assert_eq!(extension("Quarterly report.pdf").as_ref(), "PDF");
+        assert_eq!(extension("notes.docx").as_ref(), "DOCX");
+        assert_eq!(extension("README").as_ref(), "");
+        assert_eq!(extension("archive.backup").as_ref(), "");
+    }
+
+    #[test]
+    fn durations_read_like_whatsapp() {
+        assert_eq!(format_duration(Duration::from_secs(7)).as_ref(), "0:07");
+        assert_eq!(format_duration(Duration::from_secs(750)).as_ref(), "12:30");
+        assert_eq!(
+            format_duration(Duration::from_secs(3723)).as_ref(),
+            "1:02:03"
+        );
+    }
+}

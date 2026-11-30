@@ -10,6 +10,9 @@ publish = false
 [dependencies]
 # Re-exportado como `coss_gpui::kit`: o app usa o mesmo GPUI que os componentes.
 gpui-kit = { version = "=0.11.0", default-features = false }
+# A mesma versão que o GPUI usa (sem crate novo): fotos da conversa
+# decodificadas no tamanho de exibição (`chat_media::MediaImageCache`).
+image = { version = "0.25", default-features = false }
 
 [workspace]
 members = [".", "docs"]

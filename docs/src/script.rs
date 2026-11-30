@@ -25,6 +25,22 @@
 //!   exemplo `ID` no topo da coluna, sem abrir outro processo (ver
 //!   [`Runner::reset`]).
 //!
+//! Com `COSS_DOCS_PROBE` (as medidas das partes, `coss_gpui::probe`):
+//!
+//! - `click-part CHAVE [FX FY]`: clica na parte `id/parte`, no ponto FX, FY
+//!   da caixa dela (frações; padrão, o centro);
+//! - `drag-part CHAVE FX1 FX2`: arrasta na altura do meio da parte, de FX1 a
+//!   FX2 da largura;
+//! - `expect CHAVE OP [VALOR]`: confere o estado da parte; OP é `==`, `>`,
+//!   `<`, `~` (a 0,06), `present` ou `absent`;
+//! - `contracts`: as regras de desenho das extensões
+//!   ([`crate::contracts`]);
+//! - `parts [TRECHO]`: imprime caixa, raios e valor de cada parte medida
+//!   (com o trecho na chave, só essas).
+//!
+//! Um `expect` ou um contrato que falha imprime `script: FALHOU ...` no erro
+//! padrão; `tools/parity/extension-gate.ps1` reprova com qualquer um.
+//!
 //! Ao terminar, a janela fecha. Com `COSS_DOCS_SERVE`, em vez de um roteiro
 //! só, a janela recebe um por linha da entrada padrão (ver [`start`]).
 //!
@@ -158,6 +174,11 @@ enum Step {
     Clock(Option<f32>),
     /// `motion full` ou `motion reduce`: a preferência de movimento.
     Motion(bool),
+    ClickPart(String, f32, f32),
+    DragPart(String, f32, f32),
+    Expect(String, String, f32),
+    Contracts,
+    Parts(Option<String>),
 }
 
 /// Os passos de um roteiro e os erros de leitura (passo ou tecla inválidos).
@@ -215,6 +236,21 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             "motion" if matches!(args.first(), Some(&"full" | &"reduce")) => {
                 steps.push(Step::Motion(args[0] == "reduce"))
             }
+            "click-part" if !args.is_empty() => {
+                let fx = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(0.5);
+                let fy = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(0.5);
+                steps.push(Step::ClickPart(args[0].to_string(), fx, fy))
+            }
+            "drag-part" if args.len() >= 3 => {
+                steps.push(Step::DragPart(args[0].to_string(), num(1), num(2)))
+            }
+            "expect" if args.len() >= 2 => steps.push(Step::Expect(
+                args[0].to_string(),
+                args[1].to_string(),
+                num(2),
+            )),
+            "contracts" => steps.push(Step::Contracts),
+            "parts" => steps.push(Step::Parts(rest())),
             _ => errors.push(format!("passo desconhecido `{raw}`")),
         }
     }
@@ -335,6 +371,47 @@ pub fn start(window: &mut Window, cx: &mut App, build: BuildRoot) {
             cx.update(|window, _| window.remove_window()).ok();
         })
         .detach();
+}
+
+/// Redesenha a janela inteira e espera as medidas do quadro novo.
+async fn refresh(cx: &mut AsyncWindowContext) {
+    cx.update(|window, _| window.refresh()).ok();
+    wait(cx, 120).await;
+}
+
+/// A chave pedida: igual, ou o fim da chave medida (`id/parte`).
+fn matches(key: &str, wanted: &str) -> bool {
+    key == wanted || key.ends_with(&format!("-{wanted}")) || key.ends_with(wanted)
+}
+
+/// A parte medida com a chave, parada: duas medidas seguidas iguais (a
+/// página pode ainda estar rolando até a âncora; clicar antes acerta onde a
+/// parte estava).
+async fn part(cx: &mut AsyncWindowContext, key: &str) -> Result<coss_gpui::probe::Part, String> {
+    let find = || {
+        coss_gpui::probe::parts()
+            .into_iter()
+            .find(|p| matches(&p.key, key))
+    };
+    let mut last: Option<coss_gpui::probe::Part> = None;
+    for _ in 0..40 {
+        refresh(cx).await;
+        let now = find();
+        if let (Some(a), Some(b)) = (&last, &now)
+            && a.bounds == b.bounds
+        {
+            return Ok(b.clone());
+        }
+        last = now;
+    }
+    Err(format!(
+        "FALHOU parte `{key}` {} (COSS_DOCS_PROBE ligado?)",
+        if last.is_some() {
+            "não parou de se mover"
+        } else {
+            "não desenhada"
+        }
+    ))
 }
 
 /// Uma linha na saída padrão, já enviada (o servidor de roteiros lê linha a
@@ -479,6 +556,13 @@ impl Runner {
                     if std::env::var_os("COSS_DOCS_BOUNDS").is_some() {
                         write_bounds(&name);
                     }
+                    // Janela camuflada (`GPUI_WINDOWS_CLOAKED`): a própria
+                    // janela grava a cena, como no modo servidor.
+                    if let Some(dir) = std::env::var_os("COSS_DOCS_SHOT_DIR") {
+                        let path = PathBuf::from(dir).join(format!("{name}.png"));
+                        save_frame(cx, &path)?;
+                        return Ok(());
+                    }
                     let marker = shot_marker(&name);
                     if std::fs::write(&marker, b"").is_ok() {
                         for _ in 0..200 {
@@ -530,6 +614,98 @@ impl Runner {
                 });
                 coss_gpui::clock::freeze(frozen);
                 cx.update(|window, _| window.refresh()).ok();
+            }
+            Step::ClickPart(key, fx, fy) => {
+                let bounds = part(cx, &key).await?.bounds;
+                let at = point(
+                    f32::from(bounds.origin.x) + f32::from(bounds.size.width) * fx,
+                    f32::from(bounds.origin.y) + f32::from(bounds.size.height) * fy,
+                );
+                // O mesmo ritmo do `click` (um passo por quadro): o GPUI só
+                // acha o alvo do aperto depois de um quadro com o ponteiro em
+                // cima dele.
+                self.pointer = at;
+                dispatch(cx, mouse_move(at, None));
+                wait(cx, 60).await;
+                dispatch(cx, mouse_down(at));
+                wait(cx, 60).await;
+                dispatch(cx, mouse_up(at));
+            }
+            Step::DragPart(key, from, to) => {
+                let bounds = part(cx, &key).await?.bounds;
+                let x = |f: f32| f32::from(bounds.origin.x) + f32::from(bounds.size.width) * f;
+                let y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.;
+                Box::pin(self.step(cx, Step::Drag(point(x(from), y), point(x(to), y)))).await?;
+            }
+            Step::Expect(key, op, value) => {
+                refresh(cx).await;
+                let found = coss_gpui::probe::parts()
+                    .into_iter()
+                    .find(|p| matches(&p.key, &key));
+                let ok = match (op.as_str(), &found) {
+                    ("present", found) => found.is_some(),
+                    ("absent", found) => found.is_none(),
+                    (_, None) => false,
+                    (op, Some(part)) => {
+                        let actual = part.value.unwrap_or(f32::NAN);
+                        match op {
+                            "==" => (actual - value).abs() < 1e-3,
+                            ">" => actual > value,
+                            "<" => actual < value,
+                            "~" => (actual - value).abs() <= 0.06,
+                            _ => return Err(format!("expect: operador `{op}` desconhecido")),
+                        }
+                    }
+                };
+                let seen = found.map_or("ausente".to_string(), |p| {
+                    p.value
+                        .map_or("sem valor".to_string(), |v| format!("{v:.3}"))
+                });
+                if ok {
+                    println!("script: ok {key} {op} {value} ({seen})");
+                } else {
+                    eprintln!("script: FALHOU expect {key} {op} {value} (medido: {seen})");
+                }
+            }
+            Step::Parts(filter) => {
+                refresh(cx).await;
+                for part in coss_gpui::probe::parts() {
+                    if filter
+                        .as_ref()
+                        .is_some_and(|f| !part.key.contains(f.as_str()))
+                    {
+                        continue;
+                    }
+                    let b = part.bounds;
+                    let c = part.corners;
+                    println!(
+                        "part {} {} x={} y={} w={} h={} raios={}/{}/{}/{} valor={:?}",
+                        part.key,
+                        part.kind,
+                        f32::from(b.origin.x),
+                        f32::from(b.origin.y),
+                        f32::from(b.size.width),
+                        f32::from(b.size.height),
+                        f32::from(c.top_left),
+                        f32::from(c.top_right),
+                        f32::from(c.bottom_right),
+                        f32::from(c.bottom_left),
+                        part.value
+                    );
+                }
+            }
+            Step::Contracts => {
+                refresh(cx).await;
+                let parts = coss_gpui::probe::parts();
+                let problems = crate::contracts::check(&parts);
+                println!(
+                    "script: contratos: {} partes medidas, {} violações",
+                    parts.len(),
+                    problems.len()
+                );
+                for problem in problems {
+                    eprintln!("script: FALHOU contrato {problem}");
+                }
             }
             Step::Motion(reduce) => {
                 cx.update(|window, cx| {

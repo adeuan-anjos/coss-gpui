@@ -9,16 +9,26 @@
 //! Texto puro vira [`ChatMessageText`]; `bubble(false)` mostra o conteúdo sem
 //! balão (mensagem apagada); `lifted` esconde autor, avatar e balão sem
 //! tirar o lugar deles (`invisible`), para a resposta em foco.
+//!
+//! **Extensão (não existe no coss ui): [`ChatMessage::attachment`].** O
+//! balão do coss só tem texto (`px-3.5 py-2.5`). Com um anexo (foto, vídeo,
+//! áudio, documento, localização, de [`crate::chat_media`]) o balão fica com
+//! `p-1 gap-1`: o anexo ocupa o balão inteiro com 4 px de respiro e cantos
+//! concêntricos (os do balão menos 4 px, que o anexo lê de
+//! [`AttachmentInset`]); o que vem antes dele (a citação) e depois (a
+//! legenda) ganha `px-2.5` e `pt-1.5`/`pb-1.5`, e o texto fica exatamente onde
+//! estaria num balão de texto (4 + 10 = 14 px dos lados, 4 + 6 = 10 px em
+//! cima e embaixo).
 
 use crate::hover_group::HoverGroup;
 use crate::kit::base::PopupReference;
 use crate::kit::{
-    AnyElement, App, ElementId, FocusHandle, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Corners, ElementId, FocusHandle, IntoElement, ParentElement, Pixels,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use super::ChatSide;
-use super::chat_bubble::ChatBubbleReactions;
+use super::chat_bubble::{BUBBLE_RADIUS, ChatBubbleReactions, bubble_corners};
 use super::chat_message_actions::ChatMessageActionToolbar;
 use super::chat_message_bubble::ChatMessageBubble;
 use super::chat_message_layout::{
@@ -44,6 +54,19 @@ pub struct ChatMessage {
     focus: Option<FocusHandle>,
     label: Option<SharedString>,
     bubble_reference: Option<PopupReference>,
+    /// O anexo e quantos filhos vieram antes dele.
+    attachment: Option<(AnyElement, usize)>,
+}
+
+/// O respiro entre o balão e o anexo ([`ChatMessage::attachment`]).
+pub const ATTACHMENT_INSET: f32 = 4.;
+
+/// Os cantos de um anexo dentro do balão: os do balão menos o respiro
+/// (concêntricos). As peças de [`crate::chat_media`] os leem durante o
+/// desenho.
+#[derive(Clone, Copy, Debug)]
+pub struct AttachmentInset {
+    pub corners: Corners<Pixels>,
 }
 
 impl ChatMessage {
@@ -65,7 +88,16 @@ impl ChatMessage {
             focus: None,
             label: None,
             bubble_reference: None,
+            attachment: None,
         }
+    }
+
+    /// Extensão: o anexo da mensagem (ver o módulo). Os filhos dados antes
+    /// desta chamada (a citação) ficam acima dele; os dados depois (a
+    /// legenda), abaixo.
+    pub fn attachment(mut self, attachment: impl IntoElement) -> Self {
+        self.attachment = Some((attachment.into_any_element(), self.children.len()));
+        self
     }
 
     pub fn author(mut self, author: impl IntoElement) -> Self {
@@ -160,12 +192,77 @@ impl RenderOnce for ChatMessage {
         let lifted = self.lifted;
         let group = HoverGroup::new((self.id.clone(), "message"), window, cx);
         let mut content = ChatMessageContent::new();
+        let mut children = self.children;
+        let mut attached = false;
+        if let Some((attachment, split)) = self.attachment {
+            attached = true;
+            let after = children.split_off(split.min(children.len()));
+            let before = children;
+            let mut corners = bubble_corners(self.side.align(), self.grouped);
+            for corner in [
+                &mut corners.top_left,
+                &mut corners.top_right,
+                &mut corners.bottom_left,
+                &mut corners.bottom_right,
+            ] {
+                *corner = (*corner - px(ATTACHMENT_INSET)).max(px(0.));
+            }
+            // Com a citação acima, o anexo não encosta no alto do balão: os
+            // cantos de cima são os de dentro (`rounded-2xl` menos o respiro).
+            if !before.is_empty() {
+                corners.top_left = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
+                corners.top_right = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
+            }
+            // Citação e legenda com o recuo do texto; o anexo encostado.
+            let text = |items: Vec<AnyElement>, top: bool| {
+                div()
+                    .flex()
+                    .flex_col()
+                    // `w-0 min-w-full`: o texto quebra na largura do anexo em
+                    // vez de alargar o balão (a mídia ocupa o balão inteiro).
+                    .w(px(0.)) // gpui: extensão (w-0)
+                    .min_w_full()
+                    .gap(px(8.)) // gap-2 do balão
+                    .px(px(10.)) // gpui: extensão (px-2.5: 4 + 10 = o px-3.5 do balão)
+                    .when(top, |this| this.pt(px(6.))) // gpui: extensão (pt-1.5: 4 + 6 = o py-2.5)
+                    .when(!top, |this| this.pb(px(6.))) // gpui: extensão (pb-1.5)
+                    .children(items)
+                    .into_any_element()
+            };
+            children = Vec::new();
+            if !before.is_empty() {
+                children.push(text(before, true));
+            }
+            children.push(
+                crate::context::Provider::new(AttachmentInset { corners }, attachment)
+                    .into_any_element(),
+            );
+            if !after.is_empty() {
+                children.push(text(after, false));
+            }
+        }
         if self.bubble {
             let bubble = ChatMessageBubble::new((self.id.clone(), "bubble"), self.side)
                 .first_in_group(!self.grouped)
                 .highlighted(self.highlighted)
                 .when(lifted, |this| this.invisible())
-                .children(self.children);
+                .when(attached, |this| {
+                    this.p(px(ATTACHMENT_INSET)) // gpui: extensão (p-1 com anexo)
+                        .gap(px(ATTACHMENT_INSET)) // gpui: extensão (gap-1 com anexo)
+                })
+                .children(children)
+                .children(
+                    attached
+                        .then(|| {
+                            crate::probe::here(
+                                || crate::probe::key(&self.id, "bubble"),
+                                "bubble",
+                                bubble_corners(self.side.align(), self.grouped),
+                                None,
+                            )
+                        })
+                        .flatten(),
+                );
             content = content.child(
                 div()
                     .flex()
@@ -190,7 +287,7 @@ impl RenderOnce for ChatMessage {
                     }),
             );
         } else {
-            content = content.children(self.children);
+            content = content.children(children);
         }
         if !self.reactions.is_empty() {
             content = content.child(ChatBubbleReactions::new().children(self.reactions));

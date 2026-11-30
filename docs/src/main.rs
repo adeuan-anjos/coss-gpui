@@ -8,6 +8,9 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod bench;
+mod contracts;
+mod mock_chat;
 mod offscreen;
 mod page;
 mod pages;
@@ -44,6 +47,11 @@ fn main() {
     coss_gpui::kit::application().run(|cx: &mut App| {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
+        // Portão das extensões (`tools/parity/extension-gate.ps1`): as
+        // partes dos componentes medidas a cada quadro.
+        if std::env::var_os("COSS_DOCS_PROBE").is_some() {
+            coss_gpui::probe::enable();
+        }
         // Comparação de pixels (`tools/parity/inkdiff.mjs`): o site roda com
         // `prefers-reduced-motion: reduce` para os quadros não dependerem do
         // tempo; aqui, o mesmo.
@@ -63,6 +71,37 @@ fn main() {
 
         // Roteiros de teste: janela fora da tela, sem foco (ver `offscreen`).
         let test_title = offscreen::title();
+
+        // Medida da conversa grande (`bench`): só a conversa, e fecha no fim.
+        if let Some(frames) = bench::frames() {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(720.), px(900.)),
+                    cx,
+                ))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(
+                        test_title
+                            .clone()
+                            .unwrap_or_else(|| "coss-gpui bench".into())
+                            .into(),
+                    ),
+                    appears_transparent: false,
+                    traffic_light_position: None,
+                }),
+                focus: false,
+                ..Default::default()
+            };
+            coss_gpui::kit::open_window(options, cx, |_, cx| {
+                cx.new(|cx| bench::Bench::new(frames, cx))
+            })
+            .expect("não foi possível abrir a janela");
+            if let Some(title) = &test_title {
+                offscreen::park(title, 720., 900.);
+            }
+            return;
+        }
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,

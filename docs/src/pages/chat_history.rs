@@ -1,0 +1,208 @@
+//! Página Chat History — extensão do coss-gpui (não existe no coss ui): a
+//! conversa em lista virtual com páginas, citações e mídia. Exemplos
+//! próprios, montados só com componentes do coss-gpui.
+
+use std::time::Duration;
+
+use coss_gpui::kit::{AnyElement, App, IntoElement, ParentElement, Styled, Window, div, px};
+use coss_gpui::{Button, ButtonSize, ButtonVariant, ChatHistory};
+
+use crate::mock_chat;
+use crate::page::{Block, Preview};
+
+const USAGE: &str = r#"struct Messages { /* the app's database */ }
+
+impl ChatHistorySource for Messages {
+    type Message = Rc<Message>;
+    type Key = u64;
+
+    fn key(message: &Rc<Message>) -> u64 { message.id }
+    fn latest(&self, limit: usize, cx: &mut App) -> Task<ChatSlice<Rc<Message>>> { … }
+    fn older(&self, before: &u64, limit: usize, cx: &mut App) -> Task<ChatSlice<Rc<Message>>> { … }
+    fn newer(&self, after: &u64, limit: usize, cx: &mut App) -> Task<ChatSlice<Rc<Message>>> { … }
+    fn around(&self, target: &u64, before: usize, after: usize, cx: &mut App)
+        -> Task<Option<ChatSlice<Rc<Message>>>> { … }
+}
+
+let history = cx.new(|cx| ChatHistory::new(Messages::open(chat_id), cx));
+
+// In render:
+ChatHistory::conversation(&history, "chat", "Conversation with Maya", "Jump to latest",
+    move |row, window, cx| render_message(row, window, cx))
+
+// A new message, an edit, a jump to a quote:
+history.update(cx, |h, cx| h.push(message, cx));
+history.update(cx, |h, cx| h.update(&id, |m| m.reactions.push(r), cx));
+history.update(cx, |h, cx| h.jump_to(quoted_id, cx));"#;
+
+/// Bloco "Long conversation" da página Chat (extensão): a mesma conversa
+/// de teste, mais baixa, com o salto para uma citação antiga.
+pub fn history_tile(window: &mut Window, cx: &mut App) -> AnyElement {
+    let history = mock_chat::history(
+        "chat-feature-history-model",
+        100_000,
+        Duration::from_millis(150),
+        window,
+        cx,
+    );
+    let rows = history.clone();
+    let jump = history.clone();
+    let status = mock_chat::status("chat-feature-history-status", &history, window, cx);
+    div()
+        .flex()
+        .flex_col()
+        .w_full()
+        .gap(px(12.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    Button::new("chat-feature-history-jump")
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Xs)
+                        .label("Jump to #25,000")
+                        .on_click(move |_, _, cx| {
+                            jump.update(cx, |h, cx| {
+                                h.jump_to(25_000, cx);
+                            })
+                        }),
+                )
+                .child(status),
+        )
+        .child(
+            div()
+                .h(px(360.))
+                .w_full()
+                .flex()
+                .flex_col()
+                .child(ChatHistory::conversation(
+                    &history,
+                    "chat-feature-history",
+                    "Long conversation",
+                    "Jump to latest",
+                    move |row, window, cx| mock_chat::render_row(&rows, row, window, cx),
+                )),
+        )
+        .into_any_element()
+}
+
+pub const BLOCKS: &[Block] = &[
+    Block::Title {
+        title: "Chat History",
+        description: "A conversation of any length: only the messages near the screen are built, older pages load as you scroll up, quotes jump to the quoted message, and photos, videos, stickers and locations keep their size before they load.",
+    },
+    // O quadro de 450 px das páginas de componente cortaria a conversa: o
+    // quadro da vitrine cresce com o exemplo.
+    Block::Showcase(Preview {
+        id: "chat-history-hero",
+        width: None,
+        code: r#"ChatHistory::conversation(&history, "chat-history", "Conversation", "Jump to latest",
+    move |row, window, cx| render_row(&history, row, window, cx))"#,
+        render: |_, window, cx| {
+            let history = mock_chat::history(
+                "chat-history-hero",
+                100_000,
+                Duration::from_millis(150),
+                window,
+                cx,
+            );
+            let rows = history.clone();
+            let jump = history.clone();
+            let status = mock_chat::status("chat-history-status", &history, window, cx);
+            div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            Button::new("chat-history-jump")
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Sm)
+                                .label("Jump to message #25,000")
+                                .on_click(move |_, _, cx| {
+                                    jump.update(cx, |h, cx| {
+                                        h.jump_to(25_000, cx);
+                                    })
+                                }),
+                        )
+                        .child(status),
+                )
+                .child(div().h(px(560.)).w_full().flex().flex_col().child(
+                    ChatHistory::conversation(
+                        &history,
+                        "chat-history-conversation",
+                        "Conversation with Maya, Jordan and Alex",
+                        "Jump to latest",
+                        move |row, window, cx| mock_chat::render_row(&rows, row, window, cx),
+                    ),
+                ))
+                .into_any_element()
+        },
+    }),
+    Block::Text(
+        "Not part of coss ui: a coss-gpui extension. coss ui builds every message of a conversation; a real conversation has tens of thousands and comes from a database page by page. ChatHistory keeps a window of loaded messages and draws it with the ported ChatConversation in a virtual list (the GPUI `list` that Zed uses for its conversations). The media pieces (Chat Media) go in ChatMessage::attachment and are built from the ported Avatar image, Skeleton, Button, Badge, Spinner, Slider (as a waveform) and Progress.",
+    ),
+    Block::H2("Usage"),
+    Block::Code(USAGE),
+    Block::H2("Behavior"),
+    Block::Bullets(&[
+        "Only the rows within 1000 px of the visible area are built and measured; the others keep their measured height.",
+        "Scrolling to within 25 rows of the top of the window loads the previous page (50 messages). The page is inserted before the first visible row and the list keeps its anchor by index, so nothing on screen moves.",
+        "`jump_to` scrolls to a loaded message and highlights it. A message that is not loaded is fetched with a window around it (`around`), so jumping 50,000 messages back costs one page, not a thousand. While that window does not reach the end of the conversation, new messages are counted instead of shown, the jump-to-latest button stays visible, scrolling down loads the next pages, and the button reloads the end.",
+        "The window holds at most 1500 messages; past that, the ones on the far side of the screen are dropped and fetched again if the reader goes back.",
+        "Photos, video posters, stickers and maps get their final size from the width and height sent with the message before they load (`media_size`), so a row never changes height when its image arrives. A row whose content changes (an edit, a reaction) goes through `update`, which measures only that row again.",
+        "Downloaded photos are decoded off the UI thread at the size they can be shown (the largest media side at the screen scale, plus 25% for the cover crop) instead of their full size: a 4000 × 3000 phone photo takes 2 MB instead of 48. They live in a MediaImageCache with a memory budget (64 MB by default): images not drawn for a while leave memory and the GPU atlas. GPUI's default cache keeps every image, at full size, forever.",
+    ]),
+    Block::H2("API Reference"),
+    Block::Table {
+        head: &["Item", "Description"],
+        rows: &[
+            &[
+                "ChatHistorySource",
+                "latest, older, newer, around: async pages from the app, oldest first, with at_start / at_end.",
+            ],
+            &[
+                "ChatHistory::new(source, cx)",
+                "Starts at the end of the conversation.",
+            ],
+            &[
+                "ChatHistory::conversation(&entity, id, label, jump_label, render)",
+                "The conversation element. render gets a ChatRow (the message, the previous and next loaded ones, highlighted, first_in_conversation).",
+            ],
+            &[
+                "push / update / remove",
+                "A new message at the end, a changed message (re-measured), a removed message.",
+            ],
+            &[
+                "jump_to(key) / scroll_to_latest()",
+                "Scroll to a quote (loading around it) or to the end (reloading it when needed).",
+            ],
+            &[
+                "ChatImage, ChatVideo, ChatSticker, ChatLocation, ChatVoice, ChatDocument",
+                "Media for a ChatMessage, given to ChatMessage::attachment: it fills the bubble with 4 px around and the caption keeps the text padding. MediaDownload shows the download button or the Spinner. See the Chat Media page.",
+            ],
+            &[
+                "ChatConversation::rows, ChatScroll::virtualized",
+                "The virtual conversation on its own, without the paging model.",
+            ],
+            &[
+                "ScrollArea::variable_list",
+                "The coss scroll area around a GPUI list of rows of different heights.",
+            ],
+        ],
+    },
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "The date pill does not stick to the top while scrolling in the virtual list (`sticky top-4` needs the day's group as one element; in the list each message is its own row). It is drawn inline at the start of each day.",
+        "The scrollbar thumb reflects the measured rows only, as in Zed: it settles as rows are measured.",
+        "Jump to latest from far away jumps instead of the smooth scroll (smooth up to three screens).",
+        "Keyboard scrolling in the virtual list moves without the 150 ms keyboard animation.",
+    ]),
+];

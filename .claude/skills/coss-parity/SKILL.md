@@ -217,6 +217,24 @@ Bugs que passaram por portes revisados; confira cada um antes de entregar.
   `Popover` e o `Menu` põem o botão do gatilho pressionado (`PressedScope`).
 - **`with_alpha(x, x.a * f)` aplica a opacidade duas vezes** (trava
   `no_double_alpha`).
+- **Listas longas são virtuais** (29/11/2026): o navegador aguenta mil filhos
+  num `overflow-y-auto`, o GPUI monta e mede todos a cada quadro. Linhas da
+  mesma altura: `ScrollArea::virtualized`; de alturas diferentes:
+  `ScrollArea::variable_list` (o `list` do GPUI). Nunca chame o `ListState`
+  dentro do `render` de uma linha (a lista está emprestada: pânico) e role
+  por `scroll_area::scroll_list_by`, não pelo `scroll_by` do GPUI (parte da
+  âncora lógica e erra no fim). Toda linha precisa da altura final antes de a
+  mídia carregar (`chat_media::media_size`). Prove com
+  `tools/parity/chat-bench.ps1`: tempo por quadro, a mensagem do alto não
+  pode andar fora do passo quando uma página entra (0 px) e memória com o
+  teto do `MediaImageCache`.
+- **Anexos do chat vão no `ChatMessage::attachment`** (29/11/2026): o balão
+  fica `p-1`, a mídia encosta com 4 px de respiro e cantos concêntricos
+  (`AttachmentInset`, lido pelas peças de `chat_media`), e o texto antes
+  (citação) e depois (legenda) mantém o recuo do balão de texto. Nunca ponha
+  mídia como filho comum do balão (`px-3.5 py-2.5` vira moldura grossa).
+  Comportamento novo em componente portado vira opção marcada como extensão
+  nele (`Slider::waveform`), não um controle refeito.
 - **Acessibilidade de linhas:** nome completo na linha (nome, prévia,
   horário, estado), rótulo do botão de ação dizendo de qual linha é,
   `aria_selected` na linha atual e nome do grupo (`aria-label` dos particles).
@@ -426,5 +444,28 @@ passo 4.
 
 `cargo fmt --all`, `cargo clippy --workspace -- -D warnings`, folhas
 (`sheet.ps1`) claro e escuro olhadas uma a uma, a página "Browser vs GPUI"
-atualizada e o README em dia. Downloads (fontes, ferramentas) só com
+atualizada e o README em dia. **Extensões** (o que não existe no coss.com:
+anexos do chat, ChatHistory): `tools/parity/extension-gate.ps1` sem falha.
+
+### Portão das extensões (decisão do usuário de 29/11/2026)
+
+O `inkdiff` só compara o que tem original no site; uma extensão passava sem
+nenhuma medida (áudio com slider no lugar da forma de onda, documento que
+abria em vez de baixar, áudio e documento desalinhados). Antes de escrever
+uma extensão:
+
+1. **Regras escritas primeiro**, com números: respiro, raios, tamanhos,
+   colunas, estados e o que cada clique faz (a referência de mercado vira
+   regra, não impressão). Elas vão para a página da extensão ("Layout
+   rules") e para `docs/src/contracts.rs`.
+2. **Cada parte marcada** com `coss_gpui::probe::here` (caixa, raios, valor
+   do estado); partes que se repetem entre componentes saem de uma função
+   só (`chat_media::file_row`), para o alinhamento ser estrutural.
+3. **Contratos** (`docs/src/contracts.rs`) conferem as regras em tudo o que
+   a página desenha; cada regra nova ganha um teste que **reprova o defeito**
+   que ela previne (o verificador também é testado).
+4. **Roteiro de comportamento** no portão (`click-part`, `drag-part`,
+   `expect`): o gesto que a pessoa faz e o estado que deve resultar.
+5. Capturas ampliadas olhadas e as medidas do passo `parts` conferidas antes
+   de mostrar. Downloads (fontes, ferramentas) só com
 autorização do usuário: informe arquivo, origem e tamanho.

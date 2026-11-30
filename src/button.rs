@@ -9,6 +9,10 @@
 //! - o reflexo `before:shadow` das variantes de contorno é desenhado como
 //!   sombra interna de 1 px (no CSS ele fica sobre a faixa da borda);
 //! - o anel de foco (`ring-2 ring-offset-1`) é feito com sombras externas.
+//!
+//! Extensão (não existe no coss ui): [`Button::corners`], um raio por canto,
+//! para o botão de tocar encostado no balão de um áudio do chat (cantos
+//! concêntricos com o balão, `crate::chat_media`).
 
 use std::rc::Rc;
 
@@ -356,6 +360,7 @@ pub struct Button {
     on_click: Option<ClickHandler>,
     surface: Option<Hsla>,
     radius: Option<f32>,
+    corners: Option<crate::kit::Corners<crate::kit::Pixels>>,
     gap: Option<f32>,
     segment: Option<crate::group::Segment>,
     pressed: bool,
@@ -377,6 +382,7 @@ impl Button {
             on_click: None,
             surface: None,
             radius: None,
+            corners: None,
             gap: None,
             segment: None,
             pressed: false,
@@ -419,6 +425,12 @@ impl Button {
     /// `className="rounded-full"` (`radius(f32::INFINITY)`).
     pub fn radius(mut self, radius: f32) -> Self {
         self.radius = Some(radius);
+        self
+    }
+
+    /// Extensão: um raio por canto (o anel do foco acompanha).
+    pub fn corners(mut self, corners: crate::kit::Corners<crate::kit::Pixels>) -> Self {
+        self.corners = Some(corners);
         self
     }
 
@@ -647,6 +659,12 @@ impl RenderOnce for Button {
                 .radius
                 .unwrap_or(metrics.radius)
                 .min(metrics.height / 2.)))
+            .when_some(self.corners, |this, c| {
+                this.rounded_tl(c.top_left)
+                    .rounded_tr(c.top_right)
+                    .rounded_br(c.bottom_right)
+                    .rounded_bl(c.bottom_left)
+            })
             .border_1()
             .when_some(self.segment, |this, segment| segment.apply(this))
             .border_color(border)

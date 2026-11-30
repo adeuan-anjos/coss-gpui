@@ -26,13 +26,27 @@
 //! vista. Rolando para cima, ele para de seguir e mostra o botão; voltar ao
 //! fim (ou `scroll_to_latest`, que rola suave) volta a seguir. `paused`
 //! congela tudo (a resposta em foco).
+//!
+//! **Lista virtual (extensão, não existe no coss):** com
+//! [`ChatScroll::virtualized`] e [`ChatConversation::rows`], a conversa monta
+//! só as mensagens perto da área visível ([`ScrollArea::variable_list`], o
+//! `list` do GPUI alinhado pelo fim). No navegador, o coss monta todas; no
+//! GPUI isso custa a cada quadro, e uma conversa de verdade tem milhares. O
+//! comportamento é o mesmo: seguir o fim a menos de 64 px dele, botão de ir
+//! ao fim, degradês. A aplicação avisa as mudanças pelo `ListState`
+//! (`splice` ao acrescentar ou tirar mensagens; acrescentar antes da
+//! primeira visível não move a tela). O `px-4 pb-4` vai em cada linha (e o
+//! `pb-4` na última), e o `content_style` não vale nesse modo. Ir ao fim
+//! anima por até três telas; mais longe, salta.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use std::time::{Duration, Instant};
+
 use crate::kit::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, ScrollAnimationKind, ScrollHandle, SharedString,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ListAlignment, ListState,
+    ParentElement, Pixels, RenderOnce, Role, ScrollAnimationKind, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
     linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
@@ -43,6 +57,22 @@ use super::chat_jump_to_latest_button::ChatJumpToLatestButton;
 
 /// Distância do fim que ainda conta como "no fim" (`< 64`).
 const AT_BOTTOM: f32 = 64.;
+
+/// Lista virtual: quanto montar acima e abaixo da área visível (o Zed usa
+/// 1000 px no chat), para a rolagem não mostrar linhas aparecendo.
+pub const LIST_OVERDRAW: f32 = 1000.;
+/// Lista virtual: duração da rolagem até o fim (`behavior: "smooth"`).
+const LIST_SCROLL_DURATION: Duration = Duration::from_millis(300);
+/// Lista virtual: acima de tantas telas do fim, ir ao fim salta.
+const LIST_SCROLL_SCREENS: f32 = 3.;
+
+/// A rolagem animada da lista virtual até o fim.
+#[derive(Clone, Copy)]
+struct ListGlide {
+    start: Instant,
+    distance: Pixels,
+    applied: Pixels,
+}
 
 type ReachEnd = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -62,6 +92,60 @@ struct ScrollState {
     /// `scroll_to_latest` chegou (ou vai chegar) ao fim: avisar `on_reach_end`.
     reach_pending: bool,
     on_reach_end: Option<ReachEnd>,
+    /// Extensão: a lista virtual, quando a conversa usa [`ChatConversation::rows`].
+    list: Option<ListState>,
+    /// Quantas linhas a lista tinha no quadro anterior.
+    last_count: usize,
+    glide: Option<ListGlide>,
+    /// Lista virtual: a distância até o fim no quadro anterior.
+    last_distance: Option<Pixels>,
+    /// Extensão: a janela carregada não chega ao fim da conversa; não segue
+    /// o fim e mantém o botão de ir ao fim.
+    detached: bool,
+}
+
+impl ScrollState {
+    fn new(list: Option<ListState>) -> Self {
+        Self {
+            handle: ScrollHandle::new(),
+            at_bottom: true,
+            show_jump: false,
+            paused: false,
+            expected: None,
+            animating: false,
+            last_max: None,
+            pin_next: false,
+            reach_pending: false,
+            on_reach_end: None,
+            last_count: list.as_ref().map_or(0, ListState::item_count),
+            list,
+            glide: None,
+            last_distance: None,
+            detached: false,
+        }
+    }
+
+    /// Quanto já rolou e o máximo (px, positivos).
+    fn position(&self) -> (Pixels, Pixels) {
+        match &self.list {
+            Some(list) => (
+                -list.scroll_px_offset_for_scrollbar().y,
+                list.max_offset_for_scrollbar().y,
+            ),
+            None => (-self.handle.offset().y, self.handle.max_offset().y),
+        }
+    }
+
+    /// Vai ao fim de uma vez.
+    fn pin_to_end(&mut self) {
+        match &self.list {
+            Some(list) => list.scroll_to_end(),
+            None => {
+                let max = self.handle.max_offset().y;
+                self.handle.set_offset(point(px(0.), -max));
+            }
+        }
+    }
 }
 
 /// `useChatScroll`: o controle de rolagem de uma conversa. Barato de clonar;
@@ -72,23 +156,49 @@ pub struct ChatScroll(Rc<RefCell<ScrollState>>);
 impl ChatScroll {
     pub fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
         let state = window
+            .use_keyed_state(id, cx, |_, _| Rc::new(RefCell::new(ScrollState::new(None))))
+            .read(cx)
+            .clone();
+        Self(state)
+    }
+
+    /// Extensão: o controle de uma conversa em lista virtual
+    /// ([`ChatConversation::rows`]), guardado pelo `id` como [`Self::new`].
+    /// A lista começa vazia; acrescente as mensagens com
+    /// `list_state().splice(..)`.
+    pub fn virtualized(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        let state = window
             .use_keyed_state(id, cx, |_, _| {
-                Rc::new(RefCell::new(ScrollState {
-                    handle: ScrollHandle::new(),
-                    at_bottom: true,
-                    show_jump: false,
-                    paused: false,
-                    expected: None,
-                    animating: false,
-                    last_max: None,
-                    pin_next: false,
-                    reach_pending: false,
-                    on_reach_end: None,
-                }))
+                let list = ListState::new(0, ListAlignment::Bottom, px(LIST_OVERDRAW));
+                Rc::new(RefCell::new(ScrollState::new(Some(list))))
             })
             .read(cx)
             .clone();
         Self(state)
+    }
+
+    /// Extensão: o controle de uma lista virtual que a aplicação já guarda
+    /// (o [`crate::ChatHistory`] guarda o seu). `list` deve ser alinhada pelo
+    /// fim (`ListAlignment::Bottom`).
+    pub fn from_list(list: ListState) -> Self {
+        Self(Rc::new(RefCell::new(ScrollState::new(Some(list)))))
+    }
+
+    /// Extensão: a lista mostra só parte da conversa, longe do fim (uma
+    /// citação antiga). A conversa não segue o fim e o botão de ir ao fim
+    /// fica à vista mesmo na última linha carregada.
+    pub fn set_detached(&self, detached: bool) {
+        let mut state = self.0.borrow_mut();
+        state.detached = detached;
+        if detached {
+            state.at_bottom = false;
+            state.show_jump = true;
+        }
+    }
+
+    /// A lista virtual, se a conversa usa uma.
+    pub fn list_state(&self) -> Option<ListState> {
+        self.0.borrow().list.clone()
     }
 
     /// `paused`: não segue nem atualiza (um painel por cima tem a interação).
@@ -134,8 +244,14 @@ impl ChatScroll {
         state.at_bottom = at_bottom;
         state.show_jump = !at_bottom;
         state.expected = None;
+        state.glide = None;
         if !at_bottom {
-            state.handle.set_offset(point(px(0.), px(0.)));
+            match &state.list {
+                Some(list) => list.scroll_to(crate::kit::ListOffset::default()),
+                None => state.handle.set_offset(point(px(0.), px(0.))),
+            }
+        } else if let Some(list) = &state.list {
+            list.scroll_to_end();
         }
     }
 
@@ -144,6 +260,25 @@ impl ChatScroll {
         let mut state = self.0.borrow_mut();
         state.at_bottom = true;
         state.show_jump = false;
+        if let Some(list) = state.list.clone() {
+            // Lista virtual: anima por até três telas; mais longe, salta.
+            let (offset, max) = state.position();
+            let distance = max - offset;
+            let screens = list.viewport_bounds().size.height * LIST_SCROLL_SCREENS;
+            state.reach_pending = true;
+            if cx.reduce_motion() || distance <= px(0.5) || distance > screens {
+                state.glide = None;
+                list.scroll_to_end();
+                state.expected = None;
+            } else {
+                state.glide = Some(ListGlide {
+                    start: Instant::now(),
+                    distance,
+                    applied: px(0.),
+                });
+            }
+            return;
+        }
         let max = state.handle.max_offset().y;
         let moved = !cx.reduce_motion()
             && state.handle.animate_offset_to(
@@ -161,8 +296,36 @@ impl ChatScroll {
 
     /// Antes do layout: depois de `set_at_bottom(true)` (uma mensagem
     /// enviada daqui), pede ao GPUI que já monte este quadro no fim.
-    fn before_layout(&self) {
+    fn before_layout(&self, window: &mut Window) {
         let mut state = self.0.borrow_mut();
+        if let Some(list) = state.list.clone() {
+            let count = list.item_count();
+            let grew = count != state.last_count;
+            state.last_count = count;
+            if let Some(mut glide) = state.glide {
+                let t = (glide.start.elapsed().as_secs_f32() / LIST_SCROLL_DURATION.as_secs_f32())
+                    .clamp(0., 1.);
+                let goal = glide.distance * crate::style::ease(t);
+                crate::scroll_area::scroll_list_by(&list, goal - glide.applied);
+                glide.applied = goal;
+                if t >= 1. {
+                    state.glide = None;
+                    list.scroll_to_end();
+                    state.expected = None;
+                } else {
+                    state.glide = Some(glide);
+                }
+                window.request_animation_frame();
+                return;
+            }
+            // Mensagem nova seguindo o fim: já monta este quadro no fim.
+            if !state.paused && !state.detached && (state.pin_next || (state.at_bottom && grew)) {
+                state.pin_next = false;
+                list.scroll_to_end();
+                state.expected = None;
+            }
+            return;
+        }
         if state.pin_next && !state.paused && !state.animating {
             state.pin_next = false;
             state.handle.scroll_to_bottom();
@@ -179,9 +342,11 @@ impl ChatScroll {
         if state.paused {
             return;
         }
+        if state.glide.is_some() {
+            return;
+        }
         let handle = state.handle.clone();
-        let offset = -handle.offset().y;
-        let max = handle.max_offset().y;
+        let (offset, max) = state.position();
         let distance = max - offset;
         if state.animating {
             if handle.target_offset() != handle.offset() {
@@ -191,9 +356,10 @@ impl ChatScroll {
             state.expected = Some(offset);
         }
         let mut reach_end = None;
-        if state.expected.is_some_and(|expected| expected != offset) {
+        let reader = state.expected.is_some_and(|expected| expected != offset);
+        if reader {
             // O leitor rolou.
-            state.at_bottom = distance < px(AT_BOTTOM);
+            state.at_bottom = distance < px(AT_BOTTOM) && !state.detached;
             if state.at_bottom {
                 reach_end = state.on_reach_end.clone();
             }
@@ -201,16 +367,28 @@ impl ChatScroll {
         if std::mem::take(&mut state.reach_pending) {
             reach_end = state.on_reach_end.clone();
         }
-        let show = !state.at_bottom;
+        let show = !state.at_bottom || state.detached;
         if show != state.show_jump {
             state.show_jump = show;
             // `refresh` não vale durante o desenho: pede o próximo quadro.
             window.request_animation_frame();
         }
-        let resized = state.last_max != Some(max);
+        // Na lista virtual, medir as linhas acima da tela aumenta a altura
+        // total sem nada crescer: o que conta é a distância até o fim mudar
+        // sem o leitor rolar (uma mensagem que abriu, uma foto que cresceu).
+        let resized = match state.list {
+            Some(_) => {
+                !reader
+                    && state
+                        .last_distance
+                        .is_some_and(|d| (distance - d).abs() > px(0.5))
+            }
+            None => state.last_max != Some(max),
+        };
         state.last_max = Some(max);
+        state.last_distance = Some(distance);
         if state.at_bottom && (resized || state.expected.is_none()) && distance > px(0.5) {
-            handle.set_offset(point(px(0.), -max));
+            state.pin_to_end();
             state.expected = Some(max);
             window.request_animation_frame();
         } else {
@@ -235,7 +413,11 @@ pub struct ChatConversation {
     inactive: bool,
     content_style: StyleRefinement,
     style: StyleRefinement,
+    rows: Option<RenderRow>,
+    on_jump: Option<ReachEnd>,
 }
+
+type RenderRow = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
 
 impl ChatConversation {
     pub fn new(
@@ -254,7 +436,29 @@ impl ChatConversation {
             inactive: false,
             content_style: StyleRefinement::default(),
             style: StyleRefinement::default(),
+            rows: None,
+            on_jump: None,
         }
+    }
+
+    /// Extensão: o que o botão de ir ao fim faz (padrão:
+    /// [`ChatScroll::scroll_to_latest`]). O [`crate::ChatHistory`] recarrega o
+    /// fim quando a janela está longe dele.
+    pub fn on_jump_to_latest(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_jump = Some(Rc::new(handler));
+        self
+    }
+
+    /// Extensão (não existe no coss): as mensagens em lista virtual. Exige um
+    /// [`ChatScroll::virtualized`] (ou [`ChatScroll::from_list`]); `render`
+    /// monta a linha de um índice da lista, só para as linhas perto da área
+    /// visível. Os filhos de `child` são ignorados.
+    pub fn rows(
+        mut self,
+        render: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        self.rows = Some(Box::new(render));
+        self
     }
 
     /// Camada por cima da conversa (a resposta em foco).
@@ -302,10 +506,10 @@ impl RenderOnce for ChatConversation {
         use crate::kit::base::StyledExt as _;
         let popover = cx.theme().popover;
         let ring = cx.theme().ring;
-        self.scroll.before_layout();
+        self.scroll.before_layout(_window);
         let handle = self.scroll.handle();
-        let offset = -handle.offset().y;
-        let max = handle.max_offset().y;
+        let (offset, max) = self.scroll.0.borrow().position();
+        let list = self.scroll.list_state();
         let fade_top = offset > px(0.5);
         let fade_bottom = max - offset > px(0.5);
         let fade = |top: bool| {
@@ -330,6 +534,7 @@ impl RenderOnce for ChatConversation {
         let scroll = self.scroll.clone();
         let show_jump = self.scroll.show_jump() && !self.inactive;
         let jump_scroll = self.scroll.clone();
+        let on_jump = self.on_jump.clone();
         div()
             .relative()
             .flex()
@@ -347,27 +552,50 @@ impl RenderOnce for ChatConversation {
                     .flex_col()
                     .size_full()
                     .min_h_0()
-                    .child(
-                        ScrollArea::new((self.id.clone(), "viewport"))
-                            // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
-                            .focus_ring(crate::style::ring_2_inset(ring))
-                            .track_scroll(&handle)
-                            .vertical(true)
-                            // O conteúdo tem pelo menos a altura da área: o
-                            // `contentClassName="flex min-h-full flex-col"`
-                            // dos estados sem conversa ocupa a altura toda.
-                            .fill(true)
-                            .size_full()
-                            .min_h_0()
-                            .child(
-                                div()
-                                    .px(px(16.))
-                                    .pb(px(16.))
-                                    .min_w_0()
-                                    .refine_style(&self.content_style)
-                                    .children(self.children),
-                            ),
-                    ),
+                    .when_some(list.clone().zip(self.rows), |this, (list, mut rows)| {
+                        // Lido antes do desenho: dentro dele a lista está emprestada.
+                        let total = list.item_count();
+                        this.child(
+                            ScrollArea::new((self.id.clone(), "viewport"))
+                                // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
+                                .focus_ring(crate::style::ring_2_inset(ring))
+                                .variable_list(&list, move |ix, window, cx| {
+                                    let last = ix + 1 == total;
+                                    div()
+                                        // px-4 pb-4, em cada linha
+                                        .px(px(16.))
+                                        .when(last, |this| this.pb(px(16.)))
+                                        .min_w_0()
+                                        .child(rows(ix, window, cx))
+                                        .into_any_element()
+                                })
+                                .size_full()
+                                .min_h_0(),
+                        )
+                    })
+                    .when(list.is_none(), |this| {
+                        this.child(
+                            ScrollArea::new((self.id.clone(), "viewport"))
+                                // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
+                                .focus_ring(crate::style::ring_2_inset(ring))
+                                .track_scroll(&handle)
+                                .vertical(true)
+                                // O conteúdo tem pelo menos a altura da área: o
+                                // `contentClassName="flex min-h-full flex-col"`
+                                // dos estados sem conversa ocupa a altura toda.
+                                .fill(true)
+                                .size_full()
+                                .min_h_0()
+                                .child(
+                                    div()
+                                        .px(px(16.))
+                                        .pb(px(16.))
+                                        .min_w_0()
+                                        .refine_style(&self.content_style)
+                                        .children(self.children),
+                                ),
+                        )
+                    }),
             )
             .when(fade_top, |this| this.child(fade(true)))
             .when(fade_bottom, |this| this.child(fade(false)))
@@ -391,7 +619,10 @@ impl RenderOnce for ChatConversation {
                         .child(
                             ChatJumpToLatestButton::new((self.id.clone(), "jump"), self.jump_label)
                                 .on_click(move |window, cx| {
-                                    jump_scroll.scroll_to_latest(cx);
+                                    match &on_jump {
+                                        Some(on_jump) => on_jump(window, cx),
+                                        None => jump_scroll.scroll_to_latest(cx),
+                                    }
                                     window.refresh();
                                 }),
                         ),

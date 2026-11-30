@@ -7,7 +7,13 @@
 // - `root`: o elemento do site (seletor CSS); os alvos de interação são
 //   procurados dentro dele;
 // - `rect` (opcional): expressão JavaScript com a caixa do trecho, quando ele
-//   junta mais de um elemento.
+//   junta mais de um elemento;
+// - `inflate` (opcional): px somados em volta da caixa, nos dois lados, para
+//   o que o exemplo desenha para fora dela (o polegar do Slider passa 6 px do
+//   trilho de 4 px; fora da caixa, o repouso não é comparado);
+// - `settle` (opcional): ms de espera antes de cada estado, nos dois lados,
+//   para um exemplo que muda sozinho chegar ao fim (o `p-progress-1` sobe ao
+//   acaso a cada segundo até 100).
 //
 // O site é medido a 1440 × 900, como a janela da documentação (ou na largura
 // `width` da página, quando a grade do site daria caixas fracionárias).
@@ -15,7 +21,32 @@
 const FEATURE = (n) =>
   `section[aria-labelledby=chat-features] article:nth-of-type(${n}) [data-slot=card-panel] > *`;
 
+/// O exemplo (filho do `[data-slot=preview]`) que tem o polegar com o nome dado.
+const SLIDER = (label) => `[data-slot=preview] > div:has(input[aria-label="${label}"])`;
+
 export const PAGES = {
+  progress: {
+    url: 'https://coss.com/ui/docs/components/progress',
+    page: 'Progress',
+    regions: [
+      // 20 + ~12,5 por segundo, ao acaso: em 15 s está em 100 (a soma de 14
+      // sorteios passa de 80 com certeza prática) dos dois lados.
+      { id: 'progress-hero', root: '[data-slot=progress][aria-label="Loading progress"]', settle: 15000 },
+      { id: 'progress-label-value', root: '[data-slot=progress][aria-valuemax="100"]:has([data-slot=progress-label])' },
+      { id: 'progress-formatted', root: '[data-slot=progress][aria-valuemax="512"]' },
+    ],
+  },
+  slider: {
+    url: 'https://coss.com/ui/docs/components/slider',
+    page: 'Slider',
+    regions: [
+      { id: 'slider-hero', root: SLIDER('Value'), inflate: 8 },
+      { id: 'slider-label-value', root: '[data-slot=preview] > [data-slot=field]', inflate: 8 },
+      { id: 'slider-disabled', root: '[data-slot=preview] > [role=group][data-disabled]', inflate: 8 },
+      { id: 'slider-reference', root: SLIDER('Storage size in GB'), inflate: 8 },
+      { id: 'slider-ticks', root: SLIDER('Value selector'), inflate: 8 },
+    ],
+  },
   chat: {
     url: 'https://coss.com/ui/chat',
     // A 1440 px os blocos da grade têm 434,664 px; o GPUI arredonda medidas

@@ -364,6 +364,60 @@ Composer::new(&draft).triggers(vec![ComposerTrigger::new(\"@\", members)])",
             )
         },
     }),
+    // Extensões do coss-gpui (não existem no coss): mídia e conversa longa,
+    // no mesmo formato de bloco dos recursos do coss.
+    Block::H3("Photos and video"),
+    Block::Showcase(Preview {
+        id: "chat-feature-media",
+        width: Some(434.),
+        code: "ChatMessage::new(id, side)
+    .attachment(ChatImage::new(\"photo\", photo, 1280, 720).on_click(open_viewer))
+    .child(ChatMessageText::new(\"The view from the top\"))",
+        render: |_, window, cx| {
+            let content = crate::pages::chat_media::photos_tile(window, cx);
+            chat_demo::feature_tile(
+                "Photos and video",
+                "Not part of coss ui: photos, videos and stickers keep their size before they load.",
+                content,
+                cx,
+            )
+        },
+    }),
+    Block::H3("Voice and files"),
+    Block::Showcase(Preview {
+        id: "chat-feature-files",
+        width: Some(434.),
+        code: "ChatMessage::new(id, side).attachment(
+    ChatVoice::new(\"voice\", Duration::from_secs(42)).waveform(samples).on_toggle(play),
+);
+ChatMessage::new(id, side).attachment(
+    ChatDocument::new(\"doc\", \"Quarterly report.pdf\").pages(Some(12)).size(\"2.5 MB\"),
+);",
+        render: |_, window, cx| {
+            let content = crate::pages::chat_media::files_tile(window, cx);
+            chat_demo::feature_tile(
+                "Voice and files",
+                "Not part of coss ui: voice messages, documents and locations.",
+                content,
+                cx,
+            )
+        },
+    }),
+    Block::H3("Long conversation"),
+    Block::Showcase(Preview {
+        id: "chat-feature-history",
+        width: Some(434.),
+        code: "ChatHistory::conversation(&history, \"chat\", \"Conversation\", \"Jump to latest\", render_row)",
+        render: |_, window, cx| {
+            let content = crate::pages::chat_history::history_tile(window, cx);
+            chat_demo::feature_tile(
+                "Long conversation",
+                "Not part of coss ui: 100,000 messages, older pages load as you scroll up.",
+                content,
+                cx,
+            )
+        },
+    }),
     Block::H3("States"),
     Block::Showcase(Preview {
         // O trecho medido `chat-states` (abas e moldura) fica dentro; abaixo
