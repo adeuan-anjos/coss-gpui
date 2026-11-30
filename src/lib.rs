@@ -65,9 +65,9 @@ pub use card::{
 pub use chat::*;
 pub use chat_history::{ChatHistory, ChatHistorySource, ChatHistoryView, ChatRow, ChatSlice};
 pub use chat_media::{
-    ChatDocument, ChatImage, ChatLocation, ChatSticker, ChatVideo, ChatVoice, MediaCorners,
-    MediaDownload, MediaImageCache, VOICE_SPEEDS, document_tone, format_duration, media_size,
-    next_voice_speed,
+    ChatDocument, ChatImage, ChatLocation, ChatMediaText, ChatSticker, ChatVideo, ChatVoice,
+    MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS, document_tone, format_duration,
+    media_size, next_voice_speed,
 };
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
 pub use composer::{

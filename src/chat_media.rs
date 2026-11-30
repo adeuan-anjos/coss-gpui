@@ -42,7 +42,7 @@ use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::chat::{ATTACHMENT_INSET, AttachmentInset, BUBBLE_RADIUS, ChatSide, bubble_corners};
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, ClickEvent, Corners, ElementId, FocusHandle, FontWeight, ImageSource,
+    AnyElement, App, ClickEvent, Corners, ElementId, FocusHandle, FontWeight, Global, ImageSource,
     InteractiveElement as _, IntoElement, ObjectFit, ParentElement, Pixels, RenderOnce, Role,
     SharedString, Size, StatefulInteractiveElement as _, Styled, StyledImage as _, Window, div,
     img, prelude::FluentBuilder as _, px, size,
@@ -853,12 +853,78 @@ impl ChatVoice {
 }
 
 /// `1×`, `1.5×`, `2×`.
-fn speed_label(speed: f32) -> SharedString {
+fn speed_label(speed: f32, decimal: char) -> SharedString {
     if (speed - speed.round()).abs() < 0.01 {
         format!("{}×", speed.round() as u32).into()
     } else {
-        format!("{speed:.1}×").into()
+        format!("{speed:.1}×")
+            .replace('.', &decimal.to_string())
+            .into()
     }
+}
+
+/// Os textos fixos dos anexos (nomes acessíveis, "páginas", a vírgula da
+/// velocidade). **Não existe no coss ui** (os anexos são extensão): o padrão
+/// é em inglês, como a demonstração do coss; o app troca todos de uma vez
+/// com `cx.set_global(ChatMediaText { .. })`. Onde houver `{}`, entra o
+/// nome do arquivo, o número de páginas ou a velocidade.
+///
+/// Os nomes de cada mídia (foto, vídeo, figurinha, localização, áudio) e o
+/// tamanho no botão de baixar vêm de quem monta a mensagem (`label`,
+/// [`MediaDownload::Pending`]).
+#[derive(Clone, Debug)]
+pub struct ChatMediaText {
+    pub play: SharedString,
+    pub pause: SharedString,
+    /// "Playback speed {}".
+    pub playback_speed: SharedString,
+    /// Separador decimal da velocidade ("1.5×" ou "1,5×").
+    pub decimal_separator: char,
+    /// "Download {}".
+    pub download: SharedString,
+    /// "Downloading {}".
+    pub downloading: SharedString,
+    pub download_progress: SharedString,
+    /// "Preview of {}".
+    pub preview_of: SharedString,
+    /// Uma página.
+    pub page: SharedString,
+    /// "{} pages".
+    pub pages: SharedString,
+    /// O quadrado de um arquivo sem extensão.
+    pub file: SharedString,
+}
+
+impl Default for ChatMediaText {
+    fn default() -> Self {
+        Self {
+            play: "Play".into(),
+            pause: "Pause".into(),
+            playback_speed: "Playback speed {}".into(),
+            decimal_separator: '.',
+            download: "Download {}".into(),
+            downloading: "Downloading {}".into(),
+            download_progress: "Download progress".into(),
+            preview_of: "Preview of {}".into(),
+            page: "1 page".into(),
+            pages: "{} pages".into(),
+            file: "FILE".into(),
+        }
+    }
+}
+
+impl Global for ChatMediaText {}
+
+impl ChatMediaText {
+    /// Os textos em uso (os do app, ou o padrão).
+    pub fn current(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+}
+
+/// `template` com o primeiro `{}` trocado por `value`.
+fn fill(template: &SharedString, value: impl std::fmt::Display) -> SharedString {
+    template.replacen("{}", &value.to_string(), 1).into()
 }
 
 /// O lado da frente de uma linha de arquivo (o play do áudio, o quadrado do
@@ -978,6 +1044,7 @@ impl RenderOnce for ChatVoice {
         let seek = self.on_seek.clone();
         let speed = self.speed;
         let corners = lead_corners(true);
+        let text = ChatMediaText::current(cx);
         let play = Button::new((self.id.clone(), "toggle"))
             .variant(ButtonVariant::Default)
             .size(ButtonSize::IconXl)
@@ -987,7 +1054,11 @@ impl RenderOnce for ChatVoice {
             } else {
                 IconName::Play
             })
-            .accessibility_label(if self.playing { "Pause" } else { "Play" })
+            .accessibility_label(if self.playing {
+                text.pause.clone()
+            } else {
+                text.play.clone()
+            })
             .when_some(self.on_toggle, |this, handler| {
                 this.on_click(move |event, window, cx| handler(event, window, cx))
             });
@@ -1034,8 +1105,11 @@ impl RenderOnce for ChatVoice {
             .variant(ButtonVariant::Secondary)
             .size(ButtonSize::Xs)
             .radius(f32::INFINITY)
-            .label(speed_label(speed))
-            .accessibility_label(format!("Playback speed {}", speed_label(speed)))
+            .label(speed_label(speed, text.decimal_separator))
+            .accessibility_label(fill(
+                &text.playback_speed,
+                speed_label(speed, text.decimal_separator),
+            ))
             .when_some(self.on_speed, |this, handler| {
                 this.on_click(move |_, window, cx| handler(next_voice_speed(speed), window, cx))
             });
@@ -1185,12 +1259,12 @@ impl ChatDocument {
     }
 
     /// "2 pages · 6 KB · PDF".
-    fn details(&self) -> SharedString {
+    fn details(&self, text: &ChatMediaText) -> SharedString {
         let pages = self.pages.map(|pages| {
             if pages == 1 {
-                "1 page".to_string()
+                text.page.to_string()
             } else {
-                format!("{pages} pages")
+                fill(&text.pages, pages).to_string()
             }
         });
         [
@@ -1207,9 +1281,15 @@ impl ChatDocument {
 }
 
 impl RenderOnce for ChatDocument {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Baixado vence: sem barra nem botão girando, mesmo se o app ainda
+        // mandar um progresso (a barra ficava sem o botão ao lado).
+        if self.downloaded {
+            self.progress = None;
+        }
         let theme = *cx.theme();
-        let details = self.details();
+        let text = ChatMediaText::current(cx);
+        let details = self.details(&text);
         let downloading = self.progress.is_some();
         let open = self.on_open.clone().filter(|_| self.downloaded);
         // O que a prévia faz: abrir o baixado ou baixar.
@@ -1234,9 +1314,9 @@ impl RenderOnce for ChatDocument {
                         .icon(IconName::Download)
                         .loading(downloading)
                         .accessibility_label(if downloading {
-                            format!("Downloading {}", self.name)
+                            fill(&text.downloading, &self.name)
                         } else {
-                            format!("Download {}", self.name)
+                            fill(&text.download, &self.name)
                         })
                         .when_some(self.on_download.clone(), |this, handler| {
                             this.on_click(move |event, window, cx| handler(event, window, cx))
@@ -1261,7 +1341,7 @@ impl RenderOnce for ChatDocument {
                 image,
                 thumbnail: None,
                 fit: ObjectFit::Cover,
-                label: format!("Preview of {}", self.name).into(),
+                label: fill(&text.preview_of, &self.name),
                 on_click: activate.clone(),
                 overlay: Vec::new(),
                 skeleton: true,
@@ -1272,7 +1352,7 @@ impl RenderOnce for ChatDocument {
         let tile = Badge::new((self.id.clone(), "kind"))
             .variant(document_tone(&self.kind))
             .label(if self.kind.is_empty() {
-                SharedString::from("FILE")
+                text.file.clone()
             } else {
                 self.kind.clone()
             })
@@ -1294,7 +1374,7 @@ impl RenderOnce for ChatDocument {
                     div().flex_1().child(
                         Progress::new(Some(progress * 100.))
                             .id((self.id.clone(), "progress"))
-                            .accessibility_label("Download progress"),
+                            .accessibility_label(text.download_progress.clone()),
                     ),
                 )
                 .children(crate::probe::here(
@@ -1649,6 +1729,17 @@ mod tests {
         // Sem dimensões: quadrado.
         let s = media_size(0, 0);
         assert_eq!(s.width, s.height);
+    }
+
+    #[test]
+    fn texts_fill_and_the_speed_uses_the_separator() {
+        use super::{ChatMediaText, fill, speed_label};
+        let text = ChatMediaText::default();
+        assert_eq!(fill(&text.pages, 12).as_ref(), "12 pages");
+        assert_eq!(fill(&text.download, "a.pdf").as_ref(), "Download a.pdf");
+        assert_eq!(speed_label(1.5, '.').as_ref(), "1.5×");
+        assert_eq!(speed_label(1.5, ',').as_ref(), "1,5×");
+        assert_eq!(speed_label(2., ',').as_ref(), "2×");
     }
 
     #[test]

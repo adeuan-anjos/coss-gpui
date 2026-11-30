@@ -236,9 +236,15 @@ pub fn check(parts: &[Part]) -> Vec<String> {
                     ));
                 }
             }
-            // 6. Barra ligada à ação.
+            // 6. Barra ligada à ação: só aparece com o botão girando ao lado.
             if let Some(progress) = sibling(parts, part, "progress") {
                 let pr = edges(&progress.bounds);
+                if !sibling(parts, part, "action").is_some_and(|a| a.value == Some(1.)) {
+                    problems.push(format!(
+                        "{}: barra de download sem o botão girando no lugar de trás",
+                        progress.key
+                    ));
+                }
                 if !near(pr.left, bo.left) || !near(t.left - pr.right, GAP) {
                     problems.push(format!(
                         "{}: barra de {:.2} a {:.2} (regra: do começo do corpo, {:.2}, até {GAP} px do lugar de trás, {:.2})",
@@ -424,6 +430,27 @@ mod tests {
         let problems = check(&parts);
         assert!(
             problems.iter().any(|p| p.contains("respiro direita")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_bar_without_the_spinning_button_fails() {
+        // Documento já baixado (sem botão) que ainda recebia o progresso.
+        let mut parts = file_message("doc", 0.);
+        parts.retain(|p| p.kind != "action");
+        parts.push(part(
+            "doc/progress",
+            "progress",
+            56.,
+            28.,
+            176.,
+            16.,
+            [0.; 4],
+        ));
+        let problems = check(&parts);
+        assert!(
+            problems.iter().any(|p| p.contains("sem o botão")),
             "{problems:?}"
         );
     }
