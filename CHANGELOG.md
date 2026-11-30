@@ -5,6 +5,75 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.5.0 — 2026-11-30
+
+Responder volta ao desenho do coss: a mensagem levantada acima do
+compositor, com a conversa desfocada atrás, o rótulo "Reply to" e o botão de
+fechar, como na demonstração do site. Os dois bugs da camada foram
+corrigidos dentro desse desenho. **Quebra a API** (por isso 0.5): sai a barra
+no estilo do WhatsApp da v0.4.0, que mudava o desenho de uma peça do coss.
+
+### Mudou (quebra)
+
+- **`ChatReplyState`** levanta a mensagem de novo, como na v0.3.4:
+  `bubble(&key)`, `start(key, first_in_group, cx) -> bool`, `cancel`,
+  `sent`, `replying`, `focused`, `is_focused`, `is_lifted` e
+  `ChatReplyState::preview(..)`, que devolve a `ChatReplyPreview`. Novo:
+  `removed(&key, cx)` (a levantada apagada desce e some).
+- Saíram **`ChatReplyBar`**, **`ChatQuote`** e
+  **`ChatReplyReference::quote`**: a citação volta a ser a do coss (autor e
+  texto), sem ícone nem miniatura.
+
+### Novo
+
+- **`ChatReplyPreview::attachment` e `::bare`** (extensão, como os do
+  `ChatMessage`): a mensagem levantada desenha o mesmo corpo do balão do
+  lugar, com o anexo (foto, vídeo, áudio, documento, localização) ou a
+  figurinha solta. O corpo com anexo sai de uma função só
+  (`chat_message::attachment_children`), usada pelos dois.
+- **`ChatReplyPreview::source`**: a caixa do balão de origem, medida de novo
+  ao sair (o `useLayoutEffect(…, [isPresent, target])` do original, que não
+  estava portado): ao cancelar, a mensagem pousa exatamente no lugar.
+- **`ChatHistory::cancel_jump`**: para a rolagem até uma citação e tira o
+  destaque (o `cancelJumpRef.current?.()` do `onReply` do coss).
+- Medidas: `reply-bubble` (a levantada), `bare` (o conteúdo solto) e o valor
+  do `bubble` (1 levantado).
+- **Portão**: `reply-check` compara a levantada com a do lugar (largura,
+  altura, coluna e cada peça de dentro na mesma caixa relativa e com os
+  mesmos cantos), confere que ela está de fato acima do compositor (16 px da
+  borda de baixo, como no coss), acompanha a volta quadro a quadro (ela só
+  se aproxima do lugar, e precisa ser vista voltando)
+  (no último quadro ela está no lugar, e o balão do lugar aparece no mesmo
+  quadro em que ela sai) e, com `send`, confere que a enviada cita. A suíte
+  `reply-content` passa também pela figurinha solta.
+
+### Corrigidos
+
+- **Na conversa sem avatares, a mensagem levantada andava 36 px para a
+  direita** e, ao cancelar, voltava para a esquerda: o `.tsx` reserva a
+  coluna do avatar em toda recebida, mas o `ChatMessageLayout` só a tem com
+  avatar. A camada segue a regra do layout.
+- **O anexo não subia com a mensagem**: só o texto ia para a camada.
+- **A volta ao cancelar usava a origem da entrada**: o balão que se mexeu
+  enquanto ela estava levantada fazia a mensagem pousar fora do lugar.
+- **Ao sair da pausa, a conversa não ia até a resposta enviada** (só ia ao
+  fim se já estivesse colada nele; a enviada a afastava): desce depois, num
+  momento qualquer. Agora como o `useLayoutEffect(…, [paused])` do coss: com
+  `atBottom` vai ao fim; senão recalcula a posição (`updatePosition`).
+- **Cancelar no meio da entrada** continuava subindo antes de voltar: a
+  saída parte de onde a mensagem está.
+- **Clicar dentro do balão levantado cancelava** (o clique passava para o
+  fundo); o balão segura o ponteiro, como o `pointer-events-auto`.
+- **A citação dentro da levantada continuava clicável**: desabilitada, como
+  no coss (`disabled={!replyMessage || !onJump}`).
+- **A figurinha solta ganhava fundo** enquanto levantada.
+- **Apagar a levantada deixava a conversa inativa** para sempre;
+  `start` com uma levantada ainda saindo começava com o estado da saída.
+- **O botão de cancelar medido como quadrado**: as quinas da caixa mostravam
+  o balão por trás e o `ink-center` acusava tinta fora do centro; a medida
+  declara o botão redondo.
+- GPUI do fork sem mudança (`gpui-anjos` em `a1766ce`, correção 31).
+
 ## v0.4.0 — 2026-11-30
 
 Responder como o WhatsApp, a barra de rolagem que não muda com o ponteiro e

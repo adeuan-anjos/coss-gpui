@@ -88,7 +88,7 @@ para o próprio `Cargo.toml`. Sem ele, a compilação falha em
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.4.0" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.5.0" }
 ```
 
 Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).
@@ -118,7 +118,7 @@ componentes compartilham a mesma versão do GPUI.
 | Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
 | Card, CardFrame | `ui/card.tsx` | feito: cabeçalho com ação, painel, rodapé, regras de contexto, moldura com cartões recortados, contorno externo (extensão); exemplos com Field/Select/Empty pendentes |
 | Chat UI | `chat/*.tsx` | feito: conversa com rolagem que segue o fim, mensagem (grupo e direta), balões, texto com menções, mensagem longa, citação, barra de ações, seletor e chips de reação, data, não lidas, entrega, digitando, membros, informações da mensagem, estados (vazio, carregando, barra de status), resposta em foco (`ChatReplyPreview`), data que gruda no alto, o demo completo na gaveta (cenários, membros e informações da mensagem aninhados) e a seção de layouts; faltam as confirmações (AlertDialog) e o desfoque do fundo (o GPUI não tem) |
-| ChatReplyState, ChatReplyBar, ChatQuote | não existe no coss (extensão) | feito: responder numa conversa de aplicativo, com a mensagem parada no lugar e a barra acima do compositor mostrando autor, texto e a miniatura ou o ícone do anexo (feita de `Item`, `Button` e `Tooltip`); a citação da enviada mostra o mesmo (`ChatReplyReference::quote`); página Chat Reply. A camada que levanta a mensagem (`ChatReplyPreview`) continua portada nas demonstrações do coss |
+| ChatReplyState | não existe no coss (extensão) | feito: o estado da resposta da demonstração do chat do coss numa peça só, para a documentação e os aplicativos: a mensagem levantada acima do compositor (`ChatReplyPreview` do coss) com o corpo inteiro, inclusive o anexo (`ChatReplyPreview::attachment`/`bare`), sem a coluna do avatar onde a conversa não tem avatares, e de volta exatamente ao lugar ao cancelar; página Chat Reply |
 | ChatHistory, ChatSlice, ChatHistorySource | não existe no coss (extensão) | feito: conversa em lista virtual de alturas variáveis (`ChatConversation::rows`, `ScrollArea::variable_list`), páginas antigas e novas sem a tela pular, salto à citação com janela em volta dela, teto de 1500 mensagens carregadas; medido com 100 000 mensagens (`tools/parity/chat-bench.ps1`) |
 | ChatImage, ChatVideo, ChatSticker, ChatVoice, ChatDocument, ChatLocation, MediaImageCache, `ChatMessage::attachment` | não existe no coss (extensão) | feito: anexo encostado no balão (`p-1`, cantos concêntricos, legenda com o recuo do texto), tamanho final antes de carregar, download (botão, Spinner, Progress), áudio com forma de onda (o Slider com `waveform`) e velocidade 1×/1,5×/2×, documento com quadrado colorido do tipo, páginas, tamanho e prévia da primeira página, cache de fotos com teto e decodificação no tamanho de exibição, textos fixos traduzíveis (`ChatMediaText`); sem álbuns |
 | Collapsible | `ui/collapsible.tsx` | feito: gatilho, painel com altura animada (200 ms), controlado ou não |
