@@ -32,6 +32,11 @@
 //!    páginas (PDF, DOCX, PPTX) mostra a primeira página, como o WhatsApp; o
 //!    `ChatDocument` sem ela marca `no-preview` e a regra reprova (o "Cartão
 //!    de embarque.pdf" passou sem prévia).
+//! 9. **Texto junto do anexo centrado.** A legenda (depois do anexo) e a
+//!    citação (antes) ficam com o mesmo espaço acima e abaixo, os 10 px do
+//!    `py-2.5` de um balão de texto: até o anexo de um lado e até a borda do
+//!    balão do outro (a legenda tinha 4 px em cima e 10 embaixo, grudada no
+//!    alto).
 
 use crate::kit::{Bounds, Pixels};
 use crate::probe::Part;
@@ -289,6 +294,31 @@ pub fn check(parts: &[Part]) -> Vec<String> {
             }
         }
     }
+    // 9. Texto junto do anexo: o mesmo espaço acima e abaixo.
+    for text in parts.iter().filter(|p| p.kind == "attachment-text") {
+        let Some(bubble) = bubble_of(text, &bubbles) else {
+            continue;
+        };
+        let Some(attachment) = sibling(parts, text, "attachment") else {
+            continue;
+        };
+        let (t, b, a) = (
+            edges(&text.bounds),
+            edges(&bubble.bounds),
+            edges(&attachment.bounds),
+        );
+        let (above, below) = if t.top >= a.bottom - TOL {
+            (t.top - a.bottom, b.bottom - t.bottom)
+        } else {
+            (t.top - b.top, a.top - t.bottom)
+        };
+        if !near(above, below) || !near(above, 10.) {
+            problems.push(format!(
+                "{}: texto junto do anexo com {above:.1} px acima e {below:.1} px abaixo (esperado 10 e 10)",
+                text.key
+            ));
+        }
+    }
     // 8. Documento de páginas sem a primeira página.
     for part in parts.iter().filter(|p| p.kind == "no-preview") {
         problems.push(format!(
@@ -471,6 +501,42 @@ mod tests {
         let problems = check(&parts);
         assert!(
             problems.iter().any(|p| p.contains("não desenhada")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_caption_stuck_to_the_attachment_fails() {
+        // Balão 0..200 × 0..100, anexo de 4 a 60, legenda de 64 a 86 (4 px
+        // acima, 14 abaixo): reprova; de 70 a 86 (10 e 10... com 90 no fim).
+        let bubble = part("m/bubble", "bubble", 0., 0., 200., 100., [16.; 4]);
+        let attachment = part("m/attachment", "attachment", 4., 4., 192., 56., [12.; 4]);
+        let stuck = part(
+            "m/text-after",
+            "attachment-text",
+            14.,
+            64.,
+            172.,
+            22.,
+            [0.; 4],
+        );
+        let problems = check(&[bubble.clone(), attachment.clone(), stuck]);
+        assert!(
+            problems.iter().any(|p| p.contains("texto junto do anexo")),
+            "{problems:?}"
+        );
+        let centered = part(
+            "m/text-after",
+            "attachment-text",
+            14.,
+            70.,
+            172.,
+            20.,
+            [0.; 4],
+        );
+        let problems = check(&[bubble, attachment, centered]);
+        assert!(
+            !problems.iter().any(|p| p.contains("texto junto do anexo")),
             "{problems:?}"
         );
     }

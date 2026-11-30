@@ -68,6 +68,7 @@ pub fn start(window: &mut Window, cx: &mut App, build: BuildRoot) {
             build(window, cx)
         })),
         capture: capture(),
+        grab: grab(),
         focus_at: focus_at(),
         shot_dir: std::env::var_os("COSS_DOCS_SHOT_DIR").map(PathBuf::from),
         marker_dir: PathBuf::from("target").join("parity"),
@@ -94,6 +95,22 @@ fn capture() -> Option<coss_gpui::script::Capture> {
 
 #[cfg(not(windows))]
 fn capture() -> Option<coss_gpui::script::Capture> {
+    None
+}
+
+/// O último quadro em RGBA, na memória (o passo `ink` mede a tinta nele).
+#[cfg(windows)]
+fn grab() -> Option<coss_gpui::script::Grab> {
+    Some(Rc::new(|window: &mut Window| {
+        let image = window
+            .render_to_image()
+            .map_err(|e| format!("captura: {e}"))?;
+        Ok((image.width(), image.height(), image.into_raw()))
+    }))
+}
+
+#[cfg(not(windows))]
+fn grab() -> Option<coss_gpui::script::Grab> {
     None
 }
 

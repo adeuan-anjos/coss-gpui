@@ -16,9 +16,9 @@
 //! `p-1 gap-1`: o anexo ocupa o balão inteiro com 4 px de respiro e cantos
 //! concêntricos (os do balão menos 4 px, que o anexo lê de
 //! [`AttachmentInset`]); o que vem antes dele (a citação) e depois (a
-//! legenda) ganha `px-2.5` e `pt-1.5`/`pb-1.5`, e o texto fica exatamente onde
-//! estaria num balão de texto (4 + 10 = 14 px dos lados, 4 + 6 = 10 px em
-//! cima e embaixo).
+//! legenda) ganha `px-2.5 py-1.5`, e o texto fica exatamente onde estaria
+//! num balão de texto: 4 + 10 = 14 px dos lados e 10 px em cima e embaixo
+//! (o `p-1` ou o `gap-1` até a mídia, mais 6), centrado no espaço dele.
 
 use crate::hover_group::HoverGroup;
 use crate::kit::base::PopupReference;
@@ -247,8 +247,14 @@ impl RenderOnce for ChatMessage {
                 corners.top_left = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
                 corners.top_right = px(BUBBLE_RADIUS - ATTACHMENT_INSET);
             }
-            // Citação e legenda com o recuo do texto; o anexo encostado.
-            let text = |items: Vec<AnyElement>, top: bool| {
+            // Citação e legenda com o recuo do balão de texto (`px-3.5
+            // py-2.5`) dos dois lados: 4 (p-1 ou gap-1) + 6 = 10 px acima e
+            // abaixo do texto, centrado no espaço dele. Antes a legenda só
+            // tinha os 4 px do vão até a mídia acima e 10 abaixo (texto
+            // grudado no alto).
+            let id = self.id.clone();
+            let text = |items: Vec<AnyElement>, part: &'static str| {
+                let key = crate::probe::key(&id, part);
                 div()
                     .flex()
                     .flex_col()
@@ -256,23 +262,50 @@ impl RenderOnce for ChatMessage {
                     // vez de alargar o balão (a mídia ocupa o balão inteiro).
                     .w(px(0.)) // gpui: extensão (w-0)
                     .min_w_full()
-                    .gap(px(8.)) // gap-2 do balão
                     .px(px(10.)) // gpui: extensão (px-2.5: 4 + 10 = o px-3.5 do balão)
-                    .when(top, |this| this.pt(px(6.))) // gpui: extensão (pt-1.5: 4 + 6 = o py-2.5)
-                    .when(!top, |this| this.pb(px(6.))) // gpui: extensão (pb-1.5)
-                    .children(items)
+                    .py(px(6.)) // gpui: extensão (py-1.5: 4 + 6 = o py-2.5)
+                    // O texto sem o recuo, medido (regra 9 dos contratos:
+                    // centrado no espaço dele).
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.)) // gap-2 do balão
+                            .children(items)
+                            .children(crate::probe::here(
+                                || key,
+                                "attachment-text",
+                                crate::probe::square(),
+                                None,
+                            )),
+                    )
                     .into_any_element()
             };
             children = Vec::new();
             if !before.is_empty() {
-                children.push(text(before, true));
+                children.push(text(before, "text-before"));
             }
+            let attachment_key = crate::probe::key(&self.id, "attachment");
             children.push(
-                crate::context::Provider::new(AttachmentInset { corners }, attachment)
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .child(crate::context::Provider::new(
+                        AttachmentInset { corners },
+                        attachment,
+                    ))
+                    .children(crate::probe::here(
+                        || attachment_key,
+                        "attachment",
+                        crate::probe::square(),
+                        None,
+                    ))
                     .into_any_element(),
             );
             if !after.is_empty() {
-                children.push(text(after, false));
+                children.push(text(after, "text-after"));
             }
         }
         if self.bubble {
@@ -286,18 +319,14 @@ impl RenderOnce for ChatMessage {
                         .gap(px(ATTACHMENT_INSET)) // gpui: extensão (gap-1 com anexo)
                 })
                 .children(children)
-                .children(
-                    attached
-                        .then(|| {
-                            crate::probe::here(
-                                || crate::probe::key(&self.id, "bubble"),
-                                "bubble",
-                                bubble_corners(self.side.align(), self.grouped),
-                                None,
-                            )
-                        })
-                        .flatten(),
-                );
+                // O balão medido (com ou sem anexo): os roteiros conferem
+                // que ele não anda nem muda de tamanho (`rigid`).
+                .children(crate::probe::here(
+                    || crate::probe::key(&self.id, "bubble"),
+                    "bubble",
+                    bubble_corners(self.side.align(), self.grouped),
+                    None,
+                ));
             content = content.child(
                 div()
                     .flex()

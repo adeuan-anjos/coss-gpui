@@ -16,7 +16,7 @@ use std::rc::Rc;
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::icon::IconName;
 use crate::kit::{
-    App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    App, ClickEvent, ElementId, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
     Window, div, px,
 };
 use crate::theme::{ActiveTheme, with_alpha};
@@ -29,6 +29,7 @@ pub struct ChatJumpToLatestButton {
     id: ElementId,
     label: SharedString,
     on_click: Option<ClickHandler>,
+    surface: Option<Hsla>,
 }
 
 impl ChatJumpToLatestButton {
@@ -37,7 +38,15 @@ impl ChatJumpToLatestButton {
             id: id.into(),
             label: label.into(),
             on_click: None,
+            surface: None,
         }
+    }
+
+    /// Extensão: a superfície da conversa (padrão `--popover`), para o
+    /// `bg-popover/90` do invólucro ([`super::ChatConversation::surface`]).
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
+        self
     }
 
     pub fn on_click(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
@@ -60,7 +69,7 @@ impl RenderOnce for ChatJumpToLatestButton {
                 None,
             ))
             .rounded_full()
-            .bg(with_alpha(theme.popover, 0.9))
+            .bg(with_alpha(self.surface.unwrap_or(theme.popover), 0.9))
             .backdrop_blur(px(4.)) // backdrop-blur-xs
             .child(
                 Button::new(self.id)

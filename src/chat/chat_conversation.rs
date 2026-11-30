@@ -2,9 +2,9 @@
 //! e `apps/ui/registry/default/chat/hooks/use-chat-scroll.ts` do coss ui.
 //!
 //! A conversa é `relative isolate flex min-h-0 flex-1 flex-col` com uma
-//! [`ScrollArea`] (`role="log"`, conteúdo `px-4 pb-4`), um degradê de
-//! `--popover` de 24 px no alto e no fim que aparece quando há conteúdo
-//! escondido daquele lado (`data-overflow-y-start`/`-end`), o
+//! [`ScrollArea`] (`role="log"`, conteúdo `px-4 pb-4`), um degradê de 24 px
+//! da superfície (`--popover`) no alto e no fim que aparece quando há
+//! conteúdo escondido daquele lado (`data-overflow-y-start`/`-end`), o
 //! [`ChatJumpToLatestButton`] centrado a 12 px do fundo quando a leitura não
 //! está no fim, e uma camada por cima (`overlay`). `inactive` desliga a
 //! interação (`inert`) e esconde o botão.
@@ -14,9 +14,17 @@
 //! | `relative isolate flex min-h-0 flex-1 flex-col` | a raiz |
 //! | `size-full h-full rounded-[inherit]` (área e viewport) | `ScrollArea` em `size_full` |
 //! | `px-4 pb-4` (conteúdo) | `content_style` padrão |
-//! | `before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-6 before:bg-linear-to-b before:from-popover before:to-transparent before:opacity-0 before:content-['']` | degradê de 24 px no alto, sem receber ponteiro |
+//! | `before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:z-10 before:h-6 before:bg-linear-to-b before:from-popover before:to-transparent before:opacity-0 before:content-['']` | degradê de 24 px no alto, sem receber ponteiro, da cor de [`ChatConversation::surface`] (padrão `--popover`) |
 //! | `after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:z-10 after:h-6 after:bg-linear-to-t after:from-popover after:to-transparent after:opacity-0 after:content-['']` | o mesmo no fim |
 //! | `data-overflow-y-start:before:opacity-100 data-overflow-y-end:after:opacity-100` | cada degradê só com conteúdo escondido daquele lado |
+//!
+//! **Extensões:** [`ChatConversation::surface`] (a cor sobre a qual a
+//! conversa fica: um degradê de `--popover` sobre outra cor virava uma faixa
+//! clara cortada, o bug do Zapzap de 30/11/2026) e
+//! [`ChatConversation::scroll_fade`] (troca os degradês pelo `scrollFade` do
+//! próprio [`ScrollArea`], que cresce com a distância escondida; a conversa
+//! dos aplicativos, [`crate::ChatHistory`], usa este, decisão do usuário de
+//! 30/11/2026).
 //! | `pointer-events-none absolute inset-x-0 bottom-3 z-30 justify-center` | camada do botão "ir ao fim" |
 //! | `outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset` (viewport) | `ScrollArea::focus_ring(ring_2_inset)`: o anel de 2 px por dentro com o foco do teclado; o `transition-shadow` não foi portado (o anel aparece de uma vez) |
 //! | `touch-auto data-has-overflow-y:overscroll-y-contain data-has-overflow-x:overscroll-x-contain` | sem efeito no desktop (rolagem encadeada e toque) |
@@ -46,9 +54,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::kit::{
-    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ListAlignment, ListState,
-    ParentElement, Pixels, RenderOnce, Role, ScrollAnimationKind, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ListAlignment,
+    ListState, ParentElement, Pixels, RenderOnce, Role, ScrollAnimationKind, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
     linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 use crate::scroll_area::ScrollArea;
@@ -112,6 +120,9 @@ struct ScrollState {
     /// Extensão: a janela carregada não chega ao fim da conversa; não segue
     /// o fim e mantém o botão de ir ao fim.
     detached: bool,
+    /// Extensão: com `paused`, a lista ficou presa pelo alto (nada se move
+    /// quando a área muda de altura, como com a barra da resposta).
+    frozen: bool,
 }
 
 impl ScrollState {
@@ -121,6 +132,7 @@ impl ScrollState {
             at_bottom: true,
             show_jump: false,
             paused: false,
+            frozen: false,
             expected: None,
             animating: false,
             last_max: None,
@@ -331,6 +343,24 @@ impl ChatScroll {
     /// enviada daqui), pede ao GPUI que já monte este quadro no fim.
     fn before_layout(&self, window: &mut Window) {
         let mut state = self.0.borrow_mut();
+        // `paused` (a resposta em curso): parada no fim, a lista seguia o fim
+        // e as mensagens subiam quando a área encolhia. Presa pelo alto da
+        // linha de cima, nada se move; ao soltar, volta a seguir o fim se a
+        // leitura estiver nele.
+        if let Some(list) = state.list.clone() {
+            if state.paused && !state.frozen {
+                state.frozen = true;
+                if list.logical_scroll_top().item_ix >= list.item_count() {
+                    freeze_top(&list);
+                }
+            } else if !state.paused && state.frozen {
+                state.frozen = false;
+                let (offset, max) = state.position();
+                if max - offset <= px(0.5) && state.at_bottom {
+                    list.scroll_to_end();
+                }
+            }
+        }
         if let Some(list) = state.list.clone() {
             let count = list.item_count();
             let grew = count != state.last_count;
@@ -395,6 +425,20 @@ impl ChatScroll {
     fn after_layout(&self, window: &mut Window, cx: &mut App) {
         let mut state = self.0.borrow_mut();
         if state.paused {
+            // Parada: nada segue o fim, mas o botão de ir ao fim acompanha a
+            // leitura do leitor.
+            let (offset, max) = state.position();
+            let reader = state.expected.is_some_and(|expected| expected != offset);
+            if reader {
+                state.at_bottom = max - offset < px(AT_BOTTOM) && !state.detached;
+            }
+            state.expected = Some(offset);
+            state.last_distance = Some(max - offset);
+            let show = !state.at_bottom || state.detached;
+            if show != state.show_jump {
+                state.show_jump = show;
+                window.request_animation_frame();
+            }
             return;
         }
         if state.glide.is_some() {
@@ -466,6 +510,29 @@ impl ChatScroll {
     }
 }
 
+/// Prende a lista pelo alto da linha que está no alto da tela (a âncora
+/// explícita, em vez de seguir o fim).
+fn freeze_top(list: &ListState) {
+    let top = -list.scroll_px_offset_for_scrollbar().y;
+    let count = list.item_count();
+    // A última linha que começa no alto da tela ou acima dele.
+    let (mut lo, mut hi) = (0usize, count);
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        match list.item_top(mid) {
+            Some(at) if at <= top => lo = mid,
+            _ => hi = mid,
+        }
+    }
+    let Some(at) = list.item_top(lo) else {
+        return;
+    };
+    list.scroll_to(crate::kit::ListOffset {
+        item_ix: lo,
+        offset_in_item: top - at,
+    });
+}
+
 /// ChatConversation (`data-slot="chat-conversation"`).
 #[derive(IntoElement)]
 pub struct ChatConversation {
@@ -480,6 +547,8 @@ pub struct ChatConversation {
     style: StyleRefinement,
     rows: Option<RenderRow>,
     on_jump: Option<ReachEnd>,
+    surface: Option<Hsla>,
+    scroll_fade: bool,
 }
 
 type RenderRow = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
@@ -503,7 +572,26 @@ impl ChatConversation {
             style: StyleRefinement::default(),
             rows: None,
             on_jump: None,
+            surface: None,
+            scroll_fade: false,
         }
+    }
+
+    /// Extensão: as bordas desbotadas pelo `scrollFade` do [`ScrollArea`]
+    /// (`min(--fade-size, distância escondida)`) em vez dos degradês do
+    /// `chat-conversation.tsx`.
+    pub fn scroll_fade(mut self, scroll_fade: bool) -> Self {
+        self.scroll_fade = scroll_fade;
+        self
+    }
+
+    /// Extensão: a cor sobre a qual a conversa fica (padrão: `--popover`, a
+    /// janela do chat do coss). O desbotado das bordas e o fundo do botão
+    /// de ir ao fim usam essa cor; numa conversa sobre `--background`, um
+    /// desbotado de `--popover` vira uma faixa clara.
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
+        self
     }
 
     /// Extensão: o que o botão de ir ao fim faz (padrão:
@@ -569,19 +657,20 @@ impl Styled for ChatConversation {
 impl RenderOnce for ChatConversation {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         use crate::kit::base::StyledExt as _;
-        let popover = cx.theme().popover;
+        let surface = self.surface.unwrap_or(cx.theme().popover);
         let ring = cx.theme().ring;
         self.scroll.before_layout(_window);
         let handle = self.scroll.handle();
-        let (offset, max) = self.scroll.0.borrow().position();
         let list = self.scroll.list_state();
-        let fade_top = offset > px(0.5);
-        let fade_bottom = max - offset > px(0.5);
+        let scroll_fade = self.scroll_fade;
+        let (offset, max) = self.scroll.0.borrow().position();
+        let fade_top = !scroll_fade && offset > px(0.5);
+        let fade_bottom = !scroll_fade && max - offset > px(0.5);
         let fade = |top: bool| {
             let (from, to) = if top {
-                (popover, with_alpha(popover, 0.))
+                (surface, with_alpha(surface, 0.))
             } else {
-                (with_alpha(popover, 0.), popover)
+                (with_alpha(surface, 0.), surface)
             };
             div()
                 .absolute()
@@ -624,6 +713,8 @@ impl RenderOnce for ChatConversation {
                             ScrollArea::new((self.id.clone(), "viewport"))
                                 // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
                                 .focus_ring(crate::style::ring_2_inset(ring))
+                                .scroll_fade(scroll_fade)
+                                .surface(surface)
                                 .variable_list(&list, move |ix, window, cx| {
                                     let last = ix + 1 == total;
                                     div()
@@ -643,6 +734,8 @@ impl RenderOnce for ChatConversation {
                             ScrollArea::new((self.id.clone(), "viewport"))
                                 // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
                                 .focus_ring(crate::style::ring_2_inset(ring))
+                                .scroll_fade(scroll_fade)
+                                .surface(surface)
                                 .track_scroll(&handle)
                                 .vertical(true)
                                 // O conteúdo tem pelo menos a altura da área: o
@@ -683,6 +776,7 @@ impl RenderOnce for ChatConversation {
                         .justify_center()
                         .child(
                             ChatJumpToLatestButton::new((self.id.clone(), "jump"), self.jump_label)
+                                .surface(surface)
                                 .on_click(move |window, cx| {
                                     match &on_jump {
                                         Some(on_jump) => on_jump(window, cx),

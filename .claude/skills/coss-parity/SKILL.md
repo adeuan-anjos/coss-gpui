@@ -539,3 +539,32 @@ cobertura. Regras novas:
 11. **O binário do portão é o compilado agora.** `cargo clippy` e `cargo
     test` não recompilam o executável da documentação: rode `cargo build -p
     coss-gpui-docs` (e `cargo build` no app) antes de cada portão.
+
+Ainda em 30/11/2026 (terceira rodada): a barra de rolagem encolhia só com o
+ponteiro em cima, responder a uma mensagem recebida jogava o balão para o
+lado e tirava o anexo, a legenda grudava no alto e o degradê da conversa
+virava uma faixa clara acima do compositor. O portão não via porque o
+`drag-thumb` passava o ponteiro na barra e esperava antes de medir (a
+mudança do hover entrava na conta como ponto de partida), o roteiro de
+responder só conferia que a camada existia, nada comparava o conteúdo da
+prévia com a mensagem, e só a tinta do original no site era medida. Regras
+novas, genéricas:
+
+12. **O ponteiro só não muda caixa nenhuma.** Toda chegada do ponteiro
+    (`hover-part`, o hover antes do `click-part`) e o `hover-all` (cada parte
+    com gesto e cada trilha de barra de uma área) reprovam qualquer parte que
+    já existia e mude de caixa ou suma, quadro a quadro. Medir, carregar ou
+    reorganizar "quando o ponteiro chega" é defeito: faça antes, aos poucos.
+13. **Abrir e cancelar não desloca nada.** Ações que abrem algo e se
+    cancelam (responder, menus de linha) passam por `rigid`/`end-rigid`: as
+    mensagens à vista (`message`, `bubble`, mídia, citação) não andam, nem na
+    vertical, não mudam de tamanho, não somem, e voltam à caixa do começo.
+14. **Prévia tem o conteúdo da origem.** O que mostra outra coisa resumida
+    (barra da resposta, citação enviada) se confere contra a origem, para
+    cada tipo que a origem tem (`reply-check … send`: texto, miniatura de
+    mídia, ícone do tipo de anexo), não só "a barra apareceu".
+15. **Centralização medida na tinta.** Botões com ícone e texto (`ink`) e só
+    ícone (`ink-center`) têm a tinta a 1 px lógico das bordas opostas, medida
+    na captura do próprio quadro (`ScriptConfig::grab`); texto junto de anexo
+    centrado no espaço dele (regra 9 dos contratos). Cada regra nova tem
+    controle positivo: o defeito reintroduzido reprova.

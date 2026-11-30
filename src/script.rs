@@ -48,7 +48,30 @@
 //!   passa o ponteiro) no ponto FX, FY da caixa da parte (frações; padrão, o
 //!   centro). **Um gesto sem efeito reprova**: se nenhuma parte medida mudar
 //!   (caixa, valor, partes novas ou que somem) em 600 ms, `FALHOU gesto sem
-//!   efeito`. Um botão que não faz nada é um defeito;
+//!   efeito`. Um botão que não faz nada é um defeito. **E o ponteiro só não
+//!   muda caixa nenhuma**: chegar com o ponteiro (antes do clique, ou no
+//!   `hover-part`) e ficar parado não pode mover nem redimensionar parte
+//!   alguma que já existia (a barra de rolagem encolhia só com o ponteiro
+//!   em cima);
+//! - `hover-all SEL`: passa o ponteiro por toda parte com gesto e toda
+//!   trilha de barra de rolagem dentro da parte SEL, uma por vez, com a
+//!   mesma regra;
+//! - `rigid TIPO,TIPO…` … `end-rigid`: entre os dois, a cada quadro, as
+//!   partes desses tipos à vista não andam (nem na vertical) nem mudam de
+//!   tamanho, e nenhuma some da tela; no `end-rigid`, todas na caixa do
+//!   começo (abrir e cancelar uma ação não desloca bolhas);
+//! - `reply-check SEL`: põe a mensagem que contém a parte longe da borda de
+//!   baixo, vigia as mensagens (`rigid`), responde a ela e confere o
+//!   valor da `reply-content` (1 texto, 2 miniatura, 4 ícone do tipo) contra
+//!   o que a mensagem tem (`media` pede a miniatura; `lead`/`waveform` sem
+//!   mídia, o ícone); depois Esc tira a barra. Com `send`, responde de novo
+//!   e envia: a citação da enviada mostra o mesmo que a barra;
+//! - `ink SEL` / `ink-center SEL`: na captura do quadro (`grab`), a tinta
+//!   de cada parte (um tipo: todas à vista; um seletor: aquela) fica à mesma
+//!   distância, a 1 px lógico, das bordas da esquerda e da direita e das de
+//!   cima e de baixo. `ink` (ícone com texto) mede embaixo até a linha de
+//!   base (sem as pernas do p, do ç); `ink-center` (ícone sozinho), a tinta
+//!   inteira;
 //! - `drag-part SEL FX1 FX2`: arrasta na altura do meio da parte;
 //! - `wheel-part SEL DY [N]`: N giros de DY px da roda sobre a parte;
 //! - `drag-thumb SEL F [MS]`: arrasta o polegar da barra vertical de dentro
@@ -174,12 +197,37 @@ pub const CONVERSATION_SUITE: &[(&str, &str)] = &[
         "media-open",
         "reveal? gesture:media kind:conversation; click-part gesture:media:last",
     ),
-    // Responder: o botão da barra levanta a mensagem acima do compositor,
-    // que pega o foco; Enter envia a resposta (uma mensagem a mais, a
-    // levantada some). De novo, e o botão de cancelar desfaz.
+    // Responder: o botão da barra de ações mostra a barra da resposta acima
+    // do compositor (que pega o foco) e a mensagem fica parada no lugar:
+    // abrir e cancelar não move nem muda o tamanho de nenhuma mensagem
+    // (`rigid`); os botões de dentro centrados. Enter envia a resposta (uma
+    // mensagem a mais, a barra some). De novo, e o botão de cancelar desfaz.
     (
         "reply",
-        "hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; type Resposta de teste; mark history; key enter; wait 1200; expect-any reply-preview absent; expect-sum history +1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; click-part kind:reply-cancel; wait 800; expect-any reply-preview absent",
+        "park; wait 300; reply-check kind:message:last; park; wait 400; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; ink-center kind:reply-cancel; type Resposta de teste; mark history; key enter; wait 1200; expect-any reply-preview absent; expect-sum history +1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; click-part same:reply; wait 600; expect-any reply-preview == 1; click-part kind:reply-cancel; wait 800; expect-any reply-preview absent",
+    ),
+    // A prévia da resposta tem o conteúdo da mensagem em todo tipo: texto,
+    // a miniatura de uma foto, vídeo ou mapa, o ícone e o nome de um áudio
+    // ou documento; abrir e cancelar não mexe em nenhuma mensagem. A
+    // resposta enviada cita com o mesmo conteúdo da barra.
+    (
+        "reply-content",
+        "park; wait 300; reply-check kind:message:last; reveal media kind:conversation; park; wait 300; reply-check kind:media:last send; reveal waveform kind:conversation; park; wait 300; reply-check kind:waveform:last send; reveal action kind:conversation; park; wait 300; reply-check kind:action:last send",
+    ),
+    // Passar o ponteiro por tudo o que tem gesto (mensagens, botões, chips,
+    // a barra de rolagem e a trilha dela) não muda a caixa de nada, com a
+    // conversa recém-aberta e depois de entrarem as páginas antigas.
+    (
+        "hover-still",
+        "wait 1500; hover-all kind:conversation; wheel-part kind:conversation 600 20; wait 2000; hover-all kind:conversation",
+    ),
+    // Ícone e texto centrados dentro dos botões, medidos na captura: os da
+    // barra de ações e o de ir ao fim (o chip de reação fica fora: o emoji
+    // tem respiro próprio do lado dele, igual ao do coss no Chrome, medido
+    // pelo `inkdiff`).
+    (
+        "ink",
+        "park; wait 300; hover-part kind:message:last 0.5 0.5; wait 500; ink-center same:react; ink-center same:reply; ink-center same:more; wheel-part kind:conversation 600 10; wait 1200; expect-any jump-latest present; ink kind:jump-latest",
     ),
     // O menu "mais" da mensagem: abre com os itens; o último (apagar para
     // mim) tira a mensagem da conversa e fecha o menu.
@@ -214,6 +262,9 @@ pub const CONVERSATION_SUITE: &[(&str, &str)] = &[
 pub type BuildRoot = Rc<dyn Fn(Option<String>, &mut Window, &mut App) -> AnyView>;
 /// Grava o último quadro da janela num PNG.
 pub type Capture = Rc<dyn Fn(&mut Window, &Path) -> Result<(), String>>;
+/// O último quadro da janela em RGBA (largura, altura, bytes), para os
+/// passos que medem a tinta (`ink`).
+pub type Grab = Rc<dyn Fn(&mut Window) -> Result<(u32, u32, Vec<u8>), String>>;
 /// Foca o elemento focável de cima no ponto, sem clicar.
 pub type FocusAt = Rc<dyn Fn(&mut Window, Point<Pixels>, &mut App) -> bool>;
 
@@ -227,6 +278,8 @@ pub struct ScriptConfig {
     pub serve: bool,
     pub build: Option<BuildRoot>,
     pub capture: Option<Capture>,
+    /// O quadro em memória (passo `ink`).
+    pub grab: Option<Grab>,
     pub focus_at: Option<FocusAt>,
     /// Onde `shot` grava a captura (com [`Self::capture`]).
     pub shot_dir: Option<PathBuf>,
@@ -355,6 +408,24 @@ enum Step {
     Centered(String, String, f32),
     Contracts,
     Parts(Option<String>),
+    /// `hover-all ÁREA`: o ponteiro passa por cada parte com gesto (e cada
+    /// trilha de barra de rolagem) dentro da área, uma por vez; nenhuma
+    /// outra parte pode mudar de caixa só com o ponteiro.
+    HoverAll(String),
+    /// `rigid TIPO,TIPO`: daqui até `end-rigid`, a cada quadro, as partes
+    /// desses tipos não andam para o lado nem mudam de tamanho; podem só
+    /// andar juntas na vertical (a lista inteira rolando). `end-rigid`:
+    /// tudo de volta à caixa do começo.
+    Rigid(Vec<String>),
+    EndRigid,
+    /// `reply-check SELETOR`: responde à mensagem que contém a parte e
+    /// confere que a barra da resposta mostra o conteúdo dela (texto,
+    /// miniatura da mídia, ícone do tipo); depois Esc a tira.
+    ReplyCheck(String, bool),
+    /// `ink TIPO` (e `ink-center TIPO`): na captura, a tinta (ícone e texto)
+    /// de cada parte do tipo fica à mesma distância das bordas da esquerda e
+    /// da direita (`ink-center`: também de cima e de baixo).
+    Ink(String, bool),
 }
 
 /// Os passos de um roteiro e os erros de leitura (passo ou tecla inválidos).
@@ -504,6 +575,17 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             }
             "contracts" => steps.push(Step::Contracts),
             "parts" => steps.push(Step::Parts(rest())),
+            "hover-all" if !args.is_empty() => steps.push(Step::HoverAll(args[0].to_string())),
+            "rigid" if !args.is_empty() => steps.push(Step::Rigid(
+                args[0].split(',').map(str::to_string).collect(),
+            )),
+            "end-rigid" => steps.push(Step::EndRigid),
+            "reply-check" if !args.is_empty() => steps.push(Step::ReplyCheck(
+                args[0].to_string(),
+                args.get(1) == Some(&"send"),
+            )),
+            "ink" if !args.is_empty() => steps.push(Step::Ink(args[0].to_string(), false)),
+            "ink-center" if !args.is_empty() => steps.push(Step::Ink(args[0].to_string(), true)),
             _ => errors.push(format!("passo desconhecido `{raw}`")),
         }
     }
@@ -542,6 +624,28 @@ struct Runner {
     exercised: BTreeSet<&'static str>,
     /// `reveal?` não achou: o resto do roteiro não se aplica.
     skipping: bool,
+    /// `rigid`: as caixas do começo e o que já reprovou.
+    rigid: Option<RigidWatch>,
+}
+
+/// Tipos de parte que nenhum hover pode tirar da tela.
+const STEADY_KINDS: &[&str] = &[
+    "message",
+    "bubble",
+    "media",
+    "attachment",
+    "quote",
+    "scrollbar",
+    "reaction-chip",
+];
+
+/// O que o passo `rigid` vigia.
+struct RigidWatch {
+    kinds: Vec<String>,
+    base: BTreeMap<String, Bounds<Pixels>>,
+    area: Bounds<Pixels>,
+    problems: Vec<String>,
+    frames: usize,
 }
 
 /// Ponteiro fora da janela: o hover do primeiro quadro não depende de onde o
@@ -586,6 +690,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
         drawn: BTreeSet::new(),
         exercised: BTreeSet::new(),
         skipping: false,
+        rigid: None,
     };
     window
         .spawn(cx, async move |cx| {
@@ -703,6 +808,44 @@ fn changed_keys(
         .filter(|key| a.get(*key) != b.get(*key))
         .cloned()
         .collect()
+}
+
+/// As partes que existiam em `a` e mudaram de caixa em `b` (mais de meio
+/// pixel lógico), fora as de `skip`; com a caixa de antes e a de agora.
+fn boxes_moved(
+    a: &[(String, [i32; 4], Option<i32>)],
+    b: &[(String, [i32; 4], Option<i32>)],
+    skip: &BTreeSet<String>,
+) -> Vec<String> {
+    let now: BTreeMap<&str, [i32; 4]> = b.iter().map(|(k, bx, _)| (k.as_str(), *bx)).collect();
+    a.iter()
+        .filter(|(k, _, _)| k != "notes" && !skip.contains(k))
+        .filter_map(|(k, before, _)| {
+            let after = now.get(k.as_str())?;
+            let moved = before.iter().zip(after).any(|(x, y)| (x - y).abs() > 1);
+            moved.then(|| {
+                let lp = |v: &[i32; 4]| {
+                    format!(
+                        "{} {} {}×{}",
+                        v[0] as f32 / 2.,
+                        v[1] as f32 / 2.,
+                        v[2] as f32 / 2.,
+                        v[3] as f32 / 2.
+                    )
+                };
+                format!("{k} ({} → {})", lp(before), lp(after))
+            })
+        })
+        .collect()
+}
+
+fn contains(b: &Bounds<Pixels>, (x, y): (f32, f32)) -> bool {
+    let (l, t) = (f32::from(b.origin.x), f32::from(b.origin.y));
+    x >= l && y >= t && x <= l + f32::from(b.size.width) && y <= t + f32::from(b.size.height)
+}
+
+fn area_of(b: &Bounds<Pixels>) -> f32 {
+    f32::from(b.size.width) * f32::from(b.size.height)
 }
 
 /// Uma linha na saída padrão, já enviada.
@@ -860,6 +1003,22 @@ impl Runner {
         changed_keys(&a, &b)
     }
 
+    /// As partes que mudam de caixa sozinhas agora (uma página entrando, a
+    /// lista rolando): para as regras de caixa, só a caixa conta (um valor
+    /// que muda, como a fração da barra, não isenta a caixa).
+    async fn restless_boxes(&mut self, cx: &mut AsyncWindowContext) -> BTreeSet<String> {
+        let a = snapshot(&self.parts());
+        wait(cx, 150).await;
+        refresh(cx).await;
+        let b = snapshot(&self.parts());
+        let strip = |v: Vec<(String, [i32; 4], Option<i32>)>| {
+            v.into_iter()
+                .map(|(k, b, _)| (k, b, None))
+                .collect::<Vec<_>>()
+        };
+        changed_keys(&strip(a), &strip(b))
+    }
+
     /// Um gesto deve mudar alguma parte medida em até 600 ms. Partes que já
     /// mudavam sozinhas antes do gesto (`restless`) não contam: um botão
     /// morto não passa por causa de outra coisa animando na tela.
@@ -874,6 +1033,7 @@ impl Runner {
             wait(cx, 60).await;
             cx.update(|window, _| window.refresh()).ok();
             wait(cx, 0).await;
+            self.sample_rigid();
             let now = snapshot(&self.parts());
             if changed_keys(before, &now)
                 .iter()
@@ -883,6 +1043,483 @@ impl Runner {
             }
         }
         Err(format!("FALHOU gesto sem efeito: {what}"))
+    }
+
+    /// Passar o ponteiro não move nem muda o tamanho de nada: as partes que
+    /// existiam antes (`before`), fora as que já mudavam sozinhas, ficam com
+    /// a mesma caixa por `samples` quadros de 60 ms.
+    async fn hold_still(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        before: &[(String, [i32; 4], Option<i32>)],
+        restless: &BTreeSet<String>,
+        samples: usize,
+        what: &str,
+    ) -> Result<(), String> {
+        // A cada quadro (16 ms), por `samples` × 60 ms: um movimento de um
+        // quadro só também conta.
+        let frames = samples * 4;
+        for _ in 0..frames {
+            wait(cx, 16).await;
+            self.sample_rigid();
+            let parts = self.parts();
+            let now = snapshot(&parts);
+            let moved = boxes_moved(before, &now, restless);
+            if !moved.is_empty() {
+                return Err(format!(
+                    "FALHOU {what}: só o ponteiro mudou a caixa de {}",
+                    moved.into_iter().take(4).collect::<Vec<_>>().join("; ")
+                ));
+            }
+            // Partes de conteúdo que somem só com o ponteiro.
+            let gone: Vec<&str> = before
+                .iter()
+                .map(|(k, _, _)| k.as_str())
+                .filter(|k| {
+                    STEADY_KINDS
+                        .iter()
+                        .any(|kind| k.ends_with(&format!("/{kind}")))
+                        && !restless.contains(*k)
+                        && !parts.iter().any(|p| p.key == *k)
+                })
+                .collect();
+            if !gone.is_empty() {
+                return Err(format!(
+                    "FALHOU {what}: só o ponteiro tirou {}",
+                    gone.into_iter().take(4).collect::<Vec<_>>().join("; ")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Uma amostra do `rigid` (nada sem ele).
+    fn sample_rigid(&mut self) {
+        let Some(watch) = self.rigid.as_mut() else {
+            return;
+        };
+        let parts = crate::probe::parts();
+        if let Some(area) = parts.iter().find(|p| p.kind == "conversation") {
+            watch.area = crate::probe::visible(area);
+        }
+        let now: BTreeMap<&str, Bounds<Pixels>> = parts
+            .iter()
+            .filter(|p| watch.kinds.iter().any(|k| k == p.kind))
+            .map(|p| (p.key.as_str(), p.bounds))
+            .collect();
+        let mut dys = Vec::new();
+        let frame = watch.frames;
+        let mut problems = Vec::new();
+        for (key, base) in &watch.base {
+            let Some(b) = now.get(key.as_str()) else {
+                continue;
+            };
+            let dx = f32::from(b.origin.x) - f32::from(base.origin.x);
+            let dw = f32::from(b.size.width) - f32::from(base.size.width);
+            let dh = f32::from(b.size.height) - f32::from(base.size.height);
+            if dx.abs() > 0.5 {
+                problems.push(format!(
+                    "{key} andou {dx:.1} px para o lado (quadro {frame})"
+                ));
+            }
+            if dw.abs() > 0.5 || dh.abs() > 0.5 {
+                problems.push(format!(
+                    "{key} mudou de tamanho ({dw:+.1} × {dh:+.1} px, quadro {frame})"
+                ));
+            }
+            let dy = f32::from(b.origin.y) - f32::from(base.origin.y);
+            if dy.abs() > 0.5 {
+                problems.push(format!(
+                    "{key} andou {dy:.1} px na vertical (quadro {frame})"
+                ));
+            }
+            dys.push((key, dy));
+        }
+        if let (Some(min), Some(max)) = (
+            dys.iter().map(|d| d.1).min_by(f32::total_cmp),
+            dys.iter().map(|d| d.1).max_by(f32::total_cmp),
+        ) && max - min > 0.5
+        {
+            problems.push(format!(
+                "as mensagens não andaram juntas: deslocamentos de {min:.1} a {max:.1} px (quadro {frame})"
+            ));
+        }
+        // Sumiu: estava à vista e ainda estaria no mesmo lugar.
+        let shift = 0.;
+        for (key, base) in &watch.base {
+            if now.contains_key(key.as_str()) {
+                continue;
+            }
+            let top = f32::from(base.origin.y) + shift;
+            let bottom = top + f32::from(base.size.height);
+            let (at, ab) = (
+                f32::from(watch.area.origin.y),
+                f32::from(watch.area.origin.y) + f32::from(watch.area.size.height),
+            );
+            if top >= at && bottom <= ab {
+                problems.push(format!("{key} sumiu da tela (quadro {frame})"));
+            }
+        }
+        for problem in problems {
+            if watch.problems.len() < 8 && !watch.problems.contains(&problem) {
+                watch.problems.push(problem);
+            }
+        }
+        watch.frames += 1;
+    }
+
+    /// Espera `ms` amostrando o `rigid` a cada quadro.
+    async fn pause(&mut self, cx: &mut AsyncWindowContext, ms: u64) {
+        if self.rigid.is_none() {
+            wait(cx, ms).await;
+            return;
+        }
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(ms) {
+            wait(cx, 16).await;
+            self.sample_rigid();
+        }
+    }
+
+    /// Partes de um tipo à vista (o centro dentro da janela).
+    fn on_screen_of(&mut self, cx: &mut AsyncWindowContext, kind: &str) -> Vec<Part> {
+        let window = cx
+            .update(|window, _| window.viewport_size())
+            .ok()
+            .map(|s| (f32::from(s.width), f32::from(s.height)));
+        self.parts()
+            .into_iter()
+            .filter(|p| p.kind == kind)
+            .filter(|p| {
+                let seen = crate::probe::visible(p);
+                let (x, y) = center(&seen);
+                f32::from(seen.size.height) >= f32::from(p.bounds.size.height) - 0.5
+                    && window.is_none_or(|(w, h)| x >= 0. && y >= 0. && x <= w && y <= h)
+            })
+            .collect()
+    }
+
+    async fn hover_all(&mut self, cx: &mut AsyncWindowContext, scope: &str) -> Result<(), String> {
+        let area = self.part(cx, scope).await?;
+        let seen = crate::probe::visible(&area);
+        let mut targets: Vec<Part> = self
+            .parts()
+            .into_iter()
+            .filter(|p| {
+                (crate::probe::is_interactive(p) || p.kind.ends_with("scrollbar-track"))
+                    && p.key != area.key
+                    && contains(&seen, center(&crate::probe::visible(p)))
+            })
+            .collect();
+        targets.sort_by(|a, b| center(&a.bounds).1.total_cmp(&center(&b.bounds).1));
+        // Até três de cada tipo (de baixo para cima: as mais novas), para o
+        // roteiro caber no prazo; todo tipo com gesto entra.
+        let mut per_kind: BTreeMap<&'static str, usize> = BTreeMap::new();
+        targets.reverse();
+        targets.retain(|p| {
+            let n = per_kind.entry(p.kind).or_default();
+            *n += 1;
+            *n <= 3
+        });
+        let mut problems = Vec::new();
+        for target in &targets {
+            dispatch(cx, mouse_move(PARKED, None));
+            self.pointer = PARKED;
+            wait(cx, 250).await;
+            let restless = self.restless_boxes(cx).await;
+            let Some(now) = self.parts().into_iter().find(|p| p.key == target.key) else {
+                continue;
+            };
+            let before = snapshot(&self.parts());
+            self.pointer_to(cx, &now, 0.5, 0.5).await;
+            if let Err(problem) = self
+                .hold_still(
+                    cx,
+                    &before,
+                    &restless,
+                    6,
+                    &format!("ponteiro sobre {}", now.key),
+                )
+                .await
+            {
+                problems.push(problem);
+            }
+        }
+        dispatch(cx, mouse_move(PARKED, None));
+        self.pointer = PARKED;
+        println!(
+            "script: hover-all {}: {} partes, {} mudaram algo",
+            area.key,
+            targets.len(),
+            problems.len()
+        );
+        if targets.is_empty() {
+            return Err(format!("FALHOU hover-all: nada com gesto em {}", area.key));
+        }
+        for problem in &problems {
+            eprintln!("script: {problem}");
+        }
+        Ok(())
+    }
+
+    async fn reply_check(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        selector: &str,
+        send: bool,
+    ) -> Result<(), String> {
+        let target = self.part(cx, selector).await?;
+        let parts = self.parts();
+        let middle = center(&target.bounds);
+        let Some(message) = parts
+            .iter()
+            .filter(|p| p.kind == "message" && contains(&p.bounds, middle))
+            .min_by(|a, b| area_of(&a.bounds).total_cmp(&area_of(&b.bounds)))
+            .cloned()
+        else {
+            return Err(format!(
+                "FALHOU reply-check: {} fora de uma mensagem",
+                target.key
+            ));
+        };
+        // Longe da borda de baixo da conversa: lá o botão de ir ao fim fica
+        // por cima da barra de ações e levaria o clique.
+        let mut message = message;
+        if let Some(area) = parts.iter().find(|p| p.kind == "conversation") {
+            let seen = crate::probe::visible(area);
+            let limit = f32::from(seen.origin.y) + f32::from(seen.size.height) - 140.;
+            let bottom = f32::from(message.bounds.origin.y) + f32::from(message.bounds.size.height);
+            if bottom > limit {
+                self.wheel(cx, point(center(&seen).0, center(&seen).1), limit - bottom);
+                // O ponteiro sai de novo (a roda o pôs sobre uma mensagem).
+                dispatch(cx, mouse_move(PARKED, None));
+                self.pointer = PARKED;
+                self.pause(cx, 500).await;
+                refresh(cx).await;
+                if let Some(moved) = self.parts().into_iter().find(|p| p.key == message.key) {
+                    message = moved;
+                }
+            }
+        }
+        let parts = self.parts();
+        let inside = |kind: &str| {
+            parts
+                .iter()
+                .any(|p| p.kind == kind && contains(&message.bounds, center(&p.bounds)))
+        };
+        let media = inside("media");
+        let file = inside("lead") || inside("waveform");
+        // Abrir e cancelar a resposta não move nem muda o tamanho de nenhuma
+        // mensagem (só a lista inteira pode andar junta).
+        let rigid: Vec<String> = ["message", "bubble", "media", "lead", "quote", "attachment"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        Box::pin(self.step(cx, Step::Rigid(rigid))).await?;
+        // O que a barra precisa mostrar: o texto sempre; a miniatura de uma
+        // mídia; o ícone do tipo de um anexo sem imagem (áudio, documento).
+        let required = 1 | if media { 2 } else { 0 } | if file && !media { 4 } else { 0 };
+        Box::pin(self.step(cx, Step::HoverPart(message.key.clone(), 0.5, 0.5))).await?;
+        self.pause(cx, 400).await;
+        Box::pin(self.step(cx, Step::ClickPart("same:reply".into(), 0.5, 0.5))).await?;
+        self.pause(cx, 500).await;
+        refresh(cx).await;
+        let shown = self
+            .parts()
+            .into_iter()
+            .find(|p| p.kind == "reply-content")
+            .and_then(|p| p.value)
+            .map(|v| v as u32);
+        let result: Result<(), String> = match shown {
+            None => Err(format!(
+                "FALHOU reply-check {}: a barra da resposta não apareceu",
+                message.key
+            )),
+            Some(shown) if shown & required != required => Err(format!(
+                "FALHOU reply-check {}: a prévia da resposta mostra {} e a mensagem tem {} (1 texto, 2 miniatura, 4 ícone do tipo)",
+                message.key, shown, required
+            )),
+            Some(shown) => {
+                println!(
+                    "script: reply-check {}: a prévia mostra {shown} (precisa de {required})",
+                    message.key
+                );
+                Ok(())
+            }
+        };
+        Box::pin(self.step(
+            cx,
+            Step::Key(Keystroke::parse("escape").map_err(|e| e.to_string())?),
+        ))
+        .await?;
+        self.pause(cx, 500).await;
+        refresh(cx).await;
+        if self.parts().iter().any(|p| p.kind == "reply-preview") {
+            eprintln!("script: FALHOU reply-check: Esc não tirou a barra da resposta");
+        }
+        Box::pin(self.step(cx, Step::EndRigid)).await?;
+        let shown = result.and(shown.ok_or_else(|| "sem barra".to_string()))?;
+        if send {
+            // A resposta enviada cita com o mesmo conteúdo da barra.
+            dispatch(cx, mouse_move(PARKED, None));
+            self.pointer = PARKED;
+            self.pause(cx, 300).await;
+            Box::pin(self.step(cx, Step::HoverPart(message.key.clone(), 0.5, 0.5))).await?;
+            self.pause(cx, 400).await;
+            Box::pin(self.step(cx, Step::ClickPart("same:reply".into(), 0.5, 0.5))).await?;
+            self.pause(cx, 400).await;
+            Box::pin(self.step(cx, Step::Type("Resposta de teste".into()))).await?;
+            Box::pin(self.step(
+                cx,
+                Step::Key(Keystroke::parse("enter").map_err(|e| e.to_string())?),
+            ))
+            .await?;
+            self.pause(cx, 1500).await;
+            refresh(cx).await;
+            let newest = self
+                .on_screen_of(cx, "quote")
+                .into_iter()
+                .max_by(|a, b| center(&a.bounds).1.total_cmp(&center(&b.bounds).1))
+                .and_then(|p| p.value)
+                .map(|v| v as u32);
+            if newest != Some(shown) {
+                return Err(format!(
+                    "FALHOU reply-check {}: a citação da resposta enviada mostra {:?}, a barra mostrava {shown}",
+                    message.key, newest
+                ));
+            }
+            println!(
+                "script: reply-check {}: a resposta enviada cita {shown}",
+                message.key
+            );
+        }
+        Ok(())
+    }
+
+    async fn ink(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        kind: &str,
+        vertical: bool,
+    ) -> Result<(), String> {
+        let Some(grab) = self.config.grab.clone() else {
+            return Err("FALHOU ink: esta janela não sabe capturar o quadro".into());
+        };
+        refresh(cx).await;
+        // `TIPO`: todas as do tipo à vista; um seletor (`near:react`,
+        // `kind:jump-latest:last`): só aquela.
+        let parts = if kind.contains(':') {
+            vec![self.part(cx, kind).await?]
+        } else {
+            self.on_screen_of(cx, kind)
+        };
+        if parts.is_empty() {
+            return Err(format!("FALHOU ink: nenhuma parte `{kind}` à vista"));
+        }
+        let (frame, viewport) = cx
+            .update(|window, _| (grab(window), window.viewport_size()))
+            .map_err(|e| format!("ink: {e}"))?;
+        let (width, height, data) = frame?;
+        let scale = width as f32 / f32::from(viewport.width);
+        for part in parts {
+            let b = part.bounds;
+            let (l, t) = (f32::from(b.origin.x), f32::from(b.origin.y));
+            let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+            // Dentro da borda e do raio: 2 px lógicos para dentro.
+            let inset = 2.;
+            let radius = f32::from(part.corners.top_left)
+                .max(f32::from(part.corners.bottom_left))
+                .min(h / 2.)
+                .min(w / 2.);
+            let r = (radius - inset).max(0.);
+            let inside = |x: f32, y: f32| {
+                let (il, it, ir, ib) = (l + inset, t + inset, l + w - inset, t + h - inset);
+                if x < il || x > ir || y < it || y > ib {
+                    return false;
+                }
+                let cx = x.clamp(il + r, ir - r);
+                let cy = y.clamp(it + r, ib - r);
+                (x - cx).powi(2) + (y - cy).powi(2) <= r * r
+            };
+            let x0 = (l * scale).floor().max(0.) as u32;
+            let y0 = (t * scale).floor().max(0.) as u32;
+            let x1 = (((l + w) * scale).ceil() as u32).min(width);
+            let y1 = (((t + h) * scale).ceil() as u32).min(height);
+            let pixel = |x: u32, y: u32| {
+                let o = ((y * width + x) * 4) as usize;
+                [data[o], data[o + 1], data[o + 2]]
+            };
+            // O fundo: a cor mais comum dentro da parte.
+            let mut counts: BTreeMap<[u8; 3], usize> = BTreeMap::new();
+            let mut cells = Vec::new();
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let (lx, ly) = ((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+                    if inside(lx, ly) {
+                        let p = pixel(x, y);
+                        *counts.entry([p[0] >> 2, p[1] >> 2, p[2] >> 2]).or_default() += 1;
+                        cells.push((x, y, p));
+                    }
+                }
+            }
+            let Some(bg) = counts.iter().max_by_key(|(_, n)| **n).map(|(c, _)| *c) else {
+                continue;
+            };
+            let bg = [bg[0] << 2, bg[1] << 2, bg[2] << 2];
+            let (mut il, mut it, mut ir, mut ib) = (u32::MAX, u32::MAX, 0, 0);
+            let mut rows: BTreeMap<u32, usize> = BTreeMap::new();
+            for (x, y, p) in cells {
+                let diff = (0..3)
+                    .map(|i| (p[i] as i32 - bg[i] as i32).abs())
+                    .max()
+                    .unwrap_or(0);
+                if diff > 48 {
+                    il = il.min(x);
+                    ir = ir.max(x);
+                    it = it.min(y);
+                    ib = ib.max(y);
+                    *rows.entry(y).or_default() += 1;
+                }
+            }
+            // `ink` (ícone com texto): embaixo conta a linha de base, a última
+            // linha cheia; as pernas do p e do ç (linhas com menos de um
+            // quarto da tinta da linha mais cheia) não são o corpo do texto.
+            if !vertical && !rows.is_empty() {
+                let full = rows.values().copied().max().unwrap_or(0);
+                if let Some((&base, _)) = rows.iter().rev().find(|(_, n)| **n * 4 >= full) {
+                    ib = base;
+                }
+            }
+            if il == u32::MAX {
+                eprintln!(
+                    "script: FALHOU ink {}: nenhuma tinta dentro da parte",
+                    part.key
+                );
+                continue;
+            }
+            // Folgas em pixels lógicos, da borda de fora até a tinta.
+            let left = il as f32 / scale - l;
+            let right = l + w - (ir + 1) as f32 / scale;
+            let top = it as f32 / scale - t;
+            let bottom = t + h - (ib + 1) as f32 / scale;
+            println!(
+                "script: ink {}: esquerda {left:.1} direita {right:.1} em cima {top:.1} embaixo {bottom:.1}",
+                part.key
+            );
+            if (left - right).abs() > 1. {
+                eprintln!(
+                    "script: FALHOU ink {}: tinta fora do centro na horizontal ({left:.1} px à esquerda, {right:.1} à direita)",
+                    part.key
+                );
+            }
+            if (top - bottom).abs() > 1. {
+                eprintln!(
+                    "script: FALHOU ink {}: tinta fora do centro na vertical ({top:.1} px em cima, {bottom:.1} embaixo)",
+                    part.key
+                );
+            }
+        }
+        Ok(())
     }
 
     fn report_coverage(&self) {
@@ -1004,7 +1641,7 @@ impl Runner {
                     .ok();
                 }
             }
-            Step::Wait(ms) => wait(cx, ms).await,
+            Step::Wait(ms) => self.pause(cx, ms).await,
             Step::Shot(name) => self.shot(cx, &name).await?,
             Step::FocusAt(at) => {
                 let at = self.at(at);
@@ -1057,7 +1694,18 @@ impl Runner {
                 // acha o alvo do aperto depois de um quadro com o ponteiro em
                 // cima dele. O efeito conta a partir do hover (que já pode
                 // mudar algo, como a barra de ações): compara depois dele.
+                // Chegar com o ponteiro não muda a caixa de nada.
+                let calm = self.restless_boxes(cx).await;
+                let arrived = snapshot(&self.parts());
                 self.pointer_to(cx, &part, fx, fy).await;
+                self.hold_still(
+                    cx,
+                    &arrived,
+                    &calm,
+                    4,
+                    &format!("ponteiro sobre {}", part.key),
+                )
+                .await?;
                 refresh(cx).await;
                 self.restless = self.restless(cx).await;
                 let before = snapshot(&self.parts());
@@ -1073,9 +1721,20 @@ impl Runner {
                 self.exercised(&part);
                 self.restless = self.restless(cx).await;
                 let before = snapshot(&self.parts());
+                let calm = self.restless_boxes(cx).await;
                 self.pointer_to(cx, &part, fx, fy).await;
                 self.effect(cx, &before, &format!("ponteiro sobre {}", part.key))
                     .await?;
+                // O efeito do hover é só aparência (cor, barra que aparece):
+                // nenhuma parte que já existia muda de caixa.
+                self.hold_still(
+                    cx,
+                    &before,
+                    &calm,
+                    6,
+                    &format!("ponteiro sobre {}", part.key),
+                )
+                .await?;
             }
             Step::DragPart(selector, from, to) => {
                 let part = self.part(cx, &selector).await?;
@@ -1290,6 +1949,92 @@ impl Runner {
                     );
                 }
             }
+            Step::HoverAll(scope) => self.hover_all(cx, &scope).await?,
+            Step::Rigid(kinds) => {
+                // O começo com tudo parado (uma rolagem animada terminando
+                // não conta como deslocamento).
+                let mut last = Vec::new();
+                for _ in 0..40 {
+                    refresh(cx).await;
+                    let now: Vec<(String, [i32; 4], Option<i32>)> = snapshot(&self.parts())
+                        .into_iter()
+                        .map(|(k, b, _)| (k, b, None))
+                        .collect();
+                    if now == last {
+                        break;
+                    }
+                    last = now;
+                }
+                let parts = self.parts();
+                let area = parts
+                    .iter()
+                    .find(|p| p.kind == "conversation")
+                    .map(crate::probe::visible)
+                    .unwrap_or_default();
+                let base: BTreeMap<String, Bounds<Pixels>> = parts
+                    .iter()
+                    .filter(|p| kinds.iter().any(|k| k == p.kind))
+                    .filter(|p| {
+                        let seen = crate::probe::visible(p);
+                        seen.size == p.bounds.size && contains(&area, center(&p.bounds))
+                    })
+                    .map(|p| (p.key.clone(), p.bounds))
+                    .collect();
+                if base.is_empty() {
+                    return Err(format!(
+                        "FALHOU rigid: nenhuma parte {} à vista",
+                        kinds.join(",")
+                    ));
+                }
+                self.rigid = Some(RigidWatch {
+                    kinds,
+                    base,
+                    area,
+                    problems: Vec::new(),
+                    frames: 0,
+                });
+            }
+            Step::EndRigid => {
+                refresh(cx).await;
+                self.sample_rigid();
+                let Some(mut watch) = self.rigid.take() else {
+                    return Err("FALHOU end-rigid sem rigid".into());
+                };
+                // No fim, tudo de volta ao lugar do começo.
+                let parts = self.parts();
+                for (key, base) in &watch.base {
+                    match parts.iter().find(|p| &p.key == key) {
+                        Some(p) if p.bounds != *base => {
+                            let d = |a: Pixels, b: Pixels| f32::from(a) - f32::from(b);
+                            let off = [
+                                d(p.bounds.origin.x, base.origin.x),
+                                d(p.bounds.origin.y, base.origin.y),
+                                d(p.bounds.size.width, base.size.width),
+                                d(p.bounds.size.height, base.size.height),
+                            ];
+                            if off.iter().any(|v| v.abs() > 0.5) {
+                                watch.problems.push(format!(
+                                    "{key} não voltou ao lugar ({:+.1} {:+.1} {:+.1}×{:+.1})",
+                                    off[0], off[1], off[2], off[3]
+                                ));
+                            }
+                        }
+                        Some(_) => {}
+                        None => watch.problems.push(format!("{key} não voltou à tela")),
+                    }
+                }
+                println!(
+                    "script: rigid: {} partes vigiadas em {} quadros, {} problemas",
+                    watch.base.len(),
+                    watch.frames,
+                    watch.problems.len()
+                );
+                for problem in watch.problems.iter().take(8) {
+                    eprintln!("script: FALHOU rigid: {problem}");
+                }
+            }
+            Step::ReplyCheck(selector, send) => self.reply_check(cx, &selector, send).await?,
+            Step::Ink(kind, vertical) => self.ink(cx, &kind, vertical).await?,
             Step::Contracts => {
                 refresh(cx).await;
                 let parts = self.parts();

@@ -19,9 +19,9 @@ use coss_gpui::kit::{
 };
 use coss_gpui::{
     ActiveTheme as _, Avatar, ChatDatePill, ChatDeliveryIndicator, ChatHistory, ChatHistorySource,
-    ChatImage, ChatLocation, ChatMessage, ChatMessageActionToolbar, ChatMessageText,
+    ChatImage, ChatLocation, ChatMessage, ChatMessageActionToolbar, ChatMessageText, ChatQuote,
     ChatReactionChip, ChatReactionPicker, ChatReplyReference, ChatReplyState, ChatRow, ChatSide,
-    ChatSlice, ChatSticker, ChatVideo, ComposerState, DeliveryStatus, MediaDownload,
+    ChatSlice, ChatSticker, ChatVideo, ComposerState, DeliveryStatus, IconName, MediaDownload,
     ReactionOption,
 };
 
@@ -615,16 +615,24 @@ pub fn render_row(
     let mut attachment: Option<AnyElement> = None;
     let mut below: Vec<AnyElement> = Vec::new();
     if let Some(reply) = &message.reply {
+        let quoted = history.read(cx).source().get(reply.id);
         let history = history.clone();
         let target = reply.id;
         body.push(
-            ChatReplyReference::new(key("quote"), PEOPLE[reply.author], reply.preview.clone())
-                .on_click(move |_, cx| {
-                    history.update(cx, |history, cx| {
-                        history.jump_to(target, cx);
-                    });
-                })
-                .into_any_element(),
+            match quoted {
+                Some(quoted) => ChatReplyReference::quote(key("quote"), &quote_of(&quoted)),
+                None => ChatReplyReference::new(
+                    key("quote"),
+                    PEOPLE[reply.author],
+                    reply.preview.clone(),
+                ),
+            }
+            .on_click(move |_, cx| {
+                history.update(cx, |history, cx| {
+                    history.jump_to(target, cx);
+                });
+            })
+            .into_any_element(),
         );
     }
     let quoted = message.reply.is_some();
@@ -719,17 +727,11 @@ pub fn render_row(
         // Figurinha sem citação: sem balão, mas com a barra e o destaque.
         .bare(!bubble)
         .highlighted(row.highlighted)
-        .when_some(replies, |this, replies| {
-            let state = replies.state.read(cx);
-            this.bubble_reference(state.bubble(&id))
-                .lifted(state.is_lifted(&id))
-        })
         .actions(actions(
             history,
             replies,
             id,
             own,
-            !grouped,
             key("actions"),
             key("picker"),
         ))
@@ -859,23 +861,19 @@ fn actions(
     replies: Option<&Replies>,
     id: u64,
     own: bool,
-    first_in_group: bool,
     toolbar: ElementId,
     picker: ElementId,
 ) -> ChatMessageActionToolbar {
     let reply = replies.map(|replies| {
         let replies = replies.clone();
         let history = history.clone();
+        let _ = &history;
         move |window: &mut Window, cx: &mut App| {
-            // `onReply`: a mensagem sai do balão e o compositor pega o foco.
-            let started = replies
-                .state
-                .update(cx, |state, cx| state.start(id, first_in_group, cx));
-            if started {
-                history.read(cx).scroll().set_at_bottom(false);
-                let input = replies.composer.read(cx).input().clone();
-                input.update(cx, |input, cx| input.focus(window, cx));
-            }
+            // A barra da resposta aparece acima do compositor, que pega o
+            // foco; a mensagem fica no lugar.
+            replies.state.update(cx, |state, cx| state.start(id, cx));
+            let input = replies.composer.read(cx).input().clone();
+            input.update(cx, |input, cx| input.focus(window, cx));
         }
     });
     let selected: Vec<SharedString> = reactions_of(history, id)
@@ -942,22 +940,30 @@ pub struct Replies {
     pub composer: Entity<ComposerState>,
 }
 
-/// O corpo da mensagem levantada na resposta: a citação (sem navegar) e o
-/// texto, ou o que o anexo é.
-pub fn reply_body(message: &MockMessage) -> Vec<AnyElement> {
-    let mut body = Vec::new();
-    if let Some(reply) = &message.reply {
-        body.push(
-            ChatReplyReference::new(
-                ElementId::Name(format!("mock-reply-quote-{}", message.id).into()),
-                PEOPLE[reply.author],
-                reply.preview.clone(),
-            )
-            .into_any_element(),
-        );
+/// O que a citação de uma mensagem mostra (a barra da resposta e a
+/// citação da enviada): o texto ou o nome do tipo, o ícone do tipo e a
+/// miniatura da mídia.
+pub fn quote_of(message: &MockMessage) -> ChatQuote {
+    let quote = ChatQuote::new(PEOPLE[message.author], message.preview());
+    match &message.body {
+        MockBody::Text(_) => quote,
+        MockBody::Photo { file, .. } => quote
+            .icon(IconName::Image)
+            .thumbnail(file_source(format!("photo-{file}.png"))),
+        MockBody::Video { file, .. } => quote
+            .icon(IconName::Video)
+            .thumbnail(file_source(format!("poster-{file}.png"))),
+        MockBody::Sticker { file } => quote.thumbnail(file_source(format!("sticker-{file}.png"))),
+        MockBody::Voice { .. } => quote.icon(IconName::Mic),
+        MockBody::Document { preview, .. } => {
+            let quote = quote.icon(IconName::Paperclip);
+            match preview {
+                Some(page) => quote.thumbnail(file_source(format!("page-{page}.png"))),
+                None => quote,
+            }
+        }
+        MockBody::Location { file, .. } => quote.thumbnail(file_source(format!("map-{file}.png"))),
     }
-    body.push(ChatMessageText::new(message.preview()).into_any_element());
-    body
 }
 
 /// Os chips das reações; clicar alterna a reação de quem usa.
@@ -1311,48 +1317,41 @@ pub fn conversation_with_reply(
         state: state.clone(),
         composer: composer.clone(),
     };
-    let focused = state.read(cx).focused().copied();
-    let overlay = focused.and_then(|key| {
+    let replying_to = state.read(cx).replying().copied();
+    let bar = replying_to.and_then(|key| {
         let message = history.read(cx).source().get(key)?;
         let own = message.author == 0;
-        ChatReplyState::preview(
+        ChatReplyState::bar(
             &state,
-            id,
-            if own {
-                ChatSide::Outgoing
-            } else {
-                ChatSide::Incoming
-            },
-            PEOPLE[message.author],
+            ElementId::Name(format!("{id}-reply-bar").into()),
             if own {
                 SharedString::from("Reply to your message")
             } else {
                 format!("Reply to {}", PEOPLE[message.author]).into()
             },
+            quote_of(&message),
             "Cancel reply",
-            (!own).then(|| avatar(message.author, cx)),
-            reply_body(&message),
             cx,
         )
-        // A página fica sobre `background`, não sobre o `popover` do chat do
-        // coss.
-        .map(|preview| preview.surface(cx.theme().background))
     });
     let rows = history.clone();
     let row_replies = replies.clone();
-    let mut conversation = ChatHistory::conversation(
+    let conversation = ChatHistory::conversation(
         history,
         id,
         label,
         "Jump to latest",
         move |row, window, cx| render_row(&rows, Some(&row_replies), row, window, cx),
     )
-    .inactive(focused.is_some())
-    .paused(focused.is_some())
+    // A página fica sobre `background`, não sobre o `popover` do chat do
+    // coss: o desbotado das bordas e o botão de ir ao fim na mesma cor.
+    .surface(cx.theme().background)
+    // Com a barra da resposta, a conversa não corre para o fim quando a
+    // barra muda a altura dela (a 64 px do fim, o "segue o fim" puxava as
+    // mensagens): parada no fim, a lista continua presa ao fim; acima
+    // dele, nada se move.
+    .paused(replying_to.is_some())
     .sticky_date(|message| day_label(message.day));
-    if let Some(overlay) = overlay {
-        conversation = conversation.overlay(overlay);
-    }
     let replying = state
         .read(cx)
         .replying()
@@ -1405,6 +1404,11 @@ pub fn conversation_with_reply(
                 .min_h_0()
                 .child(conversation),
         )
+        // A barra da resposta acima do compositor (`gap-2.5` da coluna do
+        // compositor: 10 px até ele).
+        .when_some(bar, |this, bar| {
+            this.child(div().px(px(16.)).pb(px(10.)).child(bar))
+        })
         .child(composer)
         .into_any_element()
 }

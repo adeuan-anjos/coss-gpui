@@ -64,6 +64,10 @@ pub const SCROLLBAR_MARGIN: f32 = 4.;
 pub const MIN_THUMB_SIZE: f32 = 16.;
 /// `[--fade-size:1.5rem]`.
 pub const FADE_SIZE: f32 = 24.;
+/// Linhas medidas por quadro numa lista de alturas variáveis que ainda tem
+/// linhas sem medida (~0,3 ms cada na conversa: um quadro não passa de 3 ms
+/// a mais, e uma página de 50 fica medida em 7 quadros).
+const MEASURE_PER_FRAME: usize = 8;
 /// `data-has-overflow-y:pe-2.5`.
 pub const GUTTER: f32 = 10.;
 
@@ -221,16 +225,33 @@ impl Scroller {
         }
     }
 
-    /// Lista de alturas variáveis com linhas ainda sem medida: mede todas no
-    /// próximo quadro (correção 30 do fork). Com o ponteiro na barra, antes
-    /// de a pessoa pegar o polegar: uma linha acima da tela medida no meio do
-    /// arrasto muda a posição debaixo do ponteiro e o polegar foge dele.
-    fn measure_before_drag(&self, window: &mut Window) {
-        if let Self::List(list) = self
-            && list.unmeasured_count() > 0
-        {
-            list.measure_unmeasured();
+    /// Lista de alturas variáveis com linhas ainda sem medida: mede algumas
+    /// por quadro, das mais perto da tela para fora (correção 31 do fork),
+    /// até não faltar nenhuma. A barra chega ao tamanho final sozinha, logo
+    /// depois de cada página entrar, e não muda quando o ponteiro chega
+    /// nela nem quando a pessoa pega o polegar (antes, medir tudo ao passar
+    /// o ponteiro encolhia o polegar na hora). Medir não move o que está na
+    /// tela. Parado durante o arrasto (a altura fica congelada).
+    fn measure_some(&self, last: &mut Option<usize>, window: &mut Window) {
+        let Self::List(list) = self else {
+            return;
+        };
+        let left = list.unmeasured_count();
+        // Medir não diminuiu a conta desde o último pedido (linhas que a
+        // lista mantém provisórias): para, até a conta mudar por outro motivo.
+        let stuck = *last == Some(left);
+        if left > 0 && !stuck && !list.is_scrollbar_dragging() {
+            *last = Some(left);
+            list.measure_unmeasured_some(MEASURE_PER_FRAME);
             window.request_animation_frame();
+        }
+    }
+
+    /// Linhas ainda sem medida (só na lista de alturas variáveis).
+    fn unmeasured(&self) -> usize {
+        match self {
+            Self::List(list) => list.unmeasured_count(),
+            Self::Handle(_) => 0,
         }
     }
 
@@ -301,6 +322,11 @@ struct Drag {
     /// arrasto anda a partir dele, não da posição de rolagem, que muda
     /// quando a lista mede linhas ou recebe outras no meio.
     thumb_start: Pixels,
+    /// A lista ainda tinha linhas sem medida quando o botão desceu (uma
+    /// página acabou de entrar): elas são medidas no quadro seguinte, o
+    /// polegar muda de tamanho, e o arrasto recomeça da caixa nova dele e
+    /// do ponteiro de agora, sem salto da tela.
+    rebase: bool,
 }
 
 /// Transição de opacidade como a do CSS: ao mudar o alvo, parte do valor atual.
@@ -341,6 +367,9 @@ struct BarState {
     drag: Option<Drag>,
     fade: Fade,
     visible: bool,
+    /// Linhas sem medida no quadro anterior: se medir não diminuiu a conta
+    /// (linhas que a lista mantém provisórias), para de pedir quadros.
+    unmeasured: Option<usize>,
 }
 
 impl BarState {
@@ -363,6 +392,7 @@ impl BarState {
                 duration: HIDE,
             },
             visible: false,
+            unmeasured: None,
         }
     }
 
@@ -1168,14 +1198,11 @@ impl Element for Overlay {
 
         let tracks = std::mem::take(tracks);
         let track_hitboxes = std::mem::take(track_hitboxes);
-        // Ponteiro na barra: as linhas sem medida da lista são medidas antes
-        // de a pessoa pegar o polegar (na área toda, cada página que entrasse
-        // rolando com o ponteiro na conversa custaria um quadro de 15 ms).
-        if track_hitboxes
-            .iter()
-            .any(|hitbox| hitbox.is_hovered(window))
+        // As linhas sem medida da lista, aos poucos, com ou sem ponteiro:
+        // passar o ponteiro não pode mudar o tamanho da barra.
         {
-            self.handle.measure_before_drag(window);
+            let mut bars = self.bars.borrow_mut();
+            self.handle.measure_some(&mut bars.unmeasured, window);
         }
         // O polegar vertical medido: os roteiros o arrastam (`drag-thumb`).
         if let Some(id) = &self.probe_id
@@ -1263,10 +1290,21 @@ impl Element for Overlay {
                     window.refresh();
                     return;
                 }
-                if let Some(drag) = state.drag {
+                if let Some(mut drag) = state.drag {
                     let Some(track) = tracks.iter().find(|t| t.axis == drag.axis) else {
                         return;
                     };
+                    // As linhas que faltavam já foram medidas: recomeça da
+                    // caixa nova do polegar e do ponteiro de agora.
+                    if drag.rebase && handle.unmeasured() == 0 {
+                        drag.rebase = false;
+                        drag.pointer = event.position;
+                        drag.thumb_start = match drag.axis {
+                            Axis::Vertical => track.thumb.top() - track.track.top(),
+                            Axis::Horizontal => track.thumb.left() - track.track.left(),
+                        };
+                        state.drag = Some(drag);
+                    }
                     let delta = match drag.axis {
                         Axis::Vertical => event.position.y - drag.pointer.y,
                         Axis::Horizontal => event.position.x - drag.pointer.x,
@@ -1330,11 +1368,13 @@ impl Element for Overlay {
                         }
                     }
                 };
+                let rebase = handle.unmeasured() > 0;
                 handle.drag_started();
                 bars.borrow_mut().drag = Some(Drag {
                     axis: track.axis,
                     pointer: event.position,
                     thumb_start,
+                    rebase,
                 });
                 cx.stop_propagation();
                 window.prevent_default();

@@ -74,7 +74,7 @@ pub use chat_media::{
     MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS, document_tone, format_duration,
     media_size, next_voice_speed,
 };
-pub use chat_reply::ChatReplyState;
+pub use chat_reply::{ChatQuote, ChatReplyBar, ChatReplyState};
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
 pub use composer::{
     ActionAlign, Composer, ComposerActionGroup, ComposerActions, ComposerChangeReason,

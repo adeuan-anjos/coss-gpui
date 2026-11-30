@@ -5,6 +5,58 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.4.0 — 2026-11-30
+
+Responder como o WhatsApp, a barra de rolagem que não muda com o ponteiro e
+um portão que mede o que a pessoa vê com o ponteiro, ao responder e dentro
+dos botões. **Quebra a API do `ChatReplyState`** (por isso 0.4).
+
+### Mudou (quebra)
+
+- **`ChatReplyState`** não levanta mais a mensagem: `start(key, cx)` (sem
+  `first_in_group` nem retorno), `cancel`, `sent`, `replying` e
+  `ChatReplyState::bar(..)`, que devolve a **`ChatReplyBar`** para pôr acima
+  do compositor. Saíram `bubble`, `is_lifted`, `focused`, `is_focused` e
+  `preview`. A `ChatReplyPreview` (a camada do coss) continua portada e usada
+  nas páginas Chat Demo e Chat Drawer.
+
+### Novo
+
+- **`ChatQuote`**: o que uma citação mostra (autor, texto, ícone do tipo do
+  anexo, miniatura); `ChatReplyReference::quote(id, &quote)` cita com ícone
+  e miniatura, e a `ChatReplyBar` mostra o mesmo.
+- **`ChatConversation::surface` / `ChatHistoryView::surface`**: a cor sobre a
+  qual a conversa fica (degradês das bordas e botão de ir ao fim).
+  `ChatConversation::scroll_fade`: as bordas pelo `scrollFade` do
+  `ScrollArea`; a `ChatHistory` usa este.
+- **Portão** (`script`): o ponteiro chegando (`hover-part`, `click-part`) e
+  `hover-all` reprovam qualquer parte que mude de caixa ou suma só com o
+  ponteiro; `rigid`/`end-rigid` reprovam mensagem que ande ou mude de
+  tamanho; `reply-check [send]` confere a barra e a citação enviada contra o
+  conteúdo da mensagem; `ink`/`ink-center` medem a tinta na captura do
+  quadro (`ScriptConfig::grab`); regra 9 dos contratos (texto junto do anexo
+  centrado). Suíte: `reply-content`, `hover-still`, `ink`.
+- GPUI do fork na correção 31 (`ListState::measure_unmeasured_some`).
+
+### Corrigidos
+
+- **A barra de rolagem encolhia só com o ponteiro em cima**: as linhas sem
+  medida eram medidas todas quando o ponteiro chegava na barra (v0.3.4).
+  Agora são medidas 8 por quadro depois de cada página entrar; o ponteiro
+  não muda nada. Agarrar o polegar logo depois de uma página entrar recomeça
+  o arrasto da caixa nova, sem salto.
+- **Responder a uma mensagem recebida jogava o balão para o lado** e o anexo
+  sumia da camada: a mensagem fica parada e a barra mostra o conteúdo.
+  Respondendo parada no fim, a lista fica presa pelo alto: nenhuma mensagem
+  sobe quando a barra ocupa espaço.
+- **Legenda e citação junto de anexo grudadas no alto** (4 px acima e 10
+  embaixo): agora 10 e 10, como num balão de texto.
+- **Degradê das bordas da conversa em `--popover` sobre outra cor** (uma
+  faixa clara cortada acima do compositor): na cor da superfície.
+- **Data flutuante** aparecia com linhas fora da tela sendo medidas: agora
+  só quando a linha do alto muda.
+- Bancada: média 1,6 ms por quadro com e sem a medição aos poucos.
+
 ## v0.3.4 — 2026-11-30
 
 Desempenho da lista de mensagens de volta ao da v0.3.2, sem perder as

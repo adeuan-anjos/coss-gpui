@@ -44,8 +44,8 @@ use std::time::{Duration, Instant};
 use crate::chat::{ChatConversation, ChatScroll};
 use crate::chat_media::MediaImageCache;
 use crate::kit::{
-    AnyElement, App, Context, ElementId, Entity, IntoElement, ListAlignment, ListOffset, ListState,
-    ParentElement, Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div,
+    AnyElement, App, Context, ElementId, Entity, Hsla, IntoElement, ListAlignment, ListOffset,
+    ListState, ParentElement, Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div,
     prelude::FluentBuilder as _, px,
 };
 use crate::spinner::Spinner;
@@ -205,7 +205,10 @@ pub struct ChatHistory<S: ChatHistorySource> {
     last_rows: Option<(usize, usize)>,
     /// A rolagem do último quadro e quando ela mudou pela última vez (a data
     /// flutuante aparece enquanto a conversa rola).
-    last_offset: Option<Pixels>,
+    /// A linha do alto (pela chave) e quanto dela já passou: não muda com
+    /// páginas entrando nem com linhas fora da tela sendo medidas, só quando
+    /// a conversa rola de fato.
+    last_offset: Option<(Option<S::Key>, Pixels)>,
     scrolled_at: Option<Instant>,
     sticky_wake: Option<Task<()>>,
 }
@@ -777,11 +780,17 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         }
         // A data flutuante: a rolagem mudou agora (a pessoa rolando, não
         // uma página entrando, que mantém a distância até o fim).
-        let offset =
-            self.list.max_offset_for_scrollbar().y + self.list.scroll_px_offset_for_scrollbar().y;
+        let offset = {
+            let top = self.list.logical_scroll_top();
+            (
+                self.messages.get(top.item_ix).map(S::key),
+                top.offset_in_item,
+            )
+        };
         if self
             .last_offset
-            .is_some_and(|last| (last - offset).abs() > px(0.5))
+            .as_ref()
+            .is_some_and(|last| last.0 != offset.0 || (last.1 - offset.1).abs() > px(0.5))
         {
             let first = self
                 .scrolled_at
@@ -1050,6 +1059,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             paused: false,
             empty: None,
             sticky_date: None,
+            surface: None,
         }
     }
 
@@ -1092,6 +1102,7 @@ pub struct ChatHistoryView<S: ChatHistorySource> {
     paused: bool,
     empty: Option<AnyElement>,
     sticky_date: Option<Rc<StickyLabel<S::Message>>>,
+    surface: Option<Hsla>,
 }
 
 type StickyLabel<M> = dyn Fn(&M) -> SharedString;
@@ -1124,6 +1135,13 @@ impl<S: ChatHistorySource> ChatHistoryView<S> {
     /// pílula da linha); mensagens com o mesmo texto são do mesmo dia.
     pub fn sticky_date(mut self, label: impl Fn(&S::Message) -> SharedString + 'static) -> Self {
         self.sticky_date = Some(Rc::new(label));
+        self
+    }
+
+    /// [`ChatConversation::surface`]: a cor sobre a qual a conversa fica
+    /// (o desbotado das bordas e o botão de ir ao fim).
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
         self
     }
 
@@ -1225,6 +1243,10 @@ impl<S: ChatHistorySource> RenderOnce for ChatHistoryView<S> {
                         jump.update(cx, |history, cx| history.scroll_to_latest(cx));
                     })
                     .inactive(inactive)
+                    .when_some(self.surface, |this, surface| this.surface(surface))
+                    // As bordas desbotadas pelo `scrollFade` do ScrollArea
+                    // (decisão do usuário de 30/11/2026).
+                    .scroll_fade(true)
                     .when_some(overlay, |this, overlay| this.overlay(overlay)),
             )
             .when_some(sticky, |this, label| {
