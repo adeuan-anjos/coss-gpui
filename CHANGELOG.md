@@ -5,6 +5,47 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.6.0 — 2026-11-30
+
+O portão de comportamento passa a rodar sem janela, com o relógio
+simulado; a janela real fica só com os pixels. **Quebra a API do
+`ScriptConfig`** (campo novo `headless`; quem monta com `..Default::default()`
+não muda), por isso 0.6.
+
+### Novo
+
+- **`coss_gpui::headless`** (recurso `headless`): os roteiros num
+  `TestAppContext` do GPUI, com o relógio simulado e o texto do DirectWrite,
+  cada um numa linha de execução nova e vários ao mesmo tempo (`run`,
+  `run_all`, `Host`, `Scenario`, `selection`, `write`).
+- **`script::var`/`has_var`/`set_vars`**: a configuração de página do
+  portão por linha de execução; **`script::PIXEL_STEPS`/`needs_window`**:
+  os passos que só a janela real faz.
+- **Portões** (`extension-gate.ps1`): sem janela para toda a lógica (o
+  rápido, `-Changed`, só isso), janela para a tinta e a comparação de
+  pixels com o site no completo (`inkdiff-baseline.json`);
+  `compare-headless.mjs` compara os dois sistemas.
+- Dependências otimizadas no perfil de desenvolvimento e de teste
+  (`[profile.dev.package."*"] opt-level = 2`).
+
+### Portão mais rápido, com as mesmas garantias
+
+- **Esperas por condição**: a abertura espera a página parar de mudar (300
+  ms sem mudança, não 1,5 s fixos); `refresh` espera o próximo quadro, não
+  120 ms; `expect`/`expect-any` tentam a cada quadro até 500 ms; o
+  `hover-all` espera a tela parar em vez de 250 ms por alvo.
+- **`tools/parity/gate-lib.ps1`**: o executável copiado antes de rodar,
+  roteiros em paralelo (até 4; os que medem animação sozinhos,
+  `script::TIMED_STEPS`), o hash do código e o carimbo da última rodada.
+  `extension-gate.ps1 -Changed` (só o que o diff afeta, mapa em
+  `gate-map.json`, `gate-select.mjs`) e `-Release` (reaproveita a rodada
+  completa se o código não mudou).
+- **`clock::instant()` / `clock::since()`**: as animações e transições leem
+  a hora daqui (na produção, `Instant::now()`; nada muda na tela); um teste
+  sem janela põe o relógio simulado do GPUI (`clock::set_source`).
+- `script::take_log`, `script::suite_listing`, `ScriptConfig::headless`,
+  `probe::frame`.
+
 ## v0.5.0 — 2026-11-30
 
 Responder volta ao desenho do coss: a mensagem levantada acima do
