@@ -1,0 +1,123 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "4cccb3bae5684306"
+ },
+ "regions": {
+  "segmented-hero": {
+   "rect": {
+    "x": 625.09375,
+    "y": 433,
+    "width": 141.8125,
+    "height": 34
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "segmented-radio-sm": {
+   "rect": {
+    "x": 629.09375,
+    "y": 434.8515625,
+    "width": 133.8125,
+    "height": 30
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "segmented-radio-default": {
+   "rect": {
+    "x": 625.09375,
+    "y": 432.8515625,
+    "width": 141.8125,
+    "height": 34
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "segmented-radio-lg": {
+   "rect": {
+    "x": 621.09375,
+    "y": 430.8515625,
+    "width": 149.8125,
+    "height": 38
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "segmented-nav-sm": {
+   "rect": {
+    "x": 581.6171875,
+    "y": 434.8515625,
+    "width": 228.765625,
+    "height": 30
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "segmented-nav-default": {
+   "rect": {
+    "x": 575.6171875,
+    "y": 432.8515625,
+    "width": 240.765625,
+    "height": 34
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "segmented-nav-lg": {
+   "rect": {
+    "x": 569.6171875,
+    "y": 430.8515625,
+    "width": 252.765625,
+    "height": 38
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

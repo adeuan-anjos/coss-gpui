@@ -39,17 +39,23 @@ const out = [];
 for (const [key, config] of Object.entries(PAGES)) {
   const files = [...closure([config.module])].sort();
   const hash = createHash('sha256');
-  const own = numbers ? ['dark', 'light'].map((t) => `tools/parity/numbers/${key}-${t}.json.gz`) : [];
+  // A própria referência do site: os números guardados ou o índice das imagens guardadas.
+  // As imagens guardadas inteiras (índice e PNGs): trocar ou apagar um PNG
+  // muda a impressão (Astra, 01/12/2026).
+  const own = ['dark', 'light'].flatMap((t) => (numbers ? [`tools/parity/numbers/${key}-${t}.json.gz`]
+    : expand(`tools/parity/pixels/${key}-${t}`).concat(existsSync(join(root, `tools/parity/pixels/${key}-${t}`)) ? [] : [`tools/parity/pixels/${key}-${t}/index.json`])));
   for (const f of [...files, ...engine, ...own, ...(config.mdx ? [config.mdx] : [])]) {
     hash.update(f);
     hash.update(existsSync(join(root, f)) ? readFileSync(join(root, f)) : 'ausente');
   }
-  hash.update(String(baseline[key] ?? 'sem base'));
+  // A base de cada página: `{ count, reason }` (ou só o número, formato antigo).
+  const base = baseline[key] === undefined ? null : (baseline[key].count ?? baseline[key]);
+  hash.update(String(base ?? 'sem base'));
   out.push({
     page: key,
     name: config.page,
     hash: hash.digest('hex'),
-    base: baseline[key] ?? null,
+    base,
     unmatched: config.unmatched ?? null,
   });
 }

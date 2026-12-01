@@ -1,0 +1,219 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "83b4daa67166bb45"
+ },
+ "regions": {
+  "badge-hero": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-outline": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-secondary": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-destructive": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-info": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-success": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-warning": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-error": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-sm": {
+   "rect": {
+    "x": 676.1171875,
+    "y": 441.875,
+    "width": 39.765625,
+    "height": 16
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-lg": {
+   "rect": {
+    "x": 668.078125,
+    "y": 439.2109375,
+    "width": 55.8359375,
+    "height": 22
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-icon": {
+   "rect": {
+    "x": 661.1875,
+    "y": 441.2109375,
+    "width": 69.6171875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-link": {
+   "rect": {
+    "x": 673.1015625,
+    "y": 441.2109375,
+    "width": 45.796875,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "badge-count": {
+   "rect": {
+    "x": 687,
+    "y": 441.2109375,
+    "width": 18,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

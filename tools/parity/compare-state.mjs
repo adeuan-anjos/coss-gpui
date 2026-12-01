@@ -117,6 +117,20 @@ export function compareState(job) {
   }
   let findings = compare(chrome, ours);
   if (job.restFindings) findings = findings.filter((f) => !job.restFindings.some((r) => same(f, r)));
+  // Pista restrita (`--stored`): só o que os números não pegam. `only`: os
+  // tipos de achado; `blind`: as zonas (px lógicos relativos ao trecho) onde
+  // uma superfície lisa diferente conta — halos de sombra e desfoque, e o que
+  // fica fora das caixas opacas medidas pelos números.
+  if (job.only) findings = findings.filter((f) => job.only.includes(f.kind));
+  if (job.blind) {
+    const ox = state.m.left * 2, oy = state.m.top * 2;
+    const hit = (b, r) => b.x0 < (r.x + r.w) * 2 + ox && b.x1 > r.x * 2 + ox && b.y0 < (r.y + r.h) * 2 + oy && b.y1 > r.y * 2 + oy;
+    const flat = (k) => k === 'superfície' || k === 'detalhe fraco';
+    findings = findings.filter((f) => !flat(f.kind) || !f.box
+      || job.blind.halos.some((r) => hit(f.box, r))
+      || !job.blind.interiors.some((r) => r.x * 2 + ox <= f.box.x0 && r.y * 2 + oy <= f.box.y0
+        && (r.x + r.w) * 2 + ox >= f.box.x1 && (r.y + r.h) * 2 + oy >= f.box.y1));
+  }
   writePng(job.sheetPath, sheet(chrome, ours, findings));
   return { findings, lines: summarize(findings) };
 }

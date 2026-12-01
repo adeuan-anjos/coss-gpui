@@ -1,0 +1,155 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "2da3e358a9e113da"
+ },
+ "regions": {
+  "toggle-group-hero": {
+   "rect": {
+    "x": 646,
+    "y": 434,
+    "width": 100,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-sm": {
+   "rect": {
+    "x": 652,
+    "y": 436.140625,
+    "width": 88,
+    "height": 28
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-lg": {
+   "rect": {
+    "x": 640,
+    "y": 432.140625,
+    "width": 112,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-outline": {
+   "rect": {
+    "x": 647,
+    "y": 434.140625,
+    "width": 98,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-vertical": {
+   "rect": {
+    "x": 680,
+    "y": 401.140625,
+    "width": 32,
+    "height": 98
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-disabled": {
+   "rect": {
+    "x": 646,
+    "y": 434.140625,
+    "width": 100,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-disabled-item": {
+   "rect": {
+    "x": 646,
+    "y": 434.140625,
+    "width": 100,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-multiple": {
+   "rect": {
+    "x": 646,
+    "y": 434.140625,
+    "width": 100,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "toggle-group-tooltips": {
+   "rect": {
+    "x": 646,
+    "y": 434.140625,
+    "width": 100,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

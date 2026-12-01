@@ -1,0 +1,155 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "fad3b57399f185ed"
+ },
+ "regions": {
+  "drawer-hero": {
+   "rect": {
+    "x": 640.1484375,
+    "y": 434,
+    "width": 111.6953125,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-inset": {
+   "rect": {
+    "x": 567.453125,
+    "y": 433.984375,
+    "width": 257.0859375,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-straight": {
+   "rect": {
+    "x": 567.453125,
+    "y": 433.984375,
+    "width": 257.0859375,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-scrollable": {
+   "rect": {
+    "x": 623.2578125,
+    "y": 433.984375,
+    "width": 145.484375,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-keyboard": {
+   "rect": {
+    "x": 623.8515625,
+    "y": 433.984375,
+    "width": 144.296875,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-nested": {
+   "rect": {
+    "x": 630.8984375,
+    "y": 433.984375,
+    "width": 130.203125,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-snap": {
+   "rect": {
+    "x": 627.1640625,
+    "y": 433.984375,
+    "width": 137.671875,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-mobile-menu": {
+   "rect": {
+    "x": 644.546875,
+    "y": 433.984375,
+    "width": 102.90625,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "drawer-responsive-menu": {
+   "rect": {
+    "x": 680,
+    "y": 433.984375,
+    "width": 32,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

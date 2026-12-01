@@ -1,0 +1,91 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "033e3b1b4a83dcf4"
+ },
+ "regions": {
+  "slider-hero": {
+   "rect": {
+    "x": 560,
+    "y": 440,
+    "width": 272,
+    "height": 20
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "slider-label-value": {
+   "rect": {
+    "x": 560,
+    "y": 426.2109375,
+    "width": 272,
+    "height": 48
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "slider-disabled": {
+   "rect": {
+    "x": 560,
+    "y": 440.2109375,
+    "width": 272,
+    "height": 20
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "slider-reference": {
+   "rect": {
+    "x": 560,
+    "y": 424.2109375,
+    "width": 272,
+    "height": 52
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "slider-ticks": {
+   "rect": {
+    "x": 560,
+    "y": 420.2109375,
+    "width": 272,
+    "height": 60
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

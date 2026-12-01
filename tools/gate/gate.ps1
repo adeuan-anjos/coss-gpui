@@ -199,32 +199,33 @@ if ($full) {
         if ($p.unmatched -and $p.unmatched.site.Count) { Write-Output ("aviso pixels {0}: exemplos do coss sem par na página (confira o 'Not ported'): {1}" -f $p.page, ($p.unmatched.site -join ', ')) }
     }
     Write-Output ("pixels: {0} página(s) com original, {1} mudaram desde a última aprovação: {2}" -f $pixelPages.Count, $todo.Count, (($todo | ForEach-Object page) -join ', '))
-    $limited = $global:ZapzapCpuMode -and $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted'
-    if ($todo.Count -and $limited) {
-        $pixelsPending = $true
-        Write-Output ("PENDENTE pixels de {0}: jogo aberto (CPU limitada); rode tools/dev.ps1 full sem o jogo antes de lançar" -f (($todo | ForEach-Object page) -join ', '))
-    } elseif ($todo.Count) {
-        # O site é o local (`tools/parity/coss-site.mjs`, 01/12/2026): sem o
-        # limite de páginas por rodada nem as pausas que o coss.com exigia.
-        & node (Join-Path $root 'tools/parity/coss-site.mjs') start | ForEach-Object { Write-Output "      $_" }
+    # Pista restrita (decisão do usuário de 01/12/2026): só o que os números
+    # não pegam (forma da tinta, halos de sombra e desfoque), contra as
+    # imagens guardadas do site (`inkdiff.mjs --stored`, sem navegador), nos
+    # dois temas. Sem estados com tempo: vale também com o jogo aberto.
+    if ($todo.Count) {
         $t0 = Get-Date
-        $first = $true
         foreach ($p in $todo) {
-            $first = $false
-            $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') $p.page --jobs 6 2>&1 | ForEach-Object { "$_" }
-            $inkLog = Join-Path $root "target\gate\pixels-$($p.page).txt"
-            $ink | Set-Content $inkLog -Encoding utf8
-            $found = [regex]::Match(($ink -join "`n"), '(\d+) achado').Groups[1].Value
-            $rel = "target/gate/pixels-$($p.page).txt"
-            if (($ink -join "`n") -match 'SITE BLOQUEADO') {
-                $pixelsPending = $true
-                Write-Output "PENDENTE pixels: o coss.com recusou o acesso (403, excesso de cargas) em $($p.page). Espere ~1 h e rode tools/dev.ps1 full de novo; não aumente --jobs"
-                break
+            $found = 0
+            $ok = $true
+            $logs = @()
+            foreach ($theme in 'dark', 'light') {
+                $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') $p.page --stored --theme $theme --jobs 6 2>&1 | ForEach-Object { "$_" }
+                $inkLog = Join-Path $root "target\gate\pixels-$($p.page)-$theme.txt"
+                $ink | Set-Content $inkLog -Encoding utf8
+                $logs += "target/gate/pixels-$($p.page)-$theme.txt"
+                $count = [regex]::Match(($ink -join "`n"), '(\d+) achado').Groups[1].Value
+                if (-not $count) {
+                    $ok = $false
+                    $why = ($ink | Where-Object { $_ -match '^FALHA' } | Select-Object -First 1)
+                    Write-Output ("FALHA pixels {0} ({1}): {2}" -f $p.page, $theme, ($(if ($why) { $why } else { "a comparação não terminou. Erro no fim de target/gate/pixels-$($p.page)-$theme.txt" })))
+                } else { $found += [int]$count }
             }
-            if (-not $found) { $failures++; Write-Output "FALHA pixels $($p.page): a comparação não terminou. Erro no fim de $rel" }
-            elseif ($null -eq $p.base -and [int]$found -eq 0) { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): 0 achados" }
-            elseif ($null -eq $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados e a página ainda não tem base. Corrija o que for erro do porte (relatório: $rel); diferença do navegador vai para a página 'Browser vs GPUI' e a contagem restante para tools/gate/pixels-baseline.json" }
-            elseif ([int]$found -gt $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados (base $($p.base)). Relatório: $rel. Com jogo aberto (CPU limitada) os estados com tempo atrasam e a contagem sobe: repita sem o jogo antes de investigar." }
+            $rel = $logs -join ', '
+            if (-not $ok) { $failures++ }
+            elseif ($null -eq $p.base -and $found -eq 0) { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): 0 achados" }
+            elseif ($null -eq $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados e a página ainda não tem base. Corrija o que for erro do porte (relatórios: $rel); o resto vai para tools/gate/pixels-baseline.json com o motivo" }
+            elseif ($found -gt $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados (base $($p.base)). Relatórios: $rel" }
             else { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): $found achados (base $($p.base))" }
         }
         $pixelSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)

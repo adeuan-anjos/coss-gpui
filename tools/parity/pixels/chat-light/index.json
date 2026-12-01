@@ -1,0 +1,212 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "985278acf50dcf8d"
+ },
+ "regions": {
+  "chat-hero": {
+   "rect": {
+    "x": 848.5,
+    "y": 135,
+    "width": 448,
+    "height": 630
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tile-Replies": {
+   "rect": {
+    "x": 45,
+    "y": 369.3046875,
+    "width": 392,
+    "height": 161.390625
+   },
+   "m": {
+    "left": 45,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tile-Reactions": {
+   "rect": {
+    "x": 511,
+    "y": 405.1484375,
+    "width": 392,
+    "height": 89.6953125
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tile-Mentions": {
+   "rect": {
+    "x": 977,
+    "y": 360.1484375,
+    "width": 392,
+    "height": 179.6953125
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 45,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tile-Delivery states": {
+   "rect": {
+    "x": 45,
+    "y": 343.4765625,
+    "width": 392,
+    "height": 213.0859375
+   },
+   "m": {
+    "left": 45,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tile-Long messages": {
+   "rect": {
+    "x": 511,
+    "y": 277,
+    "width": 392,
+    "height": 346.0390625
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tile-Timeline-inner": {
+   "rect": {
+    "x": 957,
+    "y": 286.015625,
+    "width": 432,
+    "height": 328
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 25,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "chat-states": {
+   "rect": {
+    "x": 483,
+    "y": 165.0390625,
+    "width": 448,
+    "height": 570
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 2000,
+   "frames": {
+    "frame-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 125
+    },
+    "frame-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 375
+    },
+    "frame-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 625
+    },
+    "frame-3": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 875
+    },
+    "frame-4": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 1125
+    },
+    "frame-5": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 1375
+    },
+    "frame-6": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 1625
+    },
+    "frame-7": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 1875
+    }
+   }
+  }
+ }
+}

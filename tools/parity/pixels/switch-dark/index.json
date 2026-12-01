@@ -1,0 +1,91 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "2f78be4838f7c3f9"
+ },
+ "regions": {
+  "switch-hero": {
+   "rect": {
+    "x": 619.1328125,
+    "y": 441,
+    "width": 153.734375,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "switch-disabled": {
+   "rect": {
+    "x": 619.1328125,
+    "y": 441,
+    "width": 153.734375,
+    "height": 18
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "switch-description": {
+   "rect": {
+    "x": 511.703125,
+    "y": 432,
+    "width": 368.59375,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "switch-size": {
+   "rect": {
+    "x": 685,
+    "y": 443,
+    "width": 22,
+    "height": 14
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "switch-card": {
+   "rect": {
+    "x": 514.7265625,
+    "y": 419,
+    "width": 362.546875,
+    "height": 62
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

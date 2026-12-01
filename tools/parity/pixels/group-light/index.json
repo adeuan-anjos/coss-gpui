@@ -1,0 +1,219 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "375b960db1fb9584"
+ },
+ "regions": {
+  "group-hero": {
+   "rect": {
+    "x": 600.0078125,
+    "y": 434,
+    "width": 191.9765625,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-input": {
+   "rect": {
+    "x": 582,
+    "y": 434.2109375,
+    "width": 228,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-sm": {
+   "rect": {
+    "x": 608.0078125,
+    "y": 436.2109375,
+    "width": 175.9765625,
+    "height": 28
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-lg": {
+   "rect": {
+    "x": 594.0078125,
+    "y": 432.2109375,
+    "width": 203.9765625,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-disabled": {
+   "rect": {
+    "x": 600.0078125,
+    "y": 434.2109375,
+    "width": 191.9765625,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-default": {
+   "rect": {
+    "x": 600.0078125,
+    "y": 434.2109375,
+    "width": 191.9765625,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-start-text": {
+   "rect": {
+    "x": 560.46875,
+    "y": 434.2109375,
+    "width": 271.0625,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-end-text": {
+   "rect": {
+    "x": 569.8984375,
+    "y": 434.2109375,
+    "width": 252.203125,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-vertical": {
+   "rect": {
+    "x": 680,
+    "y": 417.7109375,
+    "width": 32,
+    "height": 65
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-nested": {
+   "rect": {
+    "x": 577.5,
+    "y": 434.2109375,
+    "width": 237,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-popup": {
+   "rect": {
+    "x": 627.546875,
+    "y": 434.2109375,
+    "width": 136.8984375,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-input-group": {
+   "rect": {
+    "x": 566,
+    "y": 434.2109375,
+    "width": 260,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "group-menu": {
+   "rect": {
+    "x": 634.4296875,
+    "y": 434.2109375,
+    "width": 123.140625,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

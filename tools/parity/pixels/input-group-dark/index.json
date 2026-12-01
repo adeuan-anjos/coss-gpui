@@ -1,0 +1,340 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "ab4c50bf9488c1d2"
+ },
+ "regions": {
+  "ig-hero": {
+   "rect": {
+    "x": 568,
+    "y": 434,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-end-icon": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-start-text": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-end-text": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-both-text": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-tooltip": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-icon-button": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-button": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-badge": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-kbd": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-inner-label": {
+   "rect": {
+    "x": 568,
+    "y": 417.2734375,
+    "width": 256,
+    "height": 65
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-sm": {
+   "rect": {
+    "x": 568,
+    "y": 435.7734375,
+    "width": 256,
+    "height": 28
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-lg": {
+   "rect": {
+    "x": 568,
+    "y": 431.7734375,
+    "width": 256,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-disabled": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "ig-loading": {
+   "rect": {
+    "x": 568,
+    "y": 433.7734375,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 1000,
+   "frames": {
+    "frame-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 63
+    },
+    "frame-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 188
+    },
+    "frame-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 313
+    },
+    "frame-3": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 438
+    },
+    "frame-4": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 563
+    },
+    "frame-5": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 688
+    },
+    "frame-6": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 813
+    },
+    "frame-7": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     },
+     "at": 938
+    }
+   }
+  },
+  "ig-textarea": {
+   "rect": {
+    "x": 536,
+    "y": 388.2734375,
+    "width": 320,
+    "height": 123
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}

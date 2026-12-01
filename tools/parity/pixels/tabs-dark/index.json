@@ -1,0 +1,107 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "11d4122174de1363"
+ },
+ "regions": {
+  "tabs-hero": {
+   "rect": {
+    "x": 610.53125,
+    "y": 405,
+    "width": 170.9375,
+    "height": 90
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tabs-sm": {
+   "rect": {
+    "x": 616.53125,
+    "y": 407.140625,
+    "width": 158.9375,
+    "height": 86
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tabs-lg": {
+   "rect": {
+    "x": 604.53125,
+    "y": 403.140625,
+    "width": 182.9375,
+    "height": 94
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tabs-underline": {
+   "rect": {
+    "x": 612.53125,
+    "y": 402.640625,
+    "width": 166.9375,
+    "height": 95
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tabs-vertical": {
+   "rect": {
+    "x": 536,
+    "y": 403.140625,
+    "width": 320,
+    "height": 94
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  },
+  "tabs-underline-vertical": {
+   "rect": {
+    "x": 536,
+    "y": 405.140625,
+    "width": 320,
+    "height": 90
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {}
+  }
+ }
+}
