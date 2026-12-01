@@ -108,3 +108,26 @@ em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
 - Plano commitado depois do commit da versão (o `release` exige árvore limpa).
 - Quatro worktrees no coss-gpui (não seis): 84 GB livres no D e cada
   `target` novo do GPUI ocupa ~10–15 GB.
+- Segunda rodada: base2 (comparador na altura do site, extração nova,
+  `probe::layout_box`) e comp2 juntados; `full` aprovado (648 s); push de
+  `7d0367d`. Worktrees juntados removidos sem `--force` (branches mantidas).
+- A linha de `src/chat/chat_bubble.rs` que tiraria o recuo 18 da régua do
+  Zapzap (`.children(crate::probe::layout_box([0.; 4]))` em
+  `ChatBubbleReactions`) teve a edição negada ao agente base2; fica para o
+  usuário decidir (não refeita por outro agente).
+
+## Revisão do Astra da segunda rodada (astra-high; Neon falhou no modo leitura)
+- Bloqueia: 110 entradas sem `kind`; classificações largas demais
+  (escala `gpui` encobrindo cor; foco do Collapsible como `não portado`);
+  animação ausente que passa quando faltam pares no início; escala de SVG
+  perdida na linha do tempo.
+- Corrigir: Tooltip (600 ms) fora da coleta; captura do Menu aberto cortada;
+  `layout_box` apagando espaçamento real; arrastar no Menu com hover;
+  foco inicial do Popover com hover; cancelar a resposta aumentando a
+  opacidade; atraso do Collapsible fixo em 16,667 ms.
+- Terceira rodada (worktrees `wt-s-ferr3`, `wt-s-comp3`, `wt-s-chat3`):
+  ferramentas e base; Menu/Popover/Tooltip/Drawer/Collapsible/Group;
+  Chat/Composer.
+- Decisão: o `full` passa a imprimir a contagem sem `kind`, sem reprovar
+  ainda (a dívida está sendo reduzida nesta rodada); vira reprovação quando
+  zerar.
