@@ -377,6 +377,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "Open a Dialog: the Dialog component is not ported yet.",
         "Type-ahead (jumping to an item by typing its first letter).",
+        "Press-and-drag selection: the menu opens on press, but releasing the button over an item does not activate it (Base UI activates it when the release comes more than 200 ms after the press on the trigger).",
         "More than nine nested submenus: GPUI limits nested floating layers to ten.",
         "Right-to-left layouts: submenus always open to the right (`inline-end` in the original), since the crate has no RTL support yet.",
         "MenuShortcut's `tracking-widest`: GPUI has no letter-spacing, so each character gets a 0.1em margin instead.",
