@@ -79,6 +79,9 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
         "Measured sizes stay exact too. GPUI rounded the measured size of every text up to the device pixel on both axes, so a text would not wrap inside its own width. A two-line message is 43.4 px, not 43.5 px, so a conversation no longer ends up taller than Chrome's; and a row of texts aligned to the end or centered (the composer hint, a tab list) no longer moves up to 1 px. Line breaking gets one device pixel of slack instead, which pixel snapping can take off the box.",
     ),
     Block::Text(
+        "Where the baseline sits in a fractional line height: Chrome rounds the font's ascent and descent to device pixels and rounds the half-leading ((line height − ascent − descent) / 2) down, while GPUI centers the glyphs with the exact values. With a whole line height both agree; at `leading-[1.55]` (21.7 px, chat messages) GPUI's text sat about 1 px below Chrome's. `ChatMessageText` computes the difference from the font metrics and the scale factor (`chat::chrome_baseline_shift`) and moves only the painted text up; the line box keeps its height.",
+    ),
+    Block::Text(
         "`text-balance` (`text-wrap: balance`) is a style of the modified GPUI: `.text_balance()` keeps the number of lines of a wrapping text and narrows the width until the lines come out about the same length, as browsers do for texts up to six lines. Empty, Tooltip and the tooltip-style Popover use it, like their coss originals.",
     ),
     Block::Text(
