@@ -975,21 +975,21 @@
       "rule": "animação",
       "type": "text",
       "slot": "Tab 3",
-      "reason": "a investigar: r fora em 4 de 17 amostras (32–80 ms; pior em 48 ms) (ex.: tabs-underline-vertical · click-2, coss 131.18…170.17, aqui 177.92; 3 caso(s) em 1 trecho(s))"
+      "reason": "a investigar (ferramentas, 01/12): só no tabs-underline-vertical click-2 (Tab 1 → Tab 3); a cor do texto e o indicador chegam ao fim ~16–32 ms antes do site, nas mesmas curvas (o que nos outros trechos passa); hipótese: o instante 0 do site (clique no mouseup + render do React) contra o nosso, que só pesa no salto maior. r fora em 4 de 17 amostras (32–80 ms; pior em 48 ms) (ex.: tabs-underline-vertical · click-2, coss 131.18…170.17, aqui 177.92; 3 caso(s) em 1 trecho(s))"
     },
     {
       "page": "tabs",
       "rule": "animação",
       "type": "text",
       "slot": "Tab 1",
-      "reason": "a investigar: r fora em 2 de 17 amostras (32–48 ms; pior em 48 ms) (ex.: tabs-underline-vertical · click-2, coss 200.7…242.59, aqui 196.08; 6 caso(s) em 1 trecho(s))"
+      "reason": "a investigar (ferramentas, 01/12): só no tabs-underline-vertical click-2 (Tab 1 → Tab 3); a cor do texto e o indicador chegam ao fim ~16–32 ms antes do site, nas mesmas curvas (o que nos outros trechos passa); hipótese: o instante 0 do site (clique no mouseup + render do React) contra o nosso, que só pesa no salto maior. r fora em 2 de 17 amostras (32–48 ms; pior em 48 ms) (ex.: tabs-underline-vertical · click-2, coss 200.7…242.59, aqui 196.08; 6 caso(s) em 1 trecho(s))"
     },
     {
       "page": "tabs",
       "rule": "animação",
       "type": "quad",
       "slot": "tab-indicator",
-      "reason": "a investigar: y fora em 4 de 17 amostras (48–96 ms; pior em 64 ms) (ex.: tabs-underline-vertical · click-2, coss 3.67…22.91, aqui 25.5; 2 caso(s) em 1 trecho(s))"
+      "reason": "a investigar (ferramentas, 01/12): só no tabs-underline-vertical click-2 (Tab 1 → Tab 3); a cor do texto e o indicador chegam ao fim ~16–32 ms antes do site, nas mesmas curvas (o que nos outros trechos passa); hipótese: o instante 0 do site (clique no mouseup + render do React) contra o nosso, que só pesa no salto maior. y fora em 4 de 17 amostras (48–96 ms; pior em 64 ms) (ex.: tabs-underline-vertical · click-2, coss 3.67…22.91, aqui 25.5; 2 caso(s) em 1 trecho(s))"
     },
     {
       "page": "toolbar",
