@@ -45,13 +45,6 @@
       "page": "card",
       "rule": "falta",
       "type": "quad",
-      "slot": "input-control::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "card",
-      "rule": "falta",
-      "type": "quad",
       "slot": "select-trigger",
       "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
       "kind": "não portado"
@@ -63,13 +56,6 @@
       "slot": "select-trigger",
       "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
       "kind": "não portado"
-    },
-    {
-      "page": "card",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "select-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "card",
@@ -219,13 +205,6 @@
       "page": "card",
       "rule": "falta",
       "type": "quad",
-      "slot": "div::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "card",
-      "rule": "falta",
-      "type": "quad",
       "slot": "select-item",
       "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
       "kind": "não portado"
@@ -271,13 +250,6 @@
       "kind": "não portado"
     },
     {
-      "page": "card",
-      "rule": "caixa",
-      "type": "quad",
-      "slot": "card::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "collapsible",
       "rule": "falta",
       "type": "quad",
@@ -309,59 +281,10 @@
     },
     {
       "page": "drawer",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "drawer-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "drawer",
-      "rule": "falta",
-      "type": "text",
-      "slot": "Edit",
-      "reason": "a investigar: text só no site (ex.: drawer-responsive-menu · press-0, coss -31,77.77 25×10.5, aqui —; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "falta",
-      "type": "icon",
-      "slot": "pencil",
-      "reason": "a investigar: icon só no site (ex.: drawer-responsive-menu · press-0, coss -54,75.02 16×16, aqui —; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "drawer",
       "rule": "caixa",
       "type": "quad",
       "slot": "menu-popup",
       "reason": "a investigar: caixa (ex.: drawer-responsive-menu · click-0, coss -65,36.02 161.71×427.02, aqui -65,36 161.5×475; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "sobra",
-      "type": "text",
-      "slot": "Cal Sans 14",
-      "reason": "a investigar: text só aqui (ex.: drawer-responsive-menu · click-0, coss —, aqui -51,78 25×11; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "caixa",
-      "type": "quad",
-      "slot": "menu-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "empty",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "div::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "group",
-      "rule": "sobra",
-      "type": "quad",
-      "slot": "linha#3",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "group",
@@ -427,27 +350,6 @@
       "type": "quad",
       "slot": "menu-popup",
       "reason": "a investigar: caixa (ex.: menu-hero · click-0, coss -29.55,36 161.71×426.99, aqui -30,36 162×475; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "menu",
-      "rule": "texto",
-      "type": "text",
-      "slot": "⇧⌘P",
-      "reason": "a investigar: posição da tinta (ex.: menu-hero · click-0, coss 88.43,105.25 28.75×10.75, aqui 91.5,106.5 26×9.5; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "menu",
-      "rule": "texto",
-      "type": "text",
-      "slot": "⌘P",
-      "reason": "a investigar: posição da tinta (ex.: menu-hero · click-0, coss 97.25,77.25 20.25×10.75, aqui 100.5,78.5 17×9; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "menu",
-      "rule": "caixa",
-      "type": "quad",
-      "slot": "menu-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "popover",
@@ -543,13 +445,6 @@
       "kind": "gpui"
     },
     {
-      "page": "popover",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-close::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "toolbar",
       "rule": "tamanho",
       "type": "exemplo",
@@ -604,20 +499,6 @@
       "slot": "tooltip-trigger",
       "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
       "kind": "não portado"
-    },
-    {
-      "page": "toolbar",
-      "rule": "caixa",
-      "type": "quad",
-      "slot": "tooltip-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "toolbar",
-      "rule": "cor",
-      "type": "quad",
-      "slot": "tooltip-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "toolbar",
@@ -686,13 +567,6 @@
     {
       "page": "toolbar",
       "rule": "falta",
-      "type": "quad",
-      "slot": "tooltip-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "toolbar",
-      "rule": "falta",
       "type": "text",
       "slot": "Select a different font",
       "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
@@ -713,13 +587,6 @@
       "slot": "div",
       "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
       "kind": "não portado"
-    },
-    {
-      "page": "toolbar",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "div::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "toolbar",
@@ -769,20 +636,6 @@
       "kind": "não portado"
     },
     {
-      "page": "toolbar",
-      "rule": "borda",
-      "type": "quad",
-      "slot": "tooltip-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "div::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "chat",
       "rule": "animação",
       "type": "text",
@@ -807,13 +660,6 @@
       "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
     },
     {
-      "page": "chat",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "drawer-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "card",
       "rule": "execução",
       "what": "/nada focável/",
@@ -829,13 +675,6 @@
       "kind": "não portado"
     },
     {
-      "page": "card",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "card::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "collapsible",
       "rule": "texto",
       "type": "text",
@@ -882,20 +721,6 @@
       "slot": "3051-7924-9018",
       "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
       "kind": "não portado"
-    },
-    {
-      "page": "drawer",
-      "rule": "caixa",
-      "type": "quad",
-      "slot": "drawer-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "drawer",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "drawer-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "drawer",
@@ -921,13 +746,6 @@
       "reason": "a investigar: h fora em 12 de 12 amostras (16–176 ms; pior em 16 ms) (ex.: drawer-responsive-menu · click-0, coss 427.02…427.02, aqui 475; 4 caso(s) em 1 trecho(s))"
     },
     {
-      "page": "drawer",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "menu-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "group",
       "rule": "cor",
       "type": "quad",
@@ -940,13 +758,6 @@
       "type": "quad",
       "slot": "button",
       "reason": "a investigar: br fora em 12 de 12 amostras (16–176 ms; pior em 16 ms) (ex.: group-disabled · click-1, coss 31.88…31.88, aqui 35.39; 3 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "group",
-      "rule": "sobra",
-      "type": "quad",
-      "slot": "linha#2",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "menu",
@@ -962,13 +773,6 @@
       "type": "shadow",
       "slot": "menu-popup",
       "reason": "a investigar: h fora em 12 de 12 amostras (16–176 ms; pior em 16 ms) (ex.: menu-hero · click-0, coss 426.99…426.99, aqui 475; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "menu",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "menu-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "tabs",
@@ -1000,27 +804,6 @@
       "kind": "não portado"
     },
     {
-      "page": "toolbar",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "tooltip-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "chat",
-      "rule": "caixa",
-      "type": "quad",
-      "slot": "button::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "button::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "chat",
       "rule": "cor",
       "type": "icon",
@@ -1050,59 +833,10 @@
     },
     {
       "page": "chat",
-      "rule": "fonte",
-      "type": "text",
-      "slot": "MC",
-      "reason": "a investigar: tamanho da fonte (ex.: chat-hero · click-1, coss 10, aqui 9; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "texto",
-      "type": "text",
-      "slot": "MC",
-      "reason": "a investigar: largura da tinta (ex.: chat-hero · click-1, coss 16, aqui 14.5; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "fonte",
-      "type": "text",
-      "slot": "JL",
-      "reason": "a investigar: tamanho da fonte (ex.: chat-hero · click-1, coss 10, aqui 9; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "fonte",
-      "type": "text",
-      "slot": "AM",
-      "reason": "a investigar: tamanho da fonte (ex.: chat-hero · click-1, coss 10, aqui 9; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "texto",
-      "type": "text",
-      "slot": "AM",
-      "reason": "a investigar: largura da tinta (ex.: chat-hero · click-1, coss 16.25, aqui 14.5; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "Same here. Let’s ship it 🚀",
-      "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: chat-hero · click-1, coss 0.4, aqui 1.5; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "sobra",
       "type": "quad",
       "slot": "quad#2",
       "reason": "a investigar: quad só aqui (ex.: chat-hero · click-1, coss —, aqui 437,138 6×423; 6 caso(s) em 3 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "chat-message:anel",
-      "reason": "a investigar: quad só no site (ex.: chat-hero · focus-2, coss 15,259.39 418×94.7, aqui —; 2 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1124,13 +858,6 @@
       "type": "text",
       "slot": "Hey Sam, can you review the onboarding",
       "reason": "a investigar: h fora em 2 de 25 amostras (96–112 ms; pior em 112 ms) (ex.: chat-hero · click-6, coss 13.75…13.75, aqui 22; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "icon",
-      "slot": "x",
-      "reason": "a investigar: r fora em 4 de 25 amostras (112–160 ms; pior em 128 ms) (ex.: chat-hero · click-6, coss 160.73…185.76, aqui 150.74; 18 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1162,13 +889,6 @@
     },
     {
       "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "Can we move the launch to Thursday?",
-      "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: tile-Replies · rest, coss 1.15, aqui 2.25; 12 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "cor",
       "type": "text",
       "slot": "Can we move the launch to Thursday?",
@@ -1176,31 +896,10 @@
     },
     {
       "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "Draft is in the doc.",
-      "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: tile-Delivery states · rest, coss -0.35, aqui 0.75; 14 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "tamanho",
       "type": "exemplo",
       "slot": "exemplo",
       "reason": "a investigar: tamanho do exemplo (ex.: tile-Long messages · click-1, coss 392×346.04, aqui 392×498; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "@Jordan",
-      "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: tile-Long messages · click-1, coss -0.26, aqui 0.75; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "“skip for now” link. I’ll pair with",
-      "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: tile-Long messages · click-1, coss -0.13, aqui 1; 2 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1222,27 +921,6 @@
       "type": "text",
       "slot": "Show less",
       "reason": "a investigar: r fora em 1 de 16 amostras (48–48 ms; pior em 48 ms) (ex.: tile-Long messages · click-1, coss 146.44…176.28, aqui 193.49; 15 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "@Jordan",
-      "reason": "a investigar: y fora em 10 de 16 amostras (96–240 ms; pior em 96 ms) (ex.: tile-Long messages · click-1, coss 251.95…251.95, aqui 253; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "“skip for now” link. I’ll pair with",
-      "reason": "a investigar: y fora em 10 de 16 amostras (96–240 ms; pior em 96 ms) (ex.: tile-Long messages · click-1, coss 251.95…251.95, aqui 253; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "Works for me.",
-      "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: tile-Timeline-inner · rest, coss -0.35, aqui 0.75; 14 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1351,13 +1029,6 @@
     },
     {
       "page": "chat",
-      "rule": "centro",
-      "type": "text",
-      "slot": "Join the event chat",
-      "reason": "a investigar: centralização em y na caixa section (ex.: chat-states · click-1, coss -1.37, aqui -0.25; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "falta",
       "type": "quad",
       "slot": "empty-media",
@@ -1452,26 +1123,10 @@
       "page": "group",
       "rule": "animação",
       "type": "quad",
-      "slot": "popover-popup::before:linha",
-      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
-      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
-      "kind": "gpui"
-    },
-    {
-      "page": "group",
-      "rule": "animação",
-      "type": "quad",
       "slot": "popover-popup",
       "reason": "a investigar: br fora em 1 de 14 amostras (48–48 ms; pior em 48 ms) (ex.: group-popup · click-2, coss 19.98…23.79, aqui 26.89; 3 caso(s) em 1 trecho(s))"
     },
     {
-      "page": "group",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
       "page": "input-group",
       "rule": "animação",
       "type": "quad",
@@ -1508,15 +1163,6 @@
       "kind": "gpui"
     },
     {
-      "page": "popover",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-popup::before:linha",
-      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
-      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
-      "kind": "gpui"
-    },
-    {
       "page": "chat",
       "rule": "animação",
       "type": "quad",
@@ -1530,15 +1176,6 @@
       "rule": "animação",
       "type": "shadow",
       "slot": "popover-popup",
-      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
-      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (transition de scale). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
-      "kind": "gpui"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-popup::before:linha",
       "what": "/^(x|y|w|h) fora|^caixa|^raios/",
       "reason": "gpui: entrada do popover com data-starting-style:scale-98 (transition de scale). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
       "kind": "gpui"
@@ -1654,13 +1291,6 @@
       "type": "text",
       "slot": "🎉",
       "reason": "a investigar: r fora em 5 de 12 amostras (12–64 ms; pior em 12 ms) (ex.: tile-Reactions · click-2, coss 244.92…244.92, aqui 0; 6 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "chat",
