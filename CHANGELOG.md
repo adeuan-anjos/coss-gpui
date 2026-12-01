@@ -7,6 +7,12 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Button desabilitado sem fundo (ghost, link): sem o quad opaco da borda
+  transparente e com o ícone na alfa certa sobre o que estiver atrás (o
+  InputGroup desabilitado). ScrollArea: a barra só aparece na rolagem do
+  usuário (roda, ponteiro, teclado, arrasto), não quando o programa rola ou o
+  conteúdo troca, como no Base UI. ChatReplyPreview: o desbotado de trás é
+  uma caixa só com o degradê nos 4rem de cima.
 - Reflexo de 1 px (`before:shadow-[0_±1px_…]`) portado literalmente
   (`style::reflection`: caixa `inset-0` sem fundo, raio `r − 1`, sombra
   externa sem desfoque recortada pelo GPUI) em Button, Toggle, campos,
