@@ -1604,6 +1604,15 @@ impl RenderOnce for Menu {
         let viewport = window.viewport_size();
         let max_height = flip.available_height();
         let probe = flip.clone();
+        // O estado do popover do `gpui-base`, no mesmo lugar em que ele o
+        // guarda (o componente sem estado entra na pilha de ids pelo nome do
+        // tipo): o gatilho do Menu abre no `mousedown`, não no clique.
+        let default_open = self.default_open;
+        let popover = window.with_id(std::any::type_name::<BasePopover>(), |window| {
+            window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+                PopoverState::new(default_open, cx)
+            })
+        });
         BasePopover::new(self.id)
             .default_open(self.default_open)
             .flex()
@@ -1672,6 +1681,22 @@ impl RenderOnce for Menu {
                             level.update(cx, |level, _| level.highlight_last = true);
                             open_from_trigger(window, cx);
                         }
+                    })
+                    // O `Menu.Trigger` do Base UI abre ao apertar (`useClick`
+                    // com `event: 'mousedown'`), não ao soltar como o
+                    // `Popover`. Parar a propagação tira o clique do
+                    // `gpui-base`, que alternaria de novo ao soltar. Aberto, o
+                    // fundo modal cobre o gatilho: o aperto fora fecha.
+                    .when(!hover_open, |this| {
+                        this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                            cx.stop_propagation();
+                            popover.update(cx, |state, cx| {
+                                if state.is_open() == open {
+                                    state.toggle_open(window, cx);
+                                }
+                            });
+                            window.refresh();
+                        })
                     })
                     // `data-pressed` no botão enquanto o menu está aberto.
                     .child(crate::button::PressedScope {
