@@ -10,7 +10,8 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - Chat: o texto das mensagens (`leading-[1.55]`) com a linha de base onde
   o Chrome a põe (~1 px acima); as mensagens do hero focáveis
   (`tabIndex={-1}`) com o anel de foco; iniciais dos avatares do cabeçalho
-  do grupo em 10 px.
+  do grupo em 10 px. ChatReplyPreview: as opacidades de entrada e saída em
+  `ease-out`, como no site. Empty: o título na linha de base do Chrome.
 
 ## v0.7.0 — 2026-12-01
 
