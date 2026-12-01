@@ -277,7 +277,7 @@ Group::new("file-actions")
         id: "group-start-text",
         width: None,
         code: r#"Group::new("domain")
-    .text(GroupText::empty().child(Label::new("https://").id("label").html_for(domain.read(cx).focus_handle(cx))))
+    .text(GroupText::empty().label(Label::new("https://").id("label").html_for(domain.read(cx).focus_handle(cx))))
     .separator()
     .input(Input::new(&domain))"#,
         render: |_, window, cx| {
@@ -285,7 +285,7 @@ Group::new("file-actions")
             Group::new("group-start-text-group")
                 .accessibility_label("Domain input")
                 .text(
-                    GroupText::empty().child(
+                    GroupText::empty().label(
                         Label::new("https://")
                             .id("group-start-text-label")
                             .html_for(state.read(cx).focus_handle(cx)),
@@ -303,7 +303,7 @@ Group::new("file-actions")
         code: r#"Group::new("domain")
     .input(Input::new(&domain))
     .separator()
-    .text(GroupText::empty().child(Label::new(".com").id("label").html_for(domain.read(cx).focus_handle(cx))))"#,
+    .text(GroupText::empty().label(Label::new(".com").id("label").html_for(domain.read(cx).focus_handle(cx))))"#,
         render: |_, window, cx| {
             let state = input_with_value("group-end-text-state", "coss", window, cx);
             Group::new("group-end-text-group")
@@ -311,7 +311,7 @@ Group::new("file-actions")
                 .input(Input::new(&state).accessibility_label("Domain"))
                 .separator()
                 .text(
-                    GroupText::empty().child(
+                    GroupText::empty().label(
                         Label::new(".com")
                             .id("group-end-text-label")
                             .html_for(state.read(cx).focus_handle(cx)),
@@ -357,9 +357,9 @@ Group::new("file-actions")
         width: None,
         code: r#"Group::new("pagination")
     .group(Group::new("pages")
-        .button(Button::new("p1").variant(ButtonVariant::Outline).label("1"))
+        .button(Button::new("p1").min_w(32.).variant(ButtonVariant::Outline).label("1"))
         .separator()
-        .button(Button::new("p2").variant(ButtonVariant::Outline).label("2")) /* … */)
+        .button(Button::new("p2").min_w(32.).variant(ButtonVariant::Outline).label("2")) /* … */)
     .group(Group::new("navigation")
         .button(Button::new("prev").size(ButtonSize::Icon).variant(ButtonVariant::Outline).icon(IconName::ArrowLeft))
         .separator()
@@ -372,6 +372,7 @@ Group::new("file-actions")
                 }
                 pages = pages.button(
                     Button::new(("group-nested-page", ix as u32))
+                        .min_w(32.)
                         .variant(ButtonVariant::Outline)
                         .label(label),
                 );
@@ -570,8 +571,5 @@ Group::new("subscription")
         },
     }),
     Block::H2("Not ported"),
-    Block::Bullets(&[
-        "With Select: the Select component is not ported yet.",
-        "In dark mode, the separator next to a hovered or pressed button (or a trigger whose menu is open) does not strengthen its overlay from `input/32` to `input/64`.",
-    ]),
+    Block::Bullets(&["With Select: the Select component is not ported yet."]),
 ];

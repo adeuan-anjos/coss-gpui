@@ -16,6 +16,7 @@
 //! Menu cujo gatilho é um botão do grupo, use [`Group::custom`].
 
 use crate::button::Button;
+use crate::hover_group::SiblingHover;
 use crate::icon::{Icon, IconName};
 use crate::kit::base::StyledExt as _;
 use crate::kit::{
@@ -100,6 +101,7 @@ pub struct GroupText {
     icon: Option<IconName>,
     text: Option<SharedString>,
     children: Vec<AnyElement>,
+    label: Option<crate::label::Label>,
     segment: Segment,
 }
 
@@ -109,18 +111,30 @@ impl GroupText {
             icon: None,
             text: Some(text.into()),
             children: Vec::new(),
+            label: None,
             segment: Segment::ALONE,
         }
     }
 
-    /// GroupText sem texto próprio (por exemplo, com um [`crate::Label`]).
+    /// GroupText sem texto próprio (por exemplo, com [`GroupText::label`]).
     pub fn empty() -> Self {
         Self {
             icon: None,
             text: None,
             children: Vec::new(),
+            label: None,
             segment: Segment::ALONE,
         }
+    }
+
+    /// `render={<Label htmlFor=… />}`: o GroupText desenhado como o rótulo.
+    /// As classes dos dois se juntam (`tailwind-merge`): fica o
+    /// `font-medium` do Label, e a cor e o tamanho são os do GroupText
+    /// (`text-muted-foreground`, `sm:text-sm` com a linha de 20 px, no lugar
+    /// do `text-foreground sm:text-sm/4` do Label).
+    pub fn label(mut self, label: crate::label::Label) -> Self {
+        self.label = Some(label);
+        self
     }
 
     /// Ícone de 16 px antes do texto.
@@ -180,6 +194,9 @@ impl RenderOnce for GroupText {
                     )
                 })
                 .children(self.children)
+                .when_some(self.label, |this, label| {
+                    this.child(label.color(color).line_height(px(20.)))
+                })
                 .when_some(self.text, |this, text| this.child(text)),
         )
     }
@@ -196,24 +213,31 @@ enum FocusedSide {
 }
 
 /// GroupSeparator: a divisa de 1 px (`relative z-2 bg-input
-/// dark:before:bg-input/32`). Ao lado de um campo focado ela vira a borda dele:
-/// `bg-ring` e 1 px para dentro do campo (`translate-x-px` /
-/// `-translate-x-px`), no lugar da borda que o grupo tirou.
+/// before:absolute before:inset-0 dark:before:bg-input/32`): duas camadas, a
+/// linha e o `::before` por cima dela. Ao lado de um campo focado a linha vira
+/// a borda dele: `bg-ring` e 1 px para dentro do campo (`translate-x-px` /
+/// `-translate-x-px`), no lugar da borda que o grupo tirou. No escuro, o
+/// `::before` fica `input/64` ao lado de um botão com hover (o `groupVariants`:
+/// `separator:has(~button:hover)…:before:bg-input/64` e
+/// `button:hover~separator…:before:bg-input/64`).
 fn group_separator(
     theme: &Theme,
     orientation: Orientation,
     color: Option<Hsla>,
     focused: FocusedSide,
+    highlighted: bool,
 ) -> AnyElement {
     let color: Hsla = if focused != FocusedSide::None {
         theme.ring
     } else {
-        color.unwrap_or(if theme.is_dark {
-            crate::theme::over(with_alpha(theme.input, 0.32), theme.input)
-        } else {
-            theme.input
-        })
+        color.unwrap_or(theme.input)
     };
+    let before = theme.is_dark.then(|| {
+        div().absolute().inset_0().bg(with_alpha(
+            theme.input,
+            if highlighted { 0.64 } else { 0.32 },
+        ))
+    });
     // O separador fica no meio do caminho: `orientation` é a do grupo, e a
     // linha corre na direção perpendicular. O deslocamento só existe no eixo x
     // do original (grupos horizontais).
@@ -230,7 +254,11 @@ fn group_separator(
     };
     // `z-2`: por cima do anel do campo focado, que é pintado depois de todos
     // os itens (ver `field::frame_with_radius`); por isso também vai adiado.
-    let line = line.color(color).relative().left(px(shift));
+    let line = line
+        .color(color)
+        .relative()
+        .left(px(shift))
+        .children(before);
     if focused == FocusedSide::None {
         line.into_any_element()
     } else {
@@ -254,7 +282,13 @@ type FocusSource = Box<dyn Fn(&App) -> Option<crate::kit::FocusHandle>>;
 
 enum Item {
     Separator(Option<Hsla>),
-    Element(Box<dyn FnOnce(Segment) -> AnyElement>, Option<FocusSource>),
+    /// Item, o foco dele (campos) e se é um `<button>` habilitado (o hover
+    /// que muda o separador vizinho é o de `button:hover`).
+    Element(
+        Box<dyn FnOnce(Segment) -> AnyElement>,
+        Option<FocusSource>,
+        bool,
+    ),
     Nested(Box<Group>),
     /// Filho sem `data-slot` (um `<div>` em volta): não encosta nos vizinhos.
     Plain(AnyElement),
@@ -304,12 +338,24 @@ impl Group {
         self.orientation(Orientation::Vertical)
     }
 
-    pub fn button(self, button: Button) -> Self {
-        self.custom(move |segment| button.segment(segment))
+    pub fn button(mut self, button: Button) -> Self {
+        // `disabled:pointer-events-none`: o botão desabilitado não tem hover.
+        let hoverable = !button.is_disabled();
+        self.items.push(Item::Element(
+            Box::new(move |segment| button.segment(segment).into_any_element()),
+            None,
+            hoverable,
+        ));
+        self
     }
 
-    pub fn text(self, text: GroupText) -> Self {
-        self.custom(move |segment| text.segment(segment))
+    pub fn text(mut self, text: GroupText) -> Self {
+        self.items.push(Item::Element(
+            Box::new(move |segment| text.segment(segment).into_any_element()),
+            None,
+            false,
+        ));
+        self
     }
 
     pub fn input(mut self, input: crate::input::Input) -> Self {
@@ -320,6 +366,7 @@ impl Group {
                 use crate::kit::Focusable as _;
                 Some(state.read(cx).focus_handle(cx))
             })),
+            false,
         ));
         self
     }
@@ -338,15 +385,19 @@ impl Group {
                     .as_ref()
                     .and_then(|group| group.focus_handle(cx))
             })),
+            false,
         ));
         self
     }
 
-    /// Item montado pela aplicação a partir da sua posição no grupo.
+    /// Item montado pela aplicação a partir da sua posição no grupo (conta
+    /// como botão para o hover do separador vizinho: os gatilhos de Menu,
+    /// Popover e Tooltip).
     pub fn custom<E: IntoElement>(mut self, build: impl FnOnce(Segment) -> E + 'static) -> Self {
         self.items.push(Item::Element(
             Box::new(move |segment| build(segment).into_any_element()),
             None,
+            true,
         ));
         self
     }
@@ -386,7 +437,7 @@ impl RenderOnce for Group {
             .items
             .iter()
             .map(|item| match item {
-                Item::Element(_, Some(source)) => {
+                Item::Element(_, Some(source), _) => {
                     source(cx).is_some_and(|focus| focus.contains_focused(window, cx))
                 }
                 _ => false,
@@ -404,6 +455,44 @@ impl RenderOnce for Group {
             .iter()
             .map(|item| !matches!(item, Item::Nested(_) | Item::Plain(_)))
             .collect();
+        // Botões que acendem o separador vizinho no hover, e o item sob o
+        // ponteiro no último movimento.
+        let hoverable: Vec<bool> = self
+            .items
+            .iter()
+            .map(|item| matches!(item, Item::Element(_, _, true)))
+            .collect();
+        let separators: Vec<bool> = self
+            .items
+            .iter()
+            .map(|item| matches!(item, Item::Separator(_)))
+            .collect();
+        // Só o escuro muda o separador no hover (`dark:*:[…]:before:bg-input/64`).
+        let track_hover = theme.is_dark && separators.iter().any(|&s| s);
+        let hover = track_hover.then(|| SiblingHover::new((self.id.clone(), "hover"), window, cx));
+        // O separador mais perto antes e depois do botão com hover
+        // (`:not(:has(~[data-slot=separator]~[data-slot]:hover))` e
+        // `:not(…button:hover~[data-slot=separator]~[data-slot=separator])`)
+        // e do item com `data-pressed` (o gatilho de um Menu aberto).
+        let pressed = hover
+            .as_ref()
+            .map(|hover| hover.pressed(count))
+            .unwrap_or_default();
+        let lit: Vec<bool> = {
+            let hovered = hover.as_ref().and_then(SiblingHover::hovered);
+            let mut lit = vec![false; count];
+            let sources = (0..count)
+                .filter(|&ix| hovered == Some(ix) || pressed.get(ix).copied().unwrap_or(false));
+            for h in sources {
+                if let Some(before) = (0..h).rev().find(|&ix| separators[ix]) {
+                    lit[before] = true;
+                }
+                if let Some(after) = (h + 1..count).find(|&ix| separators[ix]) {
+                    lit[after] = true;
+                }
+            }
+            lit
+        };
         let mut children = Vec::with_capacity(count);
         for (ix, item) in self.items.into_iter().enumerate() {
             match item {
@@ -415,20 +504,28 @@ impl RenderOnce for Group {
                     } else {
                         FocusedSide::None
                     };
-                    children.push(group_separator(&theme, orientation, color, side))
+                    children.push(group_separator(&theme, orientation, color, side, lit[ix]))
                 }
                 Item::Nested(group) => children.push((*group).into_any_element()),
                 Item::Plain(element) => children.push(element),
-                Item::Element(build, _) => children.push(build(Segment {
-                    orientation,
-                    has_previous: ix > 0 && joins[ix - 1],
-                    has_next: ix + 1 < count && joins[ix + 1],
-                })),
+                Item::Element(build, _, _) => {
+                    let element = build(Segment {
+                        orientation,
+                        has_previous: ix > 0 && joins[ix - 1],
+                        has_next: ix + 1 < count && joins[ix + 1],
+                    });
+                    children.push(match &hover {
+                        Some(hover) => hover.probe(ix, element),
+                        None => element,
+                    });
+                }
             }
         }
-        div()
-            .id(self.id)
-            .role(Role::Group)
+        let root = match hover {
+            Some(hover) => hover.attach(div(), self.id, hoverable),
+            None => div().id(self.id),
+        };
+        root.role(Role::Group)
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)
             })
