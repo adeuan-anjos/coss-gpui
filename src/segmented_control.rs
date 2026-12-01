@@ -32,10 +32,9 @@ use std::time::{Duration, Instant};
 use crate::composite::{self, Items};
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, base::StyledExt as _, div,
-    point, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, base::StyledExt as _, div, prelude::FluentBuilder as _, px,
 };
 use crate::separator::Orientation;
 use crate::style::{TRANSITION, Transition, ease, shadow_sm};
@@ -45,6 +44,8 @@ use crate::theme::{ActiveTheme, lerp_color, radius, with_alpha};
 pub(crate) const SLIDE: Duration = Duration::from_millis(200);
 /// `disabled:opacity-64`.
 pub(crate) const DISABLED_OPACITY: f32 = 0.64;
+/// `outline-2` do item focado pelo teclado.
+const OUTLINE_WIDTH: f32 = 2.;
 /// `gap-1.5` de `segmentedControlItemLayoutClassName`.
 pub(crate) const ITEM_GAP: f32 = 6.;
 /// `[&_svg:not([class*='opacity-'])]:opacity-80`.
@@ -533,14 +534,31 @@ impl RenderOnce for SegmentedControl {
                 .when(is_active && !measured, |this| {
                     indicator_surface(this, &theme, radius::MD)
                 })
+                // O contorno: 2 px por fora da borda, afastado pelo
+                // `outline-offset` (0 no `<button>`; 1 px no `<a>` da
+                // navegação, pela folha do navegador `a:focus-visible`). Uma
+                // borda numa caixa crescida, com o miolo e o afastamento
+                // transparentes; o raio cresce junto, como o do contorno.
                 .when(ring > 0., |this| {
-                    this.shadow(vec![BoxShadow {
-                        color: with_alpha(theme.ring, ring),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(0.),
-                        spread_radius: px(2.),
-                        inset: false,
-                    }])
+                    let offset = match behavior {
+                        SegmentedBehavior::Navigation => 1.,
+                        _ => 0.,
+                    };
+                    let reach = OUTLINE_WIDTH + offset;
+                    // As distâncias do `absolute` contam da caixa de
+                    // preenchimento: mais a borda de 1 px do item.
+                    let inset = px(-reach - 1.);
+                    this.child(
+                        div()
+                            .absolute()
+                            .top(inset)
+                            .left(inset)
+                            .right(inset)
+                            .bottom(inset)
+                            .rounded(px(radius::MD + reach))
+                            .border(px(OUTLINE_WIDTH))
+                            .border_color(with_alpha(theme.ring, ring)),
+                    )
                 })
                 .when(disabled, |this| this.opacity(DISABLED_OPACITY))
                 .when(!disabled, |this| this.cursor_pointer())
