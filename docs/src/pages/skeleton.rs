@@ -1,6 +1,6 @@
 //! Página Skeleton — mesmo roteiro de coss.com/ui/docs/components/skeleton.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coss_gpui::kit::{
     AnyElement, App, FontWeight, IntoElement, ParentElement as _, Styled as _, Window, div, px,
@@ -67,7 +67,8 @@ fn user_card(
     cx: &mut App,
 ) -> AnyElement {
     let (delay, fallback, followers, image, name, role) = user;
-    // O `setTimeout` do original: conta a partir da primeira vez na tela.
+    // O `setTimeout` do original: conta a partir da primeira vez na tela, no
+    // relógio das animações (`clock::instant`: o portão sem janela o avança).
     let start = *window
         .use_keyed_state(
             coss_gpui::kit::ElementId::Name(format!("skeleton-hero-start-{fallback}").into()),
@@ -81,11 +82,12 @@ fn user_card(
                         cx.update(|window, _| window.refresh()).ok();
                     })
                     .detach();
-                Instant::now()
+                coss_gpui::clock::instant()
             },
         )
         .read(cx);
-    let loaded = start.elapsed() >= Duration::from_millis(delay);
+    let loaded = coss_gpui::clock::instant().saturating_duration_since(start)
+        >= Duration::from_millis(delay);
     let row = div().flex().items_center().gap(px(16.));
     if !loaded {
         return row.children(user_card_skeleton()).into_any_element();

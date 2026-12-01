@@ -1050,13 +1050,6 @@
     },
     {
       "page": "chat",
-      "rule": "texto",
-      "type": "text",
-      "slot": "The empty state is my",
-      "reason": "a investigar: posição da tinta (ex.: chat-hero · click-1, coss 208.09,369.14 143.75×13.75, aqui 201.5,370 150.5×14; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "fonte",
       "type": "text",
       "slot": "MC",
@@ -1096,13 +1089,6 @@
       "type": "text",
       "slot": "Same here. Let’s ship it 🚀",
       "reason": "a investigar: centralização em y na caixa chat-message-bubble (ex.: chat-hero · click-1, coss 0.4, aqui 1.5; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": ".",
-      "reason": "a investigar: text só no site (ex.: chat-hero · click-1, coss 201.64,377.89 2.25×1.75, aqui —; 2 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",

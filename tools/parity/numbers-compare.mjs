@@ -169,14 +169,14 @@ export function siteItems(n, page) {
       });
     }
   }
-  // Nós de texto vizinhos do mesmo elemento na mesma linha (`Item {i + 1}`
-  // no React vira "Item " e "1"): uma linha só, como os glifos do nosso lado
-  // (`textLines`).
+  // Nós de texto vizinhos na mesma linha, colados e com o mesmo estilo
+  // (`Item {i + 1}` no React vira "Item " e "1"; "15k" e o `<span>` filho
+  // " followers" do Skeleton): uma linha só, como os glifos do nosso lado
+  // (`textLines`, que junta pela folga, sem saber de elementos).
   const texts = [];
   for (const t of n.texts) {
     const prev = texts.at(-1);
-    const base = (p) => p.split('#')[0];
-    if (prev && !prev.field && !t.field && base(prev.path) === base(t.path) && prev.baseline === t.baseline
+    if (prev && !prev.field && !t.field && prev.baseline === t.baseline
       && prev.font.size === t.font.size && prev.font.weight === t.font.weight && prev.font.family === t.font.family
       && JSON.stringify(prev.color) === JSON.stringify(t.color) && (prev.opacity ?? 1) === (t.opacity ?? 1)
       && Math.abs(rectOf(t.line).x - (rectOf(prev.line).x + rectOf(prev.line).w)) <= 1) {
@@ -202,11 +202,13 @@ export function siteItems(n, page) {
   }
   stackFills(items, n.size, page);
   visibleInk(items, page, 'site');
+  // As imagens também: três fotos com o mesmo caminho tinham o mesmo id e a
+  // linha do tempo lia sempre a primeira.
+  for (const i of n.images) items.push({ type: 'image', id: i.path, slot: 'img', rect: rectOf(i.rect), radius: i.radius });
   // O caminho por slots se repete entre irmãos (`/group/button` em cada botão):
   // a ordem de ocorrência o torna único (a mesma em todas as amostras).
   const seen = new Map();
   for (const i of items) { const n = seen.get(i.id) ?? 0; seen.set(i.id, n + 1); if (n) i.id = `${i.id}~${n}`; }
-  for (const i of n.images) items.push({ type: 'image', id: i.path, slot: 'img', rect: rectOf(i.rect), radius: i.radius });
   return items;
 }
 

@@ -1,24 +1,40 @@
 {
-  "_comment": "Pista restrita de pixels (inkdiff.mjs --stored, os dois temas somados): achados aceitos por página, com o motivo. O portão completo reprova se passar disso; baixe o número quando corrigir. Contagens de 01/12/2026, depois da limpeza da base numérica.",
+  "_comment": "Pista restrita de pixels (inkdiff.mjs --stored, os dois temas somados): achados aceitos por página, com o motivo. O portão completo reprova se passar disso; baixe o número quando corrigir. Contagens de 01/12/2026 (agente ferramentas), já com os estados abertos (menus, popovers, tooltips, gavetas), os halos fora do exemplo e as zonas de backdrop-filter.",
   "avatar": {
     "count": 110,
     "reason": "gpui: o grupo de avatares usa mask-image no coss (círculo com folga) e o GPUI não tem máscara; as fotos são decodificadas e reamostradas por motores diferentes (Chrome × GPUI)"
   },
   "scroll-area": {
     "count": 105,
-    "reason": "a investigar: o exemplo Both Scrollbars difere no bloco inteiro (texto rolado nos dois eixos); os números só zeram com a sonda que recorta pelo overflow (reextraída nesta sessão)"
+    "reason": "gpui: no Both Scrollbars o parágrafo tem 368 px (min-w-100 p-4) e a quebra de linha muda na 6ª linha: no Chrome 'of' não cabe e desce, no GPUI cabe (os avanços dos glifos da Cal Sans somam diferente entre o Skia e o DirectWrite; a largura de cada linha bate na tolerância de 1,5% dos números, o acúmulo vira a quebra). O resto do bloco desce uma palavra: as manchas 'diferente' são as palavras deslocadas"
   },
   "skeleton": {
-    "count": 124,
-    "reason": "a investigar: os quadros do brilho do Skeleton (animate-skeleton, degradê) diferem do site nos 8 instantes; o repouso bate"
+    "count": 36,
+    "reason": "gpui: só as fotos dos três cartões (x 98–133) diferem: decodificadas e reamostradas por motores diferentes (o mesmo do avatar). O repouso agora espera o cartão nos dois lados (settle 4500 do skeleton-hero; o cartão da documentação conta no relógio das animações)"
   },
   "card": {
-    "count": 30,
-    "reason": "não portado: o exemplo do topo usa Select (e Field com ele)"
+    "count": 60,
+    "reason": "não portado: o exemplo do topo usa Select (e Field com ele); o estado aberto click-1 é a lista do Select"
   },
   "toolbar": {
-    "count": 12,
-    "reason": "não portado: a barra do exemplo usa Select"
+    "count": 63,
+    "reason": "não portado: a barra do exemplo usa Select e Toggle Group nesta composição; os estados abertos (o Select e os tooltips dos botões que faltam) entram agora"
+  },
+  "chat": {
+    "count": 97,
+    "reason": "a investigar (dono: chat e ferramentas): estados abertos novos na pista. chat-hero click-3/click-15 abrem o toast (fixo na janela): no site o exemplo está centrado em y=450 e o toast cai na margem capturada; na documentação o `reset` põe o bloco no topo e o toast fica fora (mesma causa do item (a) do agente popups: igualar a posição do exemplo); tile-Long messages click-1 e tile-Delivery hover-3"
+  },
+  "drawer": {
+    "count": 65,
+    "reason": "a investigar (dono: popups): gavetas abertas (presas à janela) na pista agora; drawer-snap (20) é snapPoints não portado; o resto (keyboard 8, scrollable 4, responsive-menu 2, inset 1) vem da posição diferente do exemplo nos dois lados (item (a) do agente popups)"
+  },
+  "menu": {
+    "count": 1,
+    "reason": "a investigar (dono: popups): no claro, uma mancha num glifo do menu aberto (x 191–205, y 172–185: o atalho ⇧⌘ que o agente popups já está corrigindo)"
+  },
+  "popover": {
+    "count": 2,
+    "reason": "a investigar (dono: popups): popover aberto, uma mancha na primeira letra do popup na beira da margem de 96 px (x 23–28, y 214–223), nos dois temas"
   },
   "spinner": {
     "count": 1,
@@ -30,6 +46,6 @@
   },
   "composer": {
     "count": 1,
-    "reason": "a investigar: 1 mancha no escuro"
+    "reason": "gpui: o emoji do placeholder sai sem o alfa da cor do texto (muted/72): Window::paint_emoji (gpui-pre window.rs:5515) não recebe cor, só a opacidade do elemento; o PolychromeSprite só tem `opacity` de elemento"
   }
 }
