@@ -2976,8 +2976,15 @@ impl Runner {
                 frames.push((label, frame, Some(*t)));
             }
         }
-        let region =
-            bounds_of(id).ok_or_else(|| format!("scene: o exemplo `{id}` não foi desenhado"))?;
+        // `janela`: a tela inteira (as telas de um app, sem exemplo medido).
+        let region = if id == "janela" {
+            let size = cx
+                .update(|window, _| window.viewport_size())
+                .map_err(|_| "scene: sem janela")?;
+            Bounds::new(gpui::point(px(0.), px(0.)), size)
+        } else {
+            bounds_of(id).ok_or_else(|| format!("scene: o exemplo `{id}` não foi desenhado"))?
+        };
         let fonts = cx
             .update(|_, cx| {
                 let mut fonts = std::collections::HashMap::new();
