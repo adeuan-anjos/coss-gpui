@@ -7,6 +7,14 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Ferramentas: `probe::layout_box` (`painted::layout_box`) marca na cena a
+  borda transparente e o contêiner de layout sem fundo (o Item declara a
+  borda de 1 px); a lei do design mede o recuo contra eles. Comparação
+  numérica: o exemplo fica na mesma altura da janela que no site e o resto da
+  página não pinta; a sonda mede o `::before` pela largura calculada, a caixa
+  depois do gesto e as animações que nascem depois (atraso de hover), com as
+  amostras lidas numa avaliação só; cor de grupo de opacidade, degradê com
+  parada sólida e caixas giradas.
 - Button desabilitado sem fundo (ghost, link): sem o quad opaco da borda
   transparente e com o ícone na alfa certa sobre o que estiver atrás (o
   InputGroup desabilitado). ScrollArea: a barra só aparece na rolagem do
