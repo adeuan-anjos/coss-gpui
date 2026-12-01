@@ -76,7 +76,7 @@ pub const BLOCKS: &[Block] = &[
         .child(PopoverDescription::new("Description")))"#,
     ),
     Block::Text(
-        "The popover opens on click, takes focus, and closes with Escape, a click outside, or `popover.close(window, cx)` (PopoverClose). Focus returns to where it was. Open state, dismissal and focus handling come from `Popover` in `gpui-base`.",
+        "The popover opens on click, moves focus to the first focusable element inside it (the popup itself when there is none), and closes with Escape, a click outside, or `popover.close(window, cx)` (PopoverClose). Focus returns to where it was. Open state, dismissal and focus handling come from `Popover` in `gpui-base`.",
     ),
     Block::H2("API Reference"),
     Block::H3("Popover"),

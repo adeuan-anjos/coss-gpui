@@ -12,12 +12,13 @@
 //!     .content(|popover, _, _| div().child(PopoverTitle::new("Send us feedback")));
 //! ```
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use crate::kit::base::actions::{Cancel, Confirm};
 use crate::kit::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Entity, FontWeight,
+    Animation, AnimationExt as _, AnyElement, App, ElementId, Entity, Focusable as _, FontWeight,
     InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString,
     StatefulInteractiveElement as _, Styled, Window,
     base::{Popover as BasePopover, PopoverState, Popup, TestSupportExt as _},
@@ -386,6 +387,17 @@ impl RenderOnce for Popover {
         let content = self.content;
         let trigger = self.trigger;
         let probe = flip.clone();
+        // `initialFocus` padrão do `Popover.Popup` do Base UI
+        // (`createDefaultInitialFocus`: `true` fora do toque): ao abrir, o
+        // foco vai ao primeiro elemento focável do popup (o campo do
+        // exemplo), não ao popup.
+        let initial_focus = window
+            .use_keyed_state((self.id.clone(), "initial-focus"), cx, |_, _| {
+                Rc::new(Cell::new(false))
+            })
+            .read(cx)
+            .clone();
+        let opening = initial_focus.clone();
         BasePopover::new(self.id)
             .default_open(self.default_open)
             .flex()
@@ -395,6 +407,7 @@ impl RenderOnce for Popover {
             .margin(px(crate::popup::COLLISION_PADDING))
             .on_position(observer)
             .on_open_change(move |open, window, cx| {
+                opening.set(*open);
                 if !*open {
                     flip.reset();
                 }
@@ -411,7 +424,21 @@ impl RenderOnce for Popover {
                 }
                 .into_any_element()
             })
-            .content(move |_, window, cx| {
+            .content(move |state, window, cx| {
+                if initial_focus.replace(false) {
+                    // Depois do quadro, quando a ordem do Tab já tem o popup:
+                    // o próximo depois do popup é o primeiro focável dele;
+                    // sem nenhum, o foco fica no popup (o `gpui-base` já o
+                    // pôs ali).
+                    let focus = state.focus_handle(cx);
+                    window.defer(cx, move |window, cx| {
+                        window.focus(&focus, cx);
+                        window.focus_next(cx);
+                        if !focus.contains_focused(window, cx) {
+                            window.focus(&focus, cx);
+                        }
+                    });
+                }
                 let control = PopoverControl::base(cx.entity());
                 let inner = content
                     .as_ref()
