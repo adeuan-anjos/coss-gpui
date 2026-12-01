@@ -34,6 +34,9 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
 
 ## Lançar
 
+0. **Dá para lançar agora?** `tools/dev.ps1 mode`. Com jogo aberto (CPU
+   limitada) a comparação de pixels não roda e o lançamento não sai: prepare a
+   versão e o commit (o `full` ainda valida o resto), pare e avise o usuário.
 1. **Fork do GPUI primeiro**, se a mudança tocar o GPUI: siga a skill
    `gpui-anjos` até o fim (commits, `git push`, `[patch]` de volta para
    `git = ...` e `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base`).
@@ -45,8 +48,8 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
 3. **Exemplos de instalação** com a tag nova: `README.md` ("Uso") e as páginas
    `docs/src/pages/introduction.rs` e `docs/src/pages/button.rs`
    (`rg 'tag = "v' README.md docs/src` mostra todos).
-4. **Validar**: `tools/dev.ps1 full` (com jogo aberto os pixels ficam
-   pendentes e o lançamento não sai: prepare o commit, pare e avise o usuário) (depois da troca de versão: o carimbo vale
+4. **Validar**: `tools/dev.ps1 full`. O carimbo vale para o conteúdo dos
+   arquivos, não para o commit: rodar antes ou depois do commit dá no mesmo (depois da troca de versão: o carimbo vale
    para o código exato da tag). Mudança visual ou de comportamento conferida pela
    skill `coss-parity`.
 5. **Commits** por assunto na `main` (mensagens em português, com a linha de

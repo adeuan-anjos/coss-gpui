@@ -14,7 +14,7 @@ o que fazer):
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo com pixels do chat contra o site) |
 | Entregar a documentação | `tools/dev.ps1 deliver` |
-| Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
+| Lançar uma versão | `tools/dev.ps1 mode` (com jogo aberto não dá), depois `tools/dev.ps1 release` (skill `coss-release`) |
 
 As janelas de teste abrem fora da tela e camufladas: rode mesmo com o usuário
 no PC. Com jogo aberto a CPU fica limitada e o `full` deixa os pixels do chat

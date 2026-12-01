@@ -19,6 +19,8 @@
 #   shot     captura uma página da documentação     sheet   folha de várias âncoras
 #   run      roteiro de entrada simulada com capturas (janela camuflada)
 #   measure  medidas numa captura                    bench   bancada da conversa
+#   mode     modo de CPU agora (com jogo aberto: CPU limitada, pixels pendentes,
+#            sem lançamento)
 #
 # Tudo roda sem tocar no desktop: janelas de teste ficam fora da tela.
 $ErrorActionPreference = 'Stop'
@@ -111,6 +113,12 @@ try {
             Write-Output "  git tag -a $tag -m `"coss-gpui $tag`""
             Write-Output "  git push origin main $tag"
         }
+        'mode' {
+            if (-not $global:ZapzapCpuMode) { Write-Output 'modo: sem regra de CPU (scripts do Zapzap não estão ao lado)'; exit 0 }
+            $limited = $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted'
+            Write-Output ("modo: {0}{1}" -f $global:ZapzapCpuMode, $(if ($limited) { " ($global:ZapzapGameReason): CPU limitada; o full deixa os pixels pendentes e o release não sai" } else { ': CPU livre' }))
+            exit 0
+        }
         'gate' { Gate @rest; exit $LASTEXITCODE }
         'pixels' {
             if ($rest.Count -eq 0) { Write-Output 'Uso: tools/dev.ps1 pixels PÁGINA [--theme dark|light] [--region ID] [--state REGEX] [--rest-only] [--jobs N]'; exit 2 }
@@ -122,7 +130,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         default {
-            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, gate, pixels, shot, sheet, run, measure, bench."
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, mode, gate, pixels, shot, sheet, run, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
             exit 2
         }
