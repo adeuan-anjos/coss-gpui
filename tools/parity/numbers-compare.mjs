@@ -300,9 +300,13 @@ function textLines(glyphs) {
     // O emoji colorido sai noutra fonte (Segoe UI Emoji) e sem cor: entra na
     // linha do texto vizinho, como no site (uma linha só, `measureText`). Um
     // glifo alto (a aspa “) não parte a linha: basta sobrepor a faixa dela.
-    const emoji = /Emoji/.test(String(g.font));
+    // Também o emoji colorido de uma fonte de reserva que o sistema de texto
+    // não devolve pelo id (fonte "?", sem cor: sprite policromático), e o
+    // glifo de reserva monocromático (fonte "?") junta com a mesma cor.
+    const emoji = /Emoji/.test(String(g.font)) || g.poly;
+    const sameFont = (l) => l.font === g.font || g.font === '?' || l.font === '?';
     const line = lines.find((l) => l.size === g.size
-      && (emoji || (l.font === g.font && colorDiff(l.c, g.c) < 1 && Math.abs((l.c[3] ?? 1) - (g.c[3] ?? 1)) < 0.01))
+      && (emoji || (!l.poly && sameFont(l) && colorDiff(l.c, g.c) < 1 && Math.abs((l.c[3] ?? 1) - (g.c[3] ?? 1)) < 0.01))
       && (Math.abs(l.cy - cy) < g.size * 0.45 || (g.v.y < l.rect.y + l.rect.h && g.v.y + g.v.h > l.rect.y && Math.abs(l.cy - cy) < g.size * 0.8))
       && g.v.x - (l.rect.x + l.rect.w) < g.size * 0.6);
     if (line) {
@@ -310,8 +314,10 @@ function textLines(glyphs) {
       line.rect.x = Math.min(line.rect.x, g.v.x); line.rect.y = Math.min(line.rect.y, g.v.y);
       line.rect.w = x1 - line.rect.x; line.rect.h = y1 - line.rect.y;
       line.count++;
+      // A linha fica com a fonte e a cor do texto, não as do emoji.
+      if ((line.poly || line.font === '?') && !g.poly && g.font !== '?') { line.font = g.font; line.c = g.c; line.poly = false; }
     } else {
-      lines.push({ size: g.size, font: g.font, c: g.c, cy, rect: { ...g.v }, count: 1 });
+      lines.push({ size: g.size, font: g.font, c: g.c, cy, rect: { ...g.v }, count: 1, poly: !!g.poly });
     }
   }
   return lines;
@@ -356,6 +362,17 @@ function plainBorders(prims) {
     const x0 = Math.min(a.x, v.x), y0 = Math.min(a.y, v.y);
     q.v = [x0, y0, Math.max(a.x + a.w, v.x + v.w) - x0, Math.max(a.y + a.h, v.y + v.h) - y0];
     q.o = Math.min(q.o, p.o);
+  }
+  // Lado inteiro fora da máscara (o anel do viewport recortado pela rolagem
+  // do Chat): a faixa dele nem entra na cena, e a largura dele não se sabe.
+  // Num eixo recortado dos dois lados, vale a largura do outro eixo (o
+  // anel tem a mesma em volta); o site mede o anel sem o recorte.
+  for (const q of strips.values()) {
+    const b = rectOf(q.b), v = rectOf(q.v);
+    const cutX = v.x > b.x + 0.01 && v.x + v.w < b.x + b.w - 0.01;
+    const cutY = v.y > b.y + 0.01 && v.y + v.h < b.y + b.h - 0.01;
+    if (cutX && !q.bw[1] && !q.bw[3] && q.bw[0] && q.bw[0] === q.bw[2]) q.bw[1] = q.bw[3] = q.bw[0];
+    if (cutY && !q.bw[0] && !q.bw[2] && q.bw[1] && q.bw[1] === q.bw[3]) q.bw[0] = q.bw[2] = q.bw[1];
   }
   return out;
 }
@@ -493,9 +510,10 @@ export function ourItems(scene, page) {
       continue;
     } else if (p.k === 's' && (() => {
       // A sombra do cartão da documentação em volta do exemplo (cobre o
-      // exemplo inteiro e passa dele), como o fundo da página acima.
+      // exemplo inteiro e passa dele), como o fundo da página acima: só a
+      // que fica atrás do exemplo (a sombra da gaveta, por cima dele, conta).
       const b = rectOf(p.e);
-      return b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16);
+      return p.o <= own && b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16);
     })()) {
       continue;
     } else if (p.k === 's') {
@@ -525,7 +543,7 @@ export function ourItems(scene, page) {
       // tinta inteira de uma linha que entra na margem, então aqui também.
       const v = rectOf(p.v), M = 96, e = 0.01;
       const atMargin = Math.abs(v.x + M) < e || Math.abs(v.y + M) < e || Math.abs(v.x + v.w - rw - M) < e || Math.abs(v.y + v.h - rh - M) < e;
-      glyphs.push({ v: atMargin ? rectOf(p.b) : v, size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1] });
+      glyphs.push({ v: atMargin ? rectOf(p.b) : v, size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1], poly: !p.c });
     } else if (p.k === 'i' && (p.c?.[3] ?? 1) < 0.004) {
       // Ícone de alfa 0 (a barra de ações escondida, `opacity-0`): invisível, como no site.
       continue;

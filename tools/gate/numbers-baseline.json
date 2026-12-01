@@ -2,13 +2,6 @@
   "_comment": "Diferenças conhecidas da comparação numérica (tools/parity/numbers.mjs) com o site do coss, cada uma com o motivo. Campos que casam: page, region, state, rule, type, slot, what ('*' ou /regex/; ausente casa tudo). Tire a entrada quando a diferença sumir (o compare avisa).",
   "known": [
     {
-      "page": "composer",
-      "rule": "sobra",
-      "type": "text",
-      "slot": "? 14",
-      "reason": "a investigar: text só aqui (ex.: composer-emoji · rest, coss —, aqui 101.5,16 11×14; 10 caso(s) em 1 trecho(s))"
-    },
-    {
       "page": "card",
       "rule": "tamanho",
       "type": "exemplo",
@@ -289,14 +282,16 @@
       "rule": "falta",
       "type": "quad",
       "slot": "collapsible-trigger:contorno",
-      "reason": "a investigar: quad só no site (ex.: collapsible-hero · focus-0, coss -1,1.5 157.22×22, aqui —; 2 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o contorno de foco padrão do navegador no gatilho (outline: auto em :focus-visible), listado em Not ported da página Collapsible; o gatilho não tem estilo de foco próprio no coss.",
+      "kind": "não portado"
     },
     {
       "page": "drawer",
       "rule": "sobra",
       "type": "quad",
       "slot": "quad#5",
-      "reason": "a investigar: quad só aqui (ex.: drawer-inset · click-1, coss —, aqui -543.5,-305 448×868; 12 caso(s) em 2 trecho(s))"
+      "reason": "não portado: snapPoints do Drawer (drawer-snap) não portados (seção Not ported da página Drawer); a gaveta fica noutro lugar e as peças dela sobram (prova do agente popups, 01/12/2026).",
+      "kind": "não portado"
     },
     {
       "page": "drawer",
@@ -409,21 +404,22 @@
       "rule": "animação",
       "type": "text",
       "slot": "We'll use this to send you notifications",
-      "reason": "a investigar: x fora em 4 de 12 amostras (16–48 ms; pior em 16 ms) (ex.: ig-inner-label · click-1, coss 130.23…130.56, aqui 128; 2 caso(s) em 1 trecho(s))"
+      "reason": "gpui: (texto dentro do popover do ig-inner-label) entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "input-group",
       "rule": "cor",
       "type": "icon",
       "slot": "arrow-right",
-      "reason": "a investigar: cor do ícone (ex.: ig-disabled · rest, coss rgb(96,96,96), aqui rgb(93,93,93); 4 caso(s) em 1 trecho(s))"
+      "reason": "erro de porte (dono: Button, src/button.rs): no Button desabilitado, `paint` (perto da linha 860) compõe a borda transparente do ghost (`border-transparent`) sobre a superfície e a devolve com alfa 0,64: vira um quad 24×24 com borda que o site não tem; a cor do ícone (96 × 93) vem da mesma composição. Fora do escopo do agente ferramentas."
     },
     {
       "page": "input-group",
       "rule": "sobra",
       "type": "quad",
       "slot": "quad#1",
-      "reason": "a investigar: quad só aqui (ex.: ig-disabled · rest, coss —, aqui 228,4 24×24; 8 caso(s) em 1 trecho(s))"
+      "reason": "erro de porte (dono: Button, src/button.rs): no Button desabilitado, `paint` (perto da linha 860) compõe a borda transparente do ghost (`border-transparent`) sobre a superfície e a devolve com alfa 0,64: vira um quad 24×24 com borda que o site não tem; a cor do ícone (96 × 93) vem da mesma composição. Fora do escopo do agente ferramentas."
     },
     {
       "page": "menu",
@@ -458,21 +454,24 @@
       "rule": "animação",
       "type": "text",
       "slot": "Send us feedback",
-      "reason": "a investigar: x fora em 3 de 13 amostras (16–48 ms; pior em 16 ms) (ex.: popover-hero · click-0, coss -79.9…-79.77, aqui -82.5; 2 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "text",
       "slot": "Let us know how we can improve.",
-      "reason": "a investigar: x fora em 3 de 13 amostras (16–48 ms; pior em 16 ms) (ex.: popover-hero · click-0, coss -79.4…-79.27, aqui -82; 4 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "text",
       "slot": "How can we improve?",
-      "reason": "a investigar: x fora em 3 de 13 amostras (16–48 ms; pior em 16 ms) (ex.: popover-hero · click-0, coss -67.42…-67.29, aqui -70; 6 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
@@ -500,42 +499,48 @@
       "rule": "animação",
       "type": "text",
       "slot": "You are all caught up. Good job!",
-      "reason": "a investigar: x fora em 2 de 12 amostras (16–32 ms; pior em 16 ms) (ex.: popover-close · click-0, coss -80.72…-80.28, aqui -83; 4 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "text",
       "slot": "Notifications",
-      "reason": "a investigar: x fora em 2 de 12 amostras (16–32 ms; pior em 16 ms) (ex.: popover-close · click-0, coss -79.72…-79.28, aqui -82; 2 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "icon",
       "slot": "x",
-      "reason": "a investigar: x fora em 2 de 12 amostras (16–32 ms; pior em 16 ms) (ex.: popover-close · click-0, coss 184.35…184.74, aqui 187; 2 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "text",
       "slot": "Close",
-      "reason": "a investigar: x fora em 2 de 12 amostras (16–32 ms; pior em 16 ms) (ex.: popover-close · click-0, coss -68.42…-68.02, aqui -70.5; 4 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "quad",
       "slot": "popover-close",
-      "reason": "a investigar: x fora em 1 de 12 amostras (32–32 ms; pior em 32 ms) (ex.: popover-close · click-0, coss -81.47…-80.35, aqui -83; 6 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
       "rule": "animação",
       "type": "shadow",
       "slot": "popover-close",
-      "reason": "a investigar: x fora em 1 de 12 amostras (32–32 ms; pior em 32 ms) (ex.: popover-close · click-0, coss -81.47…-80.35, aqui -83; 4 caso(s) em 1 trecho(s))"
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
     },
     {
       "page": "popover",
@@ -820,7 +825,8 @@
       "rule": "animação",
       "type": "shadow",
       "slot": "card",
-      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí."
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
+      "kind": "não portado"
     },
     {
       "page": "card",
@@ -834,42 +840,48 @@
       "rule": "texto",
       "type": "text",
       "slot": "9182-6407-5532",
-      "reason": "a investigar: largura da tinta (ex.: collapsible-hero · click-0, coss 120, aqui 113.5; 2 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
+      "kind": "não portado"
     },
     {
       "page": "collapsible",
       "rule": "texto",
       "type": "text",
       "slot": "4829-1735-6621",
-      "reason": "a investigar: largura da tinta (ex.: collapsible-hero · click-0, coss 120.25, aqui 113.5; 2 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
+      "kind": "não portado"
     },
     {
       "page": "collapsible",
       "rule": "texto",
       "type": "text",
       "slot": "3051-7924-9018",
-      "reason": "a investigar: largura da tinta (ex.: collapsible-hero · click-0, coss 120, aqui 113.5; 2 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
+      "kind": "não portado"
     },
     {
       "page": "collapsible",
       "rule": "animação",
       "type": "text",
       "slot": "4829-1735-6621",
-      "reason": "a investigar: w fora em 12 de 15 amostras (48–224 ms; pior em 48 ms) (ex.: collapsible-hero · click-0, coss 120.25…120.25, aqui 113.5; 4 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
+      "kind": "não portado"
     },
     {
       "page": "collapsible",
       "rule": "animação",
       "type": "text",
       "slot": "9182-6407-5532",
-      "reason": "a investigar: w fora em 10 de 15 amostras (80–224 ms; pior em 80 ms) (ex.: collapsible-hero · click-0, coss 120…120, aqui 113.5; 4 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
+      "kind": "não portado"
     },
     {
       "page": "collapsible",
       "rule": "animação",
       "type": "text",
       "slot": "3051-7924-9018",
-      "reason": "a investigar: w fora em 8 de 15 amostras (112–224 ms; pior em 112 ms) (ex.: collapsible-hero · click-0, coss 120…120, aqui 113.5; 4 caso(s) em 1 trecho(s))"
+      "reason": "não portado: o font-mono do coss é a Paper Mono (packages/ui/src/fonts/PaperMono-Regular.woff2), ainda não embutida (seção Not ported da página Collapsible); a largura da tinta dos números (113,5 × 120) e a altura vêm da fonte de reserva.",
+      "kind": "não portado"
     },
     {
       "page": "drawer",
@@ -890,7 +902,8 @@
       "rule": "sobra",
       "type": "quad",
       "slot": "quad#4",
-      "reason": "a investigar: quad só aqui (ex.: drawer-snap · click-0, coss —, aqui -619,-321 1440×900; 2 caso(s) em 1 trecho(s))"
+      "reason": "não portado: snapPoints do Drawer (drawer-snap) não portados (seção Not ported da página Drawer); a gaveta fica noutro lugar e as peças dela sobram (prova do agente popups, 01/12/2026).",
+      "kind": "não portado"
     },
     {
       "page": "drawer",
@@ -958,20 +971,6 @@
       "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
-      "page": "slider",
-      "rule": "cor",
-      "type": "quad",
-      "slot": "slider-indicator",
-      "reason": "a investigar: fundo (ex.: slider-disabled · rest, coss rgb(168,168,168), aqui rgb(164,164,164); 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "switch",
-      "rule": "cor",
-      "type": "quad",
-      "slot": "switch-thumb",
-      "reason": "a investigar: fundo (ex.: switch-disabled · rest, coss rgb(24,24,24), aqui rgb(20,20,20); 8 caso(s) em 1 trecho(s))"
-    },
-    {
       "page": "tabs",
       "rule": "animação",
       "type": "text",
@@ -997,7 +996,8 @@
       "rule": "sobra",
       "type": "shadow",
       "slot": "sombra#2",
-      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported')."
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
     },
     {
       "page": "toolbar",
@@ -1019,13 +1019,6 @@
       "type": "quad",
       "slot": "button::before:linha",
       "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "composer",
-      "rule": "texto",
-      "type": "text",
-      "slot": "Type :thu for 👍",
-      "reason": "a investigar: largura da tinta (ex.: composer-emoji · rest, coss 100, aqui 82; 10 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1387,13 +1380,6 @@
     {
       "page": "chat",
       "rule": "falta",
-      "type": "quad",
-      "slot": "div",
-      "reason": "a investigar: quad só no site (ex.: chat-states · click-1, coss 198.75,246.97 35.03×35.03, aqui —; 12 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
       "type": "text",
       "slot": "3",
       "reason": "a investigar: text só no site (ex.: chat-states · click-1, coss 135.84,430 6×9.25, aqui —; 2 caso(s) em 1 trecho(s))"
@@ -1411,13 +1397,6 @@
       "type": "text",
       "slot": "The new onboarding flow is up for review.",
       "reason": "a investigar: text só no site (ex.: chat-states · click-2, coss 67.5,195 270.25×1, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "scroll-area-viewport:anel",
-      "reason": "a investigar: quad só no site (ex.: chat-states · focus-5, coss 0,120 448×312, aqui —; 8 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1464,41 +1443,6 @@
       "region": "/^avatar-group/",
       "reason": "gpui: o grupo de avatares usa mask-image (círculo com folga); o ContentMask do GPUI só tem bounds (recorte retangular), sem máscara por imagem ou forma; um anel da cor do fundo só imita sobre um fundo conhecido.",
       "kind": "gpui"
-    },
-    {
-      "page": "drawer",
-      "rule": "borda",
-      "type": "quad",
-      "slot": "drawer-popup",
-      "reason": "a investigar: larguras da borda (ex.: drawer-scrollable · click-0, coss 1/0/0/0, aqui 0/0/0/0; 4 caso(s) em 2 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "raio",
-      "type": "quad",
-      "slot": "drawer-popup",
-      "reason": "a investigar: raios (ex.: drawer-scrollable · click-0, coss 16/16/0/0, aqui 0/0/0/0; 4 caso(s) em 2 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "falta",
-      "type": "shadow",
-      "slot": "drawer-popup",
-      "reason": "a investigar: shadow só no site (ex.: drawer-scrollable · click-0, coss -615.5,-313 1440×892, aqui —; 8 caso(s) em 2 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "drawer-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "empty",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "div",
-      "reason": "comparador (pendente): os cartões inclinados são caminhos (paint_path); o fork expõe Primitive::bounds() e a cor do PathPaint, mas src/painted.rs ainda só conta os caminhos; falta capturá-los na cena."
     },
     {
       "page": "group",
@@ -1745,6 +1689,119 @@
       "type": "shadow",
       "slot": "popover-popup",
       "reason": "a investigar: r fora em 3 de 31 amostras (320–352 ms; pior em 336 ms) (ex.: chat-hero · click-10, coss 237.43…239.43, aqui 244.93; 6 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "drawer",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "drawer-popup",
+      "reason": "a investigar (dono: popups): a sombra da gaveta anda junto com o popup (entrada da animação x/y do drawer-popup): no site a transição começa fora do trecho e o SEEK não a adianta. y fora em 23 de 31 amostras (128–480 ms; pior em 128 ms) (ex.: drawer-scrollable · click-0, coss 35.87…83.07, aqui -161; 20 caso(s) em 2 trecho(s))"
+    },
+    {
+      "page": "drawer",
+      "rule": "sobra",
+      "type": "shadow",
+      "slot": "sombra#5",
+      "reason": "não portado: snapPoints do Drawer (drawer-snap), seção Not ported da página Drawer: a sombra da gaveta fica noutro lugar (a mesma causa das peças que sobram).",
+      "kind": "não portado"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "icon",
+      "slot": "chevron-up",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). cy fora: anima no site e fica parado aqui (6 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 328.04…444.06, aqui 328; 2 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Quick recap from today’s review.",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (14 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 6.34…14, aqui 14; 2 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "people finished it in under two minutes,",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (12 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 4.19…13.5, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Two things to follow up on. The invite",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (11 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 2.88…13.75, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "step. The empty states got a lot of love.",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (11 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 0.14…13.75, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "phones, and a few people missed the",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (11 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 6.02…13.5, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "on both tomorrow, then we can do one",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (10 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 4.38…12.75, aqui 13; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Please add your feedback to the shared",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (9 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 3.8…13.75, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "review notes so we can keep the",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (9 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 6.18…13.5, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "decisions together. We’ll check the",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (8 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 4.63…14, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "mobile, then confirm the final copy with",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (6 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 2.3…13.75, aqui 14; 2 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "and nobody got stuck on the workspace",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (12 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 8.06…13.75, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "more pass before Friday.",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (10 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 7.22…13.75, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "updated screens on both desktop and",
+      "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (7 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 8.61…13.5, aqui 14; 1 caso(s) em 1 trecho(s))"
     }
   ]
 }

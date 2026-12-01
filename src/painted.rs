@@ -258,10 +258,18 @@ pub fn to_json(
                 radii,
                 order,
             } => {
-                let Some(visible) = intersect(*bounds, *clip).and_then(|v| intersect(v, area))
-                else {
+                // O GPUI pinta um quad com borda e raio em peças (o miolo e
+                // as faixas da borda, cada uma com a máscara dela). Um quad
+                // que entra na amostra leva todas as peças, também as que
+                // caem fora dela (a gaveta de 900 px de altura: sem a faixa
+                // de baixo, a borda e os raios viravam 1/0/0/0 e 16/16/0/0).
+                let Some(piece) = intersect(*bounds, *clip) else {
                     continue;
                 };
+                if intersect(*bounds, area).is_none() {
+                    continue;
+                }
+                let visible = intersect(piece, area).unwrap_or(piece);
                 format!(
                     "{{\"k\":\"q\",\"b\":{},\"v\":{},\"bg\":{},\"bw\":{},\"bc\":{},\"r\":{},\"o\":{order}}}",
                     rect(*bounds),
