@@ -752,7 +752,9 @@ pub fn chat_preview(
                                 .when(ix > 0, |this| this.ml(px(-6.)))
                                 .rounded_full()
                                 .shadow(vec![ring(theme.popover, 2.)]) // ring-2 ring-popover
-                                .child(member_avatar(member, 24., 9., cx)) // size-6
+                                // `cn("size-7 text-[.625rem]", "size-6 ring-2 ring-popover")`:
+                                // só o tamanho muda; o texto fica em 10 px.
+                                .child(member_avatar(member, 24., 10., cx))
                         }),
                 )
                 .into_any_element()
@@ -768,6 +770,23 @@ pub fn chat_preview(
         })
     };
 
+    // `tabIndex={-1}` em cada `ChatMessage`: focável (a citação leva o foco
+    // até ela), fora da ordem do Tab; o anel é o `focus-visible:ring-2` do
+    // `ChatMessageLayout`.
+    let focus: HashMap<u64, coss_gpui::kit::FocusHandle> = messages
+        .iter()
+        .map(|message| {
+            let handle = window
+                .use_keyed_state(
+                    ElementId::Name(format!("{id}-message-focus-{}", message.id).into()),
+                    cx,
+                    |_, cx| cx.focus_handle().tab_stop(false),
+                )
+                .read(cx)
+                .clone();
+            (message.id, handle)
+        })
+        .collect();
     let rows = messages.iter().enumerate().map(|(index, message)| {
         let own = message.author == Member::You;
         let previous = index.checked_sub(1).and_then(|i| messages.get(i));
@@ -796,6 +815,7 @@ pub fn chat_preview(
         let bubble = bubbles.get(&message_id).cloned().unwrap_or_default();
         let mut chat = ChatMessage::new(key("message"), side)
             .label(format!("{}, at 10:42", message.author.name()))
+            .when_some(focus.get(&message_id), |this, handle| this.focus(handle))
             .grouped(grouped)
             .author(message.author.name())
             .avatar(member_avatar(message.author, 28., 10., cx)) // size-7 text-[.625rem]

@@ -106,6 +106,34 @@ pub const EMOJI_FONT: &str = if cfg!(target_os = "macos") {
 /// `leading-[1.55]` do texto das mensagens, a 14 px.
 pub(crate) const MESSAGE_LINE_HEIGHT: f32 = 14. * 1.55;
 
+/// Quanto a linha de base do GPUI fica abaixo da do Chrome numa entrelinha
+/// fracionária (`leading-[1.55]` a 14 px: 21,7 px).
+///
+/// O navegador arredonda a subida e a descida da fonte para pixels do
+/// dispositivo e arredonda para baixo a meia-entrelinha
+/// (`(line-height − (subida + descida)) / 2`, `FontHeight::AddLeading` do
+/// Blink); o GPUI usa os valores exatos (`ShapedLine::paint`: `padding_top`).
+/// Com entrelinha inteira os dois coincidem; a 21,7 px o texto do balão descia
+/// ~1 px em relação ao do site. O valor sobe o texto (só a pintura; a caixa
+/// da linha não muda).
+pub(crate) fn chrome_baseline_shift(
+    window: &crate::kit::Window,
+    font_size: f32,
+    line_height: f32,
+) -> f32 {
+    let font = window.text_style().font();
+    let text_system = window.text_system();
+    let id = text_system.resolve_font(&font);
+    let size = crate::kit::px(font_size);
+    let ascent = f32::from(text_system.ascent(id, size)).abs();
+    let descent = f32::from(text_system.descent(id, size)).abs();
+    let scale = window.scale_factor();
+    let gpui = (line_height - ascent - descent) / 2. + ascent;
+    let (a, d) = ((ascent * scale).round(), (descent * scale).round());
+    let chrome = (((line_height * scale - a - d) / 2.).floor() + a) / scale;
+    gpui - chrome
+}
+
 /// `easeOut` do Motion: `cubic-bezier(0, 0, 0.58, 1)`.
 pub(crate) fn motion_ease_out(t: f32) -> f32 {
     crate::style::cubic_bezier(0., 0., 0.58, 1., t)
