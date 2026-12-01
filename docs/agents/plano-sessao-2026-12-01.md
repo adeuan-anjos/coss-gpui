@@ -131,3 +131,8 @@ em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
 - Decisão: o `full` passa a imprimir a contagem sem `kind`, sem reprovar
   ainda (a dívida está sendo reduzida nesta rodada); vira reprovação quando
   zerar.
+- Terceira rodada cancelada pelo usuário (estimativa de ~2 h). Trabalho
+  parcial não validado commitado nas branches `sessao/ferr3` (`dac3916`),
+  `sessao/comp3` (`0f494db`) e `sessao/chat3` (`0c504e0`), sem push e fora
+  da `main`; worktrees mantidos, `target` apagados. Pendências e próximo
+  passo na passagem de sessão do Zapzap (`docs/session-handoff.md`).
