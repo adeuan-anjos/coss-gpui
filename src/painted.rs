@@ -78,10 +78,20 @@ pub enum Prim {
     },
 }
 
+/// Uma caixa de layout que a cena não mostra ([`layout_box`]): a caixa de
+/// fora e as larguras da borda (cima, direita, baixo, esquerda).
+#[derive(Clone, Copy, Debug)]
+pub struct LayoutBox {
+    pub bounds: Bounds<f32>,
+    pub border: [f32; 4],
+}
+
 /// Um quadro copiado.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub prims: Vec<Prim>,
+    /// As caixas de [`layout_box`] desenhadas neste quadro.
+    pub layout: Vec<LayoutBox>,
     /// O instante (relógio de [`crate::clock::instant`]) em que foi desenhado.
     pub at: Option<Instant>,
 }
@@ -95,6 +105,50 @@ thread_local! {
     static DEADLINES: RefCell<Vec<(Instant, String)>> = const { RefCell::new(Vec::new()) };
     static SAMPLES: RefCell<HashMap<String, Frame>> = RefCell::new(HashMap::new());
     static SCALE: RefCell<f32> = const { RefCell::new(1.) };
+    /// As caixas de [`layout_box`] do quadro mais recente e se ele já pintou
+    /// (o `prepaint` seguinte começa outro quadro).
+    static LAYOUT: RefCell<(bool, Vec<LayoutBox>)> = const { RefCell::new((false, Vec::new())) };
+}
+
+/// Marca a caixa de layout do elemento pai para a cena (filho `absolute
+/// inset-0`, sem mudar o layout), com as larguras da borda dele.
+///
+/// O GPUI não pinta borda transparente (`border border-transparent` do Item:
+/// `Style::paint` só emite o traço com cor visível, e o fundo sai sem
+/// larguras), nem contêiner sem fundo; a cena não sabia que o conteúdo do
+/// Item começa 1 px para dentro (o recuo de 13 = 12 + 1 nas telas do Zapzap)
+/// nem do contêiner de layout sem fundo. A caixa do filho é a de
+/// preenchimento do pai (o Taffy posiciona o absoluto dentro da borda); a de
+/// fora soma a borda.
+pub fn layout_box(border: [f32; 4]) -> crate::kit::AnyElement {
+    use crate::kit::{IntoElement as _, Styled as _, canvas};
+    canvas(
+        move |bounds, _, _| {
+            let x = f32::from(bounds.origin.x) - border[3];
+            let y = f32::from(bounds.origin.y) - border[0];
+            let w = f32::from(bounds.size.width) + border[1] + border[3];
+            let h = f32::from(bounds.size.height) + border[0] + border[2];
+            LAYOUT.with(|l| {
+                let mut l = l.borrow_mut();
+                if l.0 {
+                    *l = (false, Vec::new());
+                }
+                l.1.push(LayoutBox {
+                    bounds: Bounds {
+                        origin: gpui::point(x, y),
+                        size: gpui::size(w, h),
+                    },
+                    border,
+                });
+            });
+        },
+        |_, _, _, _| LAYOUT.with(|l| l.borrow_mut().0 = true),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
 }
 
 /// A cena do último quadro desenhado da janela, em números (`None` fora do
@@ -152,6 +206,7 @@ pub fn clear() {
     SAMPLES.with(|s| s.borrow_mut().clear());
     LAST.with(|l| *l.borrow_mut() = None);
     WANT.with(|w| *w.borrow_mut() = false);
+    LAYOUT.with(|l| *l.borrow_mut() = (false, Vec::new()));
 }
 
 /// A escala da janela (pixels do dispositivo por pixel lógico), dita pelo
@@ -312,10 +367,16 @@ pub fn to_json(
                 kind,
                 order,
             } => {
-                let Some(visible) = intersect(*bounds, *clip).and_then(|v| intersect(v, area))
-                else {
+                // Entra se toca a amostra, mas a parte à vista é só a do
+                // recorte, não a da margem: o site guarda a tinta inteira de um
+                // texto que passa da margem (a primeira letra do popover do
+                // group-popup, em x −119, sumia só do nosso lado; pendência (i)).
+                let Some(visible) = intersect(*bounds, *clip) else {
                     continue;
                 };
+                if intersect(visible, area).is_none() {
+                    continue;
+                }
                 let (k, extra) = match kind {
                     SpriteKind::Glyph { font, size } => (
                         "g",
@@ -373,6 +434,18 @@ pub fn to_json(
             }
         };
         prims.push(item);
+    }
+    // As caixas de layout (`k: "l"`): não pintam; a lei do design as usa
+    // como contêiner e a borda delas como recuo (`ourFrames`).
+    for lb in &frame.layout {
+        if intersect(lb.bounds, area).is_none() {
+            continue;
+        }
+        prims.push(format!(
+            "{{\"k\":\"l\",\"b\":{},\"bw\":{}}}",
+            rect(lb.bounds),
+            list(&lb.border)
+        ));
     }
     let container = container
         .map(|c| {
@@ -562,6 +635,7 @@ impl Recorder {
         }
         Frame {
             prims,
+            layout: LAYOUT.with(|l| l.borrow().1.clone()),
             at: Some(crate::clock::instant()),
         }
     }

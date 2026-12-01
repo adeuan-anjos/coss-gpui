@@ -528,6 +528,11 @@ impl RenderOnce for Item {
             .text_size(px(14.))
             .when(!selected, |this| this.text_color(theme.foreground))
             .children(children)
+            // A borda transparente ocupa 1 px que o GPUI não pinta: a cena da
+            // lei do design a conhece por aqui (só no laço sem janela).
+            .when(!matches!(variant, ItemVariant::Outline), |this| {
+                this.children(crate::probe::layout_box([1.; 4]))
+            })
             .when(interactive, |this| {
                 crate::style::focus_visible_shadows(this, focus_shadows)
                     .cursor_pointer()

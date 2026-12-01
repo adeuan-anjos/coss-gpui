@@ -183,11 +183,28 @@ if (!reuse) {
 }
 const listFile = join(runDir, 'scenarios.tsv');
 if (!reuse) writeFileSync(listFile, scenarios.map((s) => [s.name, s.page, s.theme, s.script].join('\t')).join('\n'));
+// O exemplo na mesma altura da janela que no site: o extrator o põe no meio
+// da tela (`chromeRect`, limitado pelas pontas da página) e a documentação o
+// punha no topo; os popups abriam com outro espaço até a borda (a altura do
+// menu, os gatilhos do chat fora da janela). A documentação lê
+// `COSS_DOCS_PLACE` (página, exemplo do `reset`, trecho, y no site) e rola até
+// o trecho ficar no mesmo y.
+const placeFile = join(runDir, 'place.tsv');
+const placed = new Map();
+for (const w of work) {
+  for (const region of w.data.regions) {
+    const o = region.states.find((st) => st.name === 'rest')?.numbers.origin;
+    const reveal = PAGES[w.page].regions.find((r) => r.id === region.id)?.reveal ?? region.id;
+    const key = `${w.data.page}\t${reveal}`;
+    if (o && !placed.has(key)) placed.set(key, `${key}\t${region.id}\t${o.y + (region.inflate ?? 0)}`);
+  }
+}
+if (!reuse) writeFileSync(placeFile, [...placed.values()].join('\n'));
 const sceneStart = Date.now();
 if (scenarios.length && !reuse) {
   const cargo = spawnSync('cargo', ['test', '-p', 'coss-gpui-docs', 'numbers_scenes', '--', '--ignored', '--nocapture'], {
     cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28,
-    env: { ...process.env, NUMBERS_SCENARIOS: listFile, NUMBERS_OUT: runDir, GATE_JOBS: option('--jobs', '8') },
+    env: { ...process.env, NUMBERS_SCENARIOS: listFile, NUMBERS_OUT: runDir, GATE_JOBS: option('--jobs', '8'), COSS_DOCS_PLACE: placeFile },
   });
   if (!existsSync(join(runDir, 'summary.tsv'))) {
     console.log('FALHA a cena sem janela não rodou:');

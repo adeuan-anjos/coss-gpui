@@ -50,7 +50,32 @@ pub struct DocsApp {
     /// Estado do exemplo "Loading (Built-in Prop)".
     pub submitting: bool,
     follow_system: bool,
+    /// `COSS_DOCS_PLACE`: o trecho (id medido) que tem de ficar no y da janela
+    /// em que o site o mede, e quantas vezes a rolagem já foi corrigida.
+    place: Option<(String, f32, u8)>,
+    /// Com `COSS_DOCS_PLACE`, o bloco do exemplo do `reset`: o resto da
+    /// página (cabeçalho, navegação, sumário, outros blocos) ocupa o mesmo
+    /// lugar sem pintar. O site só mede o exemplo; o que a documentação pinta
+    /// na margem dele (o título de outro bloco, a navegação) virava sobra
+    /// (pendência (f) das ferramentas, 01/12/2026).
+    alone: Option<usize>,
     _appearance: Subscription,
+}
+
+/// `COSS_DOCS_PLACE`: arquivo da comparação numérica (`numbers.mjs`) com uma
+/// linha por exemplo: página, exemplo do `reset`, trecho medido e o y dele na
+/// janela do site (o extrator centra o trecho na tela, limitado pelas pontas
+/// da página). Sem isso o `reset` põe o exemplo no topo e os popups abrem com
+/// outro espaço até a borda (pendência (a) das ferramentas, 01/12/2026).
+fn place_of(page: &str, reveal: &str) -> Option<(String, f32)> {
+    let file = coss_gpui::script::var("COSS_DOCS_PLACE")?;
+    let text = std::fs::read_to_string(file).ok()?;
+    text.lines().find_map(|line| {
+        let f: Vec<&str> = line.split('\t').collect();
+        (f.len() == 4 && f[0].eq_ignore_ascii_case(page) && f[1] == reveal)
+            .then(|| f[3].trim().parse().ok().map(|y| (f[2].to_string(), y)))
+            .flatten()
+    })
 }
 
 impl DocsApp {
@@ -73,6 +98,8 @@ impl DocsApp {
             code_tabs: HashSet::new(),
             submitting: false,
             follow_system: true,
+            place: None,
+            alone: None,
             _appearance: appearance,
         };
         app.apply_dev_env(cx);
@@ -117,7 +144,39 @@ impl DocsApp {
             )
         {
             self.scroll.scroll_to_top_of_item(ix + LEADING_ROWS);
+            self.place = place_of(self.page.name(), &id).map(|(region, y)| (region, y, 0));
+            self.alone = self.place.is_some().then_some(ix);
         }
+    }
+
+    /// Rola até o trecho de `COSS_DOCS_PLACE` ficar no y do site (pela caixa
+    /// medida no quadro anterior; algumas correções, porque a rolagem ao topo
+    /// do exemplo só vale no quadro seguinte).
+    fn follow_place(&mut self, cx: &mut Context<Self>) {
+        let Some((region, y, tries)) = self.place.clone() else {
+            return;
+        };
+        if tries >= 8 {
+            self.place = None;
+            return;
+        }
+        let Some(bounds) = coss_gpui::script::bounds_of(&region) else {
+            self.place = Some((region, y, tries + 1));
+            cx.notify();
+            return;
+        };
+        let delta = f32::from(bounds.origin.y) - y;
+        let offset = self.scroll.offset();
+        let max = f32::from(self.scroll.max_offset().y);
+        let wanted = (f32::from(offset.y) - delta).clamp(-max, 0.);
+        if (wanted - f32::from(offset.y)).abs() < 0.25 {
+            self.place = None;
+            return;
+        }
+        self.scroll
+            .set_offset(coss_gpui::kit::point(offset.x, px(wanted)));
+        self.place = Some((region, y, tries + 1));
+        cx.notify();
     }
 
     /// Clique do exemplo de carregamento: carrega por 1 segundo.
@@ -738,6 +797,7 @@ impl Render for DocsApp {
         // As medidas das partes valem para o quadro que começa agora (uma
         // parte que não for mais desenhada some delas).
         coss_gpui::probe::clear();
+        self.follow_place(cx);
         // `COSS_DOCS_TRACE_SCROLL=1`: a posição da coluna principal a cada
         // quadro, para conferir a curva da rolagem.
         if std::env::var_os("COSS_DOCS_TRACE_SCROLL").is_some() {
@@ -783,11 +843,19 @@ impl Render for DocsApp {
                 .rounded_t(px(layout::CARD_RADIUS))
                 .into_any_element(),
         );
-        for item in blocks {
+        let alone = self.alone;
+        let hidden = |ix: usize| alone.is_some_and(|a| a != ix);
+        for (ix, item) in blocks.iter().enumerate() {
             let content = block(self, *item, &theme, window, cx);
             rows.push(
                 card_row(&theme, card_bg)
-                    .child(div().w_full().max_w(px(layout::CONTENT_MAX)).child(content))
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(px(layout::CONTENT_MAX))
+                            .when(hidden(ix), |this| this.invisible())
+                            .child(content),
+                    )
                     .into_any_element(),
             );
         }
@@ -805,9 +873,10 @@ impl Render for DocsApp {
                 .into_any_element(),
         );
 
-        let sidebar = sidebar(self, &theme, cx);
-        let toc_panel = table_of_contents(self, &entries, &theme, cx);
-        let header = header(self, &theme, cx);
+        let sidebar = sidebar(self, &theme, cx).when(alone.is_some(), |this| this.invisible());
+        let toc_panel = table_of_contents(self, &entries, &theme, cx)
+            .when(alone.is_some(), |this| this.invisible());
+        let header = header(self, &theme, cx).when(alone.is_some(), |this| this.invisible());
 
         div()
             .size_full()

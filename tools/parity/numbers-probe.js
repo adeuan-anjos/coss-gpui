@@ -140,9 +140,19 @@
     const b = el.getBoundingClientRect();
     // A caixa na tela já vem com o `transform` do elemento (o `scale-120` do
     // polegar do Slider ao arrastar); os valores calculados, não: escalam
-    // junto (sem rotação, a escala é a razão entre as duas larguras).
-    const sx = el.offsetWidth ? b.width / el.offsetWidth : 1;
-    const sy = el.offsetHeight ? b.height / el.offsetHeight : 1;
+    // junto (sem rotação, a escala é a razão entre as duas larguras). A
+    // largura do layout é a calculada (`width`, fracionária): `offsetWidth`
+    // arredonda para inteiro, e a escala errada (58,45/58) alargava o
+    // `::before` do Toggle em 0,9 px.
+    const layoutSize = (computed, offset, padA, padB, bA, bB) => {
+      const v = px(computed);
+      if (!(v > 0)) return offset;
+      return cs.boxSizing === 'content-box' ? v + px(padA) + px(padB) + px(bA) + px(bB) : v;
+    };
+    const lw = layoutSize(cs.width, el.offsetWidth, cs.paddingLeft, cs.paddingRight, cs.borderLeftWidth, cs.borderRightWidth);
+    const lh = layoutSize(cs.height, el.offsetHeight, cs.paddingTop, cs.paddingBottom, cs.borderTopWidth, cs.borderBottomWidth);
+    const sx = lw ? b.width / lw : 1;
+    const sy = lh ? b.height / lh : 1;
     const pad = {
       x: b.x + px(cs.borderLeftWidth) * sx, y: b.y + px(cs.borderTopWidth) * sy,
       w: b.width - (px(cs.borderLeftWidth) + px(cs.borderRightWidth)) * sx,
@@ -154,10 +164,13 @@
     const bt = ps.bottom === 'auto' ? null : px(ps.bottom) * sy;
     const w = ps.width === 'auto' ? null : px(ps.width) * sx;
     const h = ps.height === 'auto' ? null : px(ps.height) * sy;
+    // Com os dois deslocamentos (`inset-0`), a caixa sai deles e da caixa na
+    // tela (o valor resolvido de `right` é o usado, também quando a largura
+    // foi dada); a largura calculada só entra com um lado só.
     const x = l !== null ? pad.x + l : r !== null && w !== null ? pad.x + pad.w - r - w : pad.x;
-    const width = w !== null ? w : pad.w - (l ?? 0) - (r ?? 0);
+    const width = l !== null && r !== null ? pad.w - l - r : w !== null ? w : pad.w - (l ?? 0) - (r ?? 0);
     const y = t !== null ? pad.y + t : bt !== null && h !== null ? pad.y + pad.h - bt - h : pad.y;
-    const height = h !== null ? h : pad.h - (t ?? 0) - (bt ?? 0);
+    const height = t !== null && bt !== null ? pad.h - t - bt : h !== null ? h : pad.h - (t ?? 0) - (bt ?? 0);
     return { x, y, width, height, scale: sx };
   };
 
@@ -232,7 +245,13 @@
     return out;
   };
 
-  window.__cossNumbers = (root, box) => {
+  // `live`: a caixa do trecho agora (depois do gesto). O tamanho e a margem
+  // saem dela: o "Show more" das mensagens longas cresce o trecho de 346 para
+  // 498 px, e o site media com a caixa de antes, cortando o que passava de
+  // 346 + 96 (pendência (e), 01/12/2026). A origem continua a de antes do
+  // gesto (`rebase` acompanha o contêiner).
+  window.__cossNumbers = (root, start, live) => {
+    const box = live && live.width > 0 ? { x: start.x, y: start.y, width: live.width, height: live.height } : start;
     const origin = { x: box.x, y: box.y };
     const out = { size: { w: r2(box.width), h: r2(box.height) }, container: null, boxes: [], texts: [], icons: [], images: [], animations: [] };
     // O fundo da página (as cores translúcidas se comparam compostas nele).
@@ -264,7 +283,7 @@
       const x1 = Math.min(a.x + a.width, c.x + c.width), y1 = Math.min(a.y + a.height, c.y + c.height);
       return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
     };
-    const walk = (el, path, fixed = false, clip = null) => {
+    const walk = (el, path, fixed = false, clip = null, turned = false) => {
       const cs = getComputedStyle(el);
       if (!fixed && cs.position === 'fixed') {
         const mark = [out.boxes.length, out.texts.length, out.icons.length, out.images.length];
@@ -282,6 +301,12 @@
       const b = el.getBoundingClientRect();
       const opacity = opacityOf(el, null);
       if (opacity === 0) return;
+      // Girado (o próprio `transform` ou o de um ancestral: os cartões de
+      // trás do Empty): a caixa medida é a envolvente; a sombra do `::before`
+      // e o reflexo não se medem aqui (ficam com os pixels, como o caminho
+      // do nosso lado).
+      const m = /^matrix\(([^)]*)\)$/.exec(cs.transform || '');
+      const turn = turned || (!!m && m[1].split(',').slice(1, 3).some((v) => Math.abs(Number(v)) > 1e-6));
       // `visuallyHidden` do Base UI (o `<input type=range>` dentro do polegar
       // do Slider): `clip-path: inset(50%)` recorta tudo, até o contorno de
       // foco do navegador.
@@ -313,14 +338,14 @@
       }
       if (visible(cs) && seen(b)) {
         const p = paint(cs, b, origin, opacity, here, slot);
-        if (p) { p.radius = clipRadius(el.parentElement, b, p.radius); out.boxes.push(p); }
+        if (p) { p.radius = clipRadius(el.parentElement, b, p.radius); if (turn) p.turned = true; out.boxes.push(p); }
         for (const which of ['::before', '::after']) {
           const ps = getComputedStyle(el, which);
           if (!ps.content || ps.content === 'none' || ps.content === 'normal' || ps.display === 'none') continue;
           const pr = pseudoRect(el, cs, ps);
           if (!pr) continue;
           const pp = paint(ps, pr, origin, opacity * Number(ps.opacity), `${here}${which}`, `${slot}${which}`);
-          if (pp) { pp.radius = clipRadius(el, pr, pp.radius.map((v) => v * pr.scale)); out.boxes.push(pp); }
+          if (pp) { pp.radius = clipRadius(el, pr, pp.radius.map((v) => v * pr.scale)); if (turn) pp.turned = true; out.boxes.push(pp); }
         }
         if (el.tagName === 'IMG' && b.width > 0) {
           let radius = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map((r) => Math.min(px(r), b.width / 2, b.height / 2));
@@ -425,7 +450,7 @@
             });
           }
         } else if (child.nodeType === Node.ELEMENT_NODE) {
-          walk(child, here, fixed, inner);
+          walk(child, here, fixed, inner, turn);
         }
       }
     };

@@ -91,9 +91,16 @@ export function statesOf(targets) {
 async function gesture(browser, steps, rect) {
   for (const [kind, t] of steps) {
     const at = { x: rect.x + t.x, y: rect.y + t.y };
+    // O ponteiro chega e aperta no mesmo instante, como os passos `down` e
+    // `click` do nosso lado: esperar a resposta de cada evento do CDP punha
+    // 45–55 ms entre os dois, e o atraso de hover (300 ms, contado do
+    // ponteiro) andava antes no site (pendência (b), 01/12/2026). O CDP
+    // entrega os eventos na ordem em que saem.
     if (kind === 'move') await browser.mouse(at.x, at.y);
-    else if (kind === 'down') { await browser.mouse(at.x, at.y); await browser.mouse(at.x, at.y, 'mousePressed', 'left'); }
-    else if (kind === 'click') { await browser.click(at.x, at.y); }
+    else if (kind === 'down') await Promise.all([browser.mouse(at.x, at.y), browser.mouse(at.x, at.y, 'mousePressed', 'left')]);
+    else if (kind === 'click') {
+      await Promise.all([browser.mouse(at.x, at.y), browser.mouse(at.x, at.y, 'mousePressed', 'left'), browser.mouse(at.x, at.y, 'mouseReleased', 'left')]);
+    }
     else if (kind === 'focus') { await browser.key('Shift'); await browser.eval(FOCUS_AT(at.x, at.y)); }
   }
 }
@@ -101,7 +108,7 @@ async function gesture(browser, steps, rect) {
 const NUMBERS = (region, rect) => `(() => {
   ${PROBE}
   const root = ${PICK(region.root)};
-  return window.__cossNumbers(root, ${JSON.stringify({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })});
+  return window.__cossNumbers(root, ${JSON.stringify({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })}, ${RECT(region)});
 })()`;
 
 /// Leva as animações finitas ao fim e para as em loop no instante 0.
@@ -124,29 +131,41 @@ const LOOPS = (region) => `(() => {
 /// As animações finitas que o gesto disparou dentro da área do trecho (mais
 /// a margem: popups num portal), pausadas, com o deslocamento de cada uma em
 /// relação à primeira. Fica em `window.__cossTimeline`.
+///
+/// As que nascem depois (o popover de hover abre 300 ms depois do ponteiro,
+/// por um temporizador do Base UI; a transição da gaveta começa quando ela
+/// monta) entram também: o extrator espera `LATE_MS` com as primeiras
+/// pausadas e pausa as novas com o deslocamento real de quando nasceram. Sem
+/// isso, o `SEEK` não as alcançava e elas corriam no relógio de verdade
+/// enquanto as amostras eram lidas (pendência (b) das ferramentas, 01/12/2026).
+const LATE_MS = 450;
 const TIMELINE = (rect, margin) => `(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
   const area = { x: ${rect.x - margin}, y: ${rect.y - margin}, r: ${rect.x + rect.width + margin}, b: ${rect.y + rect.height + margin} };
   const inside = (el) => { const b = el.getBoundingClientRect(); return b.right > area.x && b.bottom > area.y && b.x < area.r && b.y < area.b; };
-  const list = document.getAnimations().filter((a) => {
-    const t = a.effect?.getComputedTiming?.();
-    return t && t.iterations !== Infinity && a.effect.target instanceof Element && inside(a.effect.target);
-  });
-  for (const a of document.getAnimations()) {
-    if (a.effect?.getComputedTiming?.().iterations === Infinity) { a.pause(); a.currentTime = 0; }
-  }
-  const starts = list.map((a) => a.startTime ?? document.timeline.currentTime);
-  const base = Math.min(...starts);
+  const finite = (a) => { const t = a.effect?.getComputedTiming?.(); return t && t.iterations !== Infinity && a.effect.target instanceof Element && inside(a.effect.target); };
+  const loops = () => { for (const a of document.getAnimations()) if (a.effect?.getComputedTiming?.().iterations === Infinity) { a.pause(); a.currentTime = 0; } };
+  const now0 = document.timeline.currentTime;
+  const list = document.getAnimations().filter(finite);
+  loops();
+  const starts = list.map((a) => a.startTime ?? now0);
   list.forEach((a) => a.pause());
-  window.__cossTimeline = list.map((a, i) => ({ a, offset: starts[i] - base }));
-  const end = Math.max(0, ...list.map((a, i) => {
-    const t = a.effect.getComputedTiming();
-    return starts[i] - base + (Number(t.delay) || 0) + (Number(t.activeDuration) || 0);
-  }));
-  done({ count: list.length, end, effects: list.map((a, i) => ({
-    kind: a.constructor.name, name: a.transitionProperty ?? a.animationName ?? '',
-    slot: a.effect.target.dataset?.slot || a.effect.target.tagName.toLowerCase(),
-    offset: Math.round(starts[i] - base), duration: Number(a.effect.getComputedTiming().duration) || 0,
-    delay: Number(a.effect.getComputedTiming().delay) || 0, easing: a.effect.getTiming().easing })) });
+  setTimeout(() => {
+    const late = document.getAnimations().filter((a) => !list.includes(a) && a.playState !== 'finished' && finite(a));
+    loops();
+    const now = document.timeline.currentTime;
+    for (const a of late) { list.push(a); starts.push(a.startTime ?? now); a.pause(); }
+    const base = Math.min(now0, ...starts);
+    window.__cossTimeline = list.map((a, i) => ({ a, offset: starts[i] - base }));
+    const end = Math.max(0, ...list.map((a, i) => {
+      const t = a.effect.getComputedTiming();
+      return starts[i] - base + (Number(t.delay) || 0) + (Number(t.activeDuration) || 0);
+    }));
+    done({ count: list.length, end, effects: list.map((a, i) => ({
+      kind: a.constructor.name, name: a.transitionProperty ?? a.animationName ?? '',
+      slot: a.effect.target.dataset?.slot || a.effect.target.tagName.toLowerCase(),
+      offset: Math.round(starts[i] - base), duration: Number(a.effect.getComputedTiming().duration) || 0,
+      delay: Number(a.effect.getComputedTiming().delay) || 0, easing: a.effect.getTiming().easing })) });
+  }, ${LATE_MS});
 }))))()`;
 const SEEK = (t) => `(() => { for (const { a, offset } of window.__cossTimeline ?? []) a.currentTime = Math.max(0, ${t} - offset); return true; })()`;
 

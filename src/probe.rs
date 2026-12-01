@@ -237,3 +237,19 @@ pub fn record(
         )
     });
 }
+
+/// A caixa de layout do elemento pai na cena desenhada (só no laço sem
+/// janela, recurso `headless`; `None` fora dele): borda transparente e
+/// contêiner sem fundo, que o GPUI não pinta e a lei do design precisa
+/// conhecer ([`crate::painted::layout_box`]). Filho `absolute inset-0`.
+pub fn layout_box(border: [f32; 4]) -> Option<AnyElement> {
+    #[cfg(feature = "headless")]
+    {
+        Some(crate::painted::layout_box(border))
+    }
+    #[cfg(not(feature = "headless"))]
+    {
+        let _ = border;
+        None
+    }
+}

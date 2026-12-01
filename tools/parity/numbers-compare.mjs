@@ -106,6 +106,29 @@ export const rebase = (n, rest, at = n) => {
   };
 };
 
+/// Uma cor do CSS calculado (`rgb(…)`, `rgba(…)`, `color(srgb r g b [/ a])`).
+function cssColor(text) {
+  let m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/.exec(text);
+  if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+  m = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/.exec(text);
+  if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] === undefined ? 1 : +m[4]];
+  return null;
+}
+
+/// A faixa sólida de um degradê vertical cuja primeira parada vai além de 0
+/// (`linear-gradient(to top, C calc(100% - 64px), transparente 100%)`): a cor
+/// C enche a caixa do começo até a parada. `null` sem faixa.
+export function solidStrip(image, rect) {
+  const m = /^linear-gradient\((?:(to top|to bottom)(?: in \w+)?,|in \w+,)?\s*(rgba?\([^)]*\)|color\(srgb[^)]*\))\s+(calc\(100% - ([\d.]+)px\)|([\d.]+)%)\s*,/.exec(image ?? '');
+  if (!m) return null;
+  const color = cssColor(m[2]);
+  if (!color) return null;
+  const len = m[4] !== undefined ? rect.h - Number(m[4]) : rect.h * Number(m[5]) / 100;
+  if (!(len >= 1)) return null;
+  const up = m[1] === 'to top';
+  return { color, rect: { x: rect.x, y: up ? rect.y + rect.h - len : rect.y, w: rect.w, h: len } };
+}
+
 /// Os itens do site numa amostra.
 export function siteItems(n, page) {
   const items = [];
@@ -127,8 +150,23 @@ export function siteItems(n, page) {
         radius: b.radius, raw: b.bg, opacity: op, line: oneSide(bg[3], b.border),
       });
     }
+    // A parte sólida de um degradê (`bg-linear-to-t from-… from-[calc(100%-4rem)]`
+    // da ChatReplyPreview): o GPUI pinta a faixa sólida como um quad e só o
+    // resto como degradê; a sonda guarda o `background-image`, sem a faixa
+    // (pendência (d) das ferramentas, 01/12/2026).
+    const solid = solidStrip(b.image, rect);
+    if (solid && solid.color[3] * op > 0.004) {
+      const c = [...solid.color.slice(0, 3), solid.color[3] * op];
+      items.push({
+        type: 'quad', id: `${b.path}:degradê`, slot: `${b.slot}:degradê`, rect: solid.rect, still: b.still,
+        bg: over(c, page), bga: c[3], bw: [0, 0, 0, 0], bc: null, rawBorder: null, radius: [0, 0, 0, 0], raw: solid.color, opacity: op, line: false,
+      });
+    }
     let ix = 0;
-    for (const s of b.shadows) {
+    // Caixa girada (`turned`, os cartões de trás do Empty): a sombra e o
+    // reflexo do `::before` são parte do desenho girado, que o nosso lado
+    // pinta como caminho (`pathItems`) e a pista de pixels confere.
+    for (const s of b.turned ? [] : b.shadows) {
       const color = [...s.color.slice(0, 3), s.color[3] * op];
       if (!s.inset && s.blur === 0 && s.x === 0 && s.y === 0 && s.spread > 0) {
         items.push({
@@ -190,7 +228,7 @@ export function siteItems(n, page) {
     items.push({ type: 'icon', id: i.path, slot: i.name ?? i.slot, still: i.still, rect: rectOf(i.rect), name: i.name, color: over([...i.color.slice(0, 3), i.color[3] * (i.opacity ?? 1)], page), raw: i.color, opacity: i.opacity ?? 1 });
   }
   stackFills(items, n.size, page);
-  visibleInk(items, page, 'site');
+  visibleInk(items, page, 'site', n.size);
   // As imagens também: três fotos com o mesmo caminho tinham o mesmo id e a
   // linha do tempo lia sempre a primeira.
   for (const i of n.images) items.push({ type: 'image', id: i.path, slot: 'img', rect: rectOf(i.rect), radius: i.radius });
@@ -207,24 +245,48 @@ export function siteItems(n, page) {
 /// caixa e só então o conjunto esmaece sobre a página; a opacidade própria
 /// do item (`[&_svg]:opacity-80`) entra na cor dele. Do nosso lado o GPUI
 /// não tem grupo: as cores já são as finais, compostas em ordem.
-function visibleInk(items, page, side) {
+///
+/// O que fica atrás do grupo é a caixa pintada embaixo da caixa do texto (já
+/// composta por `stackFills`), não a página: o botão de enviar desabilitado
+/// fica sobre a moldura do Composer (branco a 2,6% sobre a seção, 35 no
+/// escuro), e a seta dele se vê 0,64·79,4 + 0,36·35,1 = 63,5 no navegador;
+/// compondo sobre a página (17,4) dava 57 (pendência (c) das ferramentas,
+/// 01/12/2026).
+function visibleInk(items, page, side, size) {
   for (const t of items) {
     if ((t.type !== 'text' && t.type !== 'icon') || !t.raw) continue;
-    const q = container(items, t.rect);
+    const q = container(items, t.rect, true);
     if (!q || !q.raw) continue;
     if (side === 'site') {
       const g = q.opacity ?? 1;
       const own = g > 0 ? Math.min(1, (t.opacity ?? 1) / g) : 1;
-      const back = over(q.raw, page);
-      const inside = over([...t.raw.slice(0, 3), t.raw[3] * own], back);
-      const box = over([...q.raw.slice(0, 3), q.raw[3] * g], page);
-      // Dentro do grupo, o fundo da caixa já esmaecido (`box`) é o que fica
-      // atrás do texto: o texto esmaece junto.
-      t.color = [0, 1, 2].map((i) => g * inside[i] + (1 - g) * (q.raw[3] >= 0.99 ? page[i] : box[i]));
+      const under = underBox(items, q, size);
+      const behind = under ? under.bg : page;
+      // Dentro do grupo: o texto sobre o fundo da caixa (alfa pré-multiplicado);
+      // o grupo inteiro esmaece `g` sobre o que está atrás.
+      const ta = t.raw[3] * own, qa = q.raw[3];
+      const A = ta + (1 - ta) * qa;
+      t.color = [0, 1, 2].map((i) => g * (ta * t.raw[i] + (1 - ta) * qa * q.raw[i]) + (1 - g * A) * behind[i]);
     } else {
-      t.color = over(t.raw, over(q.raw, page));
+      t.color = over(t.raw, q.bg ?? over(q.raw, page));
     }
   }
+}
+
+/// A caixa pintada (com fundo) logo embaixo de `q`: a menor que a contém,
+/// dentro do exemplo (a moldura da documentação em volta dele não tem par no
+/// site, que só mede o exemplo).
+function underBox(items, q, size, accept = () => true) {
+  let under = null;
+  for (const c of items) {
+    if (c.type !== 'quad' || c.line || c === q || c.bga <= 0.004 || !accept(c)) continue;
+    if (area(c.rect) <= area(q.rect)) continue;
+    const r = q.rect, b = c.rect;
+    if (size && (b.x < -0.5 || b.y < -0.5 || b.x + b.w > size.w + 0.5 || b.y + b.h > size.h + 0.5)) continue;
+    if (r.x < b.x - 0.5 || r.y < b.y - 0.5 || r.x + r.w > b.x + b.w + 0.5 || r.y + r.h > b.y + b.h + 0.5) continue;
+    if (!under || area(c.rect) < area(under.rect)) under = c;
+  }
+  return under;
 }
 
 /// O fundo translúcido que se vê: composto sobre a caixa pintada que o
@@ -255,7 +317,13 @@ function stackFills(items, size, page) {
     if (q.bga >= 0.99 && !translucentBorder) continue;
     if (q.bga <= 0.004 && !translucentBorder) continue;
     const under = underOf(q);
-    if (!under) continue;
+    if (!under) {
+      // Sem caixa embaixo (o site mede só o exemplo): a borda translúcida
+      // ainda passa por cima do próprio fundo (a pílula de data, `border` a
+      // 6% sobre `bg-popover/90`), como do lado que tem a caixa embaixo.
+      if (translucentBorder && q.bga > 0.004 && (q.opacity ?? 1) >= 0.99) q.bc = over(q.rawBorder, q.bg);
+      continue;
+    }
     const op = q.opacity ?? 1;
     if (op < 0.99 && Math.abs((under.opacity ?? 1) - op) < 0.001 && q.bga > 0.004) {
       // Os dois no mesmo grupo (`disabled:opacity-64` do Switch: o polegar
@@ -458,7 +526,10 @@ export function ourItems(scene, page) {
   // A camada do exemplo: a primeira em que algo dele é desenhado. O que cobre
   // o exemplo numa camada de cima (o fundo de uma gaveta) é do exemplo.
   const own = Math.min(...scene.prims.filter((p) => p.k === 'q' && (() => { const b = rectOf(p.b); return b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= rw + 0.5 && b.y + b.h <= rh + 0.5; })()).map((p) => p.o), Infinity);
-  for (const p of mergeQuads(scene.prims)) {
+  // As caixas de layout (`k: "l"`, `painted::layout_box`) não pintam: dão só a
+  // borda transparente do quad na mesma caixa (`layoutBw`).
+  const layoutOf = (b) => scene.prims.find((l) => l.k === 'l' && l.b.every((v, i) => Math.abs(v - b[i]) < 0.01));
+  for (const p of mergeQuads(scene.prims.filter((x) => x.k !== 'l'))) {
     // O fundo da página e do cartão do exemplo, atrás dele (o site só
     // mede o exemplo): quad que cobre o exemplo inteiro e passa dele.
     if (p.k === 'q') {
@@ -494,7 +565,7 @@ export function ourItems(scene, page) {
       items.push({
         type: 'quad', id: `q${qi++}`, slot: `quad#${p.o}`, rect: rectOf(p.b), visible: rectOf(p.v), order: p.o,
         bg: over(bg, page), bga: bg[3], bw: hasBorder ? p.bw : [0, 0, 0, 0], bc: hasBorder ? over(p.bc, page) : null, radius: p.r, raw: bg, line: oneSide(bg[3], hasBorder ? p.bw : [0, 0, 0, 0]),
-        rawBorder: hasBorder ? p.bc : null, layoutBw: p.bw,
+        rawBorder: hasBorder ? p.bc : null, layoutBw: hasBorder ? p.bw : layoutOf(p.b)?.bw ?? p.bw,
       });
     } else if (p.k === 's' && p.c[3] < 0.004) {
       // Sombra de alfa 0 (a `shadow-xs` que some com o anel): invisível.
@@ -558,7 +629,7 @@ export function ourItems(scene, page) {
     items.push({ type: 'text', id: `t${i}`, slot: `${family} ${l.size}`, rect: l.rect, color: over(l.c, page), size: l.size, weight: Number(weight) || null, family, raw: l.c });
   });
   stackFills(items, { w: rw, h: rh }, page);
-  visibleInk(items, page, 'ours');
+  visibleInk(items, page, 'ours', { w: rw, h: rh });
   return items;
 }
 
@@ -682,11 +753,14 @@ export function comparePair(s, o) {
 }
 
 /// A menor caixa pintada que contém o centro de `r` (o espaço de alinhamento).
-function container(items, r) {
+function container(items, r, filled = false) {
   const c = center(r);
   let best = null;
   for (const q of items) {
     if (q.type !== 'quad' || q.slot?.includes(':anel') || q.slot?.includes(':contorno')) continue;
+    // Para a cor que se vê, só caixa com fundo: o anel do foco do nosso lado
+    // (sem fundo, só borda) contém o ícone, mas não fica atrás dele.
+    if (filled && !(q.bga > 0.004)) continue;
     if (c.x < q.rect.x || c.y < q.rect.y || c.x > q.rect.x + q.rect.w || c.y > q.rect.y + q.rect.h) continue;
     if (q.rect.w < r.w || q.rect.h < r.h) continue;
     if (!best || area(q.rect) < area(best.rect)) best = q;
@@ -859,4 +933,13 @@ export function compareTimeline(timeline, scenes, page) {
     });
   }
   return findings;
+}
+
+/// As caixas de layout da cena (`painted::layout_box`) que não têm quad
+/// pintado na mesma caixa: contêineres sem fundo (a lei do design mede o
+/// recuo contra eles) e a borda transparente deles.
+export function ourFrames(scene) {
+  const painted = scene.prims.filter((p) => p.k === 'q');
+  return scene.prims.filter((p) => p.k === 'l' && !painted.some((q) => q.b.every((v, i) => Math.abs(v - p.b[i]) < 0.01)))
+    .map((p, i) => ({ type: 'frame', id: `l${i}`, slot: 'layout', rect: rectOf(p.b), bw: [0, 0, 0, 0], layoutBw: p.bw, radius: [0, 0, 0, 0], bga: 0 }));
 }

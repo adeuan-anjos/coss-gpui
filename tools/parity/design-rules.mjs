@@ -20,7 +20,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { NUMBERS_DIR, readNumbers } from './numbers-store.mjs';
-import { ourItems } from './numbers-compare.mjs';
+import { ourFrames, ourItems } from './numbers-compare.mjs';
 
 // A escala do Tailwind (0,25rem = 4 px; meios passos até 16 px) e as
 // compensações de borda de 1 px que o coss usa (`px-[calc(--spacing(3)-1px)]`:
@@ -127,6 +127,12 @@ export function designRules(scene, page, palette) {
   const out = [];
   const push = (rule, item, what, value, allowed) => out.push({ rule, item: label(item), what, value, allowed });
   const quads = items.filter((i) => i.type === 'quad' && !i.line);
+  // Contêineres de layout sem fundo (`painted::layout_box`, o `px-0.5` das
+  // reações): o recuo se mede contra eles também, e o deles contra o pai
+  // (decisão de 01/12/2026: o 18 das reações era px-4 + px-0.5 de dois
+  // contêineres, e o próprio coss reprovava; só conta o que o componente
+  // declara, então gap, cor e alinhamento continuam iguais).
+  const frames = ourFrames(scene);
 
   // Cor: toda cor crua pintada.
   for (const i of items) {
@@ -157,7 +163,7 @@ export function designRules(scene, page, palette) {
   // Contêiner: o menor quad com fundo ou borda que contém o item.
   const containerOf = (it) => {
     let best = null;
-    for (const c of quads) {
+    for (const c of [...quads, ...frames]) {
       // Pela área visível do contêiner (uma caixa recortada não contém o que
       // fica fora do recorte).
       if (c === it || rings.has(c) || !contains(c.visible ?? c.rect, it.rect) || area(c.rect) <= area(it.rect) + 0.01) continue;
@@ -166,7 +172,7 @@ export function designRules(scene, page, palette) {
     return best;
   };
   const boxed = items.filter((i) => ['quad', 'icon', 'image', 'text'].includes(i.type) && !(i.type === 'quad' && (i.line || rings.has(i))));
-  const parent = new Map(boxed.map((i) => [i, containerOf(i)]));
+  const parent = new Map([...boxed, ...frames].map((i) => [i, containerOf(i)]));
   /// O raio concêntrico ao pai no canto `k` (R − recuo), se o quad está no
   /// canto dele (recuos iguais nos dois eixos, menores que R).
   const concentricAt = (q, k) => {
@@ -211,7 +217,7 @@ export function designRules(scene, page, palette) {
   // Espaço: o recuo menor de cada eixo de um quad (ou ícone, imagem) no contêiner.
   // Peças menores que 8 px (as barras da forma de onda, um ponto) são desenho,
   // não blocos com padding.
-  for (const it of boxed.filter((i) => i.type !== 'text' && Math.min(i.rect.w, i.rect.h) >= 8)) {
+  for (const it of [...boxed, ...frames].filter((i) => i.type !== 'text' && Math.min(i.rect.w, i.rect.h) >= 8)) {
     const c = parent.get(it);
     if (!c) continue;
     const d = insets(c, it.rect);
