@@ -39,13 +39,19 @@ fn notice(
 
 /// `<p className="min-h-5 text-muted-foreground text-sm" role="status">`.
 fn notice_line(text: &Entity<SharedString>, cx: &App) -> AnyElement {
+    notice_text(text, cx).min_h(px(20.)).into_any_element()
+}
+
+/// `<p aria-live="polite" className="text-muted-foreground text-sm">` do
+/// `p-composer-12`: sem `min-h-5`, vazio não tem altura.
+fn notice_text(text: &Entity<SharedString>, cx: &App) -> coss_gpui::kit::Div {
+    use coss_gpui::kit::prelude::FluentBuilder as _;
+    let text = text.read(cx).clone();
     div()
-        .min_h(px(20.))
         .text_size(px(14.))
         .line_height(px(20.))
         .text_color(cx.theme().muted_foreground)
-        .child(text.read(cx).clone())
-        .into_any_element()
+        .when(!text.is_empty(), |this| this.child(text))
 }
 
 fn set_notice(notice: &Entity<SharedString>, text: String, cx: &mut App) {
@@ -706,7 +712,7 @@ Composer::new(&draft)
                             ComposerActions::new().group(submit("composer-emoji-send", &state)),
                         ),
                 )
-                .child(notice_line(&notice, cx))
+                .child(notice_text(&notice, cx))
                 .into_any_element()
         },
     }),
