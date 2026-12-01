@@ -20,6 +20,9 @@
 //!   captura a quem rodou o roteiro (cria `MARCADOR/.shot-NOME` e espera o
 //!   arquivo sumir);
 //! - `focus`: imprime se algum elemento tem o foco;
+//! - `expect-focus CONTEXTO`: o foco está num elemento dentro de um
+//!   `key_context` com esse nome (`Popover`, `Input`…); reprova sem foco ou
+//!   fora dele;
 //! - `focus X Y`: foca o elemento focável de cima no ponto, sem clicar
 //!   ([`ScriptConfig::focus_at`]);
 //! - `origin ID`: as coordenadas seguintes passam a ser relativas à caixa
@@ -53,6 +56,10 @@
 //!   `hover-part`) e ficar parado não pode mover nem redimensionar parte
 //!   alguma que já existia (a barra de rolagem encolhia só com o ponteiro
 //!   em cima);
+//! - `down-part SEL [FX FY]`, `up-part SEL [FX FY]`: aperta (ou solta) o
+//!   botão esquerdo no ponto da parte; com o botão apertado, o ponteiro
+//!   chega à parte seguinte arrastando (o "apertar no gatilho, arrastar até
+//!   o item e soltar" do Menu);
 //! - `hover-all SEL`: passa o ponteiro por toda parte com gesto e toda
 //!   trilha de barra de rolagem dentro da parte SEL, uma por vez, com a
 //!   mesma regra;
@@ -510,6 +517,8 @@ enum Step {
     Wait(u64),
     Shot(String),
     Focus,
+    /// O `key_context` em que o foco tem de estar.
+    ExpectFocus(String),
     FocusAt(Point<f32>),
     Origin(Option<String>),
     Reset(Option<String>),
@@ -517,6 +526,8 @@ enum Step {
     Motion(bool),
     ClickPart(String, f32, f32),
     HoverPart(String, f32, f32),
+    /// Aperta (`true`) ou solta o botão esquerdo no ponto da parte.
+    PressPart(String, f32, f32, bool),
     DragPart(String, f32, f32),
     WheelPart(String, f32, u32),
     /// A área, a fração da trilha aonde levar o polegar e se segura o
@@ -615,6 +626,9 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             "shot" => steps.push(Step::Shot(args.join("-"))),
             "focus" if args.len() >= 2 => steps.push(Step::FocusAt(at(0))),
             "focus" => steps.push(Step::Focus),
+            "expect-focus" if !args.is_empty() => {
+                steps.push(Step::ExpectFocus(args[0].to_string()))
+            }
             "origin" => steps.push(Step::Origin(rest())),
             "reset" => steps.push(Step::Reset(rest())),
             "clock" if args.first() == Some(&"off") => steps.push(Step::Clock(None)),
@@ -631,6 +645,12 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[0].to_string(),
                 opt(1, 0.5),
                 opt(2, 0.5),
+            )),
+            "down-part" | "up-part" if !args.is_empty() => steps.push(Step::PressPart(
+                args[0].to_string(),
+                opt(1, 0.5),
+                opt(2, 0.5),
+                command == "down-part",
             )),
             "drag-part" if args.len() >= 3 => {
                 steps.push(Step::DragPart(args[0].to_string(), num(1), num(2)))
@@ -1957,7 +1977,7 @@ impl Runner {
             ),
         );
         self.pointer = at;
-        dispatch(cx, mouse_move(at, None));
+        dispatch(cx, mouse_move(at, self.pressed));
         wait(cx, 60).await;
     }
 
@@ -2074,6 +2094,26 @@ impl Runner {
                 })
                 .ok();
             }
+            Step::ExpectFocus(context) => {
+                refresh(cx).await;
+                let stack = cx
+                    .update(|window, cx| {
+                        window
+                            .focused(cx)
+                            .map(|_| window.context_stack())
+                            .unwrap_or_default()
+                    })
+                    .unwrap_or_default();
+                if stack.iter().any(|c| c.contains(&context)) {
+                    say_out!("script: ok expect-focus {context}");
+                } else {
+                    let seen: Vec<String> = stack.iter().map(|c| format!("{c:?}")).collect();
+                    say_err!(
+                        "script: FALHOU expect-focus {context}: foco em [{}]",
+                        seen.join(" > ")
+                    );
+                }
+            }
             Step::Origin(None) => self.origin = point(0., 0.),
             Step::Origin(Some(id)) => {
                 let Some(bounds) = bounds_of(&id) else {
@@ -2121,6 +2161,20 @@ impl Runner {
                 dispatch(cx, mouse_up(at));
                 self.effect(cx, &before, &format!("clique em {}", part.key))
                     .await?;
+            }
+            Step::PressPart(selector, fx, fy, down) => {
+                let part = self.part(cx, &selector).await?;
+                self.exercised(&part);
+                self.pointer_to(cx, &part, fx, fy).await;
+                let at = self.pointer;
+                if down {
+                    self.pressed = Some(MouseButton::Left);
+                    dispatch(cx, mouse_down(at));
+                } else {
+                    self.pressed = None;
+                    dispatch(cx, mouse_up(at));
+                }
+                wait(cx, 60).await;
             }
             Step::HoverPart(selector, fx, fy) => {
                 let part = self.part(cx, &selector).await?;

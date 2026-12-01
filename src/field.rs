@@ -176,7 +176,15 @@ pub(crate) fn frame_with_radius(
         _ => None,
     };
     if !(state.disabled || state.invalid) {
-        shadows.extend(shadow_xs(0.05 * (1. - ring)));
+        // `shadow-none` no foco é `0 0 #0000`: o navegador interpola a
+        // `shadow-xs` até ela, deslocamento, desfoque e opacidade juntos
+        // (medido no site: em 64 ms, y 0,34 px, desfoque 0,67 px, preto 1,7%).
+        let rest = 1. - ring;
+        shadows.extend(shadow_xs(0.05 * rest).into_iter().map(|mut shadow| {
+            shadow.offset.y *= rest;
+            shadow.blur_radius *= rest;
+            shadow
+        }));
     }
     div()
         .relative()

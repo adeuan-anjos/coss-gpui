@@ -709,7 +709,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/input.tsx", 41),
     ("apps/ui/registry/default/ui/kbd.tsx", 2),
     ("apps/ui/registry/default/ui/label.tsx", 1),
-    ("apps/ui/registry/default/ui/menu.tsx", 55),
+    ("apps/ui/registry/default/ui/menu.tsx", 54),
     ("apps/ui/registry/default/ui/popover.tsx", 48),
     ("apps/ui/registry/default/ui/scroll-area.tsx", 22),
     ("apps/ui/registry/default/ui/segmented-control.tsx", 39),
