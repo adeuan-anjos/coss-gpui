@@ -306,8 +306,10 @@ pub const BLOCKS: &[Block] = &[
                     div()
                         .min_w(px(400.))
                         .p(px(16.))
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        // `<p>` sem classe de texto: o corpo da página
+                        // (`text-base`, 16 px em linha de 24).
+                        .text_size(px(16.))
+                        .line_height(px(24.))
                         .child(ALICE),
                 )
                 .into_any_element()

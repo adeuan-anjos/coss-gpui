@@ -1,11 +1,40 @@
 //! Página Collapsible — mesmo roteiro de coss.com/ui/docs/components/collapsible.
 
 use coss_gpui::kit::{
-    FontWeight, IntoElement, ParentElement as _, Styled as _, Transformation, div, px, radians,
+    FontWeight, IntoElement, ParentElement as _, Pixels, Styled as _, TextRun, Transformation,
+    Window, black, div, font, px, radians,
 };
 use coss_gpui::{ActiveTheme as _, Collapsible, Icon, IconName, theme::radius};
 
 use crate::page::{Block, Preview};
+
+/// O gatilho é `inline-flex` dentro do `div` da raiz: fica numa caixa de
+/// linha do corpo da página (`text-base`, 16 px em linha de 24), alinhado
+/// pela linha de base com o "strut" dela. Devolve a altura dessa linha e o
+/// recuo do topo do gatilho (texto de 14 px em linha de 20), medidos pelo
+/// próprio GPUI com as métricas da fonte (como `style::emoji`).
+fn trigger_line(window: &Window) -> (Pixels, Pixels) {
+    let above = |size: f32, line: f32| {
+        let sample = "0";
+        let run = TextRun {
+            len: sample.len(),
+            font: font(coss_gpui::FONT_SANS),
+            color: black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let layout = window
+            .text_system()
+            .layout_line(sample, px(size), &[run], None);
+        (px(line) - layout.ascent - layout.descent) / 2. + layout.ascent
+    };
+    // Acima da linha de base: o strut (16/24) e o gatilho (14/20).
+    let (strut, button) = (above(16., 24.), above(14., 20.));
+    let top = strut.max(button);
+    let bottom = (px(24.) - strut).max(px(20.) - button);
+    (top + bottom, top - button)
+}
 
 // O exemplo principal: porte de `p-collapsible-1` (o particle do `.mdx`).
 const HERO_CODE: &str = r#"Collapsible::new("recovery").content(|state, _, cx| {
@@ -48,9 +77,10 @@ pub const BLOCKS: &[Block] = &[
         code: HERO_CODE,
         render: |_, _, _| {
             Collapsible::new("collapsible-hero")
-                .content(|state, _, cx| {
+                .content(|state, window, cx| {
                     let theme = cx.theme();
                     let open = state.is_open();
+                    let (line, offset) = trigger_line(window);
                     let mut chevron = Icon::new(IconName::ChevronDown).size(16.);
                     if open {
                         chevron = chevron.with_transformation(Transformation::rotate(radians(
@@ -59,14 +89,18 @@ pub const BLOCKS: &[Block] = &[
                     }
                     div()
                         .child(
-                            state
-                                .trigger("trigger")
-                                .gap(px(8.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_size(px(14.))
-                                .line_height(px(20.))
-                                .child("Show recovery keys")
-                                .child(chevron),
+                            // A caixa de linha em volta do gatilho `inline-flex`.
+                            div().flex().items_start().h(line).child(
+                                state
+                                    .trigger("trigger")
+                                    .mt(offset)
+                                    .gap(px(8.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(14.))
+                                    .line_height(px(20.))
+                                    .child("Show recovery keys")
+                                    .child(chevron),
+                            ),
                         )
                         .child(
                             state.panel().child(
