@@ -150,9 +150,12 @@ impl Styled for EmptyHeader {
 }
 
 impl RenderOnce for EmptyHeader {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let after_title = self.title.is_some();
+        // A linha de base do título onde o Chrome a põe (fonte de 20 px numa
+        // linha de 28 px: a meia-entrelinha arredondada para baixo).
+        let title_shift = crate::chat::chrome_baseline_shift(window, 20., 28.);
         div()
             .flex()
             .max_w(px(384.))
@@ -167,7 +170,7 @@ impl RenderOnce for EmptyHeader {
                         .font_weight(FontWeight::BOLD)
                         .text_size(px(20.))
                         .line_height(px(28.))
-                        .child(title),
+                        .child(div().relative().top(px(-title_shift)).child(title)),
                 )
             })
             .when_some(self.description, |this, description| {

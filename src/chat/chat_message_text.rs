@@ -13,7 +13,7 @@ use crate::kit::{
     StyledText, Window, div, px,
 };
 
-use super::MESSAGE_LINE_HEIGHT;
+use super::{MESSAGE_LINE_HEIGHT, chrome_baseline_shift};
 
 /// ChatMessageText.
 #[derive(IntoElement)]
@@ -90,7 +90,8 @@ pub(crate) fn mention_ranges(text: &str, mentions: &[SharedString]) -> Vec<Range
 }
 
 impl RenderOnce for ChatMessageText {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let shift = chrome_baseline_shift(window, 14., MESSAGE_LINE_HEIGHT);
         let highlights = mention_ranges(&self.text, &self.mentions)
             .into_iter()
             .map(|range| {
@@ -107,7 +108,13 @@ impl RenderOnce for ChatMessageText {
             .min_w_0()
             .text_size(px(14.))
             .line_height(px(MESSAGE_LINE_HEIGHT))
-            .child(StyledText::new(self.text).with_highlights(highlights))
+            // A linha de base onde o Chrome a põe (`chrome_baseline_shift`).
+            .child(
+                div()
+                    .relative()
+                    .top(px(-shift))
+                    .child(StyledText::new(self.text).with_highlights(highlights)),
+            )
     }
 }
 

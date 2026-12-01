@@ -31,7 +31,8 @@
 //! | `invisible` enquanto mede (`origin === null`) | `invisible` até a caixa da âncora ser medida |
 //!
 //! Movimento (`motion/react`, desligado com movimento reduzido): a camada e o
-//! degradê entram em 220 ms; a mensagem sai do lugar do balão original
+//! degradê entram em 220 ms (as opacidades com `ease-out`, a curva que o
+//! site aplica); a mensagem sai do lugar do balão original
 //! (`translateY(origin)` → 0, 350 ms, `cubic-bezier(0.3, 0.84, 0.24, 1)`);
 //! rótulo, avatar e botão de cancelar aparecem em 180 ms. Ao sair
 //! ([`ChatReplyPreview::present`] falso), cancelar devolve a mensagem ao
@@ -79,10 +80,10 @@ use crate::style::cubic_bezier;
 use crate::theme::{ActiveTheme, with_alpha};
 use crate::tooltip::Tooltip;
 
-use super::ChatSide;
 use super::chat_bubble::bubble_corners;
 use super::chat_message::{ATTACHMENT_INSET, attachment_children};
 use super::chat_message_bubble::ChatMessageBubble;
+use super::{ChatSide, motion_ease_out};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -337,11 +338,15 @@ impl RenderOnce for ChatReplyPreview {
         let returning = self.dismissal == ChatReplyDismissal::Cancel && self.source_connected;
         let speed = |seconds: f32| if reduce { 0. } else { seconds };
         // Opacidade de uma parte: entra até 1; ao sair, vai a `rest` (o
-        // valor de quem não está presente).
+        // valor de quem não está presente). `transition={{ duration }}` sem
+        // `ease`: a opacidade vai acelerada (WAAPI) com `ease-out`
+        // (`cubic-bezier(0, 0, 0.58, 1)`, medido nos efeitos do site), não
+        // uma reta.
         let fade = |seconds: f32, initial: f32, rest: f32| {
-            let enter = initial + (1. - initial) * progress(shown_at, now, speed(seconds));
+            let eased = |start| motion_ease_out(progress(start, now, speed(seconds)));
+            let enter = initial + (1. - initial) * eased(shown_at);
             match leaving_at {
-                Some(at) => enter + (rest - enter) * progress(Some(at), now, speed(seconds)),
+                Some(at) => enter + (rest - enter) * eased(Some(at)),
                 None => enter,
             }
         };
