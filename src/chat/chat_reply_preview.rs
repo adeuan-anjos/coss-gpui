@@ -580,23 +580,27 @@ impl RenderOnce for ChatReplyPreview {
             });
 
         // `bg-linear-to-t from-[calc(100%-4rem)] from-popover to-transparent`:
-        // os 64 px de cima desbotam, o resto é `popover` cheio.
+        // os 64 px de cima desbotam, o resto é `popover` cheio. Uma caixa só,
+        // como no original: a parada `calc(100%-4rem)` vira a fração da
+        // altura (a do foco medido, mais `-top-20` e `-bottom-4`).
+        let fade_height = measured.map_or(0., |b| f32::from(b.size.height) + 96.);
+        let solid_until = if fade_height > 64. {
+            (fade_height - 64.) / fade_height
+        } else {
+            0.
+        };
         let fade_backdrop = div()
             .absolute()
             .left(px(-16.))
             .right(px(-16.))
             .top(px(-80.))
             .bottom(px(-16.))
-            .flex()
-            .flex_col()
             .opacity(overlay_opacity)
-            // gpui: from-[calc(100%-4rem)]: os 4rem (64 px) de cima são o degradê
-            .child(div().h(px(64.)).flex_shrink_0().bg(linear_gradient(
+            .bg(linear_gradient(
                 0.,
-                linear_color_stop(surface, 0.),
+                linear_color_stop(surface, solid_until),
                 linear_color_stop(with_alpha(surface, 0.), 1.),
-            )))
-            .child(div().flex_1().bg(surface));
+            ));
 
         let focus = div()
             .relative()

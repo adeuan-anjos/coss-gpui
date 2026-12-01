@@ -49,9 +49,10 @@ use crate::kit::{
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, KeyBinding, LayoutId, ListOffset, ListSizingBehavior, ListState, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position,
-    RenderOnce, ScrollAnimationKind, ScrollHandle, Size, StatefulInteractiveElement as _, Style,
-    StyleRefinement, Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop,
-    linear_gradient, list, point, prelude::FluentBuilder as _, px, relative, size, uniform_list,
+    RenderOnce, ScrollAnimationKind, ScrollEvent, ScrollHandle, Size,
+    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, UniformListScrollHandle,
+    Window, div, fill, linear_color_stop, linear_gradient, list, point,
+    prelude::FluentBuilder as _, px, relative, size, uniform_list,
 };
 use crate::style::ease;
 use crate::theme::{ActiveTheme, with_alpha};
@@ -78,6 +79,9 @@ const HIDE: Duration = Duration::from_millis(150);
 const HIDE_DELAY: Duration = Duration::from_millis(300);
 /// Quanto tempo a área conta como "rolando" depois do último movimento.
 const SCROLL_TIMEOUT: Duration = Duration::from_millis(500);
+/// `ScrollAreaViewport`: 100 ms sem rolagem ("scroll end") e a rolagem volta
+/// a contar como programática (`programmaticScrollRef`).
+const SCROLL_END: Duration = Duration::from_millis(100);
 
 const CONTEXT: &str = "CossScrollArea";
 /// Passo das setas, como no Chrome.
@@ -364,6 +368,13 @@ struct BarState {
     hovering: bool,
     last_scroll: Option<Instant>,
     last_offset: Point<Pixels>,
+    /// Último movimento da rolagem, do usuário ou não (o `scrollEndTimeout`).
+    last_move: Option<Instant>,
+    /// Última interação do usuário com a viewport (`onWheel`,
+    /// `onPointerMove`, `onPointerEnter`, `onKeyDown` do Base UI): só a
+    /// rolagem depois dela liga o `data-scrolling`; a do programa (trocar o
+    /// conteúdo, ir ao fim) não mostra a barra.
+    user_at: Option<Instant>,
     drag: Option<Drag>,
     fade: Fade,
     visible: bool,
@@ -382,6 +393,8 @@ impl BarState {
             hovering: false,
             last_scroll: None,
             last_offset: offset,
+            last_move: None,
+            user_at: None,
             drag: None,
             // Transição já terminada: nada a animar ao montar.
             fade: Fade {
@@ -393,6 +406,27 @@ impl BarState {
             },
             visible: false,
             unmeasured: None,
+        }
+    }
+
+    /// A rolagem andou: conta como "rolando" só se veio do usuário
+    /// (`if (!programmaticScrollRef.current) handleScroll(...)`). O sinal
+    /// volta a "programático" `SCROLL_END` depois do movimento anterior, se
+    /// nenhuma interação veio depois disso.
+    fn moved(&mut self, now: Instant) {
+        let restored = self
+            .last_move
+            .map(|at| at + SCROLL_END)
+            .filter(|end| *end <= now);
+        let user = self
+            .user_at
+            .is_some_and(|at| restored.is_none_or(|end| at >= end));
+        if !user {
+            self.user_at = None;
+        }
+        self.last_move = Some(now);
+        if user {
+            self.last_scroll = Some(now);
         }
     }
 
@@ -944,6 +978,11 @@ impl ScrollArea {
             })
             .min_h_0()
             .refine_style(&self.style)
+            // `onKeyDown` da viewport: a rolagem pelo teclado é do usuário.
+            .capture_key_down({
+                let bars = bars.clone();
+                move |_, _, _| bars.borrow_mut().user_at = Some(crate::clock::instant())
+            })
             .child(viewport)
             .child(Overlay {
                 probe_id,
@@ -1234,7 +1273,7 @@ impl Element for Overlay {
             let mut bars = self.bars.borrow_mut();
             if bars.last_offset != offset {
                 bars.last_offset = offset;
-                bars.last_scroll = Some(now);
+                bars.moved(now);
             }
             let opacity = bars.opacity(now);
             if bars.animating(now) {
@@ -1282,6 +1321,11 @@ impl Element for Overlay {
                 }
                 let hovering = area.is_hovered(window);
                 let mut state = bars.borrow_mut();
+                // `onPointerMove` da viewport (e o arrasto do polegar, que no
+                // Base UI chama `startScrolling` direto): rolagem do usuário.
+                if hovering || state.drag.is_some() {
+                    state.user_at = Some(crate::clock::instant());
+                }
                 // Botão solto fora do nosso alcance (outro elemento consumiu o
                 // `mouse up`): o arrasto termina aqui.
                 if state.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
@@ -1314,6 +1358,17 @@ impl Element for Overlay {
                 } else if hovering != state.hovering {
                     state.hovering = hovering;
                     window.refresh();
+                }
+            }
+        });
+
+        // `onWheel` da viewport: a rolagem que vem dela é do usuário.
+        window.on_mouse_event({
+            let bars = self.bars.clone();
+            let area = area.clone();
+            move |_: &ScrollEvent, phase, window, _| {
+                if phase == DispatchPhase::Capture && area.is_hovered(window) {
+                    bars.borrow_mut().user_at = Some(crate::clock::instant());
                 }
             }
         });
@@ -1370,6 +1425,7 @@ impl Element for Overlay {
                 };
                 let rebase = handle.unmeasured() > 0;
                 handle.drag_started();
+                bars.borrow_mut().user_at = Some(crate::clock::instant());
                 bars.borrow_mut().drag = Some(Drag {
                     axis: track.axis,
                     pointer: event.position,

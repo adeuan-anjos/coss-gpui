@@ -868,7 +868,19 @@ impl RenderOnce for Button {
         // `disabled:opacity-64` é opacidade de grupo; o GPUI aplicaria 64% a
         // cada camada e a borda e o texto ficariam claros demais. Por isso as
         // cores finais são calculadas aqui, já opacas, sem `opacity`.
-        let (bg, border, content_color, icon_color) = if disabled {
+        let has_bg = style.bg.is_some_and(|c| c.a > 0.);
+        let (bg, border, content_color, icon_color) = if disabled && !has_bg {
+            // Sem fundo (ghost, link), as camadas não se sobrepõem: a
+            // opacidade de grupo é a própria alfa de cada uma, sobre o que
+            // estiver atrás (que pode não ser `surface`, como no InputGroup
+            // desabilitado). A borda transparente continua transparente.
+            (
+                None,
+                scale_alpha(style.border, DISABLED_OPACITY),
+                scale_alpha(style.fg, DISABLED_OPACITY),
+                scale_alpha(style.fg, ICON_OPACITY * DISABLED_OPACITY),
+            )
+        } else if disabled {
             let surface = over(self.surface.unwrap_or(theme.background), theme.background);
             let bg_flat = over(style.bg.unwrap_or(hsla(0., 0., 0., 0.)), surface);
             let paint =
