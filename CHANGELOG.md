@@ -5,6 +5,18 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- **Quebra**: sai `script::suite_listing` (e a variável `COSS_DOCS_LIST_SUITE`
+  da documentação); os portões listam os roteiros pelo `gate.rs` de cada app.
+  A próxima versão é 0.7.0.
+- Ferramentas: ponto de entrada `tools/dev.ps1` (`quick`, `full`, `deliver`,
+  `release`, com ajuda sem argumentos); o portão foi para `tools/gate/`
+  (`gate.ps1`, `lib.ps1`, `select.mjs`, `map.json`, `pixels-baseline.json`);
+  `tools/parity/extension-gate.ps1` só aponta o comando novo. Sai
+  `tools/parity/compare-headless.mjs` (piloto da migração para sem janela).
+- Skill `coss-parity` em 199 linhas, com os detalhes em `references/`.
+
 ## v0.6.0 — 2026-11-30
 
 O portão de comportamento passa a rodar sem janela, com o relógio

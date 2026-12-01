@@ -4,7 +4,7 @@
 // scenarios: [{ name, files: [caminho | "@shared" | "@suite:NOME"] }] }.
 // Saída: um nome por linha, ou `*ALL*` (rodar tudo).
 //
-// Regras (mapa em `gate-map.json`):
+// Regras (mapa em `map.json`):
 // - um arquivo de `engine` mudou (o motor dos roteiros, as medidas, o tema,
 //   os portões, as dependências): tudo;
 // - cada roteiro depende dos arquivos dele e de tudo o que eles usam, seguido
@@ -14,13 +14,13 @@
 //   exemplo); o portão completo no fim cobre o resto;
 // - roteiro sem entrada no mapa: tudo (o mapa precisa ser mantido).
 //
-// Uso: node gate-select.mjs RAIZ_DO_COSS < entrada.json
+// Uso: node select.mjs RAIZ_DO_COSS < entrada.json
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, basename, sep } from 'node:path';
 
 const root = process.argv[2];
 const input = JSON.parse(readFileSync(0, 'utf8'));
-const map = JSON.parse(readFileSync(join(root, 'tools/parity/gate-map.json'), 'utf8'));
+const map = JSON.parse(readFileSync(join(root, 'tools/gate/map.json'), 'utf8'));
 const norm = (p) => p.split(sep).join('/').replace(/^\.\//, '');
 const changed = new Set(input.changed.map(norm));
 

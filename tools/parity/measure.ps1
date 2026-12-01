@@ -1,4 +1,4 @@
-# Medições em uma captura PNG (pixels físicos).
+﻿# Medições em uma captura PNG (pixels físicos).
 #   colors : cores mais comuns, mais escura e mais clara numa região
 #   span   : largura do trecho que passa do limiar numa linha (ex.: fundo do botão)
 #   chroma : pixels coloridos (franjas de ClearType) numa região; o Chrome dá 0
@@ -9,11 +9,15 @@
 #   measure.ps1 chroma -Path a.png -X 1300 -Y 800 -W 200 -H 60
 #   measure.ps1 crop   -Path a.png -X 1223 -Y 770 -W 320 -H 140 -Zoom 2 -Out c.png
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('colors', 'span', 'chroma', 'crop')][string]$Mode,
-    [Parameter(Mandatory)][string]$Path,
+    [Parameter(Position = 0)][ValidateSet('colors', 'span', 'chroma', 'crop')][string]$Mode,
+    [string]$Path,
     [int]$X = 0, [int]$Y = 0, [int]$W = 1, [int]$H = 1,
     [int]$Threshold = 200, [double]$Scale = 2.0, [int]$Zoom = 2, [string]$Out = ''
 )
+if (-not $Mode -or -not $Path) {
+    foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^﻿?#') { break }; $l -replace '^﻿?# ?', '' }
+    exit 2
+}
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $img = New-Object System.Drawing.Bitmap $Path

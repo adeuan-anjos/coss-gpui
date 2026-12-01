@@ -1,7 +1,7 @@
-# Peças comuns dos portões de comportamento (`extension-gate.ps1` aqui e
-# `scripts/frontend-gate.ps1` no Zapzap): cópia do executável, roteiros em
-# paralelo com o ambiente de cada processo, a lista da suíte, o hash do código
-# e o carimbo da última aprovação. Carregue com `. gate-lib.ps1`.
+﻿# Peças comuns dos portões de comportamento (`tools/gate/gate.ps1` aqui e
+# `scripts/frontend/gate.ps1` no Zapzap): cópia do executável, roteiros em
+# paralelo com o ambiente de cada processo, a lista de roteiros, o hash do código
+# e o carimbo da última aprovação. Carregue com `. tools/gate/lib.ps1`.
 
 # Copia o executável para uma pasta própria do portão, com o hash no nome: o
 # portão roda o binário copiado, e compilar de novo durante a rodada não
@@ -16,40 +16,6 @@ function Copy-GateExe([string]$Exe, [string]$Dir) {
     Get-ChildItem $Dir -Filter "$name-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -Skip 4 |
         ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
     @{ Path = $dst; Hash = $hash }
-}
-
-# A suíte de referência listada pelo executável (`VAR=1 exe`): nome e se o
-# roteiro mede animação (`timed`), e os passos que medem animação.
-function Get-GateSuite([string]$Exe, [string]$ListVar) {
-    $psi = [Diagnostics.ProcessStartInfo]::new($Exe)
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.Environment[$ListVar] = '1'
-    $p = [Diagnostics.Process]::Start($psi)
-    $text = $p.StandardOutput.ReadToEnd()
-    $p.WaitForExit()
-    $suite = [ordered]@{}
-    $steps = @()
-    foreach ($line in ($text -split "`r?`n" | Where-Object { $_ })) {
-        $parts = $line -split "`t"
-        if ($parts[0] -eq '#timed-steps') { $steps = $parts[1] -split ','; continue }
-        if ($parts[0].StartsWith('#')) { continue }
-        $suite[$parts[0]] = ($parts[1] -eq 'timed')
-    }
-    if ($suite.Count -eq 0) { throw 'a suíte de referência veio vazia' }
-    @{ Suite = $suite; TimedSteps = $steps }
-}
-
-# Um roteiro avulso mede animação se usa um dos passos (ou uma suíte que usa).
-function Test-GateTimed([string]$Script, $Info) {
-    foreach ($step in ($Script -split ';')) {
-        $words = @($step.Trim() -split '\s+')
-        if ($words[0] -eq 'suite' -and $words.Count -gt 1) {
-            if ($Info.Suite[$words[1]]) { return $true }
-        } elseif ($Info.TimedSteps -contains $words[0]) { return $true }
-    }
-    $false
 }
 
 # Roda os roteiros: até $Jobs ao mesmo tempo, os que medem animação
@@ -145,13 +111,13 @@ function Test-GatePass([string]$File, [string]$InputsHash) {
     if ($stamp.inputs -eq $InputsHash) { $stamp } else { $null }
 }
 
-# Os roteiros da área mexida: `gate-select.mjs` com os arquivos mudados e o
-# mapa de dependências (`gate-map.json`). Devolve os nomes escolhidos ou
+# Os roteiros da área mexida: `select.mjs` com os arquivos mudados e o
+# mapa de dependências (`map.json`). Devolve os nomes escolhidos ou
 # `$null` para "todos".
 function Select-GateScenarios([string]$CossRoot, [string[]]$Changed, $Scenarios) {
     $payload = @{ changed = $Changed; scenarios = $Scenarios } | ConvertTo-Json -Depth 6 -Compress
-    $out = $payload | node (Join-Path $CossRoot 'tools/parity/gate-select.mjs') $CossRoot
-    if ($LASTEXITCODE -ne 0) { throw "gate-select falhou: $out" }
+    $out = $payload | node (Join-Path $CossRoot 'tools/gate/select.mjs') $CossRoot
+    if ($LASTEXITCODE -ne 0) { throw "select.mjs falhou: $out" }
     $lines = @($out | Where-Object { $_ })
     if ($lines -contains '*ALL*') { return $null }
     $lines

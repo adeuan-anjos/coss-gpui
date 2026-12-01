@@ -3,7 +3,7 @@
 //! e o texto do DirectWrite, vários ao mesmo tempo. Os passos que medem
 //! pixels (`ink`) ficam com o portão de janela.
 //!
-//! Rodar pelo portão: `tools/parity/extension-gate.ps1 -Changed` (só o que o
+//! Rodar pelo portão: `tools/dev.ps1 quick` (só o que o
 //! diff afeta) ou completo; à mão:
 //! `cargo test -p coss-gpui-docs headless_gate -- --ignored --nocapture`
 //! (`GATE_SCENARIOS=a,b` escolhe; `GATE_JOBS` linhas de execução).
@@ -16,7 +16,7 @@ use coss_gpui::kit::{AppContext as _, px, size};
 use gpui::TestAppContext;
 
 #[gpui_kit::test]
-#[ignore = "portão sem janela: tools/parity/extension-gate.ps1"]
+#[ignore = "portão sem janela: tools/gate/gate.ps1"]
 fn headless_gate(_cx: &mut TestAppContext) {
     let all: Vec<Scenario> = crate::gate::scenarios()
         .iter()

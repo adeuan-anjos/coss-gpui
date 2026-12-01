@@ -67,7 +67,7 @@ function responder(child, name) {
 }
 
 export async function openDocs({ root, page, theme, outDir, exe }) {
-  exe ??= join(root, 'target', 'debug', 'coss-gpui-docs.exe');
+  exe ??= join(process.env.CARGO_TARGET_DIR || join(root, 'target'), 'debug', 'coss-gpui-docs.exe');
   if (!existsSync(exe)) throw new Error(`Compile antes: cargo build -p coss-gpui-docs (${exe})`);
 
   // `GPUI_WINDOWS_CLOAKED`: a janela nasce camuflada pelo DWM e nunca aparece

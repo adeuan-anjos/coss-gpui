@@ -240,29 +240,6 @@ pub fn is_timed(script: &str) -> bool {
     has_step(script, TIMED_STEPS)
 }
 
-/// A lista da suíte para os portões: `nome<TAB>timed|free<TAB>window|logic`
-/// por linha e, primeiro, `#timed-steps` e `#pixel-steps` (para os roteiros
-/// avulsos).
-pub fn suite_listing() -> String {
-    let mut out = format!(
-        "#timed-steps\t{}\n#pixel-steps\t{}\n",
-        TIMED_STEPS.join(","),
-        PIXEL_STEPS.join(",")
-    );
-    for (name, body) in CONVERSATION_SUITE {
-        out.push_str(&format!(
-            "{name}\t{}\t{}\n",
-            if is_timed(body) { "timed" } else { "free" },
-            if needs_window(body) {
-                "window"
-            } else {
-                "logic"
-            }
-        ));
-    }
-    out
-}
-
 /// O roteiro de referência de uma conversa ([`crate::ChatHistory`]): o que
 /// a pessoa faz numa conversa e o que deve acontecer. A página Chat History
 /// da documentação e cada aplicativo que integra a conversa rodam estes

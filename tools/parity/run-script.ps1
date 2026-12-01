@@ -6,16 +6,21 @@ param(
     [string]$Page = 'Button',
     [string]$Anchor = '',
     [ValidateSet('light', 'dark')][string]$Theme = 'dark',
-    [Parameter(Mandatory)][string]$Script,
+    [string]$Script,
     [string]$Exe = '',
     [int]$TimeoutSeconds = 60
 )
+if (-not $Script) {
+    foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^﻿?#') { break }; $l -replace '^﻿?# ?', '' }
+    exit 2
+}
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
 . (Join-Path $PSScriptRoot 'capture-lib.ps1')
-if (-not $Exe) { $Exe = Join-Path $root 'target\debug\coss-gpui-docs.exe' }
+if (-not $Exe) { $Exe = Join-Path $targetDir 'debug\coss-gpui-docs.exe' }
 if (-not (Test-Path $Exe)) { throw "Compile antes: cargo build -p coss-gpui-docs ($Exe)" }
 Get-ChildItem $out -Filter '.shot-*' -Force -ErrorAction SilentlyContinue | Remove-Item -Force
 

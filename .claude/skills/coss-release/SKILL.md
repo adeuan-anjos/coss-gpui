@@ -38,31 +38,24 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
    `gpui-anjos` até o fim (commits, `git push`, `[patch]` de volta para
    `git = ...` e `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base`).
    Nenhum `[patch]` com `path` pode estar no `Cargo.toml` da tag.
-2. **Validar** no coss-gpui: `cargo fmt --all`,
-   `cargo clippy --workspace --all-targets` sem avisos e `cargo test --workspace`.
-   Troque a versão (passo 4) antes da última rodada completa do portão
-   (`tools/parity/extension-gate.ps1`, que já inclui a comparação de pixels
-   do chat): no lançamento, `extension-gate.ps1 -Release` reaproveita essa
-   rodada se o código não mudou (hash do conteúdo, `.md` fora) e roda tudo
-   se mudou.
-   Mudança visual ou de comportamento conferida pela skill `coss-parity`.
-3. **Dados pessoais**: o repositório é público. Antes de commitar, procure
-   caminhos locais e dados do usuário nos arquivos que vão entrar:
-   ```bash
-   git grep -n -i -E "AppData|scratchpad|[A-Z]:[\\/]Developer|@gmail" -- . ':!CHANGELOG.md' ':!.claude/skills/coss-release'
-   ```
-   Não commite `.agents/` nem `.claude/skills/consultar-modelos/` (ferramenta
-   pessoal de auditoria) sem o usuário pedir.
-4. **Versão**: `version` no `Cargo.toml` (rode um `cargo build` para o
-   `Cargo.lock` acompanhar) e uma entrada no topo do `CHANGELOG.md` com data,
-   o que mudou por componente, quebras de API com o que fazer, e o commit do
-   fork do GPUI que a versão fixa (`grep -A2 'name = "gpui-pre"$' Cargo.lock`).
-5. **Exemplos de instalação** com a tag nova: `README.md` ("Uso") e as páginas
+2. **Versão**: `version` no `Cargo.toml` (um `cargo build` atualiza o
+   `Cargo.lock`) e uma entrada `## vX.Y.Z` no topo do `CHANGELOG.md` com data, o
+   que mudou por componente, quebras de API com o que fazer e o commit do fork do
+   GPUI que a versão fixa (`grep -A2 'name = "gpui-pre"$' Cargo.lock`).
+3. **Exemplos de instalação** com a tag nova: `README.md` ("Uso") e as páginas
    `docs/src/pages/introduction.rs` e `docs/src/pages/button.rs`
    (`rg 'tag = "v' README.md docs/src` mostra todos).
-6. **Commits** por assunto na `main` (mensagens em português, com a linha de
-   coautoria da conversa) e o commit da versão por último.
-7. **Tag e envio**:
+4. **Validar**: `tools/dev.ps1 full` (depois da troca de versão: o carimbo vale
+   para o código exato da tag). Mudança visual ou de comportamento conferida pela
+   skill `coss-parity`.
+5. **Commits** por assunto na `main` (mensagens em português, com a linha de
+   coautoria da conversa) e o commit da versão por último. Não commite `.agents/`
+   nem `.claude/skills/consultar-modelos/` (ferramenta pessoal de auditoria).
+6. **Conferir**: `tools/dev.ps1 release`. Ele reprova tag já existente, CHANGELOG
+   ou exemplos sem a versão, caminhos locais ou dados pessoais em arquivos
+   versionados (o repositório é público) e mudança sem commit; reaproveita o
+   `full` aprovado se o código não mudou e imprime os comandos de publicação.
+7. **Tag e envio**, só com o pedido ou a aprovação do usuário:
    ```bash
    git tag -a vX.Y.Z -m "coss-gpui vX.Y.Z"
    git push origin main vX.Y.Z
@@ -85,8 +78,8 @@ pronta e espere o pedido.
    `?tag=vX.Y.Z#<commit da tag>` e o `gpui-pre` no mesmo commit do
    `Cargo.lock` do coss-gpui. Duas versões do GPUI no mesmo app não compilam
    juntas.
-4. `cargo check` em `frontend/`, depois o ciclo de entrega do Zapzap
-   (skill `zapzap-delivery`). Ajuste o código do Zapzap às quebras listadas no
+4. `cargo check` em `frontend/`, depois `scripts/frontend.ps1 full` e, para
+   entregar, `scripts/frontend.ps1 deliver` (skill `zapzap-delivery`). Ajuste o código do Zapzap às quebras listadas no
    CHANGELOG.
 5. O commit no Zapzap (`frontend/Cargo.toml` e `frontend/Cargo.lock`) diz a
    versão: "frontend: coss-gpui vX.Y.Z".

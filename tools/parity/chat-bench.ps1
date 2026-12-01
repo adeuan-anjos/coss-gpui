@@ -14,8 +14,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $profile = if ($Debug) { 'debug' } else { 'release' }
-$exe = Join-Path $root "target\$profile\coss-gpui-docs.exe"
+$exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null

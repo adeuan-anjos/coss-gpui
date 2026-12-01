@@ -1,5 +1,5 @@
 {
-  "_comment": "Mapa de dependências dos portões (gate-select.mjs). engine: mudou, roda tudo. shared: a base de toda conversa (mudou, roda tudo da conversa; o que ela usa não é seguido). suite: os arquivos que cada roteiro da CONVERSATION_SUITE exercita; o seletor segue o que eles usam (tipos e módulos citados). Roteiro sem entrada aqui faz o seletor rodar tudo.",
+  "_comment": "Mapa de dependências dos portões (tools/gate/select.mjs). engine: mudou, roda tudo. shared: a base de toda conversa (mudou, roda tudo da conversa; o que ela usa não é seguido). suite: os arquivos que cada roteiro da CONVERSATION_SUITE exercita; o seletor segue o que eles usam (tipos e módulos citados). Roteiro sem entrada aqui faz o seletor rodar tudo.",
   "engine": [
     "src/script.rs",
     "src/probe.rs",
@@ -15,10 +15,14 @@
     "docs/Cargo.toml",
     "Cargo.toml",
     "Cargo.lock",
-    "tools/parity/gate-lib.ps1",
-    "tools/parity/gate-select.mjs",
-    "tools/parity/gate-map.json",
-    "tools/parity/extension-gate.ps1"
+    "src/headless.rs",
+    "docs/src/gate.rs",
+    "docs/src/headless.rs",
+    "tools/dev.ps1",
+    "tools/gate/gate.ps1",
+    "tools/gate/lib.ps1",
+    "tools/gate/select.mjs",
+    "tools/gate/map.json"
   ],
   "shared": [
     "src/chat_history.rs",

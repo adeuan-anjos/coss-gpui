@@ -1,11 +1,11 @@
-# Abre uma instância própria da documentação já na página/âncora/tema pedidos,
+﻿# Abre uma instância própria da documentação já na página/âncora/tema pedidos,
 # captura a janela e fecha essa instância. Não toca em janelas do usuário.
 # Pré-requisito: cargo build -p coss-gpui-docs
 # Uso: shot.ps1 -Name default-dark -Page Button -Anchor 'Default' -Theme dark
 #      -Open <id> abre já de início o Menu/Popover/Tooltip com esse id;
 #      -Focus <id> foca o campo cujo estado tem esse id.
 param(
-    [Parameter(Mandatory)][string]$Name,
+    [string]$Name,
     [string]$Page = 'Button',
     [string]$Anchor = '',
     [ValidateSet('light', 'dark')][string]$Theme = 'dark',
@@ -13,11 +13,16 @@ param(
     [string]$Focus = '',
     [string]$OutDir = ''
 )
+if (-not $Name) {
+    foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^﻿?#') { break }; $l -replace '^﻿?# ?', '' }
+    exit 2
+}
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 if (-not $OutDir) { $OutDir = Join-Path $root 'target\parity' }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
-$exe = Join-Path $root 'target\debug\coss-gpui-docs.exe'
+$exe = Join-Path $targetDir 'debug\coss-gpui-docs.exe'
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs ($exe)" }
 
 $env:COSS_DOCS_PAGE = $Page

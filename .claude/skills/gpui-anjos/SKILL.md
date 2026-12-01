@@ -51,7 +51,7 @@ do `img`. Quando o GPUI desenha diferente do CSS em todos os componentes, a
 correção é no fork, não um contorno repetido em cada componente; consulte a
 lista do README do fork antes de compensar algo no coss-gpui. Meça antes e
 depois (skill `coss-parity`: probe no Chrome, `COSS_DOCS_MEASURE`,
-`tools/parity/*.ps1`).
+`tools/dev.ps1 shot`/`measure`).
 
 ## Fazer uma correção nova
 

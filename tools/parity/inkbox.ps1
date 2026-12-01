@@ -1,12 +1,16 @@
-# Caixa da "tinta" numa região: menor retângulo com pixels que diferem da cor
+﻿# Caixa da "tinta" numa região: menor retângulo com pixels que diferem da cor
 # de fundo (a do canto superior esquerdo da região) em mais de -Tolerance por
 # canal. Mede onde o texto ou o ícone começa de fato, em pixels físicos.
 #   inkbox.ps1 -Path a.png -X 1190 -Y 985 -W 120 -H 40
 param(
-    [Parameter(Mandatory)][string]$Path,
+    [string]$Path,
     [int]$X, [int]$Y, [int]$W, [int]$H,
     [int]$Tolerance = 6
 )
+if (-not $Path) {
+    foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^﻿?#') { break }; $l -replace '^﻿?# ?', '' }
+    exit 2
+}
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $bmp = [System.Drawing.Bitmap]::FromFile((Resolve-Path $Path))

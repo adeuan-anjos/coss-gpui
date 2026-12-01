@@ -46,14 +46,8 @@ fn main() {
     if std::env::var_os("COSS_DOCS_SERVE").is_none() {
         attach_parent_console();
     }
-    // `COSS_DOCS_LIST_SUITE`: a suíte de referência da conversa, um
-    // roteiro por linha com `timed`/`free` (o portão roda cada um), sem abrir janela.
-    if std::env::var_os("COSS_DOCS_LIST_SUITE").is_some() {
-        print!("{}", coss_gpui::script::suite_listing());
-        return;
-    }
     // `COSS_DOCS_LIST_SCENARIOS`: os roteiros do portão (`gate.rs`), para o
-    // `extension-gate.ps1`.
+    // `tools/gate/gate.ps1`.
     if std::env::var_os("COSS_DOCS_LIST_SCENARIOS").is_some() {
         print!("{}", gate::listing());
         return;
@@ -61,7 +55,7 @@ fn main() {
     coss_gpui::kit::application().run(|cx: &mut App| {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
-        // Portão das extensões (`tools/parity/extension-gate.ps1`): as
+        // Portão (`tools/gate/gate.ps1`): as
         // partes dos componentes medidas a cada quadro.
         if std::env::var_os("COSS_DOCS_PROBE").is_some() {
             coss_gpui::probe::enable();

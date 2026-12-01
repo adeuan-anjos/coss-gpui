@@ -1,15 +1,33 @@
 # Instruções do projeto
 
 coss-gpui é um port não oficial do coss ui (coss.com/ui) para GPUI, sobre o
-GPUI Kit. O objetivo é paridade pixel perfect com o site do coss.
+GPUI Kit. O objetivo é paridade pixel perfect com o site do coss. O Zapzap
+(`..\zapzap`, crate `frontend/`) usa este crate por tag.
+
+## Comandos
+
+`tools/dev.ps1` é o ponto de entrada (sem argumentos mostra a ajuda; em falha, diz
+o que fazer):
+
+| Momento | Comando |
+|---|---|
+| Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
+| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo com pixels do chat contra o site) |
+| Entregar a documentação | `tools/dev.ps1 deliver` |
+| Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
+
+Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
+`docs/src/gate.rs`, passos em `src/script.rs`), `tools/dev.ps1 shot`/`run`/`pixels`.
+
+## Regras
 
 - Todo componente, token, fonte ou página da documentação segue a skill
   `coss-parity` (`.claude/skills/coss-parity/SKILL.md`): ler a fonte original
   em `cosscom/ui`, medir no Chrome com `tools/parity/chrome-probe.js`, conferir
-  as capturas com `tools/parity/*.ps1` e registrar diferenças entre navegador
-  e GPUI na página "Browser vs GPUI" (`docs/src/pages/rendering.rs`).
-- **Porte é conversão do código-fonte** (regras na seção 0 da skill
-  `coss-parity`): converter o `.tsx` e o particle classe por classe, com
+  as capturas (`tools/dev.ps1 shot`, `pixels`) e registrar diferenças entre
+  navegador e GPUI na página "Browser vs GPUI" (`docs/src/pages/rendering.rs`).
+- **Porte é conversão do código-fonte** (regras na seção "Regras do porte"
+  da skill `coss-parity`): converter o `.tsx` e o particle classe por classe, com
   estados, transições e o comportamento do Base UI; exemplos montados só com
   componentes já portados (amplie o componente em vez de desenhar à mão);
   "Not ported" de cada página sempre em dia. Nunca recriar olhando o site.
@@ -24,15 +42,16 @@ GPUI Kit. O objetivo é paridade pixel perfect com o site do coss.
   coss-gpui por `git` + `tag = "vX.Y.Z"`, nunca por caminho ou branch.
   Lançar uma versão, levá-la ao Zapzap ou testar lá antes da tag segue a skill
   `coss-release` (`.claude/skills/coss-release/SKILL.md`).
-- Entrega do app de documentação ao usuário: build release, encerrar o
-  `coss-gpui-docs.exe` aberto (só esse processo), copiar para a Área de
-  Trabalho como `coss-gpui-docs.exe`, conferir o hash e abri-lo, como num hot
-  reload (decisão do usuário de 28/11/2026); sem cópias `-proximo`.
-- O app `docs/` (`cargo run -p coss-gpui-docs`) é a vitrine e o banco de testes
+- Entrega da documentação ao usuário: `tools/dev.ps1 deliver` troca o
+  `Desktop\coss-gpui-docs.exe` como num hot reload (fecha só esse processo,
+  copia, confere o hash, abre; decisão do usuário de 28/11/2026).
+- O app `docs/` (crate `coss-gpui-docs`) é a vitrine e o banco de testes
   visuais. Cada componente tem página com todos os exemplos do `.mdx` original.
+  Não o abra com `cargo run` durante o trabalho (a janela aparece na frente do
+  usuário): `tools/dev.ps1 shot` e `run` abrem fora da tela.
 - Não controle o desktop do usuário: capture só janelas abertas pelos scripts.
   Para conferir Menu, Popover e Tooltip abertos, use `COSS_DOCS_OPEN`
-  (`shot.ps1 -Open <id>`), não cliques simulados.
+  (`tools/dev.ps1 shot -Open <id>`), não cliques simulados.
 - Auditorias independentes (Neon e Astra) seguem a skill `consultar-modelos`
   (`.agents/skills/consultar-modelos/SKILL.md`), sempre com
   `--orquestrador claude`; confira cada achado no código antes de agir.

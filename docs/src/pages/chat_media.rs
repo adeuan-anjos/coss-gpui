@@ -203,7 +203,7 @@ pub const BLOCKS: &[Block] = &[
         "Voice and file rows share one layout: a 40 × 40 lead (the play button, the file type tile) at the inset, the body 12 px after it (the waveform, the file name), and a 40 × 40 slot 12 px after the body (speed, download). Stacked voice and file bubbles line up column by column; the row is 40 tall, so the bubble is 48 with 4 px above and below.",
         "The waveform (24) and the time (16) make a 40 px block centered with the play button.",
         "Downloading is the same download button in its loading state (the Spinner in the same box); the bar takes the place of the details line, from the body's start to 12 px before that button.",
-        "These rules are checked on every page that draws attachments, in both themes, by tools/parity/extension-gate.ps1, together with scripted behavior (play, drag, speed, download).",
+        "These rules are checked on every page that draws attachments, in both themes, by tools/gate/gate.ps1, together with scripted behavior (play, drag, speed, download).",
     ]),
     Block::H2("Examples"),
     Block::H3("Photo"),

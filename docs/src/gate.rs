@@ -1,5 +1,5 @@
 //! Os roteiros do portão da documentação, num lugar só: o portão sem janela
-//! (`headless_gate`, todos) e o de janela (`tools/parity/extension-gate.ps1`,
+//! (`headless_gate`, todos) e o de janela (`tools/gate/gate.ps1`,
 //! só os que medem pixels) leem daqui. `COSS_DOCS_LIST_SCENARIOS=1` imprime a
 //! lista para o portão.
 

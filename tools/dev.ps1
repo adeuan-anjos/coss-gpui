@@ -1,0 +1,127 @@
+﻿# Ponto de entrada do coss-gpui (pessoas e agentes). Sem argumentos: esta ajuda.
+#
+# Qual comando, em cada momento:
+#   tools/dev.ps1 quick     durante o trabalho (~30 s): cargo fmt, clippy e o portão
+#                           sem janela só do que o diff afeta
+#   tools/dev.ps1 full      antes de entregar ou commitar (~5 min): fmt --check, clippy,
+#                           cargo test e o portão completo (sem janela, janela real e
+#                           pixels do chat contra coss.com)
+#   tools/dev.ps1 deliver   entregar a documentação ao usuário: reaproveita o `full`
+#                           aprovado (ou roda), build release e troca o
+#                           Desktop\coss-gpui-docs.exe aberto
+#   tools/dev.ps1 release   lançamento (skill coss-release): confere versão, CHANGELOG,
+#                           README e dados pessoais e reaproveita o `full`; imprime
+#                           os comandos de tag e push (não publica nada)
+#
+# Ferramentas (cada uma sem argumentos mostra a própria ajuda):
+#   gate     o portão com opções (-Only NOME, -Script 'passos', -Window)
+#   pixels   comparação de pixels com o site (node tools/parity/inkdiff.mjs PÁGINA)
+#   shot     captura uma página da documentação     sheet   folha de várias âncoras
+#   run      roteiro de entrada simulada com capturas (janela camuflada)
+#   measure  medidas numa captura                    bench   bancada da conversa
+#
+# Tudo roda sem tocar no desktop: janelas de teste ficam fora da tela.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+$command = if ($args.Count) { "$($args[0])" } else { 'help' }
+$rest = @($args | Select-Object -Skip 1)
+$clock = [Diagnostics.Stopwatch]::StartNew()
+
+function Show-Help {
+    foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^﻿?#') { break }; $l -replace '^﻿?# ?', '' }
+}
+# Um passo: nome, comando e o que fazer se falhar. Para no primeiro que falha.
+function Step([string]$Name, [scriptblock]$Run, [string]$Fix) {
+    Write-Output "== $Name"
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    & $Run
+    if ($LASTEXITCODE -ne 0) {
+        Write-Output ("FALHOU {0} ({1:N0} s). {2}" -f $Name, $t.Elapsed.TotalSeconds, $Fix)
+        exit 1
+    }
+}
+function Tool([string]$Path) {
+    & (Join-Path $root $Path) @rest
+    exit $LASTEXITCODE
+}
+function Gate { & (Join-Path $root 'tools/gate/gate.ps1') @args }
+# Troca o executável da Área de Trabalho como num hot reload: fecha só ele,
+# copia, confere o hash e abre (decisão do usuário de 28/11/2026).
+function Publish-Desktop([string]$Exe) {
+    $dst = Join-Path ([Environment]::GetFolderPath('Desktop')) (Split-Path $Exe -Leaf)
+    $name = [IO.Path]::GetFileNameWithoutExtension($Exe)
+    Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dst } | ForEach-Object { $_.Kill(); $_.WaitForExit(10000) | Out-Null }
+    Copy-Item $Exe $dst -Force
+    $want = (Get-FileHash $Exe -Algorithm SHA256).Hash
+    if ((Get-FileHash $dst -Algorithm SHA256).Hash -ne $want) { throw "a cópia em $dst não bate com o build" }
+    Start-Process -FilePath $dst -WorkingDirectory (Split-Path $dst)
+    Write-Output "EXE: $dst"
+    Write-Output "SHA-256: $want"
+}
+
+# Nesta máquina, a regra de CPU do Zapzap (com jogo aberto, metade do CCD sem
+# V-Cache) vale também aqui: usa o script dele se estiver ao lado.
+$affinity = Join-Path (Split-Path $root -Parent) 'zapzap/scripts/compute-affinity.ps1'
+if ($command -notin 'help', '-h', '--help', '-?', '/?' -and (Test-Path $affinity)) {
+    . $affinity
+    $null = Set-ZapzapComputeAffinity
+    Set-ZapzapBuildTools
+}
+Push-Location $root
+try {
+    switch ($command) {
+        { $_ -in 'help', '-h', '--help', '-?', '/?' } { Show-Help; exit 0 }
+        'quick' {
+            Step 'cargo fmt' { cargo fmt --all } 'Erro de sintaxe: corrija e rode de novo.'
+            Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
+            Step 'portão rápido' { Gate -Changed } 'Leia o FALHOU de cada roteiro; a saída completa está no caminho impresso.'
+        }
+        'full' {
+            Step 'cargo fmt --check' { cargo fmt --all --check } 'Rode tools/dev.ps1 quick (aplica o fmt).'
+            Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima.'
+            Step 'cargo test' { cargo test --workspace -q 2>&1 | Where-Object { "$_" -cmatch 'FAILED|panicked|^error|^failures:|^---- ' } } 'Corrija o teste; as travas (tests/classes.rs, tests/origin.rs) dizem o que mover para onde.'
+            Step 'portão completo' { Gate -Full } 'Corrija e rode tools/dev.ps1 full de novo.'
+        }
+        'deliver' {
+            Step 'portão (reaproveita o full aprovado)' { Gate -Release -AllowPending } 'Corrija e rode tools/dev.ps1 full.'
+            Step 'build release' { cargo build --release -p coss-gpui-docs -q } 'Corrija o erro de compilação.'
+            Publish-Desktop (Join-Path $targetDir 'release/coss-gpui-docs.exe')
+        }
+        'release' {
+            $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+            $tag = "v$version"
+            $problems = @()
+            if (git tag -l $tag) { $problems += "a tag $tag já existe: troque a versão em Cargo.toml (nunca mova uma tag publicada)" }
+            if (-not (Select-String -Path CHANGELOG.md -Pattern ([regex]::Escape("## $tag")) -Quiet)) { $problems += "CHANGELOG.md sem a entrada '## $tag' no topo" }
+            foreach ($f in 'README.md', 'docs/src/pages/introduction.rs', 'docs/src/pages/button.rs') {
+                if (-not (Select-String -Path $f -Pattern ([regex]::Escape("tag = `"$tag`"")) -Quiet)) { $problems += "$f ainda não mostra tag = `"$tag`"" }
+            }
+            $private = git grep -n -i -E 'AppData|scratchpad|[A-Z]:[\\/]Developer|@gmail' -- . ':!CHANGELOG.md' ':!.claude/skills/coss-release' ':!tools/dev.ps1'
+            if ($private) { $problems += "caminhos locais ou dados pessoais em arquivos versionados:`n$($private -join "`n")" }
+            $dirty = @(git status --porcelain | Where-Object { $_ -notmatch '^\?\? \.(agents|claude)/' })
+            if ($dirty.Count) { $problems += "há mudanças sem commit (commite antes de lançar):`n$($dirty -join "`n")" }
+            if ($problems.Count) { $problems | ForEach-Object { Write-Output "FALHA $_" }; Write-Output 'Siga a skill coss-release (.claude/skills/coss-release/SKILL.md).'; exit 1 }
+            Step 'portão (reaproveita o full aprovado)' { Gate -Release } 'Corrija, commite e rode tools/dev.ps1 full.'
+            Write-Output "pronto para lançar $tag. Publicar só com o pedido do usuário:"
+            Write-Output "  git tag -a $tag -m `"coss-gpui $tag`""
+            Write-Output "  git push origin main $tag"
+        }
+        'gate' { Gate @rest; exit $LASTEXITCODE }
+        'pixels' {
+            if ($rest.Count -eq 0) { Write-Output 'Uso: tools/dev.ps1 pixels PÁGINA [--theme dark|light] [--region ID] [--state REGEX] [--rest-only] [--jobs N]'; exit 2 }
+            node tools/parity/inkdiff.mjs @rest; exit $LASTEXITCODE
+        }
+        'shot' { Tool 'tools/parity/shot.ps1' }
+        'sheet' { Tool 'tools/parity/sheet.ps1' }
+        'run' { Tool 'tools/parity/run-script.ps1' }
+        'measure' { Tool 'tools/parity/measure.ps1' }
+        'bench' { Tool 'tools/parity/chat-bench.ps1' }
+        default {
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, gate, pixels, shot, sheet, run, measure, bench."
+            Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
+            exit 2
+        }
+    }
+} finally { Pop-Location }
+Write-Output ("tools/dev.ps1 {0}: tudo certo em {1:N0} s" -f $command, $clock.Elapsed.TotalSeconds)

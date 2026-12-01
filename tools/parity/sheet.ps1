@@ -1,14 +1,18 @@
-# Folha de conferência: captura cada âncora de uma página, recorta o centro do
+﻿# Folha de conferência: captura cada âncora de uma página, recorta o centro do
 # preview e monta tudo numa imagem só (uma por tema).
 # O recorte assume a janela padrão da documentação (1440 x 900 lógicos) a 200%:
 # com a âncora no topo, o centro do preview fica em (1383, 840) físicos.
 # Uso: sheet.ps1 -Page Button -Anchors 'Default','Outline' -Theme dark
 param(
     [string]$Page = 'Button',
-    [Parameter(Mandatory)][string[]]$Anchors,
+    [string[]]$Anchors,
     [ValidateSet('light', 'dark')][string]$Theme = 'dark',
     [int]$CenterX = 1383, [int]$CenterY = 840, [int]$CellW = 560, [int]$CellH = 150, [int]$Columns = 4
 )
+if (-not $Anchors) {
+    foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^﻿?#') { break }; $l -replace '^﻿?# ?', '' }
+    exit 2
+}
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
