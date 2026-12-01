@@ -732,27 +732,11 @@ fn layer(
 /// [`crate::style::edge_highlight`] faz com um raio só.
 fn edge(theme: &Theme, corners: [f32; 4]) -> Div {
     let inner = |r: f32| px((r - 1.).max(0.));
-    let line = div()
-        .absolute()
-        .left_0()
-        .right_0()
-        .top_0()
-        .bottom_0()
+    crate::style::edge_highlight(theme, 0., 0.04)
         .rounded_tl(inner(corners[0]))
         .rounded_tr(inner(corners[1]))
         .rounded_br(inner(corners[2]))
-        .rounded_bl(inner(corners[3]));
-    if theme.is_dark {
-        line.top(px(-1.))
-            .bottom(px(1.))
-            .border_t_1()
-            .border_color(hsla(0., 0., 1., 0.06))
-    } else {
-        line.top(px(1.))
-            .bottom(px(-1.))
-            .border_b_1()
-            .border_color(hsla(0., 0., 0., 0.04))
-    }
+        .rounded_bl(inner(corners[3]))
 }
 
 enum Part {

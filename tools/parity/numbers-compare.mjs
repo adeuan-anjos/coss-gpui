@@ -108,17 +108,6 @@ export function siteItems(n, page) {
           bg: over([0, 0, 0, 0], page), bga: 0, bw: [s.spread, s.spread, s.spread, s.spread], bc: over(color, page), rawBorder: color,
           radius: b.radius.map((r) => (r > 0 ? r + s.spread : 0)),
         });
-      } else if (!s.inset && s.blur === 0 && s.spread === 0 && (s.x === 0) !== (s.y === 0)) {
-        // Sombra sem desfoque deslocada num eixo (`shadow-[0_-1px_…]`): o
-        // que se vê é uma linha do lado do deslocamento, que o GPUI desenha
-        // como borda de uma caixa deslocada.
-        const moved = { x: rect.x + s.x, y: rect.y + s.y, w: rect.w, h: rect.h };
-        items.push({
-          type: 'quad', id: `${b.path}:line${ix++}`, slot: `${b.slot}:linha`, rect: moved, line: true,
-          bg: over([0, 0, 0, 0], page), bga: 0,
-          bw: [Math.max(0, -s.y), Math.max(0, s.x), Math.max(0, s.y), Math.max(0, -s.x)], bc: over(color, page),
-          radius: b.radius,
-        });
       } else if (s.inset && s.blur === 0 && s.spread === 0 && (s.x === 0) !== (s.y === 0)) {
         // `inset-shadow-[0_1px_…]`: a mesma linha de 1 px por dentro, do lado
         // oposto ao deslocamento (igual à conversão do nosso lado).
@@ -417,9 +406,11 @@ export function ourItems(scene, page) {
       const ce = center(e), cs = center(sh);
       const x = cs.x - ce.x, y = cs.y - ce.y;
       if (p.in && p.blur === 0 && Math.abs(spread) < 0.01 && (Math.abs(x) < 0.01) !== (Math.abs(y) < 0.01)) {
-        // Sombra interna sem desfoque deslocada num eixo: a linha de 1 px que o
-        // coss-gpui usa no lugar do `before:shadow-[0_±1px_…]` das variantes
-        // de contorno. Do lado oposto ao deslocamento, dentro da caixa.
+        // Sombra interna sem desfoque deslocada num eixo: o
+        // `inset-shadow-[0_1px_…]` dos botões cheios, a linha de 1 px do lado
+        // oposto ao deslocamento, dentro da caixa (como o site, acima). O
+        // `before:shadow-[0_±1px_…]` dos contornos é sombra externa dos dois
+        // lados e se compara como sombra.
         items.push({
           type: 'quad', id: `s${si++}`, slot: `linha#${p.o}`, rect: e, line: true,
           bg: over([0, 0, 0, 0], page), bga: 0, raw: [0, 0, 0, 0],

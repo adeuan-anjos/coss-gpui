@@ -15,9 +15,10 @@ use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
     IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, Window, base::StyledExt as _, div, prelude::FluentBuilder as _, px,
+    StyleRefinement, Styled, Window, base::StyledExt as _, div, hsla, prelude::FluentBuilder as _,
+    px,
 };
-use crate::style::{edge_highlight, shadow_xs};
+use crate::style::{edge_highlight, reflection, shadow_xs};
 use crate::theme::{ActiveTheme, radius, with_alpha};
 
 /// `disabled:opacity-64`.
@@ -284,10 +285,13 @@ impl RenderOnce for Toggle {
             && (!press.down || theme.is_dark)
             && segment.is_none_or(|segment| segment.shows_highlight(theme.is_dark)))
         .then(|| {
-            let highlight = edge_highlight(&theme, corner, 0.04)
-                .when(press.down, |this| this.opacity(0.02 / 0.06));
+            let highlight = if press.down {
+                reflection(corner, -1., hsla(0., 0., 1., 0.02))
+            } else {
+                edge_highlight(&theme, corner, 0.04)
+            };
             match segment {
-                Some(segment) => segment.apply_corners(highlight),
+                Some(segment) => segment.apply_before(highlight),
                 None => highlight,
             }
         });

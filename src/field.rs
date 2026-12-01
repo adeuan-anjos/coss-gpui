@@ -125,8 +125,10 @@ pub(crate) fn frame_with_radius(
     corner: f32,
     segment: Option<Segment>,
 ) -> Div {
-    let corners = |element: Div| match segment {
-        Some(segment) => segment.apply_corners(element),
+    // O `::before` do reflexo dentro de um Group (cantos e o meio pixel além
+    // do lado encostado).
+    let before = |element: Div| match segment {
+        Some(segment) => segment.apply_before(element),
         None => element,
     };
     let border = match (state.focused && !state.disabled, state.invalid) {
@@ -208,7 +210,7 @@ pub(crate) fn frame_with_radius(
         })
         .when(
             resting && segment.is_none_or(|segment| segment.shows_highlight(theme.is_dark)),
-            |this| this.child(corners(edge_highlight(theme, corner, 0.04))),
+            |this| this.child(before(edge_highlight(theme, corner, 0.04))),
         )
         .when(state.disabled, |this| this.opacity(DISABLED_OPACITY))
         .when_some(segment, |this, segment| segment.apply(this))

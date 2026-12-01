@@ -138,7 +138,9 @@ struct VariantStyle {
     active_bg: Option<Hsla>,
     /// `shadow-xs` (0 1px 2px) na cor indicada.
     shadow: Option<Hsla>,
-    /// Reflexo interno de 1 px: (deslocamento vertical, cor) em repouso e pressionado.
+    /// Reflexo de 1 px: (deslocamento vertical, cor) em repouso e pressionado.
+    /// Nos cheios, o `inset-shadow` do botão; nos contornos, a sombra externa
+    /// do `::before` (`style::reflection`).
     highlight: Option<(f32, Hsla)>,
     active_highlight: Option<(f32, Hsla)>,
     underline_on_hover: bool,
@@ -184,14 +186,16 @@ impl ButtonVariant {
         } else {
             t.popover
         };
+        // O `::before` dos contornos (deslocamento da sombra externa, cor):
+        // `before:shadow-[0_1px_black/4%]` e `dark:before:shadow-[0_-1px_white/6%]`.
         let outline_highlight = if t.is_dark {
-            (1., white(0.06))
+            (-1., white(0.06))
         } else {
-            (-1., black(0.04))
+            (1., black(0.04))
         };
         // Apertado: no escuro sobra o `dark:not-disabled:before:shadow-[0_-1px_
         // white/2%]` (o de 6% é `not-active:not-data-pressed:`); no claro, nada.
-        let outline_active_highlight = t.is_dark.then(|| (1., white(0.02)));
+        let outline_active_highlight = t.is_dark.then(|| (-1., white(0.02)));
         match self {
             Self::Default => VariantStyle {
                 bg: Some(t.primary),
@@ -824,19 +828,33 @@ impl RenderOnce for Button {
                         t,
                     ));
                 }
-            } else if highlight {
-                // O reflexo do `::before` (contornos): o `transition-shadow`
-                // é do botão, não do `::before`; troca na hora.
-                let line = if active {
-                    style.active_highlight
-                } else {
-                    style.highlight
-                };
-                if let Some((offset, color)) = line {
-                    shadows.push(inset_line(offset, color));
-                }
             }
         }
+        // O reflexo do `::before` (contornos): `before:absolute before:inset-0
+        // before:rounded-[calc(r-1px)]` com a sombra de 1 px; o
+        // `transition-shadow` é do botão, não do `::before`: troca na hora.
+        let line = if active {
+            style.active_highlight
+        } else {
+            style.highlight
+        };
+        let before = line
+            .filter(|_| !disabled && !style.inset_on_button && highlight)
+            .map(|(offset, color)| {
+                let radius = self
+                    .radius
+                    .unwrap_or(metrics.radius)
+                    .min(metrics.height / 2.);
+                let inner = |r: crate::kit::Pixels| px((f32::from(r) - 1.).max(0.));
+                crate::style::reflection(radius, offset, color)
+                    .when_some(self.corners, |this, c| {
+                        this.rounded_tl(inner(c.top_left))
+                            .rounded_tr(inner(c.top_right))
+                            .rounded_br(inner(c.bottom_right))
+                            .rounded_bl(inner(c.bottom_left))
+                    })
+                    .when_some(self.segment, |this, segment| segment.apply_before(this))
+            });
         // A sombra que já sumiu (`shadow-none` no fim da transição) não pinta.
         shadows.retain(|shadow| shadow.color.a > 0.);
         // `focus-visible:ring-*`: no CSS o anel entra na mesma `box-shadow`
@@ -983,6 +1001,7 @@ impl RenderOnce for Button {
                     }
                 })
             })
+            .children(before)
             .child(
                 div()
                     .flex()

@@ -96,9 +96,9 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
         "coss ui surfaces draw a 1 px reflection with a `before:` pseudo-element: an outer shadow `0 1px` (light) or `0 -1px` (dark) of a box inside the border, which only shows where it leaves that box, on top of the bottom or top border row. GPUI has no pseudo-elements.",
     ),
     Block::Bullets(&[
-        "Input, Textarea, Input Group, Group text, Toggle, Tooltip, Popover, Menu, Frame panels and outline Items draw it as the top or bottom border of an absolute child shifted by 1 px (`style::edge_highlight`): the same pixel row as the browser, with a corner taper that differs by a fraction of a pixel.",
-        "Button still draws it as a 1 px inset shadow just inside the border, one row from where the browser puts it; the difference is 4 to 6% opacity on one pixel row.",
-        "The Slider thumb has only the light-theme shadow (`before:shadow-[0_1px_--theme(--color-black/4%)]`, no dark variant), so both themes draw the bottom row (`style::edge_shadow`).",
+        "Every component draws the pseudo-element literally (`style::reflection`): an absolute `inset-0` child without background, with radius `r - 1` and the same unblurred outer shadow. The modified GPUI clips outer shadows to the outside of the element (below), so only the 1 px crescent past the box shows, tapering at the corners as in Chrome. Inside a Group the child loses the joined corners and reaches half a pixel past the joined side, as `before:-end-[0.5px]` does.",
+        "Filled buttons keep their `inset-shadow-[0_1px_white/16%]` on the button itself, as in the original.",
+        "The Slider thumb has only the light-theme shadow (`before:shadow-[0_1px_--theme(--color-black/4%)]`, no dark variant), so both themes draw the bottom crescent (`style::edge_shadow`).",
     ]),
     Block::H2("Shadows under translucent surfaces"),
     Block::Text(

@@ -112,6 +112,7 @@ const FORBIDDEN_IN_EXTENSION: &[&str] = &[
     "shadow_md(",
     "shadow_lg(",
     "edge_highlight(",
+    "reflection(",
     "BoxShadow",
     "rgb(",
     "hsla(",
