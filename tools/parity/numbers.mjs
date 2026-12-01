@@ -15,7 +15,7 @@
 // `tools/gate/numbers-baseline.json`; sai com 1 se sobrar alguma desconhecida
 // (ou faltar número, amostra ou roteiro), 0 sem nenhuma.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PAGES } from './regions.mjs';
 import { cached, extractPage } from './numbers-extract.mjs';
@@ -172,9 +172,14 @@ scenarios.sort((a, b) => b.weight - a.weight);
 const runDir = join(root, 'target', 'gate', 'numbers-out');
 mkdirSync(runDir, { recursive: true });
 // Só as saídas desta rodada saem: as das outras páginas ficam para o `--reuse`.
+// Todas as saídas dos trechos desta rodada saem, também as de outro
+// fatiamento (`--shard` diferente), senão uma fatia velha se misturaria.
 if (!reuse) {
   rmSync(join(runDir, 'summary.tsv'), { force: true });
-  for (const s of scenarios) rmSync(join(runDir, `${s.name}.out.txt`), { force: true });
+  const prefixes = [...regionShards.keys()].map((k) => `num~${k}`);
+  for (const f of readdirSync(runDir)) {
+    if (f.endsWith('.out.txt') && prefixes.some((p) => f === `${p}.out.txt` || f.startsWith(`${p}~`))) rmSync(join(runDir, f), { force: true });
+  }
 }
 const listFile = join(runDir, 'scenarios.tsv');
 if (!reuse) writeFileSync(listFile, scenarios.map((s) => [s.name, s.page, s.theme, s.script].join('\t')).join('\n'));
@@ -212,6 +217,31 @@ const deflate = (n, i) => {
   };
 };
 
+/// O site mede cada estado na caixa do trecho tirada antes do gesto; o nosso
+/// lado, na caixa depois dele (`scene … região`). Um exemplo centrado no
+/// cartão que cresce (o Collapsible aberto) sobe junto com o cartão: os
+/// números do site voltam à origem atual pelo deslocamento do contêiner
+/// (`[data-slot=preview]`) em relação ao repouso, e, quando o contêiner é o
+/// próprio trecho, o tamanho é o atual. Na linha do tempo, o nosso lado mede
+/// todas as amostras na caixa do fim (`at`: o estado parado).
+const rebase = (n, rest, at = n) => {
+  const c = at.container && rectOf(at.container), rc = rest.container && rectOf(rest.container);
+  if (!c || !rc) return n;
+  const dx = c.x - rc.x, dy = c.y - rc.y;
+  const self = Math.abs(rc.x) < 0.5 && Math.abs(rc.y) < 0.5 && Math.abs(rc.w - rest.size.w) < 0.5 && Math.abs(rc.h - rest.size.h) < 0.5;
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && !(self && (Math.abs(c.w - n.size.w) > 0.5 || Math.abs(c.h - n.size.h) > 0.5))) return n;
+  const move = (r) => (Array.isArray(r) ? [r[0] - dx, r[1] - dy, r[2], r[3]] : { ...r, x: r.x - dx, y: r.y - dy });
+  return {
+    ...n, size: self ? { w: c.w, h: c.h } : n.size,
+    container: move(n.container),
+    boxes: n.boxes.map((b) => ({ ...b, rect: move(b.rect) })),
+    texts: n.texts.map((t) => ({ ...t, ink: move(t.ink), line: move(t.line) })),
+    icons: n.icons.map((x) => ({ ...x, rect: move(x.rect) })),
+    images: n.images.map((x) => ({ ...x, rect: move(x.rect) })),
+  };
+};
+const rectOf = (a) => (Array.isArray(a) ? { x: a[0], y: a[1], w: a[2], h: a[3] } : a);
+
 let unknownTotal = 0, knownTotal = 0, failTotal = 0;
 const perPage = new Map();
 const usedBaseline = new Set();
@@ -244,6 +274,9 @@ for (const s of regionShards.values()) {
   const restScene = scenes.get('rest');
   const restSite = siteItems(deflate(rest.numbers, region.inflate), pageBg);
   const restOurs = restScene ? ourItems(restScene, pageBg) : null;
+  // Sem o repouso nosso, a margem dos outros estados não se filtra: todo
+  // popup viraria "sobra". Falha de execução, não diferença.
+  if (!restScene) { pageOut.failures.push(`${region.id}: o repouso não veio (roteiro: ${logs[0]})`); continue; }
   for (const state of region.states) {
     pageOut.states++;
     const scene = scenes.get(state.name);
@@ -253,13 +286,26 @@ for (const s of regionShards.values()) {
       if (k) { countKnown(k); pageOut.known.push({ ...full, reason: k.reason }); } else pageOut.unknown.push(full);
     };
     if (!scene) { pageOut.failures.push(`${region.id} ${state.name}: a amostra não veio (roteiro: ${log})`); continue; }
-    const result = compareSample(deflate(state.numbers, region.inflate), scene, pageBg,
+    const restN = deflate(rest.numbers, region.inflate);
+    const result = compareSample(rebase(deflate(state.numbers, region.inflate), restN), scene, pageBg,
       state.name === 'rest' ? null : restSite, state.name === 'rest' ? null : restOurs);
     for (const f of result.findings) record(f);
     if (state.timeline) {
       const samples = [...scenes.values()].filter((x) => x.name.startsWith(`${state.name}~tl@`));
       if (!samples.length) { pageOut.failures.push(`${region.id} ${state.name}: linha do tempo sem amostra`); continue; }
-      const timeline = { ...state.timeline, samples: state.timeline.samples.map((x) => ({ t: x.t, numbers: deflate(x.numbers, region.inflate) })) };
+      // Cada amostra do site guarda só o que se move; o que fica parado (a
+      // caixa que contém um ícone, para a cor que se vê) vem do estado parado.
+      // Um item que aparece em alguma amostra se move: não entra daqui.
+      const moving = new Set(state.timeline.samples.flatMap((x) => ['boxes', 'texts', 'icons', 'images'].flatMap((k) => (x.numbers[k] ?? []).map((i) => i.path))));
+      const still = (x) => {
+        const n = { ...x };
+        for (const kind of ['boxes', 'texts', 'icons', 'images']) {
+          // Só de fundo: os parados não são acompanhados (já são comparados no estado parado).
+          n[kind] = [...(state.numbers[kind] ?? []).filter((i) => !moving.has(i.path)).map((i) => ({ ...i, still: true })), ...(x[kind] ?? [])];
+        }
+        return n;
+      };
+      const timeline = { ...state.timeline, samples: state.timeline.samples.map((x) => ({ t: x.t, numbers: rebase(deflate(still(x.numbers), region.inflate), restN, deflate(state.numbers, region.inflate)) })) };
       for (const f of compareTimeline(timeline, samples, pageBg)) record(f);
     }
   }
@@ -272,7 +318,7 @@ for (const s of regionShards.values()) {
 if (args.includes('--accept')) {
   const causesFile = join(root, 'tools', 'gate', 'numbers-causes.json');
   const causes = existsSync(causesFile) ? JSON.parse(readFileSync(causesFile, 'utf8')).causes : [];
-  const fitsCause = (c, f) => ['page', 'rule', 'type', 'slot', 'what', 'state'].every((key) => fits(c[key], f[key]));
+  const fitsCause = (c, f) => ['page', 'region', 'rule', 'type', 'slot', 'what', 'state'].every((key) => fits(c[key], f[key]));
   const groups = new Map();
   for (const p of perPage.values()) {
     for (const f of p.unknown) {
@@ -288,9 +334,13 @@ if (args.includes('--accept')) {
   for (const g of groups.values()) {
     const c = causes[g.ci];
     const entry = { page: g.f.page, rule: g.f.rule, type: g.f.type, slot: g.f.slot };
-    if (c?.state) entry.state = c.state;
+    // O que a causa restringe vale também na entrada (uma entrada larga casaria
+    // diferenças futuras sem relação, Astra 01/12/2026).
+    for (const key of ['state', 'what', 'region']) if (c?.[key]) entry[key] = c[key];
     entry.reason = c ? c.reason
       : `a investigar: ${g.f.what} (ex.: ${g.f.region} · ${g.f.state}, coss ${g.f.coss}, aqui ${g.f.ours}; ${g.count} caso(s) em ${g.regions.size} trecho(s))`;
+    // O tipo vem da causa (`kind`: "não portado" ou "gpui").
+    if (c?.kind) entry.kind = c.kind;
     data.known.push(entry);
   }
   writeFileSync(baselineFile, `${JSON.stringify(data, null, 2)}\n`);
@@ -330,21 +380,30 @@ const tally = [];
 for (const [k, n] of baselineCount) {
   const kind = k.kind ?? 'dívida';
   byKind[kind] = (byKind[kind] ?? 0) + n;
-  tally.push({ n, kind, page: k.page, rule: k.rule, slot: k.slot, reason: k.reason });
+  tally.push({ n, kind, page: k.page, region: k.region, state: k.state, rule: k.rule, type: k.type, slot: k.slot, what: k.what, reason: k.reason });
 }
 tally.sort((a, b) => b.n - a.n);
-writeFileSync(join(outDir, 'tally.json'), `${JSON.stringify({ byKind, entries: tally }, null, 1)}\n`);
+// O escopo diz de que rodada é a contagem (uma página só não é a base inteira).
+const scope = { pages: [...new Set(work.map((w) => w.page))], themes, region: onlyRegion };
+writeFileSync(join(outDir, 'tally.json'), `${JSON.stringify({ scope, byKind, entries: tally }, null, 1)}\n`);
 console.log(`base por tipo: ${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join(', ') || 'vazia'} → target/parity/numbers/tally.json`);
 const stale = baseline.filter((k) => !usedBaseline.has(k) && pages.includes(k.page) && (!onlyRegion || k.region === onlyRegion));
 for (const k of stale) console.log(`aviso diferença conhecida que não apareceu mais (tire da base): ${k.page} ${k.region ?? '*'} ${k.rule ?? '*'} ${k.what ?? ''}`);
-// `--prune`: tira da base as entradas que não apareceram (só com a página
-// inteira comparada, nos dois temas, sem `--region`).
-if (args.includes('--prune') && stale.length && !onlyRegion && themes.length === 2) {
-  const data = JSON.parse(readFileSync(baselineFile, 'utf8'));
-  const drop = new Set(stale.map((k) => JSON.stringify(k)));
-  data.known = data.known.filter((k) => !drop.has(JSON.stringify(k)));
-  writeFileSync(baselineFile, `${JSON.stringify(data, null, 2)}\n`);
-  console.log(`base: ${stale.length} entrada(s) que não apareceram mais saíram de tools/gate/numbers-baseline.json`);
+// `--prune`: tira da base as entradas que não apareceram — só numa rodada
+// completa e sã: a página inteira, os dois temas, sem `--region`, sem falha de
+// execução nem número do coss faltando (senão a entrada sumiria por falta de
+// amostra, não por ter sido corrigida). Pela posição: duplicatas iguais não
+// levam junto a que foi usada.
+if (args.includes('--prune') && stale.length) {
+  if (onlyRegion || themes.length !== 2 || failTotal || missing.length) {
+    console.log('aviso --prune ignorado: só poda numa rodada completa (dois temas, sem --region) sem falhas nem números faltando');
+  } else {
+    const data = JSON.parse(readFileSync(baselineFile, 'utf8'));
+    const drop = new Set(stale.map((k) => baseline.indexOf(k)));
+    data.known = data.known.filter((_, i) => !drop.has(i));
+    writeFileSync(baselineFile, `${JSON.stringify(data, null, 2)}\n`);
+    console.log(`base: ${stale.length} entrada(s) que não apareceram mais saíram de tools/gate/numbers-baseline.json`);
+  }
 }
 console.log(`números: ${regionShards.size} trecho(s) em ${scenarios.length} roteiro(s), cena sem janela ${sceneSeconds.toFixed(1)} s, total ${((Date.now() - started) / 1000).toFixed(1)} s; ${unknownTotal} nova(s), ${knownTotal} conhecida(s), ${failTotal} falha(s)`);
 process.exit(unknownTotal || failTotal || missing.length ? 1 : 0);

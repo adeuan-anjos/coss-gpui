@@ -1,0 +1,5 @@
+# A chave dos números guardados (tools/parity/numbers-extract.mjs) faz o hash
+# do texto das ferramentas: fim de linha fixo, senão uma cópia com CRLF
+# (core.autocrlf) invalida todos os números.
+tools/parity/*.mjs text eol=lf
+tools/parity/*.js text eol=lf

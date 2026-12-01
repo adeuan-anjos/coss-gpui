@@ -9,7 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 export const PICK = (sel) => {
   const n = /^preview:(\d+)$/.exec(sel);
   return n
-    ? `document.querySelectorAll('[data-slot=preview]')[${n[1]}]?.firstElementChild`
+    ? `[...(document.querySelectorAll('[data-slot=preview]')[${n[1]}]?.children ?? [])].find((c) => !c.hasAttribute('data-base-ui-focus-guard'))`
     : `document.querySelector(${JSON.stringify(sel)})`;
 };
 

@@ -138,22 +138,27 @@
   const pseudoRect = (el, cs, ps) => {
     if (ps.position !== 'absolute') return null;
     const b = el.getBoundingClientRect();
+    // A caixa na tela já vem com o `transform` do elemento (o `scale-120` do
+    // polegar do Slider ao arrastar); os valores calculados, não: escalam
+    // junto (sem rotação, a escala é a razão entre as duas larguras).
+    const sx = el.offsetWidth ? b.width / el.offsetWidth : 1;
+    const sy = el.offsetHeight ? b.height / el.offsetHeight : 1;
     const pad = {
-      x: b.x + px(cs.borderLeftWidth), y: b.y + px(cs.borderTopWidth),
-      w: b.width - px(cs.borderLeftWidth) - px(cs.borderRightWidth),
-      h: b.height - px(cs.borderTopWidth) - px(cs.borderBottomWidth),
+      x: b.x + px(cs.borderLeftWidth) * sx, y: b.y + px(cs.borderTopWidth) * sy,
+      w: b.width - (px(cs.borderLeftWidth) + px(cs.borderRightWidth)) * sx,
+      h: b.height - (px(cs.borderTopWidth) + px(cs.borderBottomWidth)) * sy,
     };
-    const t = ps.top === 'auto' ? null : px(ps.top);
-    const l = ps.left === 'auto' ? null : px(ps.left);
-    const r = ps.right === 'auto' ? null : px(ps.right);
-    const bt = ps.bottom === 'auto' ? null : px(ps.bottom);
-    const w = ps.width === 'auto' ? null : px(ps.width);
-    const h = ps.height === 'auto' ? null : px(ps.height);
+    const t = ps.top === 'auto' ? null : px(ps.top) * sy;
+    const l = ps.left === 'auto' ? null : px(ps.left) * sx;
+    const r = ps.right === 'auto' ? null : px(ps.right) * sx;
+    const bt = ps.bottom === 'auto' ? null : px(ps.bottom) * sy;
+    const w = ps.width === 'auto' ? null : px(ps.width) * sx;
+    const h = ps.height === 'auto' ? null : px(ps.height) * sy;
     const x = l !== null ? pad.x + l : r !== null && w !== null ? pad.x + pad.w - r - w : pad.x;
     const width = w !== null ? w : pad.w - (l ?? 0) - (r ?? 0);
     const y = t !== null ? pad.y + t : bt !== null && h !== null ? pad.y + pad.h - bt - h : pad.y;
     const height = h !== null ? h : pad.h - (t ?? 0) - (bt ?? 0);
-    return { x, y, width, height };
+    return { x, y, width, height, scale: sx };
   };
 
   // A tinta do texto: o `measureText` do Chrome arredonda a tinta para
@@ -231,18 +236,44 @@
     const origin = { x: box.x, y: box.y };
     const out = { size: { w: r2(box.width), h: r2(box.height) }, container: null, boxes: [], texts: [], icons: [], images: [], animations: [] };
     // O fundo da página (as cores translúcidas se comparam compostas nele).
+    // O fundo opaco mais próximo atrás do exemplo (o cartão do preview, branco
+    // no claro), não o do `body` (250 no claro): é sobre ele que as cores
+    // translúcidas se compõem na tela.
     out.page = [document.body, document.documentElement].map((e) => rgba(getComputedStyle(e).backgroundColor))
       .find((c) => c[3] > 0) ?? [255, 255, 255, 1];
+    for (let e = root.parentElement; e && e !== document.body; e = e.parentElement) {
+      const c = rgba(getComputedStyle(e).backgroundColor);
+      if (c[3] >= 0.99) { out.page = c; break; }
+    }
     const preview = root.closest?.('[data-slot=preview]');
     if (preview) out.container = rect(preview.getBoundingClientRect(), origin);
     // A margem dos popups (a mesma do `MARGIN` do nosso lado).
     const M = 96;
-    const inside = (b) => b.x + b.width > box.x - M && b.y + b.height > box.y - M
-      && b.x < box.x + box.width + M && b.y < box.y + box.height + M;
+    out.origin = { x: r2(box.x), y: r2(box.y) };
+    let extra = 0;
+    const inside = (b) => b.x + b.width > box.x - M - extra && b.y + b.height > box.y - M - extra
+      && b.x < box.x + box.width + M + extra && b.y < box.y + box.height + M + extra;
     const visible = (cs) => cs.display !== 'none' && cs.visibility !== 'hidden' && cs.visibility !== 'collapse';
     let index = 0;
-    const walk = (el, path) => {
+    // O recorte dos ancestrais com `overflow` (a viewport do ScrollArea): o
+    // que cai todo fora dele não se vê (o GPUI nem o desenha), e a tinta de
+    // um texto cortado é a parte de dentro (a do nosso lado é a visível).
+    const cut = (a, c) => {
+      if (!c) return a;
+      const x0 = Math.max(a.x, c.x), y0 = Math.max(a.y, c.y);
+      const x1 = Math.min(a.x + a.width, c.x + c.width), y1 = Math.min(a.y + a.height, c.y + c.height);
+      return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+    };
+    const walk = (el, path, fixed = false, clip = null) => {
       const cs = getComputedStyle(el);
+      if (!fixed && cs.position === 'fixed') {
+        const mark = [out.boxes.length, out.texts.length, out.icons.length, out.images.length];
+        extra = 240;
+        walk(el, path, true);
+        extra = 0;
+        [out.boxes, out.texts, out.icons, out.images].forEach((list, i) => list.slice(mark[i]).forEach((x) => { x.fixed = true; }));
+        return;
+      }
       if (!visible(cs) && el.tagName !== 'svg') {
         if (cs.display === 'none') return;
       }
@@ -251,8 +282,28 @@
       const b = el.getBoundingClientRect();
       const opacity = opacityOf(el, null);
       if (opacity === 0) return;
+      // `visuallyHidden` do Base UI (o `<input type=range>` dentro do polegar
+      // do Slider): `clip-path: inset(50%)` recorta tudo, até o contorno de
+      // foco do navegador.
+      if (cs.clipPath === 'inset(50%)') return;
+      const seen =(r) => inside(r) && !!cut(r, clip);
+      // O recorte para os filhos: a caixa de preenchimento, nos eixos com
+      // `overflow` diferente de `visible`.
+      let inner = clip;
+      if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+        const pad = {
+          x: b.x + px(cs.borderLeftWidth), y: b.y + px(cs.borderTopWidth),
+          width: b.width - px(cs.borderLeftWidth) - px(cs.borderRightWidth),
+          height: b.height - px(cs.borderTopWidth) - px(cs.borderBottomWidth),
+        };
+        const own = {
+          x: cs.overflowX !== 'visible' ? pad.x : -1e6, width: cs.overflowX !== 'visible' ? pad.width : 2e6,
+          y: cs.overflowY !== 'visible' ? pad.y : -1e6, height: cs.overflowY !== 'visible' ? pad.height : 2e6,
+        };
+        inner = cut(own, clip) ?? { x: 0, y: 0, width: 0, height: 0 };
+      }
       if (el instanceof SVGSVGElement) {
-        if (visible(cs) && inside(b) && b.width > 0) {
+        if (visible(cs) && seen(b) && b.width > 0) {
           const stroke = cs.stroke && cs.stroke !== 'none' ? rgba(cs.stroke) : null;
           const fill = cs.fill && cs.fill !== 'none' ? rgba(cs.fill) : null;
           const name = /(?:^|\s)lucide-([a-z0-9-]+)/.exec(el.getAttribute('class') || '')?.[1] ?? null;
@@ -260,7 +311,7 @@
         }
         return;
       }
-      if (visible(cs) && inside(b)) {
+      if (visible(cs) && seen(b)) {
         const p = paint(cs, b, origin, opacity, here, slot);
         if (p) { p.radius = clipRadius(el.parentElement, b, p.radius); out.boxes.push(p); }
         for (const which of ['::before', '::after']) {
@@ -269,7 +320,7 @@
           const pr = pseudoRect(el, cs, ps);
           if (!pr) continue;
           const pp = paint(ps, pr, origin, opacity * Number(ps.opacity), `${here}${which}`, `${slot}${which}`);
-          if (pp) { pp.radius = clipRadius(el, pr, pp.radius); out.boxes.push(pp); }
+          if (pp) { pp.radius = clipRadius(el, pr, pp.radius.map((v) => v * pr.scale)); out.boxes.push(pp); }
         }
         if (el.tagName === 'IMG' && b.width > 0) {
           let radius = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map((r) => Math.min(px(r), b.width / 2, b.height / 2));
@@ -316,6 +367,32 @@
           }
         }
       }
+      // O placeholder de um editor `contenteditable` (o ComposerInput:
+      // `data-empty:before:content-[attr(data-placeholder)]`): o texto do
+      // `::before`, uma linha no alto da caixa de conteúdo.
+      if (el.isContentEditable && el.getAttribute('contenteditable') !== null && visible(cs) && inside(b)) {
+        const bs = getComputedStyle(el, '::before');
+        const quoted = /^"(.*)"$/s.exec(bs.content ?? '');
+        const first = quoted ? quoted[1].replace(/\\"/g, '"').split('\n')[0].trim() : '';
+        const color = rgba(bs.color);
+        if (first && color[3] > 0 && bs.display !== 'none') {
+          const m = inkOf(bs, first);
+          const cx = b.x + px(cs.borderLeftWidth) + px(cs.paddingLeft);
+          const lineTop = b.y + px(cs.borderTopWidth) + px(cs.paddingTop);
+          const lh = bs.lineHeight === 'normal' ? m.fontBoundingBoxAscent + m.fontBoundingBoxDescent : px(bs.lineHeight);
+          const baseline = lineTop + (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
+          const ink = {
+            x: cx - m.actualBoundingBoxLeft, y: baseline - m.actualBoundingBoxAscent,
+            width: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent,
+          };
+          out.texts.push({
+            path: `${here}#placeholder`, text: first.slice(0, 60), line: rect({ x: cx, y: lineTop, width: m.width, height: lh }, origin), ink: rect(ink, origin),
+            baseline: r2(baseline - origin.y), color, opacity: r2(opacity),
+            font: { family: bs.fontFamily.split(',')[0].replace(/"/g, ''), size: px(bs.fontSize), weight: Number(bs.fontWeight) },
+            align: bs.textAlign, field: true, features: null,
+          });
+        }
+      }
       for (const child of el.childNodes) {
         if (child.nodeType === Node.TEXT_NODE) {
           if (!child.data.trim() || !visible(cs)) continue;
@@ -323,7 +400,7 @@
           if (color[3] === 0) continue;
           for (const line of lines(child)) {
             const lb = { x: line.left, y: line.top, width: line.right - line.left, height: line.bottom - line.top };
-            if (!inside(lb)) continue;
+            if (!inside(lb) || !cut(lb, inner)) continue;
             const t = line.text.replace(/\s+$/, '').replace(/^\s+/, '');
             if (!t) continue;
             const m = inkOf(cs, t);
@@ -336,8 +413,10 @@
               width: m.actualBoundingBoxLeft + m.actualBoundingBoxRight,
               height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent,
             };
+            const shown = cut(ink, inner);
+            if (!shown) continue;
             out.texts.push({
-              path: `${here}#${index++}`, text: t.slice(0, 60), line: rect(lb, origin), ink: rect(ink, origin),
+              path: `${here}#${index++}`, text: t.slice(0, 60), line: rect(lb, origin), ink: rect(shown, origin),
               baseline: r2(baseline - origin.y), color, opacity: r2(opacity),
               font: { family: cs.fontFamily.split(',')[0].replace(/"/g, ''), size: px(cs.fontSize), weight: Number(cs.fontWeight) },
               align: cs.textAlign,
@@ -346,7 +425,7 @@
             });
           }
         } else if (child.nodeType === Node.ELEMENT_NODE) {
-          walk(child, here);
+          walk(child, here, fixed, inner);
         }
       }
     };

@@ -2,6 +2,52 @@
   "_comment": "Causas das diferenças conhecidas da comparação numérica (numbers.mjs compare --accept usa a primeira que casa). Campos: page, rule, type, slot, what (/regex/ ou texto exato; ausente casa tudo) e reason. Causa nova: escreva aqui antes de aceitar.",
   "causes": [
     {
+      "page": "chat",
+      "rule": "animação",
+      "slot": "/^popover-popup/",
+      "kind": "gpui",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (transition de scale). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/"
+    },
+    {
+      "page": "chat",
+      "slot": "/^(❤️|🙏|😂|😮|😢|👍|🎉|reaction|chat-reaction)/",
+      "rule": "/^(animação|raio|caixa)$/",
+      "kind": "gpui",
+      "reason": "gpui: active:scale-95 do ChatReactionChip ao apertar. o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/"
+    },
+    {
+      "rule": "animação",
+      "slot": "/^popover-popup/",
+      "kind": "gpui",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/"
+    },
+    {
+      "rule": "animação",
+      "type": "text",
+      "state": "/^click-/",
+      "page": "/^(popover|group|input-group)$/",
+      "kind": "gpui",
+      "reason": "gpui: o texto dentro do popover anda junto com o scale-98 da entrada. o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/"
+    },
+    {
+      "page": "avatar",
+      "kind": "gpui",
+      "reason": "gpui: o grupo de avatares usa mask-image (círculo com folga); o ContentMask do GPUI só tem bounds (recorte retangular), sem máscara por imagem ou forma; um anel da cor do fundo só imita sobre um fundo conhecido.",
+      "region": "/^avatar-group/",
+      "rule": "/^(raio|sobra|falta)$/"
+    },
+    {
+      "page": "empty",
+      "rule": "/^(falta|sobra|animação)$/",
+      "type": "quad",
+      "slot": "/^div$/",
+      "reason": "comparador (pendente): os cartões inclinados são caminhos (paint_path); o fork expõe Primitive::bounds() e a cor do PathPaint, mas src/painted.rs ainda só conta os caminhos; falta capturá-los na cena."
+    },
+    {
       "slot": "/(::before:linha|^linha#)/",
       "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
@@ -52,10 +98,6 @@
     {
       "page": "segmented-control",
       "reason": "porte com diferença de 1 px: o foco do item é outline-2 com -outline-offset-1 (1 px por dentro e 1 por fora da borda); o coss-gpui desenha um anel de 2 px por fora (BoxShadow, o GPUI não tem outline). Raio do contorno 11 no site, 10 aqui."
-    },
-    {
-      "page": "chat",
-      "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
     }
   ]
 }

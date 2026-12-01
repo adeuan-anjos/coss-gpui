@@ -56,7 +56,7 @@ export function extractionKey(pageKey, config, theme, edge = null) {
   return {
     coss: sha, lock, edge, view: { ...VIEW, width: config.width ?? VIEW.width, dpr: 2 }, theme,
     extractor: hash(...tools),
-    regions: hash(config.url, config.regions.map((r) => [r.id, r.root, r.rect ?? null, r.inflate ?? 0, r.settle ?? 0])),
+    regions: hash(config.url, config.prepare ?? null, config.regions.map((r) => [r.id, r.root, r.rect ?? null, r.inflate ?? 0, r.settle ?? 0])),
   };
 }
 
@@ -160,6 +160,9 @@ export async function extractPage(pageKey, config, theme, { log = () => {} } = {
   try {
     const fresh = async (region, settle = 1200) => {
       await browser.goto(config.url, settle);
+      // Preparo da página (`prepare` em regions.mjs): o Chat para a
+      // demonstração que digita sozinha, senão o estado depende do relógio.
+      if (config.prepare) { await browser.eval(config.prepare); await sleep(200); }
       if (region.settle) await sleep(region.settle);
       return chromeRect(browser, region);
     };

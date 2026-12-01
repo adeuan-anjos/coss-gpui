@@ -59,19 +59,43 @@ const colorDiff = (a, b) => Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i
 /// sublinhado das abas). Linha só casa com linha.
 const oneSide = (alpha, bw) => alpha <= 0.004 && bw.filter((w) => w > 0).length === 1;
 
+/// O que fica preso à janela (`position: fixed`: fundo e gaveta) se mede na
+/// janela, não no exemplo: a página do site e a documentação põem o exemplo
+/// em lugares diferentes da janela. `shift` = origem do exemplo no site −
+/// origem do nosso; o que sai da margem depois do ajuste não conta.
+export function anchorFixed(n, shift, size) {
+  if (!shift || !n.boxes.concat(n.texts, n.icons, n.images ?? []).some((i) => i.fixed)) return n;
+  const M = 96;
+  const move = (r) => { const q = rectOf(r); return { x: q.x + shift.x, y: q.y + shift.y, w: q.w, h: q.h }; };
+  const keep = (r) => !!inter(r, { x: -M, y: -M, w: size.w + 2 * M, h: size.h + 2 * M });
+  return {
+    ...n,
+    boxes: n.boxes.map((b) => (b.fixed ? { ...b, rect: move(b.rect) } : b)).filter((b) => !b.fixed || keep(b.rect)),
+    texts: n.texts.map((t) => (t.fixed ? { ...t, ink: move(t.ink), line: move(t.line) } : t)).filter((t) => !t.fixed || keep(t.ink)),
+    icons: n.icons.map((i) => (i.fixed ? { ...i, rect: move(i.rect) } : i)).filter((i) => !i.fixed || keep(i.rect)),
+    images: (n.images ?? []).map((i) => (i.fixed ? { ...i, rect: move(i.rect) } : i)).filter((i) => !i.fixed || keep(i.rect)),
+  };
+}
+export const shiftOf = (n, scene) => (n.origin && scene?.region ? { x: n.origin.x - scene.region[0], y: n.origin.y - scene.region[1] } : null);
+
 /// Os itens do site numa amostra.
 export function siteItems(n, page) {
   const items = [];
   for (const b of n.boxes) {
     const rect = rectOf(b.rect);
+    // A caixa em volta do trecho (a `section` do chat-states, cuja raiz é um
+    // retângulo dentro dela): cobre o exemplo inteiro e passa dele, como o
+    // fundo da página que o nosso lado também ignora.
+    const { w: sw, h: sh } = n.size ?? { w: 0, h: 0 };
+    if (sw && !b.path.slice(1).includes('/') && rect.x <= 0.5 && rect.y <= 0.5 && rect.x + rect.w >= sw - 0.5 && rect.y + rect.h >= sh - 0.5 && (rect.w > sw + 16 || rect.h > sh + 16)) continue;
     const op = b.opacity ?? 1;
     const bg = [...b.bg.slice(0, 3), b.bg[3] * op];
     const hasBorder = b.border.some((w) => w > 0);
     if (bg[3] > 0.004 || hasBorder) {
       const bc = b.borderColor.find((c, i) => b.border[i] > 0) ?? [0, 0, 0, 0];
       items.push({
-        type: 'quad', id: b.path, slot: b.slot, rect,
-        bg: over(bg, page), bga: bg[3], bw: b.border, bc: hasBorder ? over([...bc.slice(0, 3), bc[3] * op], page) : null,
+        type: 'quad', id: b.path, slot: b.slot, rect, still: b.still,
+        bg: over(bg, page), bga: bg[3], bw: b.border, bc: hasBorder ? over([...bc.slice(0, 3), bc[3] * op], page) : null, rawBorder: hasBorder ? [...bc.slice(0, 3), bc[3] * op] : null,
         radius: b.radius, raw: b.bg, opacity: op, line: oneSide(bg[3], b.border),
       });
     }
@@ -81,7 +105,7 @@ export function siteItems(n, page) {
       if (!s.inset && s.blur === 0 && s.x === 0 && s.y === 0 && s.spread > 0) {
         items.push({
           type: 'quad', id: `${b.path}:ring${ix++}`, slot: `${b.slot}:anel`, rect: dilate(rect, s.spread),
-          bg: over([0, 0, 0, 0], page), bga: 0, bw: [s.spread, s.spread, s.spread, s.spread], bc: over(color, page),
+          bg: over([0, 0, 0, 0], page), bga: 0, bw: [s.spread, s.spread, s.spread, s.spread], bc: over(color, page), rawBorder: color,
           radius: b.radius.map((r) => (r > 0 ? r + s.spread : 0)),
         });
       } else if (!s.inset && s.blur === 0 && s.spread === 0 && (s.x === 0) !== (s.y === 0)) {
@@ -117,17 +141,38 @@ export function siteItems(n, page) {
       });
     }
   }
+  // Nós de texto vizinhos do mesmo elemento na mesma linha (`Item {i + 1}`
+  // no React vira "Item " e "1"): uma linha só, como os glifos do nosso lado
+  // (`textLines`).
+  const texts = [];
   for (const t of n.texts) {
+    const prev = texts.at(-1);
+    const base = (p) => p.split('#')[0];
+    if (prev && !prev.field && !t.field && base(prev.path) === base(t.path) && prev.baseline === t.baseline
+      && prev.font.size === t.font.size && prev.font.weight === t.font.weight && prev.font.family === t.font.family
+      && JSON.stringify(prev.color) === JSON.stringify(t.color) && (prev.opacity ?? 1) === (t.opacity ?? 1)
+      && Math.abs(rectOf(t.line).x - (rectOf(prev.line).x + rectOf(prev.line).w)) <= 1) {
+      const a = rectOf(prev.ink), b = rectOf(t.ink), la = rectOf(prev.line), lb = rectOf(t.line);
+      const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
+      prev.ink = { x: x0, y: y0, w: Math.max(a.x + a.w, b.x + b.w) - x0, h: Math.max(a.y + a.h, b.y + b.h) - y0 };
+      prev.line = { x: la.x, y: la.y, w: lb.x + lb.w - la.x, h: Math.max(la.h, lb.h) };
+      prev.text = `${prev.text} ${t.text}`;
+      continue;
+    }
+    texts.push({ ...t });
+  }
+  for (const t of texts) {
     items.push({
-      type: 'text', id: t.path, slot: t.text, rect: rectOf(t.ink), lineBox: rectOf(t.line),
+      type: 'text', id: t.path, slot: t.text, still: t.still, rect: rectOf(t.ink), lineBox: rectOf(t.line),
       color: over([...t.color.slice(0, 3), t.color[3] * (t.opacity ?? 1)], page), size: t.font.size, weight: t.font.weight, text: t.text, features: t.features ?? null,
       raw: t.color, opacity: t.opacity ?? 1,
     });
   }
   for (const i of n.icons) {
     if (!i.color) continue;
-    items.push({ type: 'icon', id: i.path, slot: i.name ?? i.slot, rect: rectOf(i.rect), name: i.name, color: over([...i.color.slice(0, 3), i.color[3] * (i.opacity ?? 1)], page), raw: i.color, opacity: i.opacity ?? 1 });
+    items.push({ type: 'icon', id: i.path, slot: i.name ?? i.slot, still: i.still, rect: rectOf(i.rect), name: i.name, color: over([...i.color.slice(0, 3), i.color[3] * (i.opacity ?? 1)], page), raw: i.color, opacity: i.opacity ?? 1 });
   }
+  stackFills(items, n.size);
   visibleInk(items, page, 'site');
   // O caminho por slots se repete entre irmãos (`/group/button` em cada botão):
   // a ordem de ocorrência o torna único (a mesma em todas as amostras).
@@ -163,6 +208,40 @@ function visibleInk(items, page, side) {
   }
 }
 
+/// O fundo translúcido que se vê: composto sobre a caixa pintada que o
+/// contém (já composta), não sobre a página. O botão de enviar desabilitado
+/// (`opacity-64`) fica sobre a moldura (branco a 2,6%), não sobre o fundo da
+/// página: 0,64·244,9 + 0,36·23,5 = 165,2 no navegador, e não 163.
+function stackFills(items, size) {
+  // A borda translúcida também (a do botão de enviar desabilitado): sobre a
+  // caixa de trás, não sobre a página.
+  const quads = items.filter((q) => q.type === 'quad' && !q.line && (q.bga > 0.004 || q.rawBorder))
+    .sort((a, b) => area(b.rect) - area(a.rect));
+  for (const q of quads) {
+    const translucentBorder = q.rawBorder && q.rawBorder[3] < 0.99;
+    if (q.bga >= 0.99 && !translucentBorder) continue;
+    if (q.bga <= 0.004 && !translucentBorder) continue;
+    let under = null;
+    for (const c of quads) {
+      if (c.bga <= 0.004) continue;
+      if (c === q || area(c.rect) <= area(q.rect)) continue;
+      const r = q.rect, b = c.rect;
+      // Só caixas do próprio exemplo: a moldura da documentação em volta dele
+      // (maior que o exemplo) não tem par no site, que só mede o exemplo.
+      if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > size.w + 0.5 || b.y + b.h > size.h + 0.5) continue;
+      if (r.x < b.x - 0.5 || r.y < b.y - 0.5 || r.x + r.w > b.x + b.w + 0.5 || r.y + r.h > b.y + b.h + 0.5) continue;
+      if (!under || area(c.rect) < area(under.rect)) under = c;
+    }
+    if (!under) continue;
+    if (q.bga > 0.004 && q.bga < 0.99) q.bg = over([...q.raw.slice(0, 3), q.bga], under.bg);
+    // A borda passa por cima do próprio fundo (`background-clip: border-box`).
+    // Com opacidade do elemento (`opacity-64`), fundo e borda esmaecem juntos
+    // sobre a caixa de trás.
+    const group = (q.opacity ?? 1) < 0.99;
+    if (translucentBorder) q.bc = over(q.rawBorder, q.bga > 0.004 && !group ? q.bg : under.bg);
+  }
+}
+
 /// Os glifos (sprites com fonte) juntados em linhas: mesma fonte, tamanho e
 /// cor, na mesma faixa vertical e com folga menor que meio em.
 function textLines(glyphs) {
@@ -172,8 +251,16 @@ function textLines(glyphs) {
   const lines = [];
   for (const g of sorted) {
     const cy = g.v.y + g.v.h / 2;
-    const line = lines.find((l) => l.size === g.size && l.font === g.font && colorDiff(l.c, g.c) < 1
-      && Math.abs(l.cy - cy) < g.size * 0.45 && g.v.x - (l.rect.x + l.rect.w) < g.size * 0.6);
+    // A mesma cor inclui o alfa: o placeholder (muted/72) colado no texto
+    // (`ps-0`) é outra linha.
+    // O emoji colorido sai noutra fonte (Segoe UI Emoji) e sem cor: entra na
+    // linha do texto vizinho, como no site (uma linha só, `measureText`). Um
+    // glifo alto (a aspa “) não parte a linha: basta sobrepor a faixa dela.
+    const emoji = /Emoji/.test(String(g.font));
+    const line = lines.find((l) => l.size === g.size
+      && (emoji || (l.font === g.font && colorDiff(l.c, g.c) < 1 && Math.abs((l.c[3] ?? 1) - (g.c[3] ?? 1)) < 0.01))
+      && (Math.abs(l.cy - cy) < g.size * 0.45 || (g.v.y < l.rect.y + l.rect.h && g.v.y + g.v.h > l.rect.y && Math.abs(l.cy - cy) < g.size * 0.8))
+      && g.v.x - (l.rect.x + l.rect.w) < g.size * 0.6);
     if (line) {
       const x1 = Math.max(line.rect.x + line.rect.w, g.v.x + g.v.w), y1 = Math.max(line.rect.y + line.rect.h, g.v.y + g.v.h);
       line.rect.x = Math.min(line.rect.x, g.v.x); line.rect.y = Math.min(line.rect.y, g.v.y);
@@ -186,6 +273,36 @@ function textLines(glyphs) {
   return lines;
 }
 
+/// Borda sem raio (`Window::insert_quad`, `plain_border`): o GPUI troca a
+/// borda por faixas de fundo na cor da borda (`background = border_color`,
+/// `border_widths = 0`), cada uma com a máscara da faixa. As faixas do mesmo
+/// quad voltam a ser a borda dele, com a largura de cada lado pela faixa.
+function plainBorders(prims) {
+  const out = [];
+  const strips = new Map();
+  const eq = (a, b) => Math.abs(a - b) < 0.01;
+  for (const p of prims) {
+    const strip = p.k === 'q' && p.bw.every((w) => w === 0) && (p.bg?.[3] ?? 0) > 0.004
+      && JSON.stringify(p.bg) === JSON.stringify(p.bc) && JSON.stringify(p.b) !== JSON.stringify(p.v);
+    if (!strip) { out.push(p); continue; }
+    const b = rectOf(p.b), v = rectOf(p.v);
+    const key = JSON.stringify([p.b, p.bc, p.r]);
+    let q = strips.get(key);
+    if (!q) {
+      q = { ...p, v: p.b, bg: [...p.bc.slice(0, 3), 0], bw: [0, 0, 0, 0] };
+      strips.set(key, q);
+      out.push(q);
+    }
+    const full = eq(v.w, b.w);
+    if (full && eq(v.y, b.y)) q.bw[0] = Math.max(q.bw[0], v.h);
+    else if (full && eq(v.y + v.h, b.y + b.h)) q.bw[2] = Math.max(q.bw[2], v.h);
+    else if (eq(v.x, b.x)) q.bw[3] = Math.max(q.bw[3], v.w);
+    else if (eq(v.x + v.w, b.x + b.w)) q.bw[1] = Math.max(q.bw[1], v.w);
+    q.o = Math.min(q.o, p.o);
+  }
+  return out;
+}
+
 /// O GPUI desenha um quad arredondado em pedaços (o miolo sem raio e as
 /// faixas das bordas com o raio, cada um com a sua máscara): os pedaços do
 /// mesmo quad (mesma caixa, cores, bordas e ordem) voltam a ser um, com o
@@ -193,12 +310,19 @@ function textLines(glyphs) {
 function mergeQuads(prims) {
   const out = [];
   const byKey = new Map();
-  for (const p of prims) {
+  for (const p of plainBorders(prims)) {
     if (p.k !== 'q') { out.push(p); continue; }
     // Sem a ordem: as peças do mesmo quad podem cair em camadas diferentes.
     const key = JSON.stringify([p.b, p.bg, p.bw, p.bc]);
     const seen = byKey.get(key);
-    if (!seen) { const copy = { ...p, r: [...p.r] }; byKey.set(key, copy); out.push(copy); continue; }
+    // A mesma máscara de novo não é outro pedaço: é outra camada igual por
+    // cima (o `::before` do separador na cor da linha, `bg-input` sobre
+    // `bg-input`).
+    if (!seen || seen.pieces.has(JSON.stringify(p.v))) {
+      const copy = { ...p, r: [...p.r], pieces: new Set([JSON.stringify(p.v)]) };
+      byKey.set(key, copy); out.push(copy); continue;
+    }
+    seen.pieces.add(JSON.stringify(p.v));
     seen.r = seen.r.map((r, i) => Math.max(r, p.r[i]));
     const a = rectOf(seen.v), b = rectOf(p.v);
     const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y);
@@ -216,6 +340,9 @@ function mergeQuads(prims) {
     const other = fill.get(key);
     if (other && hasBg(other) !== hasBg(p) && hasBorder(other) !== hasBorder(p)) {
       const [bgq, bq] = hasBg(other) ? [other, p] : [p, other];
+      // Uma borda pintada por baixo do fundo (o anel de foco ainda fino, na
+      // mesma caixa do reflexo) é outro elemento.
+      if (bq.o < bgq.o) { fill.set(key, p); merged.push(p); continue; }
       other.bg = bgq.bg; other.bw = bq.bw; other.bc = bq.bc;
       other.r = other.r.map((r, i) => Math.max(r, p.r[i]));
       fill.delete(key);
@@ -233,23 +360,56 @@ export function ourItems(scene, page) {
   let qi = 0, si = 0, ii = 0;
   const glyphs = [];
   const [, , rw, rh] = scene.region;
+  // A camada do exemplo: a primeira em que algo dele é desenhado. O que cobre
+  // o exemplo numa camada de cima (o fundo de uma gaveta) é do exemplo.
+  const own = Math.min(...scene.prims.filter((p) => p.k === 'q' && (() => { const b = rectOf(p.b); return b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= rw + 0.5 && b.y + b.h <= rh + 0.5; })()).map((p) => p.o), Infinity);
   for (const p of mergeQuads(scene.prims)) {
     // O fundo da página e do cartão do exemplo, atrás dele (o site só
     // mede o exemplo): quad que cobre o exemplo inteiro e passa dele.
     if (p.k === 'q') {
       const b = rectOf(p.b);
-      if (b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16)) continue;
+      if (p.o <= own && b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16)) continue;
+      // A página em volta do cartão (o bloco seguinte, na margem): fora do
+      // cartão do exemplo e mais larga que ele.
+      const card = scene.container && rectOf(scene.container);
+      if (card && !inter(b, card) && b.w > card.w) continue;
     }
     if (p.k === 'q') {
       const bg = p.bg ?? [0, 0, 0, 0];
       const hasBorder = p.bw.some((w) => w > 0) && p.bc[3] > 0;
       if (bg[3] <= 0.004 && !hasBorder) continue;
+      // Borda de um lado só (`border-b`): o GPUI pinta a caixa inteira na cor
+      // da borda, recortada à faixa do lado (`v`), sem `bw`. É a linha do
+      // site (caixa sem fundo com borda num lado).
+      const b = rectOf(p.b), v = rectOf(p.v);
+      const near = (a, c) => Math.abs(a - c) < 0.05;
+      const side = !hasBorder && JSON.stringify(p.bg) === JSON.stringify(p.bc) && [
+        near(v.y, b.y) && near(v.w, b.w) && v.h <= 2 && v.h < b.h ? [v.h, 0, 0, 0] : null,
+        near(v.x + v.w, b.x + b.w) && near(v.h, b.h) && v.w <= 2 && v.w < b.w ? [0, v.w, 0, 0] : null,
+        near(v.y + v.h, b.y + b.h) && near(v.w, b.w) && v.h <= 2 && v.h < b.h ? [0, 0, v.h, 0] : null,
+        near(v.x, b.x) && near(v.h, b.h) && v.w <= 2 && v.w < b.w ? [0, 0, 0, v.w] : null,
+      ].find(Boolean);
+      if (side) {
+        items.push({
+          type: 'quad', id: `q${qi++}`, slot: `quad#${p.o}`, rect: b, visible: v, order: p.o,
+          bg: over([0, 0, 0, 0], page), bga: 0, bw: side, bc: over(p.bc, page), radius: p.r, raw: [0, 0, 0, 0], line: true,
+        });
+        continue;
+      }
       items.push({
         type: 'quad', id: `q${qi++}`, slot: `quad#${p.o}`, rect: rectOf(p.b), visible: rectOf(p.v), order: p.o,
         bg: over(bg, page), bga: bg[3], bw: hasBorder ? p.bw : [0, 0, 0, 0], bc: hasBorder ? over(p.bc, page) : null, radius: p.r, raw: bg, line: oneSide(bg[3], hasBorder ? p.bw : [0, 0, 0, 0]),
+        rawBorder: hasBorder ? p.bc : null, layoutBw: p.bw,
       });
     } else if (p.k === 's' && p.c[3] < 0.004) {
       // Sombra de alfa 0 (a `shadow-xs` que some com o anel): invisível.
+      continue;
+    } else if (p.k === 's' && (() => {
+      // A sombra do cartão da documentação em volta do exemplo (cobre o
+      // exemplo inteiro e passa dele), como o fundo da página acima.
+      const b = rectOf(p.e);
+      return b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16);
+    })()) {
       continue;
     } else if (p.k === 's') {
       const e = rectOf(p.e), sh = rectOf(p.sh);
@@ -264,26 +424,41 @@ export function ourItems(scene, page) {
           type: 'quad', id: `s${si++}`, slot: `linha#${p.o}`, rect: e, line: true,
           bg: over([0, 0, 0, 0], page), bga: 0, raw: [0, 0, 0, 0],
           bw: [Math.max(0, y), Math.max(0, -x), Math.max(0, -y), Math.max(0, x)], bc: over(p.c, page), radius: [0, 0, 0, 0],
+          rawBorder: p.c,
         });
         continue;
       }
-      items.push({ type: 'shadow', id: `s${si++}`, slot: `sombra#${p.o}`, rect: e, x, y, blur: p.blur, spread, inset: p.in, color: over(p.c, page) });
+      items.push({ type: 'shadow', id: `s${si++}`, slot: `sombra#${p.o}`, rect: e, x, y, blur: p.blur, spread, inset: p.in, color: over(p.c, page), raw: p.c });
+    } else if (p.k === 'g' && (p.c?.[3] ?? 1) < 0.004) {
+      // Glifo de alfa 0 (`opacity-0` nos números ímpares do Slider): o GPUI
+      // ainda o põe na cena; o site não mede elemento de opacidade 0.
+      continue;
     } else if (p.k === 'g') {
-      glyphs.push({ v: rectOf(p.v), size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1] });
+      // A parte visível corta na margem da captura (96 px): o site mede a
+      // tinta inteira de uma linha que entra na margem, então aqui também.
+      const v = rectOf(p.v), M = 96, e = 0.01;
+      const atMargin = Math.abs(v.x + M) < e || Math.abs(v.y + M) < e || Math.abs(v.x + v.w - rw - M) < e || Math.abs(v.y + v.h - rh - M) < e;
+      glyphs.push({ v: atMargin ? rectOf(p.b) : v, size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1] });
+    } else if (p.k === 'i' && (p.c?.[3] ?? 1) < 0.004) {
+      // Ícone de alfa 0 (a barra de ações escondida, `opacity-0`): invisível, como no site.
+      continue;
     } else if (p.k === 'i') {
       // Ícone embutido por bytes (`__binary_svg__…`) não tem nome: o desenho
       // dele fica com os pixels.
       const file = (p.path.split(/[\\/]/).pop() ?? '').replace(/\.svg$/, '');
       const name = p.path.startsWith('__binary') ? null : file;
-      items.push({ type: 'icon', id: `i${ii++}`, slot: name ?? 'ícone', rect: rectOf(p.b), name, color: over(p.c ?? [0, 0, 0, 1], page), raw: p.c ?? [0, 0, 0, 1] });
+      // `path`: o desenho (o hash dos bytes, para os números aprovados de um
+      // app: trocar o ícone muda o caminho); `visible` e `order`, o recorte e a camada.
+      items.push({ type: 'icon', id: `i${ii++}`, slot: name ?? 'ícone', rect: rectOf(p.b), name, color: over(p.c ?? [0, 0, 0, 1], page), raw: p.c ?? [0, 0, 0, 1], path: p.path, visible: p.v && rectOf(p.v), order: p.o });
     } else if (p.k === 'img') {
-      items.push({ type: 'image', id: `img${ii++}`, slot: 'img', rect: rectOf(p.b) });
+      items.push({ type: 'image', id: `img${ii++}`, slot: 'img', rect: rectOf(p.b), visible: p.v && rectOf(p.v), order: p.o });
     }
   }
   textLines(glyphs).forEach((l, i) => {
     const [family, weight] = String(l.font).split('/');
     items.push({ type: 'text', id: `t${i}`, slot: `${family} ${l.size}`, rect: l.rect, color: over(l.c, page), size: l.size, weight: Number(weight) || null, family, raw: l.c });
   });
+  stackFills(items, { w: rw, h: rh });
   visibleInk(items, page, 'ours');
   return items;
 }
@@ -374,7 +549,11 @@ export function comparePair(s, o) {
     if (Math.abs(s.size - o.size) > 0.1) push('fonte', 'tamanho da fonte', s.size, o.size);
     // O peso não se compara direto: o GPUI dá o mesmo id a pesos diferentes da
     // fonte variável; a largura da tinta (1,5%) pega 400 → 500.
-    if (colorDiff(s.color, o.color) > TOL.color) push('cor', 'cor do texto', fmtColor(s.color), fmtColor(o.color));
+    // Emoji colorido: a cor do texto não pinta o glifo (só-emoji não tem cor a comparar).
+    // Só emoji colorido (`Emoji_Presentation`, ou com o seletor U+FE0F): `©`
+    // e outros símbolos monocromáticos continuam com a cor comparada (Astra).
+    const onlyEmoji = /^(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\u{FE0F}|[\u{FE0F}\u{200D}\s])+$/u.test(s.text ?? '');
+    if (!onlyEmoji && colorDiff(s.color, o.color) > TOL.color) push('cor', 'cor do texto', fmtColor(s.color), fmtColor(o.color));
     if (Math.abs(s.rect.x - o.rect.x) > TOL.text || Math.abs(center(s.rect).y - center(o.rect).y) > TOL.text) {
       push('texto', 'posição da tinta', fmtRect(s.rect), fmtRect(o.rect));
     }
@@ -453,7 +632,7 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
     const ro = rw / 2 - (oc.x + oc.w / 2);
     if (Math.abs(rs - ro) > TOL.center) findings.push({ rule: 'tamanho', type: 'exemplo', slot: 'exemplo', what: 'posição do exemplo no contêiner (x)', coss: r2(rs), ours: r2(ro) });
   }
-  const site = filterMargin(siteItems(siteN, page), size, restSite);
+  const site = filterMargin(siteItems(anchorFixed(siteN, shiftOf(siteN, scene), size), page), size, restSite);
   const ours = filterMargin(ourItems(scene, page), size, restOurs);
   const { pairs, missing, extra, ambiguous } = match(site, ours);
   for (const [s, o] of pairs) findings.push(...comparePair(s, o));
@@ -470,6 +649,8 @@ function track(item) {
   // outra: a do `::before` no site, a da borda aqui), como em `comparePair`.
   const r = item.line ? lineStrip(item) : item.rect;
   const v = { x: r.x, y: r.y, w: r.w, h: r.h };
+  // O lado da linha também é acompanhado (a espessura fica em w ou h).
+  if (item.line) v.side = item.bw.findIndex((w) => w > 0);
   const color = item.type === 'quad' ? item.bg : item.color;
   if (color) { v.r = color[0]; v.g = color[1]; v.b = color[2]; }
   if (item.type === 'quad' && item.bc) { v.br = item.bc[0]; v.bg = item.bc[1]; v.bb = item.bc[2]; }
@@ -483,7 +664,7 @@ const TRACK_TOL = { x: TOL.pos, y: TOL.pos, w: TOL.box, h: TOL.box, r: TOL.color
 export function compareTimeline(timeline, scenes, page) {
   const findings = [];
   const worst = new Map();
-  const siteByT = timeline.samples.map((s) => ({ t: s.t, items: siteItems(s.numbers, page) }));
+  const siteByT = timeline.samples.map((s) => ({ t: s.t, items: siteItems(anchorFixed(s.numbers, shiftOf(s.numbers, scenes[0]), s.numbers.size), page) }));
   for (const scene of scenes) {
     const t = scene.obs;
     const window = siteByT.filter((s) => Math.abs(s.t - t) <= TOL.frame);
@@ -492,9 +673,16 @@ export function compareTimeline(timeline, scenes, page) {
     const ours = ourItems(scene, page);
     const { pairs } = match(nearest.items, ours);
     for (const [s, o] of pairs) {
+      // Item parado posto só de fundo (`numbers.mjs`): não se acompanha.
+      if (s.still) continue;
       const ov = track(o);
-      // Linha: as mesmas folgas de `comparePair` (pontas dentro dos cantos).
-      const tols = s.line ? { ...TRACK_TOL, x: TOL.pos + 1, w: 2.5, h: 2.5 } : TRACK_TOL;
+      // Linha: folga só no comprimento (as pontas dentro dos cantos, como em
+      // `comparePair`); a espessura e a posição perpendicular ficam justas, e
+      // o lado tem de ser o mesmo.
+      const horizontal = s.line && (s.bw[0] > 0 || s.bw[2] > 0);
+      const tols = !s.line ? TRACK_TOL : horizontal
+        ? { ...TRACK_TOL, x: TOL.pos + 1, w: 2.5, side: 0 }
+        : { ...TRACK_TOL, y: TOL.pos + 1, h: 2.5, side: 0 };
       for (const [k, tol] of Object.entries(tols)) {
         if (ov[k] === undefined) continue;
         const values = window.map((w) => w.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i)[k]).filter((v) => v !== undefined);

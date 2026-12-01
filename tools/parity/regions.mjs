@@ -63,6 +63,15 @@ const HAND = {
     width: 1414,
     page: 'Chat',
     module: 'docs/src/pages/chat.rs',
+    // A prévia do topo digita sozinha (`use-chat-preview-playback`, não
+    // portado): focar o campo dela chama `stopPlayback`; sem isso, o que se
+    // mede depende do relógio da extração.
+    prepare: `(() => {
+      const s = document.querySelector('section[aria-label="Live chat preview"]');
+      const input = s?.querySelector('[contenteditable], textarea, input');
+      if (input) { input.focus(); input.blur(); }
+      return !!input;
+    })()`,
     regions: [
       { id: 'chat-hero', root: 'div.mx-auto.w-full.max-w-md' },
       { id: 'tile-Replies', reveal: 'chat-feature-replies', root: FEATURE(1) },
