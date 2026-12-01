@@ -151,10 +151,12 @@ pub(crate) fn frame_with_radius(
     let resting = !(state.disabled || state.focused || state.invalid);
     // `ring-[3px]` com `transition-shadow`: o anel cresce enquanto a
     // `shadow-xs` some. Como `box-shadow`, ele começa na borda da caixa (e não
-    // 1 px além, num lado sem borda dentro de um Group).
+    // 1 px além, num lado sem borda dentro de um Group). O navegador
+    // interpola a partir de `0 0 #0000` (transparente): largura e opacidade
+    // crescem juntas.
     let ring = if state.disabled { 0. } else { state.ring };
     let ring_shadow = (ring > 0.).then(|| BoxShadow {
-        color: ring_color,
+        color: with_alpha(ring_color, ring),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: px(3. * ring),
