@@ -2,6 +2,68 @@
   "_comment": "Causas das diferenças conhecidas da comparação numérica (numbers.mjs compare --accept usa a primeira que casa). Campos: page, rule, type, slot, what (/regex/ ou texto exato; ausente casa tudo) e reason. Causa nova: escreva aqui antes de aceitar.",
   "causes": [
     {
+      "rule": "animação",
+      "slot": "/^popover-close(::before)?$/",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
+      "kind": "gpui",
+      "reason": "gpui: o botão de fechar anda junto com o scale-98 da entrada do popover (data-starting-style:scale-98). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs)."
+    },
+    {
+      "page": "/^(empty|chat)$/",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "div::before",
+      "kind": "gpui",
+      "reason": "gpui: o reflexo (before:shadow-[0_±1px_…]) das cópias giradas do EmptyMedia (rotate-10/-10, scale-84) é sombra de caixa girada; o GPUI não gira sombra (Shadow em gpui-pre scene.rs sem transformação, o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs).). O coss-gpui desenha o cartão girado e o reflexo como caminho (empty.rs, paint_tilted), que a pista de pixels confere. (A marca 'turned' da sonda não pega o rotate do Tailwind v4, que usa a propriedade rotate e não transform: corrigir na próxima extração.)"
+    },
+    {
+      "page": "drawer",
+      "region": "drawer-snap",
+      "rule": "sobra",
+      "kind": "não portado",
+      "reason": "não portado: snapPoints do Drawer (drawer-snap), seção Not ported da página Drawer: a gaveta e a sombra dela ficam noutro lugar."
+    },
+    {
+      "page": "/^(menu|drawer)$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "state": "/^(press|click)-0$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "/^(popover|input-group|chat)$/",
+      "rule": "animação",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "drawer",
+      "region": "drawer-scrollable",
+      "rule": "animação",
+      "slot": "/^drawer-popup/",
+      "reason": "a investigar (dono: popups, src/drawer.rs): a entrada da gaveta (translate do drawer-popup) no drawer-scrollable: no site, com as animações que nascem depois agora na linha do tempo, o popup aparece em y −425 nas amostras do começo e aqui já em −44,5."
+    },
+    {
+      "page": "chat",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "region": "tile-Timeline-inner",
+      "rule": "sobra",
+      "reason": "a investigar (ferramentas): no foco do tile-Timeline-inner a nossa cena tem a borda da moldura (−1,−1 434×330) numa camada acima do exemplo; o site não a mede (fica fora da raiz)."
+    },
+    {
+      "page": "group",
+      "rule": "animação",
+      "slot": "/^popover-popup/",
+      "what": "/^(x|y|w|h) fora/",
+      "kind": "gpui",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98. o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs)."
+    },
+    {
       "page": "chat",
       "rule": "animação",
       "slot": "/^popover-popup/",
@@ -53,11 +115,13 @@
     },
     {
       "page": "card",
-      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí."
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
+      "kind": "não portado"
     },
     {
       "page": "toolbar",
-      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported')."
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
     },
     {
       "page": "kbd",

@@ -269,13 +269,6 @@
       "page": "drawer",
       "rule": "animação",
       "type": "quad",
-      "slot": "drawer-popup",
-      "reason": "a investigar: x fora em 11 de 31 amostras (96–448 ms; pior em 144 ms) (ex.: drawer-scrollable · click-0, coss -623.26…-623.26, aqui 0; 40 caso(s) em 2 trecho(s))"
-    },
-    {
-      "page": "drawer",
-      "rule": "animação",
-      "type": "quad",
       "slot": "div",
       "reason": "a investigar: x fora em 19 de 31 amostras (128–480 ms; pior em 128 ms) (ex.: drawer-scrollable · click-0, coss -599.26…-599.26, aqui -592; 40 caso(s) em 2 trecho(s))"
     },
@@ -285,14 +278,6 @@
       "type": "quad",
       "slot": "menu-popup",
       "reason": "a investigar: caixa (ex.: drawer-responsive-menu · click-0, coss -65,36.02 161.71×427.02, aqui -65,36 161.5×475; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "group",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "button",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
     },
     {
       "page": "group",
@@ -329,20 +314,6 @@
       "slot": "We'll use this to send you notifications",
       "reason": "gpui: (texto dentro do popover do ig-inner-label) entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
       "kind": "gpui"
-    },
-    {
-      "page": "input-group",
-      "rule": "cor",
-      "type": "icon",
-      "slot": "arrow-right",
-      "reason": "erro de porte (dono: Button, src/button.rs): no Button desabilitado, `paint` (perto da linha 860) compõe a borda transparente do ghost (`border-transparent`) sobre a superfície e a devolve com alfa 0,64: vira um quad 24×24 com borda que o site não tem; a cor do ícone (96 × 93) vem da mesma composição. Fora do escopo do agente ferramentas."
-    },
-    {
-      "page": "input-group",
-      "rule": "sobra",
-      "type": "quad",
-      "slot": "quad#1",
-      "reason": "erro de porte (dono: Button, src/button.rs): no Button desabilitado, `paint` (perto da linha 860) compõe a borda transparente do ghost (`border-transparent`) sobre a superfície e a devolve com alfa 0,64: vira um quad 24×24 com borda que o site não tem; a cor do ícone (96 × 93) vem da mesma composição. Fora do escopo do agente ferramentas."
     },
     {
       "page": "menu",
@@ -746,20 +717,6 @@
       "reason": "a investigar: h fora em 12 de 12 amostras (16–176 ms; pior em 16 ms) (ex.: drawer-responsive-menu · click-0, coss 427.02…427.02, aqui 475; 4 caso(s) em 1 trecho(s))"
     },
     {
-      "page": "group",
-      "rule": "cor",
-      "type": "quad",
-      "slot": "button",
-      "reason": "a investigar: cor da borda (ex.: group-disabled · rest, coss rgb(32,32,32), aqui rgb(35,35,35); 8 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "group",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "button",
-      "reason": "a investigar: br fora em 12 de 12 amostras (16–176 ms; pior em 16 ms) (ex.: group-disabled · click-1, coss 31.88…31.88, aqui 35.39; 3 caso(s) em 1 trecho(s))"
-    },
-    {
       "page": "menu",
       "rule": "animação",
       "type": "shadow",
@@ -773,35 +730,6 @@
       "type": "shadow",
       "slot": "menu-popup",
       "reason": "a investigar: h fora em 12 de 12 amostras (16–176 ms; pior em 16 ms) (ex.: menu-hero · click-0, coss 426.99…426.99, aqui 475; 4 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "tabs",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Tab 3",
-      "reason": "a investigar (ferramentas, 01/12): só no tabs-underline-vertical click-2 (Tab 1 → Tab 3); a cor do texto e o indicador chegam ao fim ~16–32 ms antes do site, nas mesmas curvas (o que nos outros trechos passa); hipótese: o instante 0 do site (clique no mouseup + render do React) contra o nosso, que só pesa no salto maior. r fora em 4 de 17 amostras (32–80 ms; pior em 48 ms) (ex.: tabs-underline-vertical · click-2, coss 131.18…170.17, aqui 177.92; 3 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "tabs",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Tab 1",
-      "reason": "a investigar (ferramentas, 01/12): só no tabs-underline-vertical click-2 (Tab 1 → Tab 3); a cor do texto e o indicador chegam ao fim ~16–32 ms antes do site, nas mesmas curvas (o que nos outros trechos passa); hipótese: o instante 0 do site (clique no mouseup + render do React) contra o nosso, que só pesa no salto maior. r fora em 2 de 17 amostras (32–48 ms; pior em 48 ms) (ex.: tabs-underline-vertical · click-2, coss 200.7…242.59, aqui 196.08; 6 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "tabs",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "tab-indicator",
-      "reason": "a investigar (ferramentas, 01/12): só no tabs-underline-vertical click-2 (Tab 1 → Tab 3); a cor do texto e o indicador chegam ao fim ~16–32 ms antes do site, nas mesmas curvas (o que nos outros trechos passa); hipótese: o instante 0 do site (clique no mouseup + render do React) contra o nosso, que só pesa no salto maior. y fora em 4 de 17 amostras (48–96 ms; pior em 64 ms) (ex.: tabs-underline-vertical · click-2, coss 3.67…22.91, aqui 25.5; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "toolbar",
-      "rule": "sobra",
-      "type": "shadow",
-      "slot": "sombra#2",
-      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
-      "kind": "não portado"
     },
     {
       "page": "chat",
@@ -830,13 +758,6 @@
       "type": "icon",
       "slot": "arrow-up",
       "reason": "a investigar: r fora em 12 de 12 amostras (14–176 ms; pior em 14 ms) (ex.: chat-hero · hover-1, coss 30.64…30.64, aqui 63.41; 111 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "sobra",
-      "type": "quad",
-      "slot": "quad#2",
-      "reason": "a investigar: quad só aqui (ex.: chat-hero · click-1, coss —, aqui 437,138 6×423; 6 caso(s) em 3 trecho(s))"
     },
     {
       "page": "chat",
@@ -875,41 +796,6 @@
     },
     {
       "page": "chat",
-      "rule": "animação",
-      "type": "icon",
-      "slot": "smile-plus",
-      "reason": "a investigar: r fora em 1 de 12 amostras (12–12 ms; pior em 12 ms) (ex.: chat-hero · click-10, coss 19.67…31.04, aqui 37.84; 3 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "icon",
-      "slot": "corner-down-left",
-      "reason": "a investigar: r fora em 1 de 12 amostras (12–12 ms; pior em 12 ms) (ex.: chat-hero · click-10, coss 19.67…31.04, aqui 37.84; 3 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "cor",
-      "type": "text",
-      "slot": "Can we move the launch to Thursday?",
-      "reason": "a investigar: cor do texto (ex.: tile-Replies · focus-2, coss rgb(206,206,206), aqui rgb(201,201,201); 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "tamanho",
-      "type": "exemplo",
-      "slot": "exemplo",
-      "reason": "a investigar: tamanho do exemplo (ex.: tile-Long messages · click-1, coss 392×346.04, aqui 392×498; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "sobra",
-      "type": "icon",
-      "slot": "ícone",
-      "reason": "a investigar: icon só aqui (ex.: tile-Long messages · click-1, coss —, aqui 110,473 14×14; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "sobra",
       "type": "text",
       "slot": "? 12",
@@ -917,38 +803,10 @@
     },
     {
       "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Show less",
-      "reason": "a investigar: r fora em 1 de 16 amostras (48–48 ms; pior em 48 ms) (ex.: tile-Long messages · click-1, coss 146.44…176.28, aqui 193.49; 15 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "scroll-area-thumb",
-      "reason": "a investigar: r fora em 4 de 9 amostras (14–48 ms; pior em 14 ms) (ex.: tile-Timeline-inner · hover-0, coss 28.07…33.8, aqui 68.63; 24 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
       "rule": "cor",
       "type": "quad",
       "slot": "tooltip-trigger",
       "reason": "a investigar: cor da borda (ex.: chat-states · rest, coss rgb(100,100,100), aqui rgb(135,135,135); 48 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "quad",
-      "slot": "drawer-trigger",
-      "reason": "a investigar: quad só no site (ex.: chat-states · rest, coss -200.57,602 112.3×24, aqui —; 20 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "shadow",
-      "slot": "drawer-trigger",
-      "reason": "a investigar: shadow só no site (ex.: chat-states · rest, coss -200.57,602 112.3×24, aqui —; 20 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -961,64 +819,8 @@
       "page": "chat",
       "rule": "falta",
       "type": "text",
-      "slot": "Multiple people typing",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss -71.52,609 131.25×12, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "First message",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 85.21,609 79.5×12, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "Loading conversation",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 189.86,609 122.5×12, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "History error",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 337.87,609 72.25×12, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "Disconnected",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 434.91,609 79.25×9.25, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
       "slot": "Access lost",
       "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 538.89,609.25 64.75×9, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "Left chat",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 78.54,641.25 50.5×9, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "Unread messages",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 153.68,641.25 102.25×11.75, aqui —; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "chat",
-      "rule": "falta",
-      "type": "text",
-      "slot": "Delivery & retry",
-      "reason": "a investigar: text só no site (ex.: chat-states · rest, coss 281.23,641 89×12, aqui —; 2 caso(s) em 1 trecho(s))"
     },
     {
       "page": "chat",
@@ -1118,13 +920,6 @@
       "what": "/^(x|y|w|h) fora|^caixa|^raios/",
       "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
       "kind": "gpui"
-    },
-    {
-      "page": "group",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-popup",
-      "reason": "a investigar: br fora em 1 de 14 amostras (48–48 ms; pior em 48 ms) (ex.: group-popup · click-2, coss 19.98…23.79, aqui 26.89; 3 caso(s) em 1 trecho(s))"
     },
     {
       "page": "input-group",
@@ -1418,6 +1213,617 @@
       "type": "text",
       "slot": "updated screens on both desktop and",
       "reason": "a investigar (dono: chat; achado pela checagem nova de animação ausente): no Show more das mensagens longas o site recorta a tinta das linhas enquanto a caixa cresce e aqui elas ficam inteiras (h parado em 14). h fora: anima no site e fica parado aqui (7 de 16 amostras casadas) (ex.: tile-Long messages · click-1, coss 8.61…13.5, aqui 14; 1 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "card",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "input-control::before",
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
+      "kind": "não portado"
+    },
+    {
+      "page": "card",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "select-trigger::before",
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
+      "kind": "não portado"
+    },
+    {
+      "page": "card",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "card::before",
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
+      "kind": "não portado"
+    },
+    {
+      "page": "card",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "div::before",
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí.",
+      "kind": "não portado"
+    },
+    {
+      "page": "drawer",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "drawer-popup::before",
+      "region": "drawer-scrollable",
+      "reason": "a investigar (dono: popups, src/drawer.rs): a entrada da gaveta (translate do drawer-popup) no drawer-scrollable: no site, com as animações que nascem depois agora na linha do tempo, o popup aparece em y −425 nas amostras do começo e aqui já em −44,5."
+    },
+    {
+      "page": "drawer",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "drawer-popup::before",
+      "reason": "a investigar: y fora em 20 de 31 amostras (80–384 ms; pior em 80 ms) (ex.: drawer-keyboard · click-0, coss -385…-385, aqui -21.5; 2 caso(s) em 1 trecho(s))"
+    },
+    {
+      "page": "drawer",
+      "rule": "sobra",
+      "type": "quad",
+      "slot": "quad#6",
+      "region": "drawer-snap",
+      "reason": "não portado: snapPoints do Drawer (drawer-snap), seção Not ported da página Drawer: a gaveta e a sombra dela ficam noutro lugar.",
+      "kind": "não portado"
+    },
+    {
+      "page": "drawer",
+      "rule": "sobra",
+      "type": "shadow",
+      "slot": "sombra#6",
+      "region": "drawer-snap",
+      "reason": "não portado: snapPoints do Drawer (drawer-snap), seção Not ported da página Drawer: a gaveta e a sombra dela ficam noutro lugar.",
+      "kind": "não portado"
+    },
+    {
+      "page": "drawer",
+      "rule": "texto",
+      "type": "text",
+      "slot": "Duplicate",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "texto",
+      "type": "text",
+      "slot": "Actions",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "texto",
+      "type": "text",
+      "slot": "Edit",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "caixa",
+      "type": "icon",
+      "slot": "pencil",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "caixa",
+      "type": "icon",
+      "slot": "copy",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "menu-popup::before",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "animação",
+      "type": "icon",
+      "slot": "pencil",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "drawer",
+      "rule": "animação",
+      "type": "icon",
+      "slot": "copy",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "empty",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "div::before",
+      "reason": "gpui: o reflexo (before:shadow-[0_±1px_…]) das cópias giradas do EmptyMedia (rotate-10/-10, scale-84) é sombra de caixa girada; o GPUI não gira sombra (Shadow em gpui-pre scene.rs sem transformação, o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs).). O coss-gpui desenha o cartão girado e o reflexo como caminho (empty.rs, paint_tilted), que a pista de pixels confere. (A marca 'turned' da sonda não pega o rotate do Tailwind v4, que usa a propriedade rotate e não transform: corrigir na próxima extração.)",
+      "kind": "gpui"
+    },
+    {
+      "page": "group",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "what": "/^(x|y|w|h) fora/",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98. o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs).",
+      "kind": "gpui"
+    },
+    {
+      "page": "input-group",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
+    },
+    {
+      "page": "input-group",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Min. 8 characters",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "input-group",
+      "rule": "animação",
+      "type": "quad",
+      "slot": "popover-popup",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "input-group",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "input-group",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "menu",
+      "rule": "texto",
+      "type": "text",
+      "slot": "Playback",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "texto",
+      "type": "text",
+      "slot": "Pause",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "texto",
+      "type": "text",
+      "slot": "⇧⌘P",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "texto",
+      "type": "text",
+      "slot": "Play",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "texto",
+      "type": "text",
+      "slot": "⌘P",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "caixa",
+      "type": "icon",
+      "slot": "play",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "caixa",
+      "type": "icon",
+      "slot": "pause",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "menu-popup::before",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "animação",
+      "type": "icon",
+      "slot": "play",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "menu",
+      "rule": "animação",
+      "type": "icon",
+      "slot": "pause",
+      "state": "/^(press|click)-0$/",
+      "region": "/^(menu-hero|drawer-responsive-menu)$/",
+      "reason": "porte (dono: Menu, src/menu.rs): com o exemplo na altura do site o MenuPopup fica limitado pela janela (h 423 aqui × 425 no site) e passa a rolar; o nosso ganha 10 px de largura (calha da barra do ScrollArea) e o conteúdo anda 5 px para a esquerda; no site a largura não muda (159,7) e a barra não ocupa lugar. Também os 2 px de altura (collisionPadding/available-height)."
+    },
+    {
+      "page": "popover",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (as caixas e o texto de dentro andam 1–3 px nos primeiros 16–48 ms). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
+    },
+    {
+      "page": "popover",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-close::before",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
+      "reason": "gpui: o botão de fechar anda junto com o scale-98 da entrada do popover (data-starting-style:scale-98). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs).",
+      "kind": "gpui"
+    },
+    {
+      "page": "popover",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Min. 8 characters",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "popover",
+      "rule": "animação",
+      "type": "quad",
+      "slot": "popover-popup",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "popover",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "popover",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "toolbar",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "tooltip-trigger::before",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "tooltip-popup::before",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "cor",
+      "type": "quad",
+      "slot": "toolbar-separator",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "sombra",
+      "type": "shadow",
+      "slot": "div::before",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "cor",
+      "type": "shadow",
+      "slot": "div::before",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "falta",
+      "type": "text",
+      "slot": "Arial",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "falta",
+      "type": "text",
+      "slot": "Times New Roman",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "animação",
+      "type": "quad",
+      "slot": "toolbar-separator",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "toolbar",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "div::before",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported').",
+      "kind": "não portado"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "popover-popup::before",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
+      "reason": "gpui: entrada do popover com data-starting-style:scale-98 (transition de scale). o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "shadow",
+      "slot": "chat-reaction-chip::before",
+      "what": "/^(x|y|w|h) fora|^caixa|^raios/",
+      "reason": "gpui: active:scale-95 do ChatReactionChip ao apertar. o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs); reduzir a caixa muda o layout dos vizinhos e as quebras do texto, o que o transform do CSS não faz. ",
+      "kind": "gpui"
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Maya Chen",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Jordan Lee",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "JL",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Sam Rivera",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "SR",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "You",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "AM",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "Alex Morgan",
+      "state": "/^(hover|press|click)-/",
+      "what": "/^(r|g|b|br|bg|bb) fora|^(x|y|cx|cy) fora/",
+      "region": "/^(popover-tooltip-style|ig-tooltip|ig-inner-label|tile-Reactions|chat-hero)$/",
+      "reason": "porte (dono: popups, src/popover.rs/tooltip.rs): popover/tooltip aberto por hover: no site a entrada (opacity e scale, 150 ms) começa em ~304–321 ms depois do ponteiro (atraso de 300 ms + o quadro do data-starting-style, efeitos medidos pela linha do tempo nova do extrator); do nosso lado a caixa e o texto já estão no fim (ou noutro ponto da curva) nessas amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "falta",
+      "type": "text",
+      "slot": "Show less",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "falta",
+      "type": "icon",
+      "slot": "chevron-up",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "quad",
+      "slot": "chat-message-bubble",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "The onboarding flow tested well: most",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "screen still feels a little crowded on small",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "“skip for now” link. I’ll pair with",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "@Jordan",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "text",
+      "slot": "the team before the launch.",
+      "region": "tile-Long messages",
+      "reason": "a investigar (dono: chat e ferramentas): Show more das mensagens longas com a caixa do trecho depois do gesto (498 px): o \"Show less\" e o chevron-up do site não casam com os nossos (fonte \"?\" do nosso lado) e as linhas que crescem recortadas não casam nas primeiras amostras."
+    },
+    {
+      "page": "chat",
+      "rule": "sobra",
+      "type": "quad",
+      "slot": "quad#4",
+      "region": "tile-Timeline-inner",
+      "reason": "a investigar (ferramentas): no foco do tile-Timeline-inner a nossa cena tem a borda da moldura (−1,−1 434×330) numa camada acima do exemplo; o site não a mede (fica fora da raiz)."
+    },
+    {
+      "page": "chat",
+      "rule": "falta",
+      "type": "shadow",
+      "slot": "div::before",
+      "reason": "gpui: o reflexo (before:shadow-[0_±1px_…]) das cópias giradas do EmptyMedia (rotate-10/-10, scale-84) é sombra de caixa girada; o GPUI não gira sombra (Shadow em gpui-pre scene.rs sem transformação, o GPUI não escala elementos: Quad não tem transformação (gpui-pre scene.rs, struct Quad sem TransformationMatrix); só sprites e Svg::with_transformation (elements/svg.rs).). O coss-gpui desenha o cartão girado e o reflexo como caminho (empty.rs, paint_tilted), que a pista de pixels confere. (A marca 'turned' da sonda não pega o rotate do Tailwind v4, que usa a propriedade rotate e não transform: corrigir na próxima extração.)",
+      "kind": "gpui"
     }
   ]
 }
