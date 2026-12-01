@@ -7,6 +7,13 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.7.0 — 2026-12-01
+
+Comparação numérica com o site do coss no portão, pista de pixels restrita,
+lei do design para telas próprias e as correções de porte que elas acharam.
+**Quebra**: sai `script::suite_listing` (ver abaixo), por isso 0.7. Fixa o
+GPUI `gpui-anjos` em `a1766ce`.
+
 - Button: `transition-shadow` ao apertar (`:active` e `data-pressed`, as
   listas de sombra interpoladas em 150 ms); reflexo white/2% no escuro
   enquanto apertado (Outline e DestructiveOutline); `Button::min_w`;
