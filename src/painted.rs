@@ -63,7 +63,13 @@ pub enum Prim {
         kind: SpriteKind,
         order: u32,
     },
-    Path,
+    /// Caminho (`paint_path`): a caixa justa do desenho (`PathPaint::bounds`)
+    /// e a cor (`None`: gradiente ou padrão).
+    Path {
+        bounds: Bounds<f32>,
+        clip: Bounds<f32>,
+        color: Option<[f32; 4]>,
+    },
     Underline {
         bounds: Bounds<f32>,
         clip: Bounds<f32>,
@@ -340,9 +346,22 @@ pub fn to_json(
                     num(*thickness)
                 )
             }
-            Prim::Path => {
+            Prim::Path {
+                bounds,
+                clip,
+                color,
+            } => {
                 paths += 1;
-                continue;
+                let Some(visible) = intersect(*bounds, *clip).and_then(|v| intersect(v, area))
+                else {
+                    continue;
+                };
+                format!(
+                    "{{\"k\":\"p\",\"b\":{},\"v\":{},\"c\":{}}}",
+                    rect(*bounds),
+                    rect(visible),
+                    color.map(|c| list(&c)).unwrap_or_else(|| "null".into())
+                )
             }
         };
         prims.push(item);
@@ -507,11 +526,23 @@ impl Recorder {
                 order: s.order,
             });
         }
-        // Caminhos (`paint_path`: a alça do Textarea, o desenho do Empty) não
-        // têm caixa pública na cena do GPUI: só contam, e o que desenham fica
-        // com a comparação de pixels.
-        for _ in &scene.paths {
-            prims.push(Prim::Path);
+        // Caminhos (`paint_path`: a alça do Textarea, o desenho do Empty): a
+        // pintura que o GPUI entrega ao renderizador (`append_to`) traz a
+        // caixa justa do desenho, a máscara e a cor; a forma fica com a
+        // comparação de pixels.
+        let (mut paints, mut curves, mut tiles) = (Vec::new(), Vec::new(), Vec::new());
+        for p in &scene.paths {
+            paints.clear();
+            p.append_to(&mut paints, &mut curves, &mut tiles);
+            curves.clear();
+            tiles.clear();
+            if let Some(paint) = paints.first() {
+                prims.push(Prim::Path {
+                    bounds: logical(paint.bounds, scale),
+                    clip: clip(&paint.content_mask),
+                    color: paint.color.as_solid().map(rgba),
+                });
+            }
         }
         for u in &scene.underlines {
             prims.push(Prim::Underline {

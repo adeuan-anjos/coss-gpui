@@ -139,16 +139,6 @@ export function designRules(scene, page, palette) {
     for (const [what, c] of raws) if (c[3] > 0.004 && !colorAllowed(c, palette)) push('cor', i, `cor ${what} fora do tema`, fmtColor(c), 'uma cor do tema do coss');
   }
 
-  // Raio: cada canto de quad.
-  for (const q of quads) {
-    const full = Math.min(q.rect.w, q.rect.h) / 2;
-    for (const r of new Set(q.radius)) {
-      if (r <= 0 || r >= full - TOL.radius) continue;
-      const best = near(palette.radii, r);
-      if (Math.abs(best - r) > TOL.radius) push('raio', q, 'raio fora do tema', r2(r), `${best} (o mais perto do coss)`);
-    }
-  }
-
   // Anel (`ring-*`, o contorno do avatar no grupo, o foco): quad sem fundo
   // cuja borda abraça outro item com o mesmo recuo nos quatro lados, igual à
   // largura da borda. É decoração por fora da caixa: sai da geometria.
@@ -156,8 +146,14 @@ export function designRules(scene, page, palette) {
     const d = [q.rect.x - c.rect.x, q.rect.y - c.rect.y, c.rect.x + c.rect.w - q.rect.x - q.rect.w, c.rect.y + c.rect.h - q.rect.y - q.rect.h];
     return Math.max(...d) - Math.min(...d) <= 0.5 && Math.abs(Math.min(...d) - Math.max(...c.bw)) <= 0.5;
   };
-  const rings = new Set(quads.filter((c) => c.bga <= 0.004 && c.bw.some((w) => w > 0)
-    && items.some((q) => q !== c && q.type !== 'shadow' && ringAround(c, q))));
+  const ringOf = new Map();
+  for (const c of quads) {
+    if (c.bga > 0.004 || !c.bw.some((w) => w > 0)) continue;
+    const inside = items.find((q) => q !== c && q.type !== 'shadow' && ringAround(c, q));
+    if (inside) ringOf.set(c, inside);
+  }
+  const rings = new Set(ringOf.keys());
+
   // Contêiner: o menor quad com fundo ou borda que contém o item.
   const containerOf = (it) => {
     let best = null;
@@ -171,6 +167,42 @@ export function designRules(scene, page, palette) {
   };
   const boxed = items.filter((i) => ['quad', 'icon', 'image', 'text'].includes(i.type) && !(i.type === 'quad' && (i.line || rings.has(i))));
   const parent = new Map(boxed.map((i) => [i, containerOf(i)]));
+  /// O raio concêntrico ao pai no canto `k` (R − recuo), se o quad está no
+  /// canto dele (recuos iguais nos dois eixos, menores que R).
+  const concentricAt = (q, k) => {
+    const c = parent.get(q);
+    if (!c) return null;
+    const d = { l: q.rect.x - c.rect.x, t: q.rect.y - c.rect.y, r: c.rect.x + c.rect.w - q.rect.x - q.rect.w, b: c.rect.y + c.rect.h - q.rect.y - q.rect.h };
+    const [dx, dy] = [[d.l, d.t], [d.r, d.t], [d.r, d.b], [d.l, d.b]][k];
+    const R = Math.min(c.radius[k], c.rect.w / 2, c.rect.h / 2);
+    if (R <= 0 || dx >= R || dy >= R || dx < 1 || dy < 1 || Math.abs(dx - dy) > 1) return null;
+    return R - Math.max(dx, dy);
+  };
+
+  // Raio: cada canto de quad. Dois raios fora da lista do coss seguem o
+  // desenho e valem (pedido do Zapzap, 01/12/2026): o do anel, que é o raio
+  // de dentro mais a largura (`ring-3` de 3 px num raio 14 dá 17), e o
+  // concêntrico ao pai (R − recuo: o selo de raio 12 a 4 px do canto de um
+  // balão de raio 16). O concêntrico tem de bater com o arco paralelo
+  // (`TOL.concentric`); o que não bate continua achado aqui e no `concêntrico`.
+  for (const q of quads) {
+    const full = Math.min(q.rect.w, q.rect.h) / 2;
+    const inside = ringOf.get(q);
+    q.radius.forEach((r, k) => {
+      if (r <= 0 || r >= full - TOL.radius) return;
+      if (q.radius.indexOf(r) !== k) return;
+      const best = near(palette.radii, r);
+      if (Math.abs(best - r) <= TOL.radius) return;
+      if (inside?.radius) {
+        const ir = Math.min(inside.radius[k] ?? 0, inside.rect.w / 2, inside.rect.h / 2);
+        if (Math.abs(ir + Math.max(...q.bw) - r) <= TOL.radius) return;
+      }
+      // O raio é um só para os cantos iguais (`rounded-[…]`): vale se algum
+      // canto com ele está no canto do pai e segue o arco.
+      if (q.radius.some((rk, j) => rk === r && (() => { const cr = concentricAt(q, j); return cr !== null && Math.abs(cr - r) <= TOL.concentric; })())) return;
+      push('raio', q, 'raio fora do tema', r2(r), `${best} (o mais perto do coss)`);
+    });
+  }
   // A caixa de dentro desconta a borda inteira, também a transparente
   // (`border border-transparent` ocupa o espaço no coss).
   const inner = (c) => { const bw = c.layoutBw ?? c.bw; return { x: c.rect.x + bw[3], y: c.rect.y + bw[0], w: c.rect.w - bw[1] - bw[3], h: c.rect.h - bw[0] - bw[2] }; };
