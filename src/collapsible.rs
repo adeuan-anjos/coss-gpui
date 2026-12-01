@@ -36,6 +36,14 @@ use crate::style::{Transition, ease};
 /// `duration-200` do painel.
 pub const PANEL_DURATION: Duration = Duration::from_millis(200);
 
+/// Um quadro (60 Hz). O Base UI pinta o primeiro quadro de uma troca no
+/// estado de partida e só no quadro seguinte tira o `data-starting-style`
+/// (`useTransitionStatus`: `'starting'` → `AnimationFrame.request` →
+/// `'idle'`); no Collapsible (`useTransitionStatus(open, true, true)`) o
+/// `data-ending-style` também espera um quadro (`deferEndingState`). A
+/// transição do CSS, então, começa um quadro depois do clique.
+pub(crate) const STARTING_FRAME: Duration = Duration::from_micros(16_667);
+
 type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type Toggle = Rc<dyn Fn(&mut Window, &mut App)>;
 type HoverHandler = Box<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -166,7 +174,7 @@ impl RenderOnce for Collapsible {
             height: Transition::at(
                 if default_open { 1. } else { 0. },
                 PANEL_DURATION,
-                Duration::ZERO,
+                STARTING_FRAME,
                 ease,
             ),
         });
