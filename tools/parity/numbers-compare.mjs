@@ -334,6 +334,13 @@ export function match(site, ours) {
   };
 }
 
+/// A faixa visível de uma linha (o lado com borda).
+function lineStrip(q) {
+  const i = q.bw.findIndex((w) => w > 0);
+  const r = q.rect, w = q.bw[i] ?? 0;
+  return [{ x: r.x, y: r.y, w: r.w, h: w }, { x: r.x + r.w - w, y: r.y, w, h: r.h }, { x: r.x, y: r.y + r.h - w, w: r.w, h: w }, { x: r.x, y: r.y, w, h: r.h }][i] ?? r;
+}
+
 const rectFinding = (s, o, tol) => ['w', 'h'].some((k) => Math.abs(s.rect[k] - o.rect[k]) > tol)
   || ['x', 'y'].some((k) => Math.abs(s.rect[k] - o.rect[k]) > Math.max(tol, TOL.pos));
 
@@ -345,12 +352,7 @@ export function comparePair(s, o) {
     // Linha: o que se vê é a faixa do lado com borda; confere o lado, a
     // largura, a cor e onde a faixa está (as pontas podem diferir 1 px
     // dentro dos cantos arredondados).
-    const strip = (q) => {
-      const i = q.bw.findIndex((w) => w > 0);
-      const r = q.rect, w = q.bw[i] ?? 0;
-      return [{ x: r.x, y: r.y, w: r.w, h: w }, { x: r.x + r.w - w, y: r.y, w, h: r.h }, { x: r.x, y: r.y + r.h - w, w: r.w, h: w }, { x: r.x, y: r.y, w, h: r.h }][i] ?? r;
-    };
-    const a = strip(s), b = strip(o);
+    const a = lineStrip(s), b = lineStrip(o);
     if (s.bw.some((w, i) => Math.abs(w - o.bw[i]) > TOL.border)) push('borda', 'lado ou largura da linha', s.bw.join('/'), o.bw.map(r2).join('/'));
     else if (Math.abs(a.x - b.x) > TOL.pos + 1 || Math.abs(a.y - b.y) > TOL.pos || Math.abs(a.w - b.w) > 2.5 || Math.abs(a.h - b.h) > 2.5) push('caixa', 'faixa da linha', fmtRect(a), fmtRect(b));
     if (s.bc && o.bc && colorDiff(s.bc, o.bc) > TOL.color) push('cor', 'cor da linha', fmtColor(s.bc), fmtColor(o.bc));
@@ -464,7 +466,10 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
 
 /// Os valores numéricos de um item que a linha do tempo acompanha.
 function track(item) {
-  const v = { x: item.rect.x, y: item.rect.y, w: item.rect.w, h: item.rect.h };
+  // Linha: o que se vê é a faixa do lado com borda (a caixa de cada lado é
+  // outra: a do `::before` no site, a da borda aqui), como em `comparePair`.
+  const r = item.line ? lineStrip(item) : item.rect;
+  const v = { x: r.x, y: r.y, w: r.w, h: r.h };
   const color = item.type === 'quad' ? item.bg : item.color;
   if (color) { v.r = color[0]; v.g = color[1]; v.b = color[2]; }
   if (item.type === 'quad' && item.bc) { v.br = item.bc[0]; v.bg = item.bc[1]; v.bb = item.bc[2]; }
@@ -488,7 +493,9 @@ export function compareTimeline(timeline, scenes, page) {
     const { pairs } = match(nearest.items, ours);
     for (const [s, o] of pairs) {
       const ov = track(o);
-      for (const [k, tol] of Object.entries(TRACK_TOL)) {
+      // Linha: as mesmas folgas de `comparePair` (pontas dentro dos cantos).
+      const tols = s.line ? { ...TRACK_TOL, x: TOL.pos + 1, w: 2.5, h: 2.5 } : TRACK_TOL;
+      for (const [k, tol] of Object.entries(tols)) {
         if (ov[k] === undefined) continue;
         const values = window.map((w) => w.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i)[k]).filter((v) => v !== undefined);
         if (!values.length) continue;

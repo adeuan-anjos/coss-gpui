@@ -30,10 +30,10 @@ const option = (name, fallback) => {
   const ix = args.indexOf(name);
   return ix >= 0 ? args[ix + 1] : fallback;
 };
-const flags = new Set(['--force', '--no-build', '--stale', '--reuse', '--accept']);
+const flags = new Set(['--force', '--no-build', '--stale', '--reuse', '--accept', '--prune']);
 // `--reuse`: só para investigar o comparador, usa a última cena nossa (não roda o GPUI).
 const reuse = args.includes('--reuse');
-const valued = new Set(['--theme', '--jobs', '--region']);
+const valued = new Set(['--theme', '--jobs', '--region', '--shard']);
 const positional = [];
 for (let i = 1; i < args.length; i++) {
   if (valued.has(args[i])) i++;
@@ -123,33 +123,59 @@ const ourTimes = (end) => {
   return out;
 };
 
+// Cada trecho se divide em fatias de no máximo `SHARD` unidades de trabalho
+// (estado parado = 1, linha do tempo = 1 + duração/100 ms), cada fatia um
+// roteiro: os estados são independentes (cada um começa do `reset`) e as
+// fatias rodam em paralelo. Antes, o trecho principal do Chat (51 estados, 31
+// linhas do tempo) era um roteiro só de ~138 s, e o resto esperava por ele.
+const SHARD = Number(option('--shard', 8)) || 8;
+const cost = (st) => 1 + (st.timeline ? 1 + st.timeline.end / 100 : 0);
 const scenarios = [];
+const regionShards = new Map();
 for (const w of work) {
   w.data.regions.forEach((region, ri) => {
     if (onlyRegion && region.id !== onlyRegion) return;
-    const name = `num~${w.page}~${w.theme}~${ri}`;
     // O exemplo que a página põe à vista (`reveal` das regiões à mão, como os blocos do Chat).
     const reveal = PAGES[w.page].regions.find((r) => r.id === region.id)?.reveal ?? region.id;
     const open = `reset ${reveal}; origin ${region.id}${region.settle ? `; wait ${region.settle}` : ''}${region.loops ? '; clock 0' : ''}`;
-    const steps = ['motion reduce'];
+    const shards = [[]];
+    let load = 0;
     for (const state of region.states) {
-      steps.push(open);
-      steps.push(...state.steps.map((s) => docsStep(s, region.inflate)));
-      if (state.wait) steps.push(`wait ${state.wait}`);
-      steps.push(`scene ${state.name} ${region.id}`);
+      if (load + cost(state) > SHARD && shards.at(-1).length) { shards.push([]); load = 0; }
+      shards.at(-1).push(state);
+      load += cost(state);
     }
-    for (const state of region.states.filter((s) => s.timeline)) {
-      steps.push('motion full', open);
-      steps.push(...state.steps.map((s) => docsStep(s, region.inflate)));
-      steps.push(`sample ${state.name}~tl ${ourTimes(state.timeline.end).join(',')} ${region.id}`, 'motion reduce');
-    }
-    scenarios.push({ name, page: w.data.page, theme: w.theme, script: steps.join('; '), work: w, ri });
+    const names = [];
+    shards.forEach((states, si) => {
+      const name = `num~${w.page}~${w.theme}~${ri}${shards.length > 1 ? `~${si}` : ''}`;
+      const steps = ['motion reduce'];
+      for (const state of states) {
+        steps.push(open);
+        steps.push(...state.steps.map((s) => docsStep(s, region.inflate)));
+        if (state.wait) steps.push(`wait ${state.wait}`);
+        steps.push(`scene ${state.name} ${region.id}`);
+      }
+      for (const state of states.filter((s) => s.timeline)) {
+        steps.push('motion full', open);
+        steps.push(...state.steps.map((s) => docsStep(s, region.inflate)));
+        steps.push(`sample ${state.name}~tl ${ourTimes(state.timeline.end).join(',')} ${region.id}`, 'motion reduce');
+      }
+      names.push(name);
+      scenarios.push({ name, page: w.data.page, theme: w.theme, script: steps.join('; '), work: w, ri, weight: states.reduce((n, st) => n + cost(st), 0) });
+    });
+    regionShards.set(`${w.page}~${w.theme}~${ri}`, { work: w, ri, names });
   });
 }
+// Os mais pesados primeiro: o último a terminar não é um longo que começou tarde.
+scenarios.sort((a, b) => b.weight - a.weight);
 
 const runDir = join(root, 'target', 'gate', 'numbers-out');
-if (!reuse) rmSync(runDir, { recursive: true, force: true });
 mkdirSync(runDir, { recursive: true });
+// Só as saídas desta rodada saem: as das outras páginas ficam para o `--reuse`.
+if (!reuse) {
+  rmSync(join(runDir, 'summary.tsv'), { force: true });
+  for (const s of scenarios) rmSync(join(runDir, `${s.name}.out.txt`), { force: true });
+}
 const listFile = join(runDir, 'scenarios.tsv');
 if (!reuse) writeFileSync(listFile, scenarios.map((s) => [s.name, s.page, s.theme, s.script].join('\t')).join('\n'));
 const sceneStart = Date.now();
@@ -189,9 +215,12 @@ const deflate = (n, i) => {
 let unknownTotal = 0, knownTotal = 0, failTotal = 0;
 const perPage = new Map();
 const usedBaseline = new Set();
-for (const s of scenarios) {
-  const log = join(runDir, `${s.name}.out.txt`);
-  const lines = existsSync(log) ? readFileSync(log, 'utf8').split('\n') : [];
+const baselineCount = new Map();
+const countKnown = (k) => { usedBaseline.add(k); baselineCount.set(k, (baselineCount.get(k) ?? 0) + 1); };
+for (const s of regionShards.values()) {
+  const logs = s.names.map((n) => join(runDir, `${n}.out.txt`));
+  const log = logs.join(', ');
+  const lines = logs.flatMap((l) => (existsSync(l) ? readFileSync(l, 'utf8').split('\n') : []));
   const scenes = new Map();
   const failures = lines.filter((l) => /FALHOU|panicked/.test(l));
   for (const l of lines) {
@@ -208,7 +237,7 @@ for (const s of scenarios) {
     // Uma falha de execução também pode ser conhecida (regra `execução`, o texto em `what`).
     const full = { page: s.work.page, region: region.id, state: '*', rule: 'execução', type: 'roteiro', slot: 'roteiro', what: f.trim() };
     const k = known(full);
-    if (k) { usedBaseline.add(k); pageOut.known.push({ ...full, coss: '—', ours: '—', reason: k.reason }); } else pageOut.failures.push(`${region.id}: ${f.trim()}`);
+    if (k) { countKnown(k); pageOut.known.push({ ...full, coss: '—', ours: '—', reason: k.reason }); } else pageOut.failures.push(`${region.id}: ${f.trim()}`);
   }
   const rest = region.states.find((st) => st.name === 'rest');
   const pageBg = rest.numbers.page ?? [255, 255, 255, 1];
@@ -221,7 +250,7 @@ for (const s of scenarios) {
     const record = (f) => {
       const full = { page: s.work.page, region: region.id, state: state.name, target: state.target, ...f };
       const k = known(full);
-      if (k) { usedBaseline.add(k); pageOut.known.push({ ...full, reason: k.reason }); } else pageOut.unknown.push(full);
+      if (k) { countKnown(k); pageOut.known.push({ ...full, reason: k.reason }); } else pageOut.unknown.push(full);
     };
     if (!scene) { pageOut.failures.push(`${region.id} ${state.name}: a amostra não veio (roteiro: ${log})`); continue; }
     const result = compareSample(deflate(state.numbers, region.inflate), scene, pageBg,
@@ -293,7 +322,29 @@ for (const [key, p] of perPage) {
   summary.push(`${p.unknown.length || p.failures.length ? 'FALHA' : 'ok   '} números ${p.page} (${p.theme}): ${p.unknown.length} nova(s)${Object.keys(rules).length ? ` [${Object.entries(rules).map(([r, n]) => `${r} ${n}`).join(', ')}]` : ''}, ${p.known.length} conhecida(s)${p.failures.length ? `, ${p.failures.length} falha(s)` : ''} → target/parity/numbers/${key}.md`);
 }
 for (const line of summary) console.log(line);
+// Contagem da base por tipo (decisão do usuário de 01/12/2026: a base só
+// guarda componente não portado e limitação comprovada do GPUI). Cada entrada
+// diz o tipo em `kind` ("não portado" ou "gpui"); sem ele, é dívida.
+const byKind = {};
+const tally = [];
+for (const [k, n] of baselineCount) {
+  const kind = k.kind ?? 'dívida';
+  byKind[kind] = (byKind[kind] ?? 0) + n;
+  tally.push({ n, kind, page: k.page, rule: k.rule, slot: k.slot, reason: k.reason });
+}
+tally.sort((a, b) => b.n - a.n);
+writeFileSync(join(outDir, 'tally.json'), `${JSON.stringify({ byKind, entries: tally }, null, 1)}\n`);
+console.log(`base por tipo: ${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join(', ') || 'vazia'} → target/parity/numbers/tally.json`);
 const stale = baseline.filter((k) => !usedBaseline.has(k) && pages.includes(k.page) && (!onlyRegion || k.region === onlyRegion));
 for (const k of stale) console.log(`aviso diferença conhecida que não apareceu mais (tire da base): ${k.page} ${k.region ?? '*'} ${k.rule ?? '*'} ${k.what ?? ''}`);
-console.log(`números: ${scenarios.length} trecho(s), cena sem janela ${sceneSeconds.toFixed(1)} s, total ${((Date.now() - started) / 1000).toFixed(1)} s; ${unknownTotal} nova(s), ${knownTotal} conhecida(s), ${failTotal} falha(s)`);
+// `--prune`: tira da base as entradas que não apareceram (só com a página
+// inteira comparada, nos dois temas, sem `--region`).
+if (args.includes('--prune') && stale.length && !onlyRegion && themes.length === 2) {
+  const data = JSON.parse(readFileSync(baselineFile, 'utf8'));
+  const drop = new Set(stale.map((k) => JSON.stringify(k)));
+  data.known = data.known.filter((k) => !drop.has(JSON.stringify(k)));
+  writeFileSync(baselineFile, `${JSON.stringify(data, null, 2)}\n`);
+  console.log(`base: ${stale.length} entrada(s) que não apareceram mais saíram de tools/gate/numbers-baseline.json`);
+}
+console.log(`números: ${regionShards.size} trecho(s) em ${scenarios.length} roteiro(s), cena sem janela ${sceneSeconds.toFixed(1)} s, total ${((Date.now() - started) / 1000).toFixed(1)} s; ${unknownTotal} nova(s), ${knownTotal} conhecida(s), ${failTotal} falha(s)`);
 process.exit(unknownTotal || failTotal || missing.length ? 1 : 0);

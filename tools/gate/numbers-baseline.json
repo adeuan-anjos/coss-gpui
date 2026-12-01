@@ -442,13 +442,6 @@
     },
     {
       "page": "drawer",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "drawer-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "drawer",
       "rule": "sobra",
       "type": "quad",
       "slot": "quad#5",
@@ -1208,13 +1201,6 @@
       "type": "text",
       "slot": "We'll use this to send you notifications",
       "reason": "a investigar: x fora em 4 de 12 amostras (16–48 ms; pior em 16 ms) (ex.: ig-inner-label · click-1, coss 130.23…130.56, aqui 128; 2 caso(s) em 1 trecho(s))"
-    },
-    {
-      "page": "input-group",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "popover-popup::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "input-group",
@@ -2143,14 +2129,6 @@
       "reason": "a investigar: h fora em 8 de 9 amostras (16–128 ms; pior em 16 ms) (ex.: scroll-both · hover-0, coss 188.81…188.81, aqui 246.5; 2 caso(s) em 1 trecho(s))"
     },
     {
-      "page": "scroll-area",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "scroll-area-thumb",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
       "page": "segmented-control",
       "rule": "caixa",
       "type": "quad",
@@ -2703,14 +2681,6 @@
     {
       "page": "chat",
       "rule": "animação",
-      "type": "icon",
-      "slot": "arrow-up",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
       "type": "text",
       "slot": "Can we simpli",
       "state": "/^press-/",
@@ -2816,14 +2786,6 @@
     },
     {
       "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Can we simplify",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
-      "page": "chat",
       "rule": "falta",
       "type": "quad",
       "slot": "div",
@@ -2855,13 +2817,6 @@
       "rule": "falta",
       "type": "text",
       "slot": "Calls aren’t connected in this demo.",
-      "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Can we simpli",
       "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
     },
     {
@@ -2957,14 +2912,6 @@
     },
     {
       "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Can we simplif",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
-      "page": "chat",
       "rule": "raio",
       "type": "quad",
       "slot": "chat-message-bubble",
@@ -3011,13 +2958,6 @@
       "type": "text",
       "slot": "Hey Sam, can you review the onboarding",
       "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "tooltip-trigger::before:linha",
-      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
     },
     {
       "page": "chat",
@@ -3095,14 +3035,6 @@
       "type": "quad",
       "slot": "chat-reaction-chip::before:linha",
       "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "❤️",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
     },
     {
       "page": "chat",
@@ -3333,14 +3265,6 @@
     },
     {
       "page": "chat",
-      "rule": "animação",
-      "type": "quad",
-      "slot": "scroll-area-thumb",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
-      "page": "chat",
       "rule": "falta",
       "type": "quad",
       "slot": "section",
@@ -3564,34 +3488,17 @@
       "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
     },
     {
-      "page": "chat",
-      "rule": "animação",
-      "type": "text",
-      "slot": "Can we simpl",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "icon",
-      "slot": "smile-plus",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
-      "page": "chat",
-      "rule": "animação",
-      "type": "icon",
-      "slot": "corner-down-left",
-      "state": "/^press-/",
-      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
-    },
-    {
       "page": "card",
       "rule": "execução",
       "what": "/nada focável/",
       "reason": "Not ported: os alvos de foco do site neste trecho são o Select e o campo do Field, que o nosso exemplo ainda não tem (seção 'Not ported'); o foco por ponto não acha nada ali."
+    },
+    {
+      "page": "chat",
+      "rule": "animação",
+      "type": "quad",
+      "slot": "div",
+      "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
     }
   ]
 }
