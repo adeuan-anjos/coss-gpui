@@ -33,6 +33,16 @@ que fica vai para `tools/gate/numbers-baseline.json` **com o motivo**. Página
 nova portada com `.mdx` entra sozinha: rode `tools/dev.ps1 numbers extract
 PÁGINA` (o site do coss roda localmente, `tools/dev.ps1 site`; nunca o
 coss.com). Detalhes: `docs/agents/plano-comparacao-numerica.md`.
+A base só guarda dois tipos (decisão do usuário de 01/12/2026), marcados em
+`kind`: `"não portado"` (componente que o exemplo usa e ainda não existe) e
+`"gpui"` (limitação comprovada, com a prova no motivo); o resto se corrige.
+**Pixels** no `full`: só o que número não pega (forma da tinta, halos de
+sombra e desfoque), contra imagens guardadas do site
+(`tools/parity/inkdiff.mjs PÁGINA --stored`; regravar: `--store` com o site
+local, quando o commit do coss muda); base em `tools/gate/pixels-baseline.json`.
+**Telas sem original** (extensões, apps): lei do design do coss em
+`tools/parity/design-rules.mjs` (`node tools/parity/design.mjs pages` calibra
+nas páginas do coss; o Zapzap usa o mesmo motor).
 Mudou duração ou tempo de algo? Procure o roteiro que o mede (`dwell`,
 `click-glide` em `src/script.rs`). Toda mudança visível entra em "Não lançado"
 no `CHANGELOG.md`.

@@ -7,6 +7,37 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Button: `transition-shadow` ao apertar (`:active` e `data-pressed`, as
+  listas de sombra interpoladas em 150 ms); reflexo white/2% no escuro
+  enquanto apertado (Outline e DestructiveOutline); `Button::min_w`;
+  desabilitado sem fundo não pinta quad.
+- Group: separador em duas camadas (`::before` input/32 → input/64 ao lado
+  de um botão com hover ou apertado); `GroupText::label`. Toggle: `:active`
+  com `transition-shadow`, `shadow-xs` sob o anel de foco e nos itens de
+  grupo vertical, anel do item na caixa da borda. Toggle Group: o hover do
+  vizinho acende o separador.
+- Input, Input Group, Textarea, Composer: o anel de foco entra com a
+  opacidade crescendo junto da largura, como o `transition-shadow`.
+- Kbd: ⌘ ⌃ ⇧ caem na Cambria Math, como no Chrome no Windows (antes, Segoe
+  UI Symbol, mais estreita). Switch: trilho desabilitado translúcido, certo
+  sobre qualquer fundo.
+- Menu: o gatilho abre ao apertar o botão do mouse (`Menu.Trigger`).
+  Popover: ao abrir, o foco vai ao primeiro elemento focável (`initialFocus`).
+- Segmented Control: contorno de foco com o `outline-offset` do navegador
+  (1 px afastado nos links da navegação) e raio crescido junto.
+  ChatReplyPreview: canto do lado da mensagem com 8 px (`rounded-*-md`).
+- Documentação: Scroll Area "Both Scrollbars" em 16/24; gatilho do
+  Collapsible na caixa de linha do corpo; aviso do exemplo de emoji do
+  Composer sem `min-h-5`; botão "Finish loading preview" na largura da coluna.
+- Ferramentas: comparação numérica fatiada (o maior roteiro do Chat caiu de
+  ~138 s para ~13 s) e várias correções de medida (linha pela faixa, fundo
+  translúcido composto sobre a caixa de trás, emoji, ícones e glifos de alfa
+  0, recorte por `overflow`, `FocusGuard` do Base UI, itens `fixed`);
+  `kind` na base (não portado ou gpui); pista de pixels restrita ao que os
+  números não pegam, contra imagens guardadas do site (`tools/parity/pixels`,
+  `inkdiff.mjs --store/--stored`); lei do design do coss para telas próprias
+  (`tools/parity/design-rules.mjs`, `tools/parity/design.mjs`); passo de
+  roteiro `scene NOME janela`.
 - Button: o foco do teclado mantém as sombras do botão (`inset-shadow` e
   `shadow-xs`) junto do anel, como a `box-shadow` do CSS; antes o anel as
   trocava. Variante `destructive-outline` no tema escuro: hover e apertado
