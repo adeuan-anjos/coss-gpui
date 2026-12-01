@@ -81,9 +81,10 @@ pub fn photo(ix: usize) -> ImageSource {
 }
 
 /// `COSS_DOCS_OPEN=<id>`: abre já de início o Menu, Popover ou Tooltip com esse
-/// id, para conferir o visual sem precisar do mouse.
+/// id, para conferir o visual sem precisar do mouse (também por roteiro do
+/// portão sem janela, [`coss_gpui::script::var`]).
 pub fn opened(id: &str) -> bool {
-    std::env::var("COSS_DOCS_OPEN").is_ok_and(|value| value == id)
+    coss_gpui::script::var("COSS_DOCS_OPEN").is_some_and(|value| value == id)
 }
 
 /// `COSS_DOCS_FOCUS=<id>`: foca já de início o campo com esse id de estado,

@@ -261,7 +261,7 @@ const RESPONSIVE_MENU_CODE: &str = r#"// At desktop width the example shows the 
 Menu::new("menu", Button::new("open").size(ButtonSize::Icon).variant(ButtonVariant::Outline)
         .icon(IconName::Ellipsis).accessibility_label("Open menu"))
     .label("Actions")
-    .item(MenuItem::new("Edit"))
+    .item(MenuItem::new("Edit").icon(IconName::Pencil))
     .item(MenuItem::new("Duplicate").icon(IconName::Copy))
     .item(MenuItem::new("Share").icon(IconName::Share))
     .separator()
@@ -748,7 +748,7 @@ Drawer::new(&drawer)
                     .accessibility_label("Open menu"),
             )
             .label("Actions")
-            .item(MenuItem::new("Edit"))
+            .item(MenuItem::new("Edit").icon(IconName::Pencil))
             .item(MenuItem::new("Duplicate").icon(IconName::Copy))
             .item(MenuItem::new("Share").icon(IconName::Share))
             .separator()
@@ -798,7 +798,6 @@ Drawer::new(&drawer)
         "The 95% scale of drawers behind a nested drawer (GPUI does not scale elements); they keep the front drawer's height, peek 23 px and darken.",
         "`DrawerMenu`, `DrawerMenuItem`, `DrawerMenuSeparator`, `DrawerMenuGroup`, `DrawerMenuGroupLabel`, `DrawerMenuTrigger`, `DrawerMenuCheckboxItem`, `DrawerMenuRadioGroup`, `DrawerMenuRadioItem`: they appear only below `md`; the documentation window is a desktop and `p-drawer-13` shows its Menu.",
         "`use-media-query.ts`: the window is always desktop, so `p-drawer-12` would show its Dialog and `p-drawer-13` shows its Menu.",
-        "The pencil icon of the Edit item in `p-drawer-13` (`PencilIcon` is not in the icon set yet).",
         "`allowSelection` (`DrawerContent`), `portalProps`, `initialFocus`/`finalFocus`: focus goes to the first focusable element and returns to whatever had it before.",
         "`nativeButton={false}` with `next/link` in `p-drawer-11`: the links are `Button::href`.",
     ]),

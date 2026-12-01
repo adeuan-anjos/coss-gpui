@@ -18,9 +18,9 @@ use std::time::Duration;
 
 use crate::kit::base::actions::{Cancel, Confirm};
 use crate::kit::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Entity, Focusable as _, FontWeight,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, Styled, Window,
+    Animation, AnimationExt as _, AnyElement, App, ElementId, Entity, FocusHandle, Focusable as _,
+    FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, Styled, Window,
     base::{Popover as BasePopover, PopoverState, Popup, TestSupportExt as _},
     div,
     prelude::FluentBuilder as _,
@@ -390,10 +390,12 @@ impl RenderOnce for Popover {
         // `initialFocus` padrão do `Popover.Popup` do Base UI
         // (`createDefaultInitialFocus`: `true` fora do toque): ao abrir, o
         // foco vai ao primeiro elemento focável do popup (o campo do
-        // exemplo), não ao popup.
+        // exemplo), não ao popup. Aberto de início (`defaultOpen`), o
+        // popup monta aberto e o foco inicial vale do mesmo jeito.
+        let default_open = self.default_open;
         let initial_focus = window
             .use_keyed_state((self.id.clone(), "initial-focus"), cx, |_, _| {
-                Rc::new(Cell::new(false))
+                Rc::new(Cell::new(default_open))
             })
             .read(cx)
             .clone();
@@ -430,12 +432,14 @@ impl RenderOnce for Popover {
                     // o próximo depois do popup é o primeiro focável dele;
                     // sem nenhum, o foco fica no popup (o `gpui-base` já o
                     // pôs ali).
+                    // Aberto de início, o primeiro quadro ainda não tem a
+                    // ordem do Tab do popup: tenta de novo no quadro seguinte.
                     let focus = state.focus_handle(cx);
                     window.defer(cx, move |window, cx| {
-                        window.focus(&focus, cx);
-                        window.focus_next(cx);
-                        if !focus.contains_focused(window, cx) {
-                            window.focus(&focus, cx);
+                        if !focus_first(&focus, window, cx) {
+                            window.on_next_frame(move |window, cx| {
+                                focus_first(&focus, window, cx);
+                            });
                         }
                     });
                 }
@@ -463,6 +467,18 @@ impl RenderOnce for Popover {
             })
             .into_any_element()
     }
+}
+
+/// O foco no primeiro elemento focável do popup (o próximo na ordem do Tab
+/// depois dele); sem nenhum, no próprio popup. Diz se achou um focável.
+fn focus_first(focus: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
+    window.focus(focus, cx);
+    window.focus_next(cx);
+    let found = focus.contains_focused(window, cx) && !focus.is_focused(window);
+    if !focus.contains_focused(window, cx) {
+        window.focus(focus, cx);
+    }
+    found
 }
 
 /// PopoverTitle: `font-semibold text-lg leading-none` (use

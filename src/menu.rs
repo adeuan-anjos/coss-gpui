@@ -20,10 +20,10 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    InteractiveElement, IntoElement, KeyBinding, MouseButton, ParentElement, Pixels, Point,
-    RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled, Task,
-    WeakEntity, Window,
+    AnyElement, App, Bounds, Context, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight,
+    Hsla, InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseUpEvent, ParentElement,
+    Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _,
+    Styled, Task, WeakEntity, Window,
     base::{
         DeferredPopover, GlobalState, Popover as BasePopover, PopoverState, TestSupportExt as _,
     },
@@ -474,7 +474,41 @@ struct Level {
     /// Caixa deste nível no último quadro, para o clique fora saber se caiu
     /// num submenu aberto a partir dele.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Só no nível raiz (os submenus usam o dele, como o
+    /// `allowMouseUpTriggerRef` do Base UI): o aperto que abriu o menu.
+    press: PressGesture,
     _registration: Option<DeferredPopover>,
+}
+
+/// Menos que isto entre apertar o gatilho e soltar sobre um item não o ativa
+/// (`allowMouseUpTriggerTimeout.start(200, …)` do `MenuTrigger` do Base UI).
+const MOUSE_UP_TRIGGER_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// O aperto no gatilho que abriu o menu, até o botão ser solto (o
+/// `allowMouseUpTriggerRef` do Base UI, com o instante no lugar do timer).
+#[derive(Clone, Default)]
+struct PressGesture(Rc<Cell<Option<std::time::Instant>>>);
+
+impl PressGesture {
+    fn start(&self) {
+        self.0.set(Some(crate::clock::instant()));
+    }
+
+    fn active(&self) -> bool {
+        self.0.get().is_some()
+    }
+
+    fn clear(&self) {
+        self.0.set(None);
+    }
+
+    /// O botão foi solto: termina o gesto e diz se soltar sobre um item o
+    /// ativa (o botão ficou apertado pelo menos 200 ms).
+    fn release(&self) -> bool {
+        self.0
+            .take()
+            .is_some_and(|at| crate::clock::since(at) >= MOUSE_UP_TRIGGER_DELAY)
+    }
 }
 
 impl Level {
@@ -493,6 +527,7 @@ impl Level {
             radios: HashMap::new(),
             pending_sub: None,
             bounds: Rc::default(),
+            press: PressGesture::default(),
             _registration: None,
         }
     }
@@ -612,6 +647,7 @@ impl Level {
             }
         }
         self.row_children.clear();
+        self.press.clear();
         self.highlight(None, cx);
         self.set_sub(None, cx);
     }
@@ -841,10 +877,13 @@ fn icon_part(icon: IconName, color: Hsla) -> AnyElement {
 
 /// MenuShortcut: `ms-auto font-medium text-muted-foreground/72 text-xs
 /// tracking-widest`. O GPUI não tem `letter-spacing`; o espaçamento de 0,1 em
-/// vira uma margem depois de cada caractere.
+/// vira uma margem depois de cada caractere. `font-sans`: os símbolos de
+/// tecla (⌘, ⇧, ⌫) caem na mesma fonte que o Chrome usa, como no Kbd
+/// (`style::symbol_fallbacks`).
 fn shortcut(text: &SharedString, theme: &Theme) -> AnyElement {
-    div()
-        .ml_auto()
+    let mut root = div();
+    root.text_style().font_fallbacks = Some(crate::style::symbol_fallbacks());
+    root.ml_auto()
         .flex()
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(12.))
@@ -902,6 +941,8 @@ struct RowContext {
     role: Role,
     label: SharedString,
     checked: Option<bool>,
+    /// O aperto no gatilho que abriu o menu (do nível raiz).
+    press: PressGesture,
 }
 
 fn interactive_row(
@@ -916,6 +957,7 @@ fn interactive_row(
         role,
         label,
         checked,
+        press,
     } = context;
     let level = level.downgrade();
     row.role(role)
@@ -942,8 +984,18 @@ fn interactive_row(
                 })
             })
             .when_some(on_activate, |this, activate| {
+                let release = activate.clone();
                 this.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, window, cx| activate(window, cx))
+                    // Base UI (`useMenuItemCommonProps`, `onMouseUp`): apertar
+                    // no gatilho, arrastar até o item e soltar o ativa, desde
+                    // que o botão tenha ficado apertado 200 ms. O clique não
+                    // dispara aqui (o aperto foi no gatilho).
+                    .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                        if press.release() {
+                            release(window, cx);
+                        }
+                    })
             })
         })
         .test_support()
@@ -988,6 +1040,7 @@ fn render_level(
     } = *context;
     let highlighted = level.read(cx).highlighted;
     let open_sub = level.read(cx).open_sub;
+    let press = root.read(cx).press.clone();
     let weak_root = root.downgrade();
     let mut rows: Vec<Row> = Vec::new();
     let mut row_children: Vec<usize> = Vec::new();
@@ -1058,6 +1111,7 @@ fn render_level(
                         role: Role::MenuItem,
                         label: item.label,
                         checked: None,
+                        press: press.clone(),
                     },
                     !item.disabled,
                     activate,
@@ -1171,6 +1225,7 @@ fn render_level(
                         role: Role::MenuItemCheckBox,
                         label: item.label,
                         checked: Some(checked),
+                        press: press.clone(),
                     },
                     !item.disabled,
                     activate,
@@ -1239,6 +1294,7 @@ fn render_level(
                             role: Role::MenuItemRadio,
                             label: radio.label,
                             checked: Some(checked),
+                            press: press.clone(),
                         },
                         !radio.disabled,
                         activate,
@@ -1535,6 +1591,53 @@ fn modal_backdrop(window: &Window) -> AnyElement {
     .into_any_element()
 }
 
+/// O ouvinte do `mouseup` do documento que o `MenuTrigger` do Base UI põe ao
+/// abrir pelo aperto (`handleDocumentMouseUp`): o botão solto termina o gesto;
+/// solto fora do gatilho e de todos os níveis do menu, fecha (`cancelOpen`).
+/// Fica sobre o gatilho para saber a caixa dele; os itens, desenhados depois,
+/// recebem o `mouseup` antes (e ativam pelo [`PressGesture::release`]).
+fn release_outside(
+    press: PressGesture,
+    level: WeakEntity<Level>,
+    popover: WeakEntity<PopoverState>,
+) -> AnyElement {
+    canvas(
+        |_, _, _| {},
+        move |trigger, _, window, _| {
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase != DispatchPhase::Bubble
+                    || event.button != MouseButton::Left
+                    || !press.active()
+                {
+                    return;
+                }
+                press.clear();
+                if trigger.contains(&event.position) {
+                    return;
+                }
+                let Some(level) = level.upgrade() else {
+                    return;
+                };
+                let inside = level
+                    .read(cx)
+                    .bounds
+                    .get()
+                    .is_some_and(|b| b.contains(&event.position))
+                    || inside_open_submenu(&level, event.position, cx);
+                if inside {
+                    return;
+                }
+                if let Some(popover) = popover.upgrade() {
+                    popover.update(cx, |state, cx| state.dismiss(window, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
+}
+
 impl RenderOnce for Menu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
@@ -1599,6 +1702,8 @@ impl RenderOnce for Menu {
         };
         let content_hover = hover.clone();
         let trigger_level = level.clone();
+        let release_level = level.clone();
+        let press = level.read(cx).press.clone();
         let hover_open = hover.is_some();
         let side = flip.side(self.side);
         let viewport = window.viewport_size();
@@ -1688,6 +1793,8 @@ impl RenderOnce for Menu {
                     // `gpui-base`, que alternaria de novo ao soltar. Aberto, o
                     // fundo modal cobre o gatilho: o aperto fora fecha.
                     .when(!hover_open, |this| {
+                        let press = press.clone();
+                        let popover = popover.clone();
                         this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             cx.stop_propagation();
                             popover.update(cx, |state, cx| {
@@ -1695,8 +1802,22 @@ impl RenderOnce for Menu {
                                     state.toggle_open(window, cx);
                                 }
                             });
+                            // Abrindo: soltar sobre um item depois de 200 ms o
+                            // ativa; soltar fora fecha (`cancelOpen`).
+                            if open {
+                                press.clear();
+                            } else {
+                                press.start();
+                            }
                             window.refresh();
                         })
+                    })
+                    .when(open && !hover_open && press.active(), |this| {
+                        this.relative().child(release_outside(
+                            press.clone(),
+                            release_level.downgrade(),
+                            popover.downgrade(),
+                        ))
                     })
                     // `data-pressed` no botão enquanto o menu está aberto.
                     .child(crate::button::PressedScope {

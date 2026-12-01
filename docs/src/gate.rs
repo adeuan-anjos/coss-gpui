@@ -15,6 +15,10 @@ pub struct DocsScenario {
     pub coverage: Option<&'static str>,
     /// O roteiro da suíte que ele roda (`history-NOME`).
     pub suite: Option<&'static str>,
+    /// O Menu, Popover ou Tooltip aberto de início (`COSS_DOCS_OPEN`); só o
+    /// portão sem janela o usa (os roteiros com ele não medem pixels).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub open: Option<&'static str>,
     pub script: String,
 }
 
@@ -36,6 +40,7 @@ fn scenario(
         anchor,
         coverage,
         suite: None,
+        open: None,
         script,
     }
 }
@@ -149,7 +154,34 @@ pub fn scenarios() -> Vec<DocsScenario> {
             None,
             "suite reply".into(),
         ),
+        // Menu (Base UI, `MenuTrigger` e `onMouseUp` do item): apertar no
+        // gatilho e soltar logo sobre um item não o ativa (menos de 200 ms);
+        // apertar, arrastar até o item e soltar depois disso o ativa (o
+        // último, apagar para mim, tira a mensagem); soltar fora do gatilho
+        // e do menu fecha o menu sem ativar nada.
+        scenario(
+            "menu-drag",
+            "Chat History",
+            "dark",
+            None,
+            Some("Chat History"),
+            "wheel 700 200 -300; wait 300; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; mark history; down-part same:more; up-part kind:menu-item:last; wait 300; expect-any menu-item present; expect-sum history +0; key escape; wait 300; expect-any menu-item absent; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; down-part same:more; wait 300; expect-any menu-item present; up-part kind:menu-item:last; wait 800; expect-any menu-item absent; expect-sum history -1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; mark history; down-part same:more; wait 300; expect-any menu-item present; up 5 5; wait 300; expect-any menu-item absent; expect-sum history +0".into(),
+        ),
     ];
+    // Popover aberto de início (`defaultOpen`): o `initialFocus` do Base UI
+    // leva o foco ao primeiro focável do popup (o campo), como ao abrir pelo
+    // clique.
+    list.push(DocsScenario {
+        open: Some("popover-hero-popover"),
+        ..scenario(
+            "popover-default-open-focus",
+            "Popover",
+            "dark",
+            None,
+            None,
+            "wait 300; expect-focus Input".into(),
+        )
+    });
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.
     for (name, _) in CONVERSATION_SUITE {
@@ -160,6 +192,7 @@ pub fn scenarios() -> Vec<DocsScenario> {
             anchor: None,
             coverage: Some("Chat History"),
             suite: Some(name),
+            open: None,
             script: format!("wheel 700 200 -300; wait 300; suite {name}"),
         });
     }
@@ -175,6 +208,9 @@ pub fn vars(scenario: &DocsScenario) -> Vec<(String, String)> {
     ];
     if let Some(anchor) = scenario.anchor {
         vars.push(("COSS_DOCS_ANCHOR".into(), anchor.into()));
+    }
+    if let Some(open) = scenario.open {
+        vars.push(("COSS_DOCS_OPEN".into(), open.into()));
     }
     vars
 }
