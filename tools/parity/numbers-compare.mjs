@@ -150,16 +150,17 @@ export function siteItems(n, page) {
         radius: b.radius, raw: b.bg, opacity: op, line: oneSide(bg[3], b.border),
       });
     }
-    // A parte sólida de um degradê (`bg-linear-to-t from-… from-[calc(100%-4rem)]`
-    // da ChatReplyPreview): o GPUI pinta a faixa sólida como um quad e só o
-    // resto como degradê; a sonda guarda o `background-image`, sem a faixa
-    // (pendência (d) das ferramentas, 01/12/2026).
+    // O degradê com parada sólida (`bg-linear-to-t from-… from-[calc(100%-4rem)]`
+    // da ChatReplyPreview): a sonda guarda só o `background-image` (a caixa
+    // ficava sem fundo e não entrava); vira um quad de degradê que casa com o
+    // quad de degradê do nosso lado (fundo `null` na cena) pela caixa
+    // (pendência (d) das ferramentas, 01/12/2026). Cor e forma do degradê
+    // ficam com a pista de pixels.
     const solid = solidStrip(b.image, rect);
     if (solid && solid.color[3] * op > 0.004) {
-      const c = [...solid.color.slice(0, 3), solid.color[3] * op];
       items.push({
-        type: 'quad', id: `${b.path}:degradê`, slot: `${b.slot}:degradê`, rect: solid.rect, still: b.still,
-        bg: over(c, page), bga: c[3], bw: [0, 0, 0, 0], bc: null, rawBorder: null, radius: [0, 0, 0, 0], raw: solid.color, opacity: op, line: false,
+        type: 'quad', id: `${b.path}:degradê`, slot: `${b.slot}:degradê`, rect, still: b.still, gradient: true,
+        bg: over([0, 0, 0, 0], page), bga: 0, bw: [0, 0, 0, 0], bc: null, rawBorder: null, radius: b.radius, raw: [0, 0, 0, 0], opacity: op, line: false,
       });
     }
     let ix = 0;
@@ -321,7 +322,15 @@ function stackFills(items, size, page) {
       // Sem caixa embaixo (o site mede só o exemplo): a borda translúcida
       // ainda passa por cima do próprio fundo (a pílula de data, `border` a
       // 6% sobre `bg-popover/90`), como do lado que tem a caixa embaixo.
-      if (translucentBorder && q.bga > 0.004 && (q.opacity ?? 1) >= 0.99) q.bc = over(q.rawBorder, q.bg);
+      const op = q.opacity ?? 1;
+      if (translucentBorder && q.bga > 0.004 && op >= 0.99) q.bc = over(q.rawBorder, q.bg);
+      else if (translucentBorder && q.bga > 0.004) {
+        // Com opacidade de grupo (`disabled:opacity-64` do campo): borda sobre
+        // o fundo dentro do grupo, e o grupo esmaece sobre a página.
+        const ba = q.rawBorder[3] / op, qa = q.raw[3];
+        const A = ba + (1 - ba) * qa;
+        q.bc = [0, 1, 2].map((i) => op * (ba * q.rawBorder[i] + (1 - ba) * qa * q.raw[i]) + (1 - op * A) * page[i]);
+      }
       continue;
     }
     const op = q.opacity ?? 1;
@@ -543,6 +552,14 @@ export function ourItems(scene, page) {
     if (p.k === 'q') {
       const bg = p.bg ?? [0, 0, 0, 0];
       const hasBorder = p.bw.some((w) => w > 0) && p.bc[3] > 0;
+      if (p.bg === null && !hasBorder) {
+        // Degradê (fundo `null` na cena): casa pela caixa com o do site.
+        items.push({
+          type: 'quad', id: `q${qi++}`, slot: `degradê#${p.o}`, rect: rectOf(p.b), visible: rectOf(p.v), order: p.o, gradient: true,
+          bg: over([0, 0, 0, 0], page), bga: 0, raw: [0, 0, 0, 0], bw: [0, 0, 0, 0], bc: null, rawBorder: null, radius: p.r, line: false,
+        });
+        continue;
+      }
       if (bg[3] <= 0.004 && !hasBorder) continue;
       // Borda de um lado só (`border-b`): o GPUI pinta a caixa inteira na cor
       // da borda, recortada à faixa do lado (`v`), sem `bw`. É a linha do
@@ -714,6 +731,10 @@ export function comparePair(s, o) {
     if (colorDiff(s.bg, o.bg) > TOL.color) push('cor', 'fundo do caminho', fmtColor(s.bg), fmtColor(o.bg));
     if (!!s.bc !== !!o.bc) push('borda', 'borda do caminho', s.bc ? 'com borda' : 'sem borda', o.bc ? 'com borda' : 'sem borda');
     else if (s.bc && colorDiff(s.bc, o.bc) > TOL.color) push('cor', 'cor da borda do caminho', fmtColor(s.bc), fmtColor(o.bc));
+  } else if (s.type === 'quad' && (s.gradient || o.gradient)) {
+    // Degradê: a caixa e se é degradê dos dois lados (a cor fica com os pixels).
+    if (rectFinding(s, o, TOL.box)) push('caixa', 'caixa do degradê', fmtRect(s.rect), fmtRect(o.rect));
+    if (!s.gradient || !o.gradient) push('cor', 'degradê só de um lado', s.gradient ? 'degradê' : 'sólido', o.gradient ? 'degradê' : 'sólido');
   } else if (s.type === 'quad') {
     if (rectFinding(s, o, TOL.box)) push('caixa', 'caixa', fmtRect(s.rect), fmtRect(o.rect));
     if (colorDiff(s.bg, o.bg) > TOL.color) push('cor', 'fundo', fmtColor(s.bg), fmtColor(o.bg));
@@ -830,7 +851,10 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
   for (const [s, o] of pairs) findings.push(...comparePair(s, o));
   findings.push(...centering(pairs, site, ours));
   for (const s of missing) findings.push({ rule: 'falta', type: s.type, slot: s.slot, what: `${s.type} só no site`, coss: fmtRect(s.rect), ours: '—' });
-  for (const o of extra) findings.push({ rule: 'sobra', type: o.type, slot: o.slot, what: `${o.type} só aqui`, coss: '—', ours: fmtRect(o.rect) });
+  // Degradê do nosso lado sem par: só os de parada sólida se medem no site
+  // (`solidStrip`); os outros (o brilho do Skeleton, as bordas da conversa)
+  // ficam com a pista de pixels.
+  for (const o of extra) if (!o.gradient) findings.push({ rule: 'sobra', type: o.type, slot: o.slot, what: `${o.type} só aqui`, coss: '—', ours: fmtRect(o.rect) });
   for (const [s, o] of ambiguous) findings.push({ rule: 'ambíguo', type: s.type, slot: s.slot, what: 'casamento ambíguo', coss: fmtRect(s.rect), ours: fmtRect(o.rect) });
   return { findings, site, ours, pairs };
 }
@@ -915,6 +939,10 @@ export function compareTimeline(timeline, scenes, page) {
       const sv = site.map((v) => v[k]).filter((v) => v !== undefined);
       const ov = values.map((v) => v[k]).filter((v) => v !== undefined);
       if (sv.length < 2 || !ov.length) continue;
+      // Parado é parado em todas as nossas amostras: um item que some ou não
+      // casa em parte delas mudou (a linha do "Show more" recortada pela
+      // caixa que cresce: `v` parcial na cena, sem par nas primeiras amostras).
+      if (ov.length < scenes.length) continue;
       const span = (list) => Math.max(...list) - Math.min(...list);
       if (span(sv) > 3 * tol && span(ov) <= tol && !worst.has(`${s.id}|${k}`)) {
         findings.push({

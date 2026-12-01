@@ -111,6 +111,22 @@ const NUMBERS = (region, rect) => `(() => {
   return window.__cossNumbers(root, ${JSON.stringify({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })}, ${RECT(region)});
 })()`;
 
+/// Todas as amostras da linha do tempo numa avaliação só, sem devolver o
+/// controle à página: entre uma amostra e outra nenhum temporizador nem
+/// quadro do site roda. Uma por chamada levava segundos de relógio de
+/// verdade, e o que a página faz sozinha nesse tempo (a conversa do Chat
+/// rolando 10 px depois de ~5 s) aparecia como animação nas últimas.
+const SAMPLES = (region, rect, end) => `(() => {
+  ${PROBE}
+  const out = [];
+  for (let t = 0; t <= ${end}; t += ${STEP_MS}) {
+    for (const { a, offset } of window.__cossTimeline ?? []) a.currentTime = Math.max(0, t - offset);
+    const root = ${PICK(region.root)};
+    out.push({ t, numbers: window.__cossNumbers(root, ${JSON.stringify({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })}, ${RECT(region)}) });
+  }
+  return out;
+})()`;
+
 /// Leva as animações finitas ao fim e para as em loop no instante 0.
 const SETTLE = `(() => {
   for (const a of document.getAnimations()) {
@@ -136,7 +152,7 @@ const LOOPS = (region) => `(() => {
 /// por um temporizador do Base UI; a transição da gaveta começa quando ela
 /// monta) entram também: o extrator espera `LATE_MS` com as primeiras
 /// pausadas e pausa as novas com o deslocamento real de quando nasceram. Sem
-/// isso, o `SEEK` não as alcançava e elas corriam no relógio de verdade
+/// isso, a busca no tempo não as alcançava e elas corriam no relógio de verdade
 /// enquanto as amostras eram lidas (pendência (b) das ferramentas, 01/12/2026).
 const LATE_MS = 450;
 const TIMELINE = (rect, margin) => `(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -167,7 +183,6 @@ const TIMELINE = (rect, margin) => `(() => new Promise((done) => requestAnimatio
       delay: Number(a.effect.getComputedTiming().delay) || 0, easing: a.effect.getTiming().easing })) });
   }, ${LATE_MS});
 }))))()`;
-const SEEK = (t) => `(() => { for (const { a, offset } of window.__cossTimeline ?? []) a.currentTime = Math.max(0, ${t} - offset); return true; })()`;
 
 /// Extrai uma página num tema: `{ key, regions: [{ id, targets, loops, states }] }`.
 export async function extractPage(pageKey, config, theme, { log = () => {} } = {}) {
@@ -215,10 +230,7 @@ export async function extractPage(pageKey, config, theme, { log = () => {} } = {
         if (!info.count) continue;
         const end = Math.min(MAX_MS, Math.ceil((info.end + 32) / STEP_MS) * STEP_MS);
         const samples = [];
-        for (let t = 0; t <= end; t += STEP_MS) {
-          await browser.eval(SEEK(t));
-          samples.push({ t, numbers: await browser.eval(NUMBERS(region, rect)) });
-        }
+        samples.push(...await browser.eval(SAMPLES(region, rect, end)));
         // Só o que muda ao longo da animação fica em cada amostra (o resto
         // está no estado parado): os arquivos versionados não incham.
         const moving = new Set();
