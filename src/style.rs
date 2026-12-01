@@ -2,11 +2,10 @@
 //! Tailwind CSS v4, o anel de foco e o reflexo de 1 px dos pseudo-elementos
 //! `before:`.
 //!
-//! O GPUI pinta a sombra externa inteira por baixo do elemento, sem recortar a
-//! área do próprio elemento como o CSS faz. Com fundo translúcido (as
-//! superfícies `bg-input/32` do tema escuro), uma sombra de `spread` apareceria
-//! por dentro. Por isso o anel e o reflexo são bordas de elementos absolutos,
-//! que só pintam a faixa da borda, e não sombras.
+//! O GPUI modificado recorta a sombra externa ao lado de fora do elemento,
+//! como o CSS: o reflexo é a sombra literal de uma caixa `inset-0`
+//! ([`reflection`]). O anel ([`ring`]) continua sendo a borda de um elemento
+//! absoluto.
 
 use crate::kit::{BoxShadow, Div, Hsla, ParentElement, Styled, div, hsla, point, px};
 use crate::theme::Theme;
@@ -73,51 +72,48 @@ pub fn ring(width: f32, color: Hsla, radius: f32, border: f32) -> Div {
         .border_color(color)
 }
 
-/// O reflexo de 1 px das superfícies do coss ui:
-/// `before:shadow-[0_1px_black/4%]` no claro e
-/// `dark:before:shadow-[0_-1px_white/6%]` no escuro.
+/// O `::before` das superfícies do coss ui, literal: `before:absolute
+/// before:inset-0 before:rounded-[calc(<raio>-1px)]
+/// before:shadow-[0_<offset_y>px_<cor>]`. Uma caixa sem fundo dentro da
+/// borda, com raio `radius − 1` e uma sombra externa sem desfoque deslocada
+/// `offset_y` px. O GPUI modificado recorta a sombra externa ao lado de fora
+/// da caixa (página "Browser vs GPUI"), então, como no navegador, só aparece
+/// a lua de 1 px que passa da caixa, sobre a borda de baixo (`0_1px`) ou de
+/// cima (`0_-1px`), afinando nos cantos como a do Chrome.
 ///
-/// No CSS, o `::before` ocupa a área interna (dentro da borda) com raio
-/// `radius − 1` e a sombra deslocada 1 px aparece só onde passa da área, ou
-/// seja, sobre a borda de baixo (claro) ou de cima (escuro). Aqui o mesmo
-/// desenho vira a borda de um filho absoluto deslocado 1 px.
-pub fn edge_highlight(theme: &Theme, radius: f32, light_alpha: f32) -> Div {
-    let inner = (radius - 1.).max(0.);
-    let line = div()
+/// Única cópia: [`edge_highlight`], [`edge_shadow`], o Button, o Toggle, o
+/// Group e o Drawer chamam esta função.
+pub fn reflection(radius: f32, offset_y: f32, color: Hsla) -> Div {
+    div()
         .absolute()
-        .left_0()
-        .right_0()
-        .top_0()
-        .bottom_0()
-        .rounded(px(inner));
+        .inset_0()
+        .rounded(px((radius - 1.).max(0.)))
+        .shadow(vec![BoxShadow {
+            color,
+            offset: point(px(0.), px(offset_y)),
+            blur_radius: px(0.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+}
+
+/// O reflexo de 1 px das superfícies do coss ui:
+/// `before:shadow-[0_1px_black/<light_alpha>]` no claro e
+/// `dark:before:shadow-[0_-1px_white/6%]` no escuro ([`reflection`]).
+pub fn edge_highlight(theme: &Theme, radius: f32, light_alpha: f32) -> Div {
     if theme.is_dark {
-        line.top(px(-1.))
-            .bottom(px(1.))
-            .border_t_1()
-            .border_color(hsla(0., 0., 1., 0.06))
+        reflection(radius, -1., hsla(0., 0., 1., 0.06))
     } else {
-        edge_shadow_below(line, light_alpha)
+        reflection(radius, 1., black(light_alpha))
     }
 }
 
 /// Só a sombra de baixo do reflexo, nos dois temas: o
 /// `before:shadow-[0_1px_--theme(--color-black/<alpha>)]` sem o
-/// `dark:before:shadow-[…white…]` (o polegar do Slider). Com raio
-/// `radius`, o mesmo desenho do tema claro de [`edge_highlight`].
+/// `dark:before:shadow-[…white…]` (o polegar do Slider, `before:rounded-full`:
+/// `radius` é o raio do elemento, o `::before` fica com `radius − 1`).
 pub fn edge_shadow(radius: f32, alpha: f32) -> Div {
-    let line = div()
-        .absolute()
-        .left_0()
-        .right_0()
-        .rounded(px((radius - 1.).max(0.)));
-    edge_shadow_below(line, alpha)
-}
-
-fn edge_shadow_below(line: Div, alpha: f32) -> Div {
-    line.top(px(1.))
-        .bottom(px(-1.))
-        .border_b_1()
-        .border_color(black(alpha))
+    reflection(radius, 1., black(alpha))
 }
 
 /// Superfície elevada do coss ui, sem padding: `relative rounded-<raio> border

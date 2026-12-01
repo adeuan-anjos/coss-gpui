@@ -7,6 +7,15 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Reflexo de 1 px (`before:shadow-[0_±1px_…]`) portado literalmente
+  (`style::reflection`: caixa `inset-0` sem fundo, raio `r − 1`, sombra
+  externa sem desfoque recortada pelo GPUI) em Button, Toggle, campos,
+  GroupText, Empty, Drawer, popups e polegar do Slider: a lua afina nos
+  cantos como no Chrome. No Group, o `::before` vai meio pixel além do lado
+  encostado; grupo vertical sem reflexo no escuro, como no site.
+  GroupText com `label`: clicar em qualquer ponto (padding incluído) foca o
+  campo, como o `<label>`.
+
 ## v0.7.0 — 2026-12-01
 
 Comparação numérica com o site do coss no portão, pista de pixels restrita,

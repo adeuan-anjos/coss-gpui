@@ -62,14 +62,36 @@ impl Segment {
     /// O reflexo de 1 px (`::before`) aparece? Num grupo vertical, o coss
     /// esconde o dos itens que têm vizinho depois
     /// (`*:data-slot:not-data-[slot=separator]:has-[~[data-slot]]:before:hidden`)
-    /// e, no escuro, o do último (`dark:*:last:before:hidden
-    /// dark:*:first:before:block`): fica só uma linha, na borda de fora, e não
-    /// uma segunda divisa ao lado do separador.
+    /// e, no escuro, o do último (`dark:*:last:before:hidden`). O
+    /// `dark:*:first:before:block` não o traz de volta no primeiro: a
+    /// especificidade dele (`:is(…>*):first-child`, 0-2-0) perde para a do
+    /// `hidden` (`[data-slot]:not(…):has(…)`, 0-4-0), e num item sozinho o
+    /// `last:` vem depois na ordem das variantes. No escuro, nenhum item do
+    /// grupo vertical tem reflexo (o site mede nenhum `::before` no
+    /// group-vertical escuro; no claro, só o do último).
     pub fn shows_highlight(self, dark: bool) -> bool {
         match self.orientation {
             Orientation::Horizontal => true,
-            Orientation::Vertical if dark => !self.has_previous,
-            Orientation::Vertical => !self.has_next,
+            Orientation::Vertical => !dark && !self.has_next,
+        }
+    }
+
+    /// O `::before` do item (o reflexo, [`crate::style::reflection`]): os
+    /// cantos encostados sem raio (`before:rounded-e-none`) e meio pixel além
+    /// do lado encostado, até o meio do separador
+    /// (`*:data-slot:not-data-[slot=separator]:has-[~[data-slot]]:before:-end-[0.5px]`,
+    /// `*:[[data-slot]~[data-slot]:not([data-slot=separator])]:before:-start-[0.5px]`
+    /// e `-bottom-[0.5px]`/`-top-[0.5px]` no vertical).
+    pub fn apply_before<T: Styled + FluentBuilder>(self, this: T) -> T {
+        let half = px(-0.5);
+        let this = self.apply_corners(this);
+        match self.orientation {
+            Orientation::Horizontal => this
+                .when(self.has_next, |this| this.right(half))
+                .when(self.has_previous, |this| this.left(half)),
+            Orientation::Vertical => this
+                .when(self.has_next, |this| this.bottom(half))
+                .when(self.has_previous, |this| this.top(half)),
         }
     }
 
@@ -155,18 +177,29 @@ impl ParentElement for GroupText {
     }
 }
 
-impl RenderOnce for GroupText {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.theme();
-        let bg = if theme.is_dark {
-            with_alpha(theme.input, 0.64)
-        } else {
-            theme.muted
-        };
-        let color = theme.muted_foreground;
-        self.segment.apply(
-            div()
-                .relative()
+/// O que o GroupText desenha, aplicado ao elemento que o representa: uma
+/// `div` ou, com `render={<Label />}`, o próprio Label (as classes se juntam).
+struct GroupTextParts {
+    segment: Segment,
+    icon: Option<IconName>,
+    children: Vec<AnyElement>,
+    text: Option<SharedString>,
+    bg: Hsla,
+    color: Hsla,
+}
+
+impl GroupTextParts {
+    fn frame<T: Styled + ParentElement + FluentBuilder>(self, this: T, theme: &Theme) -> T {
+        let Self {
+            segment,
+            icon,
+            children,
+            text,
+            bg,
+            color,
+        } = self;
+        segment.apply(
+            this.relative()
                 .flex()
                 .items_center()
                 .gap(px(8.))
@@ -180,25 +213,46 @@ impl RenderOnce for GroupText {
                 .line_height(px(20.))
                 .text_color(color)
                 .shadow(shadow_xs(0.05))
-                .when(self.segment.shows_highlight(theme.is_dark), |this| {
-                    this.child(
-                        self.segment
-                            .apply_corners(edge_highlight(&theme, radius::LG, 0.06)),
-                    )
+                .when(segment.shows_highlight(theme.is_dark), |this| {
+                    this.child(segment.apply_before(edge_highlight(theme, radius::LG, 0.06)))
                 })
-                .when_some(self.icon, |this, icon| {
+                .when_some(icon, |this, icon| {
                     this.child(
                         div()
                             .mx(px(-2.))
                             .child(Icon::new(icon).size(16.).color(color)),
                     )
                 })
-                .children(self.children)
-                .when_some(self.label, |this, label| {
-                    this.child(label.color(color).line_height(px(20.)))
-                })
-                .when_some(self.text, |this, text| this.child(text)),
+                .children(children)
+                .when_some(text, |this, text| this.child(text)),
         )
+    }
+}
+
+impl RenderOnce for GroupText {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let bg = if theme.is_dark {
+            with_alpha(theme.input, 0.64)
+        } else {
+            theme.muted
+        };
+        let color = theme.muted_foreground;
+        let parts = GroupTextParts {
+            segment: self.segment,
+            icon: self.icon,
+            children: self.children,
+            text: self.text,
+            bg,
+            color,
+        };
+        match self.label {
+            // `render={<Label htmlFor=… />}`: o GroupText inteiro é o
+            // `<label>` (padding incluído), e clicar em qualquer ponto dele
+            // foca o campo, como no navegador.
+            Some(label) => parts.frame(label.color(color), &theme).into_any_element(),
+            None => parts.frame(div(), &theme).into_any_element(),
+        }
     }
 }
 
