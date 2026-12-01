@@ -1,22 +1,23 @@
 ﻿# Portão de comportamento da documentação: os roteiros de `docs/src/gate.rs`
 # (geometria, gestos, hover, resposta, animações, contratos, cobertura) e os
-# pixels do chat contra o site. Use pelo ponto de entrada: `tools/dev.ps1`
+# pixels contra o site das páginas mudadas. Use pelo ponto de entrada: `tools/dev.ps1`
 # (`quick`, `full`, `release`); este script é a peça de baixo.
 #
 # Duas pistas: sem janela (`coss_gpui::headless`, relógio simulado, todos os
 # roteiros) e janela real camuflada (só os roteiros com `ink` e o
-# `inkdiff.mjs chat` contra `pixels-baseline.json`, no completo).
+# `inkdiff.mjs` das páginas cuja impressão mudou contra `pixels-baseline.json`,
+# no completo; `-PixelsAll` compara todas).
 #
 # Uso: tools/gate/gate.ps1 -Changed | -Full | -Release | -Only NOME [-Window] [-Script 'passos']
 #   -Changed   rápido: só sem janela, só o que o diff afeta (map.json)
-#   -Full      completo: sem janela, janela e pixels; grava o carimbo
+#   -Full      completo: sem janela, janela e pixels das páginas mudadas; grava o carimbo
 #   -Release   reaproveita o carimbo se o código não mudou; senão, -Full
 #              (com jogo aberto os pixels ficam pendentes e o -Release reprova,
 #              salvo -AllowPending, usado pela entrega da documentação)
 #   -Only NOME um roteiro (curinga) sem janela; -Window também na janela
 #   -Script    troca os passos do roteiro de -Only (investigar sem janela)
 # Saída por roteiro: target/gate/headless-docs/NOME.out.txt.
-param([string]$Only = '', [switch]$Changed, [switch]$Full, [string[]]$ChangedFiles = @(), [switch]$Window, [switch]$Release, [string]$Script = '', [switch]$AllowPending, [int]$Jobs = 6, [string]$Exe = '')
+param([string]$Only = '', [switch]$Changed, [switch]$Full, [string[]]$ChangedFiles = @(), [switch]$Window, [switch]$Release, [string]$Script = '', [switch]$AllowPending, [switch]$PixelsAll, [int]$Jobs = 6, [string]$Exe = '')
 if (-not ($Only -or $Changed -or $Full -or $Release)) {
     foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^#') { break }; $l -replace '^# ?', '' }
     exit 2
@@ -150,24 +151,61 @@ if ($full) {
             Write-Output ("ok    cobertura {0}: {1}" -f $page, (($drawn[$page].Keys | Sort-Object) -join ', '))
         }
     }
-    # Pixels contra o site: não pode haver mais achados que a base. Com a CPU
-    # limitada (jogo aberto, regra do Zapzap), estados com tempo atrasam e a
-    # contagem não vale: fica pendente e a rodada não grava o carimbo.
+    # Pixels contra o site, por página (todas as portadas com original no
+    # coss; `pixel-pages.mjs`): só as páginas cuja impressão digital (a página,
+    # o que ela usa, o .mdx, as ferramentas e a base) mudou desde a última
+    # aprovação; `-PixelsAll` compara todas. Não pode haver mais achados que a
+    # base da página. Com a CPU limitada (jogo aberto, regra do Zapzap), estados
+    # com tempo atrasam e a contagem não vale: fica pendente, sem carimbo.
+    $pixelPages = @(& node (Join-Path $PSScriptRoot 'pixel-pages.mjs') $root | ConvertFrom-Json)
+    if ($LASTEXITCODE -ne 0) { $failures++; Write-Output 'FALHA páginas de pixels: rode tools/dev.ps1 coss -Fetch (a fonte do coss em target/coss-src) e o full de novo' }
+    $passFile = Join-Path $root 'target\gate\pixels-pass.json'
+    $pass = @{}
+    if ((Test-Path $passFile) -and -not $PixelsAll) { (Get-Content $passFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $pass[$_.Name] = $_.Value } }
+    $todo = @($pixelPages | Where-Object { $pass[$_.page] -ne $_.hash })
+    foreach ($p in $pixelPages) {
+        if ($p.unmatched -and $p.unmatched.site.Count) { Write-Output ("aviso pixels {0}: exemplos do coss sem par na página (confira o 'Not ported'): {1}" -f $p.page, ($p.unmatched.site -join ', ')) }
+    }
+    Write-Output ("pixels: {0} página(s) com original, {1} mudaram desde a última aprovação: {2}" -f $pixelPages.Count, $todo.Count, (($todo | ForEach-Object page) -join ', '))
     $limited = $global:ZapzapCpuMode -and $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted'
-    if ($limited) {
+    if ($todo.Count -and $limited) {
         $pixelsPending = $true
-        Write-Output 'PENDENTE pixels do chat: jogo aberto (CPU limitada); rode tools/dev.ps1 full sem o jogo antes de lançar'
-    } else {
+        Write-Output ("PENDENTE pixels de {0}: jogo aberto (CPU limitada); rode tools/dev.ps1 full sem o jogo antes de lançar" -f (($todo | ForEach-Object page) -join ', '))
+    } elseif ($todo.Count) {
+        # O coss.com (CloudFront) bloqueia por ~1 h depois de muitas cargas
+        # seguidas (30/11/2026: 31 páginas com 12 navegadores cada). Por rodada,
+        # no máximo $perRun páginas, uma pausa entre elas e 6 navegadores; as
+        # outras ficam pendentes para a rodada seguinte (sem carimbo).
+        $perRun = 6
+        if ($todo.Count -gt $perRun) {
+            $pixelsPending = $true
+            Write-Output ("PENDENTE pixels de {0} (no máximo {1} páginas por rodada, para o site não bloquear): rode tools/dev.ps1 full de novo depois desta" -f (($todo | Select-Object -Skip $perRun | ForEach-Object page) -join ', '), $perRun)
+            $todo = @($todo | Select-Object -First $perRun)
+        }
         $t0 = Get-Date
-        $base = (Get-Content (Join-Path $PSScriptRoot 'pixels-baseline.json') -Raw | ConvertFrom-Json).chat
-        $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') chat --jobs 12 2>&1 | ForEach-Object { "$_" }
-        $inkLog = Join-Path $root 'target\gate\pixels-chat.txt'
-        $ink | Set-Content $inkLog -Encoding utf8
-        $found = [regex]::Match(($ink -join "`n"), '(\d+) achado').Groups[1].Value
+        $first = $true
+        foreach ($p in $todo) {
+            if (-not $first) { Start-Sleep -Seconds 20 }
+            $first = $false
+            $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') $p.page --jobs 6 2>&1 | ForEach-Object { "$_" }
+            $inkLog = Join-Path $root "target\gate\pixels-$($p.page).txt"
+            $ink | Set-Content $inkLog -Encoding utf8
+            $found = [regex]::Match(($ink -join "`n"), '(\d+) achado').Groups[1].Value
+            $rel = "target/gate/pixels-$($p.page).txt"
+            if (($ink -join "`n") -match 'SITE BLOQUEADO') {
+                $pixelsPending = $true
+                Write-Output "PENDENTE pixels: o coss.com recusou o acesso (403, excesso de cargas) em $($p.page). Espere ~1 h e rode tools/dev.ps1 full de novo; não aumente --jobs"
+                break
+            }
+            if (-not $found) { $failures++; Write-Output "FALHA pixels $($p.page): a comparação não terminou. Erro no fim de $rel" }
+            elseif ($null -eq $p.base -and [int]$found -eq 0) { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): 0 achados" }
+            elseif ($null -eq $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados e a página ainda não tem base. Corrija o que for erro do porte (relatório: $rel); diferença do navegador vai para a página 'Browser vs GPUI' e a contagem restante para tools/gate/pixels-baseline.json" }
+            elseif ([int]$found -gt $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados (base $($p.base)). Relatório: $rel. Com jogo aberto (CPU limitada) os estados com tempo atrasam e a contagem sobe: repita sem o jogo antes de investigar." }
+            else { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): $found achados (base $($p.base))" }
+        }
         $pixelSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
-        if (-not $found) { $failures++; Write-Output 'FALHA pixels do chat: a comparação não terminou' }
-        elseif ([int]$found -gt $base) { $failures++; Write-Output "FALHA pixels do chat: $found achados (base $base) - $pixelSeconds s. Relatório: target/gate/pixels-chat.txt. Com jogo aberto (CPU limitada) os estados com tempo atrasam e a contagem sobe: repita sem o jogo antes de investigar." }
-        else { Write-Output "ok    pixels do chat: $found achados (base $base) - $pixelSeconds s janela" }
+        New-Item -ItemType Directory -Force (Split-Path $passFile) | Out-Null
+        [pscustomobject]$pass | ConvertTo-Json | Set-Content $passFile -Encoding utf8
     }
 }
 $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 0)

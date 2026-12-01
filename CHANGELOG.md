@@ -7,6 +7,12 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Ferramentas: pixels contra o site em todas as páginas portadas com original
+  (par de cada exemplo pelo `.mdx`, `tools/parity/pages.mjs`), no `full` só nas
+  páginas que mudaram (`tools/gate/pixel-pages.mjs`; `-PixelsAll` compara
+  todas; página sem base reprova); `tools/dev.ps1 coss` (fonte local do coss no
+  commit do manifesto, com o registro), `new` (esqueleto de componente), `kit`
+  (API do GPUI/Kit) e `crop` (recorte de captura).
 - **Quebra**: sai `script::suite_listing` (e a variável `COSS_DOCS_LIST_SUITE`
   da documentação); os portões listam os roteiros pelo `gate.rs` de cada app.
   A próxima versão é 0.7.0.

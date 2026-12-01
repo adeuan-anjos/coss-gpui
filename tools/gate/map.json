@@ -1,5 +1,5 @@
 {
-  "_comment": "Mapa de dependências dos portões (tools/gate/select.mjs). engine: mudou, roda tudo. shared: a base de toda conversa (mudou, roda tudo da conversa; o que ela usa não é seguido). suite: os arquivos que cada roteiro da CONVERSATION_SUITE exercita; o seletor segue o que eles usam (tipos e módulos citados). Roteiro sem entrada aqui faz o seletor rodar tudo.",
+  "_comment": "Mapa de dependências dos portões (tools/gate/select.mjs). engine: mudou, roda tudo. shared: a base de toda conversa (mudou, roda tudo da conversa; o que ela usa não é seguido). pixelEngine: o que toda comparação de pixels usa (mudou, compara de novo todas as páginas; pixel-pages.mjs). suite: os arquivos que cada roteiro da CONVERSATION_SUITE exercita; o seletor segue o que eles usam (tipos e módulos citados). Roteiro sem entrada aqui faz o seletor rodar tudo.",
   "engine": [
     "src/script.rs",
     "src/probe.rs",
@@ -22,7 +22,28 @@
     "tools/gate/gate.ps1",
     "tools/gate/lib.ps1",
     "tools/gate/select.mjs",
+    "tools/gate/graph.mjs",
     "tools/gate/map.json"
+  ],
+  "pixelEngine": [
+    "tools/parity/inkdiff.mjs",
+    "tools/parity/inkdiff-core.mjs",
+    "tools/parity/regions.mjs",
+    "tools/parity/pages.mjs",
+    "tools/parity/compare-pool.mjs",
+    "tools/parity/compare-state.mjs",
+    "tools/parity/cdp.mjs",
+    "tools/parity/docs-server.mjs",
+    "tools/parity/png.mjs",
+    "tools/parity/capture-lib.ps1",
+    "tools/parity/capture-server.ps1",
+    "tools/parity/capture-window.ps1",
+    "tools/gate/pixel-pages.mjs",
+    "src/theme.rs",
+    "src/style.rs",
+    "docs/src/app.rs",
+    "docs/src/main.rs",
+    "assets/fonts"
   ],
   "shared": [
     "src/chat_history.rs",

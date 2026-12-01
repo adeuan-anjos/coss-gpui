@@ -11,20 +11,38 @@ o que fazer):
 
 | Momento | Comando |
 |---|---|
+| Ver o que portar | `tools/dev.ps1 coss NOME` (fonte local do coss: `.tsx`, dependências, exemplos na ordem; `--source` com o código) |
+| Começar um componente | `tools/dev.ps1 new NOME` (esqueleto e registros) |
+| Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
-| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo com pixels do chat contra o site) |
+| Fechar cada componente | `cargo test --test classes --test origin` e `tools/dev.ps1 pixels PÁGINA` |
+| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo, pixels das páginas que mudaram contra o site) |
 | Entregar a documentação | `tools/dev.ps1 deliver` |
 | Lançar uma versão | `tools/dev.ps1 mode` (com jogo aberto não dá), depois `tools/dev.ps1 release` (skill `coss-release`) |
 
 As janelas de teste abrem fora da tela e camufladas: rode mesmo com o usuário
-no PC. Com jogo aberto a CPU fica limitada e o `full` deixa os pixels do chat
-pendentes (aprova o resto, sem carimbo); o `release` exige os pixels, sem o jogo.
+no PC. Com jogo aberto a CPU fica limitada e o `full` deixa os pixels pendentes
+(aprova o resto, sem carimbo); o `release` exige os pixels, sem o jogo.
+Página sem base em `tools/gate/pixels-baseline.json` reprova no `full` com o
+relatório em `target/gate/pixels-<página>.txt`.
 Mudou duração ou tempo de algo? Procure o roteiro que o mede (`dwell`,
 `click-glide` em `src/script.rs`). Toda mudança visível entra em "Não lançado"
 no `CHANGELOG.md`.
 
 Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
-`docs/src/gate.rs`, passos em `src/script.rs`), `tools/dev.ps1 shot`/`run`/`pixels`.
+`docs/src/gate.rs`, passos em `src/script.rs`), `shot`/`run`/`crop`/`pixels`.
+
+## Sessão
+
+- **Uma sessão por tarefa** (decisão do usuário de 30/11/2026). Retome pelo
+  bloco "Retomar" e pela entrada mais recente de `..\zapzap\docs\session-handoff.md`
+  (a passagem de sessão dos dois repositórios) e escreva a sua lá ao terminar.
+- **Ler e escrever sem gastar contexto** (medição em
+  `docs/agents/diagnostico-tokens.md`): `rg` e Read por trecho, sem reler o que
+  já está no contexto; Edit no trecho, nunca o arquivo inteiro reescrito; nada de
+  `patch_*.py` nem script longo dentro do comando; olhe recortes (`crop`), não
+  capturas inteiras; a fonte do coss vem de `tools/dev.ps1 coss`, nunca de clone
+  temporário. Detalhes na skill `coss-parity`.
 
 ## Regras
 

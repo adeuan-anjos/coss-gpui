@@ -15,6 +15,9 @@
 //   para um exemplo que muda sozinho chegar ao fim (o `p-progress-1` sobe ao
 //   acaso a cada segundo até 100).
 //
+// Páginas sem entrada aqui vêm de `pages.mjs` (par de cada exemplo pela ordem
+// e pelos títulos do `.mdx`); uma entrada aqui substitui a gerada.
+//
 // O site é medido a 1440 × 900, como a janela da documentação (ou na largura
 // `width` da página, quando a grade do site daria caixas fracionárias).
 
@@ -24,10 +27,13 @@ const FEATURE = (n) =>
 /// O exemplo (filho do `[data-slot=preview]`) que tem o polegar com o nome dado.
 const SLIDER = (label) => `[data-slot=preview] > div:has(input[aria-label="${label}"])`;
 
-export const PAGES = {
+import { generatedPages } from './pages.mjs';
+
+const HAND = {
   progress: {
     url: 'https://coss.com/ui/docs/components/progress',
     page: 'Progress',
+    module: 'docs/src/pages/progress.rs',
     regions: [
       // 20 + ~12,5 por segundo, ao acaso: em 15 s está em 100 (a soma de 14
       // sorteios passa de 80 com certeza prática) dos dois lados.
@@ -39,6 +45,7 @@ export const PAGES = {
   slider: {
     url: 'https://coss.com/ui/docs/components/slider',
     page: 'Slider',
+    module: 'docs/src/pages/slider.rs',
     regions: [
       { id: 'slider-hero', root: SLIDER('Value'), inflate: 8 },
       { id: 'slider-label-value', root: '[data-slot=preview] > [data-slot=field]', inflate: 8 },
@@ -55,6 +62,7 @@ export const PAGES = {
     // 1416 px do `container`) cada bloco tem 434 px inteiros (`Preview::width`).
     width: 1414,
     page: 'Chat',
+    module: 'docs/src/pages/chat.rs',
     regions: [
       { id: 'chat-hero', root: 'div.mx-auto.w-full.max-w-md' },
       { id: 'tile-Replies', reveal: 'chat-feature-replies', root: FEATURE(1) },
@@ -83,3 +91,5 @@ export const PAGES = {
     ],
   },
 };
+
+export const PAGES = { ...generatedPages(), ...HAND };

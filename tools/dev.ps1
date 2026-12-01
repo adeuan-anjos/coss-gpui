@@ -5,7 +5,7 @@
 #                           sem janela só do que o diff afeta
 #   tools/dev.ps1 full      antes de entregar ou commitar (~5 min): fmt --check, clippy,
 #                           cargo test e o portão completo (sem janela, janela real e
-#                           pixels do chat contra coss.com)
+#                           pixels contra coss.com das páginas que mudaram)
 #   tools/dev.ps1 deliver   entregar a documentação ao usuário: reaproveita o `full`
 #                           aprovado (ou roda), build release e troca o
 #                           Desktop\coss-gpui-docs.exe aberto
@@ -13,11 +13,23 @@
 #                           README e dados pessoais e reaproveita o `full`; imprime
 #                           os comandos de tag e push (não publica nada)
 #
+# Portar um componente (skill coss-parity):
+#   coss NOME [--source]  o que portar, da cópia local do coss: .tsx, imports,
+#                         dependências do registro (portadas ou não), exemplos do
+#                         .mdx na ordem; --source imprime o código junto.
+#                         coss -Fetch busca a cópia (commit do manifesto);
+#                         coss -Update traz o main e regenera o manifesto
+#   new NOME              esqueleto: src/NOME.rs, página com um exemplo pendente
+#                         por particle, registros (lib, page.rs, README, CHANGELOG)
+#   kit NOME              definição de um nome do GPUI/GPUI Kit fixados e onde o
+#                         coss-gpui já o usa (em vez de ler a biblioteca)
+#
 # Ferramentas (cada uma sem argumentos mostra a própria ajuda):
-#   gate     o portão com opções (-Only NOME, -Script 'passos', -Window)
-#   pixels   comparação de pixels com o site (node tools/parity/inkdiff.mjs PÁGINA)
+#   gate     o portão com opções (-Only NOME, -Script 'passos', -Window, -PixelsAll)
+#   pixels   comparação de pixels de uma página com o site (sem argumentos: lista)
 #   shot     captura uma página da documentação     sheet   folha de várias âncoras
 #   run      roteiro de entrada simulada com capturas (janela camuflada)
+#   crop     recorte de uma captura na escala original (olhe o recorte, não a tela)
 #   measure  medidas numa captura                    bench   bancada da conversa
 #   mode     modo de CPU agora (com jogo aberto: CPU limitada, pixels pendentes,
 #            sem lançamento)
@@ -63,9 +75,10 @@ function Publish-Desktop([string]$Exe) {
 }
 
 # Nesta máquina, a regra de CPU do Zapzap (com jogo aberto, metade do CCD sem
-# V-Cache) vale também aqui: usa o script dele se estiver ao lado.
+# V-Cache) vale também aqui: usa o script dele se estiver ao lado. Só nos
+# comandos pesados (os de leitura não compilam nem abrem janela).
 $affinity = Join-Path (Split-Path $root -Parent) 'zapzap/scripts/compute-affinity.ps1'
-if ($command -notin 'help', '-h', '--help', '-?', '/?' -and (Test-Path $affinity)) {
+if ($command -notin 'help', '-h', '--help', '-?', '/?', 'coss', 'new', 'kit', 'crop', 'measure' -and (Test-Path $affinity)) {
     . $affinity
     $null = Set-ZapzapComputeAffinity
     Set-ZapzapBuildTools
@@ -121,21 +134,34 @@ try {
         }
         'gate' { Gate @rest; exit $LASTEXITCODE }
         'pixels' {
-            if ($rest.Count -eq 0) { Write-Output 'Uso: tools/dev.ps1 pixels PÁGINA [--theme dark|light] [--region ID] [--state REGEX] [--rest-only] [--jobs N]'; exit 2 }
+            if ($rest.Count -eq 0) {
+                Write-Output 'Uso: tools/dev.ps1 pixels PÁGINA [--theme dark|light] [--region ID] [--state REGEX] [--rest-only] [--jobs N]'
+                $pages = node -e "import('./tools/parity/regions.mjs').then(m => console.log(Object.keys(m.PAGES).join(', ')))"
+                Write-Output "Páginas: $pages"
+                exit 2
+            }
             node tools/parity/inkdiff.mjs @rest; exit $LASTEXITCODE
         }
+        'coss' {
+            if ($rest -contains '-Fetch') { & (Join-Path $root 'tools/parity/fetch-coss.ps1'); exit $LASTEXITCODE }
+            if ($rest -contains '-Update') { & (Join-Path $root 'tools/parity/fetch-coss.ps1') -Update; exit $LASTEXITCODE }
+            node tools/parity/coss.mjs @rest; exit $LASTEXITCODE
+        }
+        'new' { node tools/parity/new-component.mjs @rest; exit $LASTEXITCODE }
+        'kit' { node tools/parity/kit.mjs @rest; exit $LASTEXITCODE }
+        'crop' { Tool 'tools/parity/crop.ps1' }
         'shot' { Tool 'tools/parity/shot.ps1' }
         'sheet' { Tool 'tools/parity/sheet.ps1' }
         'run' { Tool 'tools/parity/run-script.ps1' }
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         default {
-            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, mode, gate, pixels, shot, sheet, run, measure, bench."
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, coss, new, kit, mode, gate, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
             exit 2
         }
     }
 } finally { Pop-Location }
 $pending = $command -in 'full', 'deliver' -and $global:ZapzapCpuMode -and $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted'
-if ($pending) { Write-Output ("tools/dev.ps1 {0}: aprovado em {1:N0} s, com os pixels do chat pendentes (jogo aberto); o release exige rodar sem o jogo" -f $command, $clock.Elapsed.TotalSeconds) }
+if ($pending) { Write-Output ("tools/dev.ps1 {0}: aprovado em {1:N0} s, com os pixels pendentes (jogo aberto); o release exige rodar sem o jogo" -f $command, $clock.Elapsed.TotalSeconds) }
 else { Write-Output ("tools/dev.ps1 {0}: tudo certo em {1:N0} s" -f $command, $clock.Elapsed.TotalSeconds) }

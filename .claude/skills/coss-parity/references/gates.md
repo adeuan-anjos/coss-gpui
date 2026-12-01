@@ -239,8 +239,9 @@ que `hover-still`, `reply` e `reply-content` bateram com a janela real):
     `headless`): relógio simulado, texto do DirectWrite, vários ao mesmo
     tempo, cada um numa linha de execução nova. A janela real (camuflada)
     só roda os roteiros com passos de pixels (`script::PIXEL_STEPS`: `ink`)
-    e a comparação com o site (`inkdiff.mjs chat`, achados contra
-    `tools/gate/pixels-baseline.json`), no portão completo. Na migração os
+    e a comparação com o site (`inkdiff.mjs PÁGINA` de cada página portada
+    com original cuja impressão mudou, `tools/gate/pixel-pages.mjs`; achados
+    contra `tools/gate/pixels-baseline.json`), no portão completo. Na migração os
     dois sistemas bateram em todos os roteiros e os controles positivos
     reprovaram nos dois.
     - Animação nova lê a hora por `coss_gpui::clock::instant()`/`since()`,

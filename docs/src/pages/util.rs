@@ -141,3 +141,13 @@ impl CopyToClipboard {
         }
     }
 }
+
+/// Exemplo ainda não portado de um esqueleto de `tools/dev.ps1 new`: só o nome
+/// do particle. Sem esqueleto em porte, nada o usa.
+#[allow(dead_code)]
+pub fn pending(particle: &'static str) -> coss_gpui::kit::AnyElement {
+    use coss_gpui::kit::{IntoElement as _, ParentElement as _};
+    div()
+        .child(format!("{particle}: not ported yet"))
+        .into_any_element()
+}

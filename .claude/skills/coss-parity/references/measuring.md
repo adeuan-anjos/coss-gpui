@@ -4,9 +4,12 @@ Conteúdo: onde está cada arquivo do coss; medir o original no Chrome; capturar
 
 ## Ler a fonte original (nunca de memória)
 
-Repositório `cosscom/ui`, via `gh api repos/cosscom/ui/contents/<caminho>` ou
-um clone raso numa pasta temporária (`git clone --depth 1`; apague ao
-terminar), que permite buscar em tudo (`grep`) de uma vez:
+Cópia local do `cosscom/ui` em `target/coss-src`, no commit do
+`tools/parity/coss-manifest.txt` (o mesmo das travas de classes):
+`tools/dev.ps1 coss -Fetch` busca uma vez; `tools/dev.ps1 coss NOME` lista o
+que portar (`.tsx`, imports, dependências do registro, exemplos do `.mdx` na
+ordem) e `--source` imprime o código. Nada de clone temporário nem `gh api`
+por arquivo. Para buscar em tudo: `rg` em `target/coss-src`.
 
 | O quê | Caminho |
 |---|---|

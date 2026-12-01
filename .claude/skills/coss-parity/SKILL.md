@@ -16,11 +16,15 @@ Tudo por `tools/dev.ps1` (sem argumentos mostra a ajuda):
 
 | Momento | Comando |
 |---|---|
+| Ver o que portar (fonte local, dependências, exemplos na ordem) | `tools/dev.ps1 coss NOME` (`--source` com o código; `coss -Fetch` busca a cópia uma vez) |
+| Começar um componente | `tools/dev.ps1 new NOME` (esqueleto, página com um exemplo pendente por particle, registros) |
+| Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` (definição e usos no coss-gpui) |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
-| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test` com as travas de classes e origem, portão completo com pixels do chat contra o site) |
+| Fechar cada componente, antes do próximo | `cargo test --test classes --test origin`, `tools/dev.ps1 pixels PÁGINA` (com jogo aberto: pendente), `crop` dos estados que mudaram |
+| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo e pixels das páginas que mudaram contra o site) |
 | Entregar a documentação ao usuário | `tools/dev.ps1 deliver` (troca o `Desktop\coss-gpui-docs.exe`) |
 | Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
-| Medir e capturar | `tools/dev.ps1 pixels PÁGINA`, `shot`, `sheet`, `run`, `measure`, `bench` |
+| Capturar e medir | `shot`, `sheet`, `run`, `crop`, `measure`, `bench` |
 
 ## Regras do porte (não negociáveis)
 
@@ -128,72 +132,58 @@ Para revisar vários componentes de uma vez, mande agentes só de leitura
 comparar `.tsx` + particles com o `.rs` e a página (achados com arquivo:linha
 e a classe original), e confira cada achado antes de corrigir.
 
+## Ler e escrever sem gastar contexto
+
+Medido em 30/11/2026 (`docs/agents/diagnostico-tokens.md`): o que mais enche o
+contexto é o que o agente escreve e relê, não a saída dos comandos.
+
+- **Escrever**: arquivo novo com Write; arquivo existente com Edit no trecho,
+  nunca reescrito inteiro. Nada de `patch_*.py`, `sed -i` em massa ou script
+  longo dentro do comando: o que se repete vira subcomando de `tools/dev.ps1`.
+- **Ler**: `rg -n` para achar, depois Read com `offset`/`limit` no trecho. Não
+  releia o que já está no contexto (só depois de mudar ou de uma compactação).
+  A fonte do coss se lê inteira e original (`coss NOME --source`): nunca resumo.
+- **API do GPUI/Kit**: `tools/dev.ps1 kit NOME`; dúvida maior (como o Kit faz
+  X) vai para um subagente só de leitura, com briefing curto e resposta em
+  `arquivo:linha`.
+- **Imagens**: olhe recortes (`tools/dev.ps1 crop -Id ID` ou `-Rect`), na
+  escala original; captura inteira só para a folha final, uma vez por tema.
+- **Saída**: os scripts já resumem e gravam o log completo; leia o log por
+  trecho (`rg` no arquivo) só quando o resumo não basta.
+
 ## Fluxo
 
-1. **Ler a fonte original** em `cosscom/ui` (nunca de memória): componente,
-   `.mdx`, particles, keyframes e tema. Caminhos e conversão do Tailwind:
-   [references/measuring.md](references/measuring.md).
+1. **Ler a fonte original** (nunca de memória): `tools/dev.ps1 coss NOME`
+   (componente, dependências do registro portadas ou não, exemplos do `.mdx` na
+   ordem) e `--source` para o código. Dependência não portada: porte antes
+   (regra 11). Tema e keyframes: [references/measuring.md](references/measuring.md).
 2. **Medir o original no Chrome** com `tools/parity/chrome-probe.js` (ou
    `chrome-probe-tree.js` para compostos), nos dois temas.
-3. **Implementar**: medidas em `const fn metrics()`, cores em `Theme`
-   (`src/theme.rs`), componente em `src/<nome>.rs` com o `.tsx` no topo,
-   página em `docs/src/pages/<nome>.rs` na ordem do `.mdx` (todos os exemplos,
-   aba Code igual ao desenho, "Not ported"), registro em `docs/src/page.rs`,
-   tabela do `README.md`.
-4. **Conferir no app** sem tocar no desktop: `tools/dev.ps1 quick` a cada
-   mudança, capturas e medidas (`shot`, `sheet`, `run`, `measure`) conforme
-   [references/measuring.md](references/measuring.md), com os critérios de aceite de lá.
+3. **Esqueleto e conversão**: `tools/dev.ps1 new NOME` cria `src/<nome>.rs`, a
+   página com um exemplo pendente por particle (na ordem e sob os títulos do
+   site: os pares de pixels saem sozinhos) e os registros. Converta: medidas em
+   `const fn metrics()`, cores em `Theme` (`src/theme.rs`), cada particle no
+   lugar do seu `pending` (aba Code igual ao desenho), tirando-o de "Not
+   ported". `cargo test --test classes` lista as classes que faltam.
+4. **Fechar o componente antes do próximo** (as correções depois da entrega
+   custaram mais que o porte): travas de classes e origem, `tools/dev.ps1
+   pixels PÁGINA` nos dois temas (com jogo aberto fica pendente; o `full` cobra
+   sem o jogo), recortes dos estados e gestos, critérios de aceite de
+   [references/measuring.md](references/measuring.md).
 5. **Diferenças entre navegador e GPUI**: compense no componente e registre na
    página "Browser vs GPUI" (`docs/src/pages/rendering.rs`). Armadilhas já vistas:
    [references/gpui-pitfalls.md](references/gpui-pitfalls.md); leia antes de entregar.
 6. **GPUI modificado**: correções no próprio GPUI vão para o fork
    `adeuan-anjos/gpui-anjos` (skill `gpui-anjos`); nada de PR para o Zed.
-7. **Antes de entregar**: `tools/dev.ps1 full` sem falha, folhas claro e escuro
-   olhadas uma a uma, "Browser vs GPUI" e README em dia.
+7. **Antes de entregar**: `tools/dev.ps1 full` sem falha (pixels das páginas que
+   mudaram contra a base de `tools/gate/pixels-baseline.json`), folhas claro e
+   escuro, "Browser vs GPUI" e README em dia.
 
 ## Extensões e portão de comportamento
 
 O `pixels` só compara o que tem original no site. Extensão (o que não existe no
 coss.com: anexos do chat, `ChatHistory`) e comportamento passam pelo portão
-(`docs/src/gate.rs`, `tools/dev.ps1 quick`/`full`). Antes de escrever uma extensão:
-regras com números na página ("Layout rules") e em `docs/src/contracts.rs`, cada
-parte marcada com `coss_gpui::probe::here`, contrato que reprova o defeito, roteiro
-com o gesto e o estado esperado. Downloads (fontes, ferramentas) só com
-autorização do usuário: informe arquivo, origem e tamanho.
-
-Regras do portão (decisões de 29 e 30/11/2026; por que cada uma existe em
-[references/gates.md](references/gates.md)):
-
-1. **Comportamento também se porta do fonte**: cada tratador e efeito do `.tsx`
-   (`onClick`, `scrollIntoView`, `setTimeout`, foco) vira código; sem original,
-   a regra com números vem antes.
-2. **Toda parte com gesto é marcada** (`probe::here_interactive`) junto do
-   tratador; sem tratador, nada de aparência clicável (nada de `on_click(|_, _, _| {})`).
-3. **O portão decide o que exercitar**: cobertura de todo tipo de parte com gesto,
-   gesto sem efeito reprova, rolagem que salta reprova.
-4. **Uma suíte só** (`script::CONVERSATION_SUITE`) para a página de referência e
-   para o app (`scripts/frontend.ps1` no Zapzap). Integração nova passa na suíte,
-   não copia a página de exemplo. Toda peça que o app precisa tem roteiro.
-5. **Controle positivo**: ao criar ou mudar uma regra do portão, reintroduza o
-   defeito, confira que ela reprova, desfaça.
-6. **Auditoria Neon + Astra** (`consultar-modelos`, `--task adversaria`) ao
-   terminar uma extensão ou integração; cada achado conferido no código. Sem cota de
-   um deles, outro modelo de outra família, dito ao usuário.
-7. **Interação de verdade, quadro a quadro**: arrastar a barra até o alto, o meio
-   e o fim (`drag-thumb`), rolar rápido (`fling`), soltar sem mexer na tela.
-8. **Tempo para a pessoa acompanhar**: duração mínima de animação (`click-glide … MIN`)
-   e tempo de destaque (`dwell`).
-9. **Dados de exemplo completos**: cada estado do componente aparece neles.
-10. **O ponteiro só não muda caixa nenhuma** (`hover-part`, `hover-all`).
-11. **Abrir e cancelar não desloca nada** (`rigid`/`end-rigid`).
-12. **Cópia tem o conteúdo da origem** (`reply-check`); o corpo vem da mesma função
-    nos dois lugares, com ids próprios.
-13. **Centralização medida na tinta** (`ink`, `ink-center`), na janela real.
-14. **A suíte roda em toda forma** que o app desenha (grupo e conversa individual);
-    temporizadores do app de exemplo ficam desligados nos roteiros.
-15. **Esperar pela condição, não pelo relógio**; a observação que é a garantia não encolhe.
-16. **Toda a lógica roda sem janela** (`coss_gpui::headless`); a janela real fica
-    com a tinta e os pixels contra o site. Animação lê a hora por
-    `coss_gpui::clock::instant()`/`since()`, nunca `Instant::now()`; configuração
-    de página por `coss_gpui::script::var`. Roteiro novo: na lista de `gate.rs` e
-    com entrada em `tools/gate/map.json`.
+(`docs/src/gate.rs`): antes de escrever uma, leia as 16 regras em
+[references/extensions.md](references/extensions.md) (regras com números,
+`probe::here`, contrato que reprova o defeito, roteiro, auditoria Neon + Astra).
+Downloads (fontes, ferramentas) só com autorização do usuário.

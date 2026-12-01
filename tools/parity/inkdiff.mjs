@@ -68,13 +68,23 @@ const slug = (id) => id.replace(/\s+/g, '_');
 const HOVER_WAIT = 900;   // atraso dos tooltips (600 ms no Base UI) e folga
 const PRESS_WAIT = 600;
 
+/// O elemento do trecho no site: um seletor CSS, ou `preview:N` (o exemplo
+/// dentro do N-ésimo `[data-slot=preview]` da página, das páginas geradas por
+/// `pages.mjs`).
+const PICK = (sel) => {
+  const n = /^preview:(\d+)$/.exec(sel);
+  return n
+    ? `document.querySelectorAll('[data-slot=preview]')[${n[1]}]?.firstElementChild`
+    : `document.querySelector(${JSON.stringify(sel)})`;
+};
+
 /// Caixa (na tela) do trecho comparado: a do elemento `root`, ou a de
 /// `rect` (expressão JavaScript) quando o trecho junta mais de um elemento.
 /// Dá `null` enquanto o elemento ainda não existe (a página monta depois de
 /// carregar; com vários Edges ao mesmo tempo, demora mais).
 /// Com `inflate`, a caixa cresce tanto em cada lado (o que o exemplo desenha
 /// para fora dela, como o polegar do Slider).
-const RECT = (region) => `(() => { try { const b = ${region.rect ?? `(() => { const r = document.querySelector(${JSON.stringify(region.root)}).getBoundingClientRect();
+const RECT = (region) => `(() => { try { const b = ${region.rect ?? `(() => { const r = ${PICK(region.root)}.getBoundingClientRect();
   return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`}; const i = ${region.inflate ?? 0};
   return { x: b.x - i, y: b.y - i, width: b.width + 2 * i, height: b.height + 2 * i }; } catch { return null; } })()`;
 
@@ -88,7 +98,7 @@ const RESET = (region, reveal) => `reset ${reveal}${region.settle ? `; wait ${re
 const TARGETS = (region, margin = 0) => `(() => {
   const box = ${RECT(region)};
   const r = { x: box.x - ${margin}, y: box.y - ${margin}, right: box.x + box.width + ${margin}, bottom: box.y + box.height + ${margin} };
-  const scope = ${margin} > 0 ? document : document.querySelector(${JSON.stringify(region.root)});
+  const scope = ${margin} > 0 ? document : ${PICK(region.root)};
   const out = [];
   const seen = new Set();
   for (const el of scope.querySelectorAll('*')) {
@@ -174,7 +184,7 @@ const MARGIN = 96;
 // mesmo instante (`clock MS`).
 const FRAMES = 8;
 const LOOPS = (region) => `(() => {
-  const root = document.querySelector(${JSON.stringify(region.root)});
+  const root = ${PICK(region.root)};
   let longest = 0;
   for (const a of root ? document.getAnimations() : []) {
     const timing = a.effect?.getComputedTiming?.();
@@ -279,6 +289,19 @@ for (const region of regions) {
 async function chromeFresh(worker, region) {
   await worker.browser.goto(config.url, worker.loaded ? 1500 : 2500);
   worker.loaded = true;
+  // O CloudFront do coss.com recusa (403 "Request blocked") depois de muitas
+  // cargas seguidas: sem isso, cada trecho esperaria 30 s e "não apareceria".
+  const blocked = await worker.browser.eval(`/Request blocked|403 ERROR/.test(document.title + ' ' + (document.body?.innerText ?? '').slice(0, 400))`);
+  if (blocked) throw new Error('SITE BLOQUEADO: o coss.com recusou o acesso (403, excesso de cargas). Espere ~1 h e rode de novo; não aumente --jobs');
+  if (config.siteCount) {
+    // O par de cada exemplo vem da ordem do `.mdx`: o site precisa ter os
+    // mesmos exemplos (senão os pares estariam trocados).
+    await stableRect(worker.browser, region);
+    const count = await worker.browser.eval(`document.querySelectorAll('[data-slot=preview]').length`);
+    if (count !== config.siteCount) {
+      throw new Error(`o site de ${pageKey} tem ${count} exemplos e o .mdx local ${config.siteCount}: atualize a fonte (tools/dev.ps1 coss -Fetch) ou declare a página à mão em regions.mjs`);
+    }
+  }
   if (region.settle) await sleep(region.settle);
   const rect = await chromeRect(worker.browser, region);
   await worker.browser.eval(ISOLATE(region));
@@ -292,7 +315,7 @@ async function chromeFresh(worker, region) {
 /// `body` (portais de tooltips, menus, avisos) continuam visíveis.
 const ISOLATE = (region) => `(() => {
   // O cartão inteiro do exemplo (título e descrição embaixo) fica à vista.
-  const root = document.querySelector(${JSON.stringify(region.root)});
+  const root = ${PICK(region.root)};
   let el = root && (root.closest('article') ?? root);
   while (el && el.parentElement && el.parentElement !== document.body) {
     for (const sibling of el.parentElement.children) {
