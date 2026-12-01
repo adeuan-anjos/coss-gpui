@@ -701,10 +701,10 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/particles/p-textarea-6.tsx", 3),
     ("apps/ui/registry/default/ui/avatar.tsx", 32),
     ("apps/ui/registry/default/ui/badge.tsx", 19),
-    ("apps/ui/registry/default/ui/button.tsx", 70),
+    ("apps/ui/registry/default/ui/button.tsx", 67),
     ("apps/ui/registry/default/ui/card.tsx", 16),
     ("apps/ui/registry/default/ui/frame.tsx", 8),
-    ("apps/ui/registry/default/ui/group.tsx", 37),
+    ("apps/ui/registry/default/ui/group.tsx", 34),
     ("apps/ui/registry/default/ui/input-group.tsx", 59),
     ("apps/ui/registry/default/ui/input.tsx", 41),
     ("apps/ui/registry/default/ui/kbd.tsx", 3),
@@ -719,7 +719,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/tabs.tsx", 18),
     ("apps/ui/registry/default/ui/textarea.tsx", 27),
     ("apps/ui/registry/default/ui/toggle-group.tsx", 28),
-    ("apps/ui/registry/default/ui/toggle.tsx", 24),
+    ("apps/ui/registry/default/ui/toggle.tsx", 22),
 ];
 
 /// Mesma dívida, para as peças importadas.
@@ -1209,5 +1209,4 @@ const PENDING_EXTRA: &[(&str, usize)] = &[
     ("src/popover.rs", 1),
     ("src/switch.rs", 3),
     ("src/tabs.rs", 2),
-    ("src/toggle.rs", 1),
 ];
