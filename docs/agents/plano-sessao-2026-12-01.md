@@ -1,0 +1,85 @@
+# Plano da sessão de 01/12/2026 (coss-gpui 0.7.0 + telas do Zapzap + dívida da base)
+
+Pedido do usuário (aprovado): lançar o coss-gpui e trocar a tag no Zapzap;
+corrigir o design das telas do Zapzap; zerar a dívida da base numérica (só
+"não portado" e "gpui" comprovado); fechar os achados abertos do Astra.
+
+## Ordem e grupos
+
+Cada grupo: portão rápido da página afetada durante o trabalho, `full` uma vez
+por grupo antes do commit, revisão do Astra, commit e push.
+
+### G0 — Lançar 0.7.0 e trocar a tag (sequencial, eu)
+- `main` em `a2a2d1d` já tem `full` aprovado. Versão 0.7.0 (quebra:
+  `script::suite_listing` sai; o Zapzap não usa). CHANGELOG, README e páginas
+  com a tag; `tools/dev.ps1 release`; tag e push.
+- Zapzap: `tag = "v0.7.0"` nas duas linhas, `cargo update -p coss-gpui`,
+  `scripts/frontend.ps1 full` (as regras de design passam a rodar nas telas
+  com `painted`). Spinner 24 px: o frontend não usa `Spinner::new()`.
+
+### G1 — Design das telas do Zapzap (um agente, só `frontend/`)
+- Exceção aprovada pelo usuário (registrar, não corrigir): vermelho do fechar
+  `#C42B1C` com glifo branco e botões de 46 px (padrão Windows 11),
+  `frontend/design/lint-baseline.json` com motivo "exceção aprovada".
+- Corrigir na escala e no tema do coss: recuos de 13 e 18 px (lista, selo
+  45×24, ícones de 16), raio 12 do avatar quadrado e 17 do compositor
+  (raio do tema), fundo preto 20/32% da resposta (cor do tema), simetria 6/4
+  da tela de resposta. Sai de `rules-baseline.json` o que for corrigido.
+- Validação: `scripts/frontend.ps1 quick`, depois `full`.
+
+### G2 — Dívida da base numérica (coss-gpui; agentes em paralelo, cada um
+em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
+- **A. Reflexo de 1 px** (`style::edge_highlight` e quem chama): portar o
+  `before:` como no coss — caixa `inset-0` com raio `r-1` cuja sombra de 1 px
+  (sem desfoque) aparece só fora dela. No GPUI a sombra pinta também por
+  baixo de caixa transparente, então a faixa visível (caixa deslocada menos a
+  caixa) se desenha como uma borda de 1 px só no lado do deslocamento com o
+  raio `r-1` (a borda de um lado só afina nos cantos, como a lua da sombra).
+  Se a prova mostrar que não dá a mesma faixa, vira `kind: "gpui"` com a
+  medida. Dono: `src/style.rs` e as chamadas nos componentes; ~40 entradas.
+- **B. Composer**: placeholder (largura da tinta 82 × 100 no exemplo de emoji,
+  texto `? 14` só aqui). Dono: `src/composer.rs` e página.
+- **C. Drawer**: animação (x fora em 11/31 e 19/31 amostras), borda/raio do
+  popup no site (1/0/0/0, 16/16/0/0), sombra só no site, quads só aqui
+  (cortina 1440×900), menu responsivo. Dono: `src/drawer.rs` e página.
+- **D. Menu**: ⌘/⇧⌘ dos atalhos (fonte e posição da tinta), altura do popup
+  (475 × 427), `h` da sombra na animação; **achado Astra**: arrastar do
+  gatilho até o item e soltar não seleciona (Base UI seleciona no mouseup).
+  Dono: `src/menu.rs`, `src/kbd.rs` se preciso.
+- **E. Chat**: centralização em y ~1 px nos balões (`chat-message-bubble`),
+  fonte 10×9 das iniciais do avatar, cor do arrow-up e dos gatilhos de
+  tooltip, `chat-states` (barra de estados com drawer-trigger que falta).
+  Dono: `src/chat*.rs` e página do Chat.
+- **F. Popover** (achado Astra): `default_open(true)` não leva o foco ao
+  primeiro focável (`initialFocus` só no abrir por gesto); deslocamento x
+  das animações de entrada; anel do textarea no foco. Dono: `src/popover.rs`.
+- **G. Ferramentas (um só dono; comparador, pista de pixels, `painted.rs`,
+  bases json)**: (1) linha do tempo: animação totalmente ausente no GPUI
+  (nenhuma amostra muda) tem de reprovar, não passar; (2) pista de pixels com
+  estados abertos (menus/popovers via `COSS_DOCS_OPEN`) e halos de sombra
+  fora da caixa do exemplo sem máscara; (3) caminhos do Empty: capturar
+  `Primitive::bounds()` e a cor do `PathPaint` em `painted.rs` e compará-los;
+  (4) classificar cada "a investigar" restante (group, collapsible,
+  input-group, slider, switch, tabs, toolbar, card) e a pista de pixels de
+  Scroll Area e Skeleton: corrigir no porte quando for erro, `kind: "gpui"`
+  com prova quando for limitação, "não portado" quando faltar componente.
+  Só este dono edita `tools/gate/*.json` e `tools/parity/*.mjs`; os agentes
+  A–F dizem quais entradas sumiram.
+- Integração: eu junto as branches dos worktrees na `main` (merge sem
+  reescrever histórico), `tools/dev.ps1 full`, Astra, commit, push.
+
+### G3 — Fechamento
+- Lançar 0.7.1 (ou 0.8.0 se houver quebra) com as correções, trocar a tag
+  no Zapzap, `scripts/frontend.ps1 full`, auditoria adversária de ponta a
+  ponta do Astra, correções, `scripts/frontend.ps1 deliver` (EXE),
+  passagem de sessão.
+
+## Regras que valem para todos
+- Nada do desenho do coss muda; diferença que precise ficar é registrada.
+- Sem ação destrutiva no Git; não tocar no repositório nem em processos do
+  Xadrez Digital (outra sessão roda ao mesmo tempo; CPU ocupada é esperada).
+- Travado >30 min num problema de ambiente: registrar e seguir.
+- Decisão sozinho: a opção mais segura e reversível, anotada aqui.
+
+## Decisões tomadas sozinho
+- (preenchido durante a sessão)
