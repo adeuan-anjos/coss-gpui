@@ -43,7 +43,7 @@ fn notice_line(text: &Entity<SharedString>, cx: &App) -> AnyElement {
 }
 
 /// `<p aria-live="polite" className="text-muted-foreground text-sm">` do
-/// `p-composer-12`: sem `min-h-5`, vazio não tem altura.
+/// exemplo de emoji: sem `min-h-5`, vazio não tem altura.
 fn notice_text(text: &Entity<SharedString>, cx: &App) -> coss_gpui::kit::Div {
     use coss_gpui::kit::prelude::FluentBuilder as _;
     let text = text.read(cx).clone();
