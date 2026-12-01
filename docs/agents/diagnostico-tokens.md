@@ -76,3 +76,22 @@ docs em Markdown (`coss.com/ui/docs/components/<nome>.md`) e skills de agente (`
 
 Não fazer: baixar o esforço de raciocínio, resumir a fonte do coss, reduzir a resolução para julgar pixels,
 afrouxar `PENDING_*`, um subagente por arquivo, filtrar ainda mais a saída de comandos.
+
+## Medição depois das propostas (01/12/2026)
+
+Mesma tarefa ("portar o Alert do coss, com página e exemplos", sem dizer como validar), subagente sem
+contexto numa cópia de trabalho, mesmas restrições (site do coss bloqueado, dependências já compiladas).
+
+| | Antes (f5a2b14) | Depois, 1ª | Depois, 2ª (com largura pelo registro) |
+|---|---|---|---|
+| Tempo | 7,5 min | 10,1 min | 6,2 min |
+| Chamadas | 65 | 84 | 52 |
+| Contexto final | 206 k | 188 k | 168 k (-18%) |
+| Contexto acrescentado | 149 k | 131 k | 112 k (-25%) |
+| Saída (raciocínio) | 36 k (14 k) | 50 k (14 k) | 32 k (9 k) |
+| Tokens processados | 9,6 M | 11,2 M | 6,5 M (-33%) |
+| Largura dos exemplos | errada (`None`, o site usa `w-full`) | certa | certa (gerada) |
+
+Uma amostra por coluna: a variação entre rodadas é grande (a 1ª "depois" gastou 10 min
+investigando a largura dos exemplos, o que levou ao `Preview.width` gerado pelo registro).
+Pixels pendentes nas três (site bloqueado).
