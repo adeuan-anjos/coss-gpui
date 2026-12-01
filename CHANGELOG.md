@@ -7,6 +7,11 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Menu: os atalhos (⌘, ⇧, ⌫) na Cambria Math, como no Kbd; apertar no
+  gatilho, arrastar até um item e soltar (depois de 200 ms) o ativa, e soltar
+  fora fecha o menu. Popover: aberto de início (`default_open`), o foco vai ao
+  primeiro focável. Drawer: ícone Pencil no item Edit do menu responsivo.
+
 ## v0.7.0 — 2026-12-01
 
 Comparação numérica com o site do coss no portão, pista de pixels restrita,
