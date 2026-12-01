@@ -21,7 +21,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-outline": {
    "rect": {
@@ -37,7 +41,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-secondary": {
    "rect": {
@@ -53,7 +61,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-destructive": {
    "rect": {
@@ -69,7 +81,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-info": {
    "rect": {
@@ -85,7 +101,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-success": {
    "rect": {
@@ -101,7 +121,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-warning": {
    "rect": {
@@ -117,7 +141,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-error": {
    "rect": {
@@ -133,7 +161,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-sm": {
    "rect": {
@@ -149,7 +181,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-lg": {
    "rect": {
@@ -165,7 +201,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-icon": {
    "rect": {
@@ -181,7 +221,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-link": {
    "rect": {
@@ -197,7 +241,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "badge-count": {
    "rect": {
@@ -213,7 +261,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   }
  }
 }

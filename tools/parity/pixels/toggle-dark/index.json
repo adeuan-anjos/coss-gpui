@@ -21,7 +21,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "toggle-outline": {
    "rect": {
@@ -37,7 +41,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "toggle-icon": {
    "rect": {
@@ -53,7 +61,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "toggle-sm": {
    "rect": {
@@ -69,7 +81,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "toggle-lg": {
    "rect": {
@@ -85,7 +101,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "toggle-disabled": {
    "rect": {
@@ -101,7 +121,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "toggle-icon-group": {
    "rect": {
@@ -117,7 +141,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   }
  }
 }
