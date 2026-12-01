@@ -252,3 +252,38 @@ que `hover-still`, `reply` e `reply-content` bateram com a janela real):
       `tools/gate/map.json`.
     - Dependências otimizadas (`[profile.dev.package."*"] opt-level = 2`):
       o projeto em debug, o GPUI otimizado.
+
+## Comparação numérica com o site (decisão do usuário de 01/12/2026)
+
+Plano, pesquisa (Sol) e revisão (Astra): `docs/agents/plano-comparacao-numerica.md`.
+O GPUI desenha diferente do navegador (fonte, suavização) e às vezes falta o
+que o navegador faz por padrão; capturas não diziam *qual* propriedade
+diverge. A comparação agora é por números, item contra item:
+
+- **Site local**: `tools/dev.ps1 site` (`tools/parity/coss-site.mjs`) roda o
+  Next.js do coss a partir de `target/coss-src` (commit do manifesto; bun da
+  versão do coss em `target/coss-tools`; build uma vez por commit). O coss.com
+  não é mais acessado.
+- **Números do coss** (`numbers extract`, `numbers-extract.mjs` +
+  `numbers-probe.js`): por página, tema, trecho e estado (repouso, hover, foco
+  do teclado, apertado, clique; alvos achados sozinhos em `site-lib.mjs`,
+  com a raiz, sem o campo escondido do Base UI e sem foco onde o teclado não
+  chega). Caixa, fundo, bordas, raios (com o recorte do ancestral), sombras,
+  contorno, `::before/::after`, popups em portal, tinta de cada linha de
+  texto (desenhada no tamanho real num canvas 4× e varrida: o `measureText`
+  arredonda e fonte maior muda o tamanho óptico), ícones (nome `lucide-*`),
+  imagens. Guardados em `tools/parity/numbers/` com a chave (commit, lock,
+  Edge, viewport, extrator, trechos): extrai de novo só quando ela muda.
+- **Nossa cena** (passos `scene`/`sample`, `coss_gpui::painted`): o laço sem
+  janela usa o `HeadlessAppContext` com um renderizador que copia a cena
+  (`Window::render_to_image` a entrega no modo de teste) e um atlas que diz
+  se o sprite é glifo ou ícone. Prazos exatos: o laço não passa de um prazo
+  de amostra.
+- **Comparação** (`numbers-compare.mjs`): pedaços do mesmo quad juntados,
+  fundo+borda juntados, anel e sombra de 1 px viram a borda que o GPUI
+  desenha, cores compostas como se veem (opacidade de grupo do lado do
+  site). Tolerâncias: tamanho 0,5 px, posição 1 px (o GPUI arredonda cada
+  origem), cor 3/255, tinta 1,5 px e 1,5% da largura, centralização 1 px.
+  Linha do tempo: o valor nosso em t fica entre os do site em t ± 16 ms.
+- Diferença que fica: `tools/gate/numbers-baseline.json`, **com o motivo**;
+  o `compare` avisa a entrada que não aparece mais.

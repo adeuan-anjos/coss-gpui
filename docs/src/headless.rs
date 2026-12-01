@@ -15,6 +15,57 @@ use coss_gpui::headless::{Host, Scenario, run_all, selection, write};
 use coss_gpui::kit::{AppContext as _, px, size};
 use gpui::TestAppContext;
 
+/// A documentação no laço sem janela: o exemplo do `reset ID` à vista (a
+/// cena corta o que fica fora da tela) e o foco por ponto (`focus X Y`).
+fn docs_host() -> Host {
+    Host {
+        init: Rc::new(|_| coss_gpui::headless::set_focus_at(crate::script::focus_at())),
+        build: Rc::new(|reveal, window, cx| {
+            crate::script::set_reveal(reveal);
+            cx.new(|cx| crate::app::DocsApp::new(window, cx)).into()
+        }),
+        size: size(px(1440.), px(900.)),
+    }
+}
+
+/// A comparação numérica com o site do coss (`tools/parity/numbers.mjs`):
+/// roda os roteiros de `NUMBERS_SCENARIOS` (um por linha: nome, página, tema,
+/// passos, separados por tabulação) e grava a saída em `NUMBERS_OUT`.
+#[gpui_kit::test]
+#[ignore = "comparação numérica: tools/parity/numbers.mjs"]
+fn numbers_scenes(_cx: &mut TestAppContext) {
+    let file = std::env::var("NUMBERS_SCENARIOS").expect("NUMBERS_SCENARIOS");
+    let out = std::env::var("NUMBERS_OUT").expect("NUMBERS_OUT");
+    let text = std::fs::read_to_string(&file).expect("ler os roteiros");
+    let list: Vec<Scenario> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|line| {
+            let f: Vec<&str> = line.splitn(4, '\t').collect();
+            Scenario {
+                name: f[0].into(),
+                script: f.get(3).copied().unwrap_or("").into(),
+                vars: vec![
+                    (
+                        "COSS_DOCS_PAGE".into(),
+                        f.get(1).copied().unwrap_or("").into(),
+                    ),
+                    (
+                        "COSS_DOCS_THEME".into(),
+                        f.get(2).copied().unwrap_or("dark").into(),
+                    ),
+                ],
+            }
+        })
+        .collect();
+    let jobs = std::env::var("GATE_JOBS")
+        .ok()
+        .and_then(|j| j.parse().ok())
+        .unwrap_or(8);
+    let runs = run_all(&list, jobs, docs_host);
+    write(Path::new(&out), &runs).expect("gravar o resultado");
+}
+
 #[gpui_kit::test]
 #[ignore = "portão sem janela: tools/gate/gate.ps1"]
 fn headless_gate(_cx: &mut TestAppContext) {
@@ -27,13 +78,7 @@ fn headless_gate(_cx: &mut TestAppContext) {
         })
         .collect();
     let (list, jobs) = selection(all);
-    let runs = run_all(&list, jobs, || Host {
-        init: Rc::new(|_| {}),
-        build: Rc::new(|_reveal, window, cx| {
-            cx.new(|cx| crate::app::DocsApp::new(window, cx)).into()
-        }),
-        size: size(px(1440.), px(900.)),
-    });
+    let runs = run_all(&list, jobs, docs_host);
     // Na pasta `target` do repositório (o teste roda dentro de `docs/`).
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/gate/headless-docs");
     write(&dir, &runs).expect("gravar o resultado");

@@ -444,6 +444,29 @@ pub fn measured(id: impl Into<String>, element: AnyElement) -> AnyElement {
         .into_any_element()
 }
 
+/// Como [`measured`], sem envolver: um filho `absolute inset-0` que registra
+/// a caixa do elemento `relative` em que é posto (o contêiner do exemplo,
+/// cujo layout não pode mudar). Nada com o registro desligado.
+pub fn mark(id: impl Into<String>) -> Option<AnyElement> {
+    if !BOUNDS_ON.with(std::cell::Cell::get) {
+        return None;
+    }
+    let id: String = id.into();
+    Some(
+        canvas(
+            move |bounds, _, _| {
+                BOUNDS.with(|map| map.borrow_mut().insert(id.clone(), bounds));
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element(),
+    )
+}
+
 /// A caixa registrada com o nome `id` no último quadro.
 pub fn bounds_of(id: &str) -> Option<Bounds<Pixels>> {
     BOUNDS.with(|map| map.borrow().get(id).copied())
@@ -518,6 +541,9 @@ enum Step {
     Centered(String, String, f32),
     Contracts,
     Parts(Option<String>),
+    /// `scene`/`sample`: o exemplo, o nome da amostra e os instantes (ms
+    /// depois do último gesto; vazio: o quadro de agora).
+    Scene(String, String, Vec<f32>),
     /// `hover-all ÁREA`: o ponteiro passa por cada parte com gesto (e cada
     /// trilha de barra de rolagem) dentro da área, uma por vez; nenhuma
     /// outra parte pode mudar de caixa só com o ponteiro.
@@ -685,6 +711,20 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             }
             "contracts" => steps.push(Step::Contracts),
             "parts" => steps.push(Step::Parts(rest())),
+            // `scene NOME ID`: a cena desenhada dentro do exemplo ID, em
+            // números (laço sem janela); `sample NOME T1,T2,… ID`: o mesmo em
+            // cada instante T ms depois do último gesto, exatos. O id vem no
+            // fim e pode ter espaços (`tile-Delivery states`).
+            "scene" if args.len() >= 2 => steps.push(Step::Scene(
+                args[1..].join(" "),
+                args[0].to_string(),
+                Vec::new(),
+            )),
+            "sample" if args.len() >= 3 => steps.push(Step::Scene(
+                args[2..].join(" "),
+                args[0].to_string(),
+                args[1].split(',').filter_map(|t| t.parse().ok()).collect(),
+            )),
             "hover-all" if !args.is_empty() => steps.push(Step::HoverAll(args[0].to_string())),
             "rigid" if !args.is_empty() => steps.push(Step::Rigid(
                 args[0].split(',').map(str::to_string).collect(),
@@ -831,8 +871,10 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                     if runner.skipping {
                         break;
                     }
+                    // Um passo que não fez o que pedia reprova o roteiro (antes
+                    // só era impresso e o roteiro seguia como aprovado).
                     if let Err(error) = runner.step(cx, step).await {
-                        say_err!("script: {error}");
+                        say_err!("script: FALHOU {error}");
                     }
                     next_frame(cx).await;
                 }
@@ -2011,6 +2053,7 @@ impl Runner {
                 let Some(focus_at) = self.config.focus_at.clone() else {
                     return Err("focus X Y: esta janela não sabe focar por ponto".into());
                 };
+                LAST_INPUT.with(|last| last.set(Some(crate::clock::instant())));
                 let focused = cx
                     .update(|window, cx| focus_at(window, pos(at), cx))
                     .map_err(|e| format!("focus: {e}"))?;
@@ -2296,6 +2339,7 @@ impl Runner {
                     );
                 }
             }
+            Step::Scene(id, name, times) => self.scene(cx, &id, &name, &times).await?,
             Step::Parts(filter) => {
                 refresh(cx).await;
                 for part in self.parts() {
@@ -2887,6 +2931,112 @@ impl Runner {
         Ok(())
     }
 
+    /// `scene`/`sample`: a cena desenhada no exemplo `id`, em números, numa
+    /// linha `scene {json}` por amostra (`tools/parity/numbers.mjs` compara
+    /// com os números do site do coss). Sem `times`, o quadro de agora; com,
+    /// o quadro de cada instante depois do último gesto, desenhado
+    /// exatamente nele pelo laço sem janela. Só no laço sem janela.
+    #[cfg(feature = "headless")]
+    async fn scene(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        id: &str,
+        name: &str,
+        times: &[f32],
+    ) -> Result<(), String> {
+        let zero = LAST_INPUT.with(std::cell::Cell::get);
+        let mut frames = Vec::new();
+        if times.is_empty() {
+            refresh(cx).await;
+            let frame = cx
+                .update(|window, _| crate::painted::capture(window))
+                .ok()
+                .flatten()
+                .ok_or("scene: sem a cena desenhada (só no laço sem janela)")?;
+            frames.push((name.to_string(), frame, None));
+        } else {
+            let zero = zero.ok_or("sample: nenhum gesto antes")?;
+            for t in times {
+                crate::painted::schedule(
+                    zero + Duration::from_secs_f32(t.max(0.) / 1000.),
+                    format!("{name}@{t}"),
+                );
+            }
+            for t in times {
+                let label = format!("{name}@{t}");
+                let mut got = None;
+                for _ in 0..5000 {
+                    if let Some(frame) = crate::painted::sample(&label) {
+                        got = Some(frame);
+                        break;
+                    }
+                    wait(cx, 4).await;
+                }
+                let frame = got.ok_or_else(|| format!("sample: {label} não foi desenhada"))?;
+                frames.push((label, frame, Some(*t)));
+            }
+        }
+        let region =
+            bounds_of(id).ok_or_else(|| format!("scene: o exemplo `{id}` não foi desenhado"))?;
+        let fonts = cx
+            .update(|_, cx| {
+                let mut fonts = std::collections::HashMap::new();
+                // Os pesos da família do tema: uma instância resolvida por
+                // queda (`Fallback`) não volta por `get_font_for_id`.
+                for weight in (1..=9).map(|w| w as f32 * 100.) {
+                    let mut font = crate::kit::font(crate::FONT_SANS);
+                    font.weight = crate::kit::FontWeight(weight);
+                    font.variations = crate::font_variations();
+                    let id = cx.text_system().resolve_font(&font);
+                    fonts
+                        .entry(id)
+                        .or_insert_with(|| format!("{}/{weight}", crate::FONT_SANS));
+                }
+                for (_, frame, _) in &frames {
+                    for prim in &frame.prims {
+                        if let crate::painted::Prim::Sprite {
+                            kind: crate::painted::SpriteKind::Glyph { font, .. },
+                            ..
+                        } = prim
+                            && let Some(f) = cx.text_system().get_font_for_id(*font)
+                        {
+                            fonts.insert(*font, format!("{}/{}", f.family, f.weight.0));
+                        }
+                    }
+                }
+                fonts
+            })
+            .unwrap_or_default();
+        for (label, frame, requested) in frames {
+            let observed = match (zero, frame.at) {
+                (Some(zero), Some(at)) => at.saturating_duration_since(zero).as_secs_f32() * 1000.,
+                _ => 0.,
+            };
+            let json = crate::painted::to_json(
+                &frame,
+                region,
+                bounds_of(&format!("{id}#preview")),
+                &fonts,
+                &label,
+                requested,
+                observed,
+            );
+            say_out!("scene {json}");
+        }
+        Ok(())
+    }
+
+    #[cfg(not(feature = "headless"))]
+    async fn scene(
+        &mut self,
+        _cx: &mut AsyncWindowContext,
+        _id: &str,
+        _name: &str,
+        _times: &[f32],
+    ) -> Result<(), String> {
+        Err("scene: só no laço sem janela (recurso `headless`)".into())
+    }
+
     /// Volta a janela ao estado de quando abriu, sem abrir outro processo:
     /// solta o botão, tira o ponteiro e o foco, desenha um quadro sem a página
     /// (o estado dos elementos some) e constrói a página de novo, com
@@ -3010,7 +3160,13 @@ fn mouse_up(at: Point<f32>) -> PlatformInput {
     })
 }
 
+thread_local! {
+    /// O instante do último gesto (o zero das amostras de `sample`).
+    static LAST_INPUT: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
 fn dispatch(cx: &mut AsyncWindowContext, input: PlatformInput) {
+    LAST_INPUT.with(|at| at.set(Some(crate::clock::instant())));
     cx.update(|window, cx| {
         window.dispatch_event(input, cx);
     })

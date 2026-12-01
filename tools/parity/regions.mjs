@@ -27,11 +27,11 @@ const FEATURE = (n) =>
 /// O exemplo (filho do `[data-slot=preview]`) que tem o polegar com o nome dado.
 const SLIDER = (label) => `[data-slot=preview] > div:has(input[aria-label="${label}"])`;
 
-import { generatedPages } from './pages.mjs';
+import { generatedPages, SITE } from './pages.mjs';
 
 const HAND = {
   progress: {
-    url: 'https://coss.com/ui/docs/components/progress',
+    url: `${SITE}/docs/components/progress`,
     page: 'Progress',
     module: 'docs/src/pages/progress.rs',
     regions: [
@@ -43,7 +43,7 @@ const HAND = {
     ],
   },
   slider: {
-    url: 'https://coss.com/ui/docs/components/slider',
+    url: `${SITE}/docs/components/slider`,
     page: 'Slider',
     module: 'docs/src/pages/slider.rs',
     regions: [
@@ -55,7 +55,7 @@ const HAND = {
     ],
   },
   chat: {
-    url: 'https://coss.com/ui/chat',
+    url: `${SITE}/chat`,
     // A 1440 px os blocos da grade têm 434,664 px; o GPUI arredonda medidas
     // escritas ao pixel do dispositivo (434,5) e um texto que cabia por 0,1 px
     // quebra em outro lugar. A 1414 px (grade de 1302 px, abaixo do limite de
@@ -92,4 +92,20 @@ const HAND = {
   },
 };
 
-export const PAGES = { ...generatedPages(), ...HAND };
+/// A caixa sem a rotação de um exemplo que gira (o Spinner é o próprio `svg`
+/// com `animate-spin`): o centro da caixa na tela não muda e o tamanho é o
+/// do CSS. Sem isso, a caixa muda a cada quadro e o trecho "não para".
+const UNROTATED = (root) => `(() => {
+  const el = document.querySelectorAll('[data-slot=preview]')[${Number(root.split(':')[1])}]?.firstElementChild;
+  const b = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const w = parseFloat(cs.width), h = parseFloat(cs.height);
+  return { x: b.x + b.width / 2 - w / 2, y: b.y + b.height / 2 - h / 2, width: w, height: h };
+})()`;
+
+const generated = generatedPages();
+if (generated.spinner) {
+  generated.spinner.regions = generated.spinner.regions.map((r) => ({ ...r, rect: UNROTATED(r.root) }));
+}
+
+export const PAGES = { ...generated, ...HAND };

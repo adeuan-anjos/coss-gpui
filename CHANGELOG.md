@@ -7,6 +7,22 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Button: o foco do teclado mantém as sombras do botão (`inset-shadow` e
+  `shadow-xs`) junto do anel, como a `box-shadow` do CSS; antes o anel as
+  trocava. Variante `destructive-outline` no tema escuro: hover e apertado
+  ficam com o fundo `input/32` (o `dark:` vence o `hover:bg-destructive/4`).
+- Spinner: 24 px por padrão, o tamanho do `Loader2Icon` do coss sem classe
+  (era 16); o `size-4` vem do contexto (Button e InputGroup já passam o
+  tamanho; os spinners do ChatHistory e da mídia do chat ficam em 16).
+- Documentação: Frame (exemplos `w-full` com a largura do conteúdo, 686 px,
+  não 276) e Switch "Card Style" (descrição com o peso do Label, 500).
+- Ferramentas: comparação numérica com o site do coss, componente contra
+  componente (`tools/dev.ps1 numbers`, `tools/parity/numbers*.mjs`): caixas,
+  cores, raios, bordas, sombras, tinta e centralização do texto e linha do
+  tempo das animações com o relógio controlado nos dois lados; a cena do GPUI
+  lida sem janela (`coss_gpui::painted`, laço sem janela sobre o
+  `HeadlessAppContext`). Site do coss local (`tools/dev.ps1 site`), sem o
+  coss.com. Erro de passo de roteiro passa a reprovar (`FALHOU`).
 - Ferramentas: pixels contra o site em todas as páginas portadas com original
   (par de cada exemplo pelo `.mdx`, `tools/parity/pages.mjs`), no `full` só nas
   páginas que mudaram (`tools/gate/pixel-pages.mjs`; `-PixelsAll` compara

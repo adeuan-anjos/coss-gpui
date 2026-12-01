@@ -86,9 +86,11 @@ const SHARED: &[&str] = &[
     // O contexto de desenho das partes (o React.Context do Base UI).
     "context",
     "field",
-    // O portão sem janela (os roteiros num `TestAppContext`).
+    // O portão sem janela (os roteiros num `HeadlessAppContext`).
     "headless",
     "hover_group",
+    // A cena desenhada em números (comparação numérica com o site do coss).
+    "painted",
     "icon",
     "lib",
     "popup",

@@ -1,7 +1,7 @@
 //! Página Switch — mesmo roteiro de coss.com/ui/docs/components/switch.
 
 use coss_gpui::kit::{
-    FontWeight, IntoElement, ParentElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    IntoElement, ParentElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use coss_gpui::{Label, Switch, theme::ActiveTheme as _, theme::radius, theme::with_alpha};
 
@@ -165,7 +165,7 @@ pub const BLOCKS: &[Block] = &[
                 .hover(move |s| s.bg(with_alpha(accent, 0.5)))
                 .child(div().flex().flex_col().gap(px(4.))
                     .child("Enable notifications")
-                    .child(div().font_weight(FontWeight::NORMAL).text_size(px(12.)).line_height(px(16.))
+                    .child(div().text_size(px(12.)).line_height(px(16.))
                         .text_color(muted)
                         .child("You can enable or disable notifications at any time.")))
                 .child(switch),
@@ -202,8 +202,9 @@ pub const BLOCKS: &[Block] = &[
                                     .gap(px(4.))
                                     .child("Enable notifications")
                                     .child(
+                                        // `text-muted-foreground text-xs`: o peso
+                                        // é o `font-medium` do Label (herdado).
                                         div()
-                                            .font_weight(FontWeight::NORMAL)
                                             .text_size(px(12.))
                                             .line_height(px(16.))
                                             .text_color(theme.muted_foreground)

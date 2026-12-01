@@ -17,6 +17,11 @@ import { join } from 'node:path';
 
 const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 export const COSS_SRC = join(root, 'target', 'coss-src');
+/// O site do coss rodando localmente a partir de `target/coss-src`, no commit
+/// do manifesto (`tools/dev.ps1 site`; decisão do usuário de 01/12/2026: o
+/// coss.com não é mais acessado). Base `/ui` do `next.config.ts` do coss.
+export const SITE_PORT = 4100;
+export const SITE = `http://127.0.0.1:${SITE_PORT}/ui`;
 const MDX = join(COSS_SRC, 'apps', 'ui', 'content', 'docs', 'components');
 
 const norm = (t) => (t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -90,7 +95,7 @@ export function generatedPages() {
     const { pairs, unmatched } = pairPreviews(ourPreviews(rs), site);
     if (!pairs.length) continue;
     pages[slug] = {
-      url: `https://coss.com/ui/docs/components/${slug}`,
+      url: `${SITE}/docs/components/${slug}`,
       page,
       module: `docs/src/pages/${module}.rs`,
       mdx: `target/coss-src/apps/ui/content/docs/components/${slug}.mdx`,

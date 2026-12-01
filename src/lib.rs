@@ -36,6 +36,8 @@ pub mod item;
 pub mod kbd;
 pub mod label;
 pub mod menu;
+#[cfg(feature = "headless")]
+pub mod painted;
 pub mod popover;
 mod popup;
 pub mod probe;

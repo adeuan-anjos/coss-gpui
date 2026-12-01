@@ -5,7 +5,7 @@
 #                           sem janela só do que o diff afeta
 #   tools/dev.ps1 full      antes de entregar ou commitar (~5 min): fmt --check, clippy,
 #                           cargo test e o portão completo (sem janela, janela real e
-#                           pixels contra coss.com das páginas que mudaram)
+#                           números contra o coss e pixels contra o site local das páginas que mudaram)
 #   tools/dev.ps1 deliver   entregar a documentação ao usuário: reaproveita o `full`
 #                           aprovado (ou roda), build release e troca o
 #                           Desktop\coss-gpui-docs.exe aberto
@@ -26,6 +26,10 @@
 #
 # Ferramentas (cada uma sem argumentos mostra a própria ajuda):
 #   gate     o portão com opções (-Only NOME, -Script 'passos', -Window, -PixelsAll)
+#   numbers  comparação numérica com o site do coss: `numbers compare [PÁGINA…]`
+#            (sem navegador: números guardados em tools/parity/numbers) e
+#            `numbers extract [PÁGINA…]` (lê o site local; só quando o commit muda)
+#   site     o site do coss local (start|stop|status|build), da cópia target/coss-src
 #   pixels   comparação de pixels de uma página com o site (sem argumentos: lista)
 #   shot     captura uma página da documentação     sheet   folha de várias âncoras
 #   run      roteiro de entrada simulada com capturas (janela camuflada)
@@ -142,6 +146,8 @@ try {
             }
             node tools/parity/inkdiff.mjs @rest; exit $LASTEXITCODE
         }
+        'numbers' { node tools/parity/numbers.mjs @rest; exit $LASTEXITCODE }
+        'site' { node tools/parity/coss-site.mjs @rest; exit $LASTEXITCODE }
         'coss' {
             if ($rest -contains '-Fetch') { & (Join-Path $root 'tools/parity/fetch-coss.ps1'); exit $LASTEXITCODE }
             if ($rest -contains '-Update') { & (Join-Path $root 'tools/parity/fetch-coss.ps1') -Update; exit $LASTEXITCODE }
@@ -156,7 +162,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         default {
-            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, coss, new, kit, mode, gate, pixels, shot, sheet, run, crop, measure, bench."
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, coss, new, kit, mode, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
             exit 2
         }

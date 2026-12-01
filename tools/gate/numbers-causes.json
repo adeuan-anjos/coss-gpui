@@ -1,0 +1,61 @@
+{
+  "_comment": "Causas das diferenças conhecidas da comparação numérica (numbers.mjs compare --accept usa a primeira que casa). Campos: page, rule, type, slot, what (/regex/ ou texto exato; ausente casa tudo) e reason. Causa nova: escreva aqui antes de aceitar.",
+  "causes": [
+    {
+      "slot": "/(::before:linha|^linha#)/",
+      "reason": "representação: o reflexo de 1 px das variantes de contorno (before:shadow-[0_-1px_white/6%] no escuro, [0_1px_black/4%] no claro) é uma sombra do ::before dentro da borda no coss; o coss-gpui desenha a mesma linha como sombra interna da caixa da borda (style::edge_highlight). A faixa visível é a mesma, salvo 1 px nas pontas e a cor composta sobre camadas diferentes."
+    },
+    {
+      "page": "card",
+      "reason": "Not ported: o exemplo do topo usa Select (e Field com ele), ainda não portados; o nosso exemplo monta só o que já existe (seção 'Not ported' da página). Altura, textos e caixas que faltam vêm daí."
+    },
+    {
+      "page": "toolbar",
+      "reason": "Not ported: a barra do exemplo usa Select (o seletor de fonte com chevrons-up-down) e Toggle Group ainda não portados nesta composição; a largura do exemplo e as peças que faltam vêm daí (seção 'Not ported')."
+    },
+    {
+      "page": "kbd",
+      "reason": "navegador × GPUI: o '⌘' não existe na Cal Sans; o Chrome cai na fonte de símbolos do Windows e o DirectWrite em outra (o glifo tem 11 px no site e 7 px aqui), o que muda a largura do Kbd e a posição do texto ao lado."
+    },
+    {
+      "page": "empty",
+      "rule": "/^(falta|sobra|animação)$/",
+      "reason": "desenho por caminho: os cartões inclinados atrás do ícone (rotate) são desenhados com paint_path no coss-gpui, e a cena do GPUI não expõe a caixa de um caminho; a forma fica com a comparação de pixels."
+    },
+    {
+      "page": "group",
+      "slot": "/^separator/",
+      "reason": "camadas: o coss desenha o separador do Group com fundo e um ::before por cima (duas camadas translúcidas); o coss-gpui pinta uma camada só, com a cor já composta. A cor que se vê é a mesma; os números de cada camada não."
+    },
+    {
+      "rule": "animação",
+      "slot": "/(:anel$|-control$|^input-group|^composer)/",
+      "reason": "porte pendente (pequeno): no foco o anel do campo (ring-[3px] com transition-shadow) entra no site com largura e opacidade crescendo de zero; o coss-gpui cresce só a largura (field::focus_progress) e aplica o foco um quadro depois do clique. Diferença nos primeiros 16 a 64 ms; o fim é igual."
+    },
+    {
+      "rule": "animação",
+      "state": "/^press-/",
+      "reason": "porte pendente: transition-shadow (150 ms) ao apertar; o coss-gpui troca as sombras do :active na hora (estilo .active do GPUI). Portar exige o estado de apertado com style::Transition interpolando as listas de sombra."
+    },
+    {
+      "page": "composer",
+      "slot": "composer-submit",
+      "rule": "cor",
+      "reason": "opacidade de grupo: o botão de enviar desabilitado (disabled:opacity-64) esmaece em grupo no navegador; o coss-gpui pré-compõe a cor (sem grupo no GPUI) e fica 3 níveis acima."
+    },
+    {
+      "page": "switch",
+      "rule": "cor",
+      "slot": "switch",
+      "reason": "opacidade de grupo: o trilho do Switch desabilitado (opacity-64) no tema claro é pré-composto pelo coss-gpui (sem grupo no GPUI); 5 níveis de diferença."
+    },
+    {
+      "page": "segmented-control",
+      "reason": "porte com diferença de 1 px: o foco do item é outline-2 com -outline-offset-1 (1 px por dentro e 1 por fora da borda); o coss-gpui desenha um anel de 2 px por fora (BoxShadow, o GPUI não tem outline). Raio do contorno 11 no site, 10 aqui."
+    },
+    {
+      "page": "chat",
+      "reason": "reavaliação dos 175 achados antigos do chat (ver a passagem de sessão): peças de extensão e de dados de exemplo diferentes do site (mensagens, avatares, reações, esqueletos, estados), além das causas gerais desta lista; classificar por bloco na próxima sessão."
+    }
+  ]
+}

@@ -226,9 +226,20 @@ impl ButtonVariant {
                 bg: Some(outline_bg),
                 border: t.input,
                 fg: t.destructive_foreground,
-                hover_bg: Some(scale_alpha(t.destructive, 0.04)),
+                // `hover:bg-destructive/4 … dark:bg-input/32`: no escuro o
+                // `dark:` vence (o site mede o fundo neutro no hover e
+                // apertado; achado da comparação numérica).
+                hover_bg: Some(if t.is_dark {
+                    outline_bg
+                } else {
+                    scale_alpha(t.destructive, 0.04)
+                }),
                 hover_border: Some(scale_alpha(t.destructive, 0.32)),
-                active_bg: Some(scale_alpha(t.destructive, 0.04)),
+                active_bg: Some(if t.is_dark {
+                    outline_bg
+                } else {
+                    scale_alpha(t.destructive, 0.04)
+                }),
                 shadow: Some(black(0.05)),
                 highlight: Some(outline_highlight),
                 ..base
@@ -585,7 +596,13 @@ impl RenderOnce for Button {
             .map(|(offset, color)| inset_line(offset, color))
             .into_iter()
             .collect();
-        let focus_shadows = crate::style::focus_ring(&theme);
+        // `focus-visible:ring-*`: no CSS o anel entra na mesma `box-shadow`
+        // junto do `inset-shadow` e do `shadow-xs`, que continuam (achado da
+        // comparação numérica: o foco tirava as duas sombras do botão).
+        let focus_shadows: Vec<BoxShadow> = crate::style::focus_ring(&theme)
+            .into_iter()
+            .chain(shadows.iter().cloned())
+            .collect();
 
         // `disabled:opacity-64` é opacidade de grupo; o GPUI aplicaria 64% a
         // cada camada e a borda e o texto ficariam claros demais. Por isso as

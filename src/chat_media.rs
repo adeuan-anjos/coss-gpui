@@ -354,7 +354,7 @@ fn download_overlay(
         MediaDownload::Downloading => Some(
             center()
                 .child(crate::probe::wrap(
-                    Spinner::new(),
+                    Spinner::new().size(16.),
                     || crate::probe::key(id, "download"),
                     "download",
                     Some(1.),

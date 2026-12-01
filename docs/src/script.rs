@@ -50,6 +50,12 @@ pub fn reveal() -> Option<String> {
         .or_else(|| coss_gpui::script::var("COSS_DOCS_REVEAL"))
 }
 
+/// O exemplo do `reset ID` (o portão sem janela reconstrói a página por aqui).
+#[cfg(test)]
+pub fn set_reveal(reveal: Option<String>) {
+    REVEAL.with(|r| *r.borrow_mut() = reveal);
+}
+
 /// Constrói de novo a página da janela (o passo `reset`).
 pub type BuildRoot = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
@@ -118,13 +124,13 @@ fn grab() -> Option<coss_gpui::script::Grab> {
 /// `Window::focus_at` do GPUI modificado (só no Windows, com o recurso das
 /// ferramentas visuais).
 #[cfg(windows)]
-fn focus_at() -> Option<coss_gpui::script::FocusAt> {
+pub(crate) fn focus_at() -> Option<coss_gpui::script::FocusAt> {
     Some(Rc::new(|window: &mut Window, at, cx: &mut App| {
         window.focus_at(at, cx)
     }))
 }
 
 #[cfg(not(windows))]
-fn focus_at() -> Option<coss_gpui::script::FocusAt> {
+pub(crate) fn focus_at() -> Option<coss_gpui::script::FocusAt> {
     None
 }

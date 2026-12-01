@@ -1,5 +1,5 @@
 //! Portão sem janela (recurso `headless`, decisão do usuário de 30/11/2026):
-//! os roteiros de [`crate::script`] num `TestAppContext` do GPUI, sem janela
+//! os roteiros de [`crate::script`] num `HeadlessAppContext` do GPUI, sem janela
 //! nem placa de vídeo, com o relógio simulado (o tempo só anda quando o
 //! laço manda: 16 ms por quadro enquanto algo anima, ou direto até o próximo
 //! temporizador do roteiro) e com as medidas de texto do DirectWrite (as
@@ -20,7 +20,21 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{Platform as _, TestAppContext, TestDispatcher};
+use std::cell::RefCell;
+
+use gpui::{HeadlessAppContext, Platform as _};
+
+thread_local! {
+    /// O foco por ponto (`focus X Y`, sem clicar) de quem usa: o
+    /// `Window::focus_at` do GPUI modificado só existe com o recurso das
+    /// ferramentas visuais, que a biblioteca não liga.
+    static FOCUS_AT: RefCell<Option<crate::script::FocusAt>> = const { RefCell::new(None) };
+}
+
+/// Diz como focar por ponto nesta linha de execução (chame no `Host::init`).
+pub fn set_focus_at(focus_at: Option<crate::script::FocusAt>) {
+    FOCUS_AT.with(|f| *f.borrow_mut() = focus_at);
+}
 
 use crate::kit::{
     AnyView, App, AppContext as _, Bounds, Context, IntoElement, Pixels, Render, Size, Window,
@@ -87,7 +101,7 @@ impl Render for HostRoot {
     }
 }
 
-/// Roda um roteiro num `TestAppContext` novo, nesta linha de execução.
+/// Roda um roteiro num `HeadlessAppContext` novo, nesta linha de execução.
 pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
     let started = Instant::now();
     let vars: Vec<(&str, &str)> = scenario
@@ -98,12 +112,32 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
     crate::script::set_vars(&vars);
     crate::probe::enable();
     crate::script::take_log();
+    let _ = seed;
+    crate::painted::clear();
+    // As caixas dos exemplos (`origin`, `scene`), só nos roteiros que as
+    // usam: o registro envolve cada exemplo num elemento a mais, o que muda o
+    // layout de listas virtuais (o `history-fling` reprovava com ele ligado).
+    let bounds = ["origin ", "scene ", "sample "]
+        .iter()
+        .any(|step| scenario.script.contains(step));
+    if bounds {
+        crate::script::enable_bounds();
+    }
     let text = text_system();
-    let dispatcher = TestDispatcher::new(seed);
-    let cx = TestAppContext::build_with_text_system(dispatcher.clone(), None, text);
+    let mut cx = HeadlessAppContext::with_platform(text, Arc::new(()), || {
+        Ok(Some(
+            Box::new(crate::painted::Recorder::new()) as Box<dyn gpui::PlatformHeadlessRenderer>
+        ))
+    });
+    let executor = cx.background_executor().clone();
+    let dispatcher = executor
+        .dispatcher()
+        .as_test()
+        .expect("o HeadlessAppContext usa o TestDispatcher")
+        .clone();
     // As animações do coss andam com o relógio simulado.
-    let executor = cx.executor();
-    crate::clock::set_source(Some(Box::new(move || executor.now())));
+    let clock = executor.clone();
+    crate::clock::set_source(Some(Box::new(move || clock.now())));
     let script = scenario.script.clone();
     let build = app.build.clone();
     let init = app.init.clone();
@@ -131,6 +165,8 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
                     marker_dir: PathBuf::from("target").join("parity"),
                     settle: Duration::from_millis(6000),
                     headless: true,
+                    bounds,
+                    focus_at: FOCUS_AT.with(|f| f.borrow().clone()),
                     ..Default::default()
                 },
             );
@@ -143,8 +179,22 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
     let mut simulated = Duration::ZERO;
     let mut timed_out = true;
     if let Ok(window) = window {
-        let start_clock = cx.executor().now();
+        let start_clock = executor.now();
         while simulated < Duration::from_secs(180) {
+            // Um prazo de amostra ([`crate::painted::schedule`]) que chegou:
+            // a janela é desenhada neste instante e a cena guardada.
+            let now = executor.now();
+            if crate::painted::next_deadline().is_some_and(|at| at <= now) {
+                cx.update(|cx| cx.update_window(window, |_, window, _| window.refresh()))
+                    .ok();
+                cx.run_until_parked();
+                cx.update(|cx| {
+                    cx.update_window(window, |_, window, _| {
+                        crate::painted::capture_due(window, now)
+                    })
+                })
+                .ok();
+            }
             let animating = cx
                 .update(|cx| {
                     cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))
@@ -158,14 +208,31 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
             frames += 1;
             // Sem animação, o próximo temporizador (a espera do roteiro):
             // nada muda sem quadro pedido. Com animação, o quadro seguinte.
-            if animating > 0 || !dispatcher.advance_clock_to_next_timer() {
-                dispatcher.advance_clock(Duration::from_millis(16));
+            // Nunca por cima de um prazo de amostra: o relógio para nele
+            // (os temporizadores no caminho disparam no instante deles).
+            let now = executor.now();
+            match crate::painted::next_deadline() {
+                Some(at) if at > now => {
+                    let step = if animating > 0 {
+                        Duration::from_millis(16).min(at - now)
+                    } else {
+                        at - now
+                    };
+                    dispatcher.advance_clock(step);
+                }
+                Some(_) => {}
+                None => {
+                    if animating > 0 || !dispatcher.advance_clock_to_next_timer() {
+                        dispatcher.advance_clock(Duration::from_millis(16));
+                    }
+                }
             }
-            simulated = cx.executor().now() - start_clock;
+            simulated = executor.now() - start_clock;
         }
     }
     crate::clock::set_source(None);
     crate::script::set_vars(&[]);
+    crate::painted::clear();
     cx.update(|cx| cx.quit());
     Run {
         name: scenario.name.clone(),

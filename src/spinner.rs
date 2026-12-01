@@ -5,8 +5,13 @@
 
 use std::time::Duration;
 
-use crate::icon::{DEFAULT_SIZE, Icon, IconName};
+use crate::icon::{Icon, IconName};
 use crate::kit::{App, Hsla, IntoElement, RenderOnce, TimedTransformation, Transformation, Window};
+
+/// O `Loader2Icon` sem classe de tamanho: 24 px, o `width`/`height` padrão do
+/// Lucide (o `size-4` vem do contexto, como o `[&_svg]:size-4` do Button;
+/// achado da comparação numérica: o exemplo do topo tinha 16 px).
+pub const DEFAULT_SIZE: f32 = 24.;
 
 #[derive(IntoElement)]
 pub struct Spinner {

@@ -25,6 +25,25 @@
     "tools/gate/graph.mjs",
     "tools/gate/map.json"
   ],
+  "numbersEngine": [
+    "tools/parity/numbers.mjs",
+    "tools/parity/numbers-extract.mjs",
+    "tools/parity/numbers-compare.mjs",
+    "tools/parity/numbers-probe.js",
+    "tools/parity/site-lib.mjs",
+    "tools/parity/regions.mjs",
+    "tools/parity/pages.mjs",
+    "tools/gate/numbers-baseline.json",
+    "tools/gate/pixel-pages.mjs",
+    "src/painted.rs",
+    "src/headless.rs",
+    "src/script.rs",
+    "src/theme.rs",
+    "src/style.rs",
+    "docs/src/app.rs",
+    "docs/src/headless.rs",
+    "assets/fonts"
+  ],
   "pixelEngine": [
     "tools/parity/inkdiff.mjs",
     "tools/parity/inkdiff-core.mjs",

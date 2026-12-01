@@ -36,6 +36,7 @@ import { launch } from './cdp.mjs';
 import { openDocs } from './docs-server.mjs';
 import { comparePool } from './compare-pool.mjs';
 import { PAGES } from './regions.mjs';
+import { PICK, RECT, TARGETS, stableRect, chromeRect, FOCUS_AT } from './site-lib.mjs';
 
 const args = process.argv.slice(2);
 const pageKey = args[0];
@@ -68,99 +69,9 @@ const slug = (id) => id.replace(/\s+/g, '_');
 const HOVER_WAIT = 900;   // atraso dos tooltips (600 ms no Base UI) e folga
 const PRESS_WAIT = 600;
 
-/// O elemento do trecho no site: um seletor CSS, ou `preview:N` (o exemplo
-/// dentro do N-ésimo `[data-slot=preview]` da página, das páginas geradas por
-/// `pages.mjs`).
-const PICK = (sel) => {
-  const n = /^preview:(\d+)$/.exec(sel);
-  return n
-    ? `document.querySelectorAll('[data-slot=preview]')[${n[1]}]?.firstElementChild`
-    : `document.querySelector(${JSON.stringify(sel)})`;
-};
-
-/// Caixa (na tela) do trecho comparado: a do elemento `root`, ou a de
-/// `rect` (expressão JavaScript) quando o trecho junta mais de um elemento.
-/// Dá `null` enquanto o elemento ainda não existe (a página monta depois de
-/// carregar; com vários Edges ao mesmo tempo, demora mais).
-/// Com `inflate`, a caixa cresce tanto em cada lado (o que o exemplo desenha
-/// para fora dela, como o polegar do Slider).
-const RECT = (region) => `(() => { try { const b = ${region.rect ?? `(() => { const r = ${PICK(region.root)}.getBoundingClientRect();
-  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`}; const i = ${region.inflate ?? 0};
-  return { x: b.x - i, y: b.y - i, width: b.width + 2 * i, height: b.height + 2 * i }; } catch { return null; } })()`;
-
 /// `reset` da documentação, com a espera `settle` do trecho (o mesmo estado
 /// final dos dois lados para um exemplo que muda sozinho).
 const RESET = (region, reveal) => `reset ${reveal}${region.settle ? `; wait ${region.settle}` : ''}`;
-
-/// Alvos de interação no trecho (coordenadas relativas a ele). `margin`
-/// amplia a busca para fora do trecho e procura no documento inteiro: os
-/// popups (seletor de reação, menus) ficam num portal fora do elemento.
-const TARGETS = (region, margin = 0) => `(() => {
-  const box = ${RECT(region)};
-  const r = { x: box.x - ${margin}, y: box.y - ${margin}, right: box.x + box.width + ${margin}, bottom: box.y + box.height + ${margin} };
-  const scope = ${margin} > 0 ? document : ${PICK(region.root)};
-  const out = [];
-  const seen = new Set();
-  for (const el of scope.querySelectorAll('*')) {
-    const cls = el.getAttribute('class') || '';
-    const tag = el.tagName.toLowerCase();
-    const role = el.getAttribute('role');
-    const interactive = ['button', 'a', 'input', 'textarea', 'select'].includes(tag)
-      || el.isContentEditable
-      || ['button', 'tab', 'switch', 'checkbox', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'link', 'option', 'radio'].includes(role)
-      || (el.hasAttribute('tabindex') && el.tabIndex >= 0);
-    const hoverish = /(^|\\s)\\S*hover:/.test(cls) || /(^|\\s)group\\/\\S+/.test(cls);
-    if (!interactive && !hoverish) continue;
-    // O campo nativo escondido do Base UI (clip-path: inset(50%), o
-    // input type=range do polegar do Slider) recebe o foco, mas o
-    // ponteiro acerta o elemento visível em volta dele: o alvo é esse.
-    const hidden = tag === 'input' && /inset\\(50%\\)/.test(getComputedStyle(el).clipPath || '') && el.parentElement;
-    const target = hidden ? el.parentElement : el;
-    const b = target.getBoundingClientRect();
-    if (b.width < 2 || b.height < 2) continue;
-    const cs = getComputedStyle(target);
-    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
-    const x = b.x + b.width / 2, y = b.y + b.height / 2;
-    if (x < r.x || y < r.y || x > r.right || y > r.bottom) continue;
-    const hit = document.elementFromPoint(x, y);
-    if (!hit || !(hit === target || target.contains(hit))) continue;
-    const key = Math.round(x / 3) + ':' + Math.round(y / 3);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const press = interactive && (el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded')
-      || role === 'tab' || tag === 'textarea' || tag === 'input' || el.isContentEditable
-      || (el.dataset.slot || '').includes('trigger'));
-    const label = (el.getAttribute('aria-label') || el.textContent || el.dataset.slot || tag)
-      .replace(/\\s+/g, ' ').trim().slice(0, 40);
-    out.push({ x: Math.round((x - box.x) * 2) / 2, y: Math.round((y - box.y) * 2) / 2, label, press,
-      interactive, slot: el.dataset.slot || tag });
-  }
-  return out;
-})()`;
-
-/// A caixa só vale depois de parar de mudar: fontes carregadas depois da
-/// página reorganizam o layout (a vitrine do chat desce 9 px quando a fonte
-/// dos títulos chega). Mede até repetir por 600 ms.
-async function stableRect(browser, region) {
-  let previous = null;
-  for (let i = 0; i < 100; i++) {
-    const rect = await browser.eval(RECT(region));
-    if (rect && rect.width > 0 && previous
-      && ['x', 'y', 'width', 'height'].every((k) => Math.abs(rect[k] - previous[k]) < 0.01)) {
-      return rect;
-    }
-    previous = rect && rect.width > 0 ? rect : null;
-    await sleep(300);
-  }
-  throw new Error(`o trecho ${region.id} não apareceu ou não parou de mudar em 30 s no original`);
-}
-
-async function chromeRect(browser, region) {
-  const rect = await stableRect(browser, region);
-  await browser.eval(`window.scrollBy(0, ${rect.y + rect.height / 2 - 450})`);
-  await sleep(400);
-  return stableRect(browser, region);
-}
 
 const report = [`# Comparação de pixels: ${pageKey} (${theme})`, ''];
 let total = 0;
@@ -227,12 +138,7 @@ async function chromeSteps(browser, state, rect) {
       // tecla antes põe o Chrome no modo teclado: só `focusVisible: true`
       // não bastava para um botão (o chip de reação não abria a lista).
       await browser.key('Shift');
-      await browser.eval(`(() => { const el = document.elementFromPoint(${at.x}, ${at.y});
-        // O alvo de um campo nativo escondido (o polegar do Slider) é o elemento
-        // visível em volta dele: o foco vai para o campo de dentro.
-        const hidden = el && [...el.querySelectorAll('input')].find((i) => /inset\\(50%\\)/.test(getComputedStyle(i).clipPath || ''));
-        const f = el && (el.closest('button,a,input,textarea,select,[tabindex],[contenteditable]:not([contenteditable=false])') ?? hidden);
-        if (f) f.focus({ focusVisible: true }); })()`);
+      await browser.eval(FOCUS_AT(at.x, at.y));
     }
   }
 }

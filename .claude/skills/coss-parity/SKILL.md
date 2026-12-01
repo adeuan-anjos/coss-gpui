@@ -121,6 +121,7 @@ recriar componentes olhando o site em vez de converter o código:
 
     | Padrão do erro | Gate |
     |---|---|
+    | caixa, cor, raio, borda, sombra, tinta do texto, centralização ou animação diferente do site, em qualquer estado | `tools/dev.ps1 numbers compare PÁGINA` (números do coss guardados; sem navegador; no `quick`) |
     | a caixa bate, mas o desenho dentro dela está fora do lugar | `tools/dev.ps1 pixels PÁGINA` (tinta, superfícies, detalhe fraco, estados, animações em loop) |
     | uma classe do original não virou código | `cargo test --test classes` |
     | estilo que o original não tem | `cargo test --test classes` (`extra_styles_are_declared`) |

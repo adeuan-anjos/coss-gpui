@@ -12,11 +12,15 @@ import { dependencyGraph } from './graph.mjs';
 
 const root = process.argv[2];
 if (!root) {
-  console.error('Uso: node tools/gate/pixel-pages.mjs RAIZ_DO_COSS');
+  console.error('Uso: node tools/gate/pixel-pages.mjs RAIZ_DO_COSS [numbers]');
   process.exit(2);
 }
+// `numbers`: a mesma impressão para a comparação numérica (motor
+// `numbersEngine` do mapa; a base dela entra pelo motor).
+const numbers = process.argv[3] === 'numbers';
 const map = JSON.parse(readFileSync(join(root, 'tools/gate/map.json'), 'utf8'));
-const baseline = JSON.parse(readFileSync(join(root, 'tools/gate/pixels-baseline.json'), 'utf8'));
+if (numbers) map.pixelEngine = map.numbersEngine;
+const baseline = numbers ? {} : JSON.parse(readFileSync(join(root, 'tools/gate/pixels-baseline.json'), 'utf8'));
 const { closure } = dependencyGraph(root, map);
 const { PAGES } = await import(new URL('../parity/regions.mjs', import.meta.url));
 
@@ -35,7 +39,8 @@ const out = [];
 for (const [key, config] of Object.entries(PAGES)) {
   const files = [...closure([config.module])].sort();
   const hash = createHash('sha256');
-  for (const f of [...files, ...engine, ...(config.mdx ? [config.mdx] : [])]) {
+  const own = numbers ? ['dark', 'light'].map((t) => `tools/parity/numbers/${key}-${t}.json.gz`) : [];
+  for (const f of [...files, ...engine, ...own, ...(config.mdx ? [config.mdx] : [])]) {
     hash.update(f);
     hash.update(existsSync(join(root, f)) ? readFileSync(join(root, f)) : 'ausente');
   }

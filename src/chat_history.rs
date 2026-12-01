@@ -1227,7 +1227,7 @@ impl<S: ChatHistorySource> RenderOnce for ChatHistoryView<S> {
                 .when(!top, |this| this.bottom(px(8.)))
                 .flex()
                 .justify_center()
-                .child(Spinner::new())
+                .child(Spinner::new().size(16.))
         };
         div()
             .relative()

@@ -58,6 +58,35 @@ if ($Only) {
     $scenarios = @($scenarios | Where-Object { $_.Name -like $Only })
     if ($scenarios.Count -eq 0) { Write-Output "FALHA nenhum roteiro com o nome '$Only'"; exit 1 }
 }
+# Comparação numérica com o site do coss (`tools/parity/numbers.mjs`, sem
+# navegador: os números do coss estão guardados em tools/parity/numbers). No
+# rápido, só as páginas cuja impressão mudou desde a última aprovação
+# (`pixel-pages.mjs numbers`); no completo, todas.
+$numbersFailures = 0
+$numbersSeconds = 0
+if (-not $Only) {
+    $numPages = @(& node (Join-Path $PSScriptRoot 'pixel-pages.mjs') $root numbers | ConvertFrom-Json)
+    $numPassFile = Join-Path $root 'target\gate\numbers-pass.json'
+    $numPass = @{}
+    if (Test-Path $numPassFile) { (Get-Content $numPassFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $numPass[$_.Name] = $_.Value } }
+    $numTodo = if ($full) { $numPages } else { @($numPages | Where-Object { $numPass[$_.page] -ne $_.hash }) }
+    Write-Output ("números: {0} página(s) com original, {1} a comparar: {2}" -f $numPages.Count, @($numTodo).Count, ((@($numTodo) | ForEach-Object page) -join ', '))
+    if (@($numTodo).Count) {
+        $t0 = Get-Date
+        $numOut = @(& node (Join-Path $root 'tools/parity/numbers.mjs') compare @(@($numTodo) | ForEach-Object page) 2>&1 | ForEach-Object { "$_" })
+        $numbersSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
+        $numOut | Where-Object { $_ -match '^(FALHA|aviso|números:)' } | ForEach-Object { Write-Output $_ }
+        foreach ($p in @($numTodo)) {
+            $bad = $numOut | Where-Object { $_ -match ('^FALHA números ' + [regex]::Escape($p.page) + ' \(') }
+            $okLines = @($numOut | Where-Object { $_ -match ('^ok\s+números ' + [regex]::Escape($p.page) + ' \(') })
+            if ($okLines.Count -ge 2 -and -not $bad) { $numPass[$p.page] = $p.hash }
+        }
+        $numbersFailures = @($numOut | Where-Object { $_ -match '^FALHA' }).Count
+        New-Item -ItemType Directory -Force (Split-Path $numPassFile) | Out-Null
+        ($numPass | ConvertTo-Json) | Set-Content $numPassFile -Encoding utf8
+    }
+}
+
 if ($Changed) {
     $files = if ($ChangedFiles.Count) { $ChangedFiles } else { Get-GateChanged $root }
     $list = foreach ($s in $scenarios) {
@@ -67,7 +96,10 @@ if ($Changed) {
     $picked = Select-GateScenarios $root $files @($list)
     if ($null -ne $picked) { $scenarios = @($scenarios | Where-Object { $picked -contains $_.Name }) }
     Write-Output ("portão rápido: {0} arquivo(s) mudado(s), {1} roteiro(s) sem janela: {2}" -f $files.Count, $scenarios.Count, (($scenarios | ForEach-Object Name) -join ', '))
-    if ($scenarios.Count -eq 0) { Write-Output 'portão da documentação: nada a rodar'; exit 0 }
+    if ($scenarios.Count -eq 0) {
+        if ($numbersFailures) { Write-Output "FALHA números: $numbersFailures página(s)/falha(s); relatórios em target/parity/numbers"; exit 1 }
+        Write-Output 'portão da documentação: nenhum roteiro a rodar'; exit 0
+    }
 }
 
 # Pista sem janela: todos os escolhidos.
@@ -96,7 +128,7 @@ if ($full -or $Window) {
     $windowSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
 }
 
-$failures = 0
+$failures = $numbersFailures
 $drawn = @{}
 $exercised = @{}
 function Test-Result($s, $r, [string]$lane) {
@@ -172,20 +204,12 @@ if ($full) {
         $pixelsPending = $true
         Write-Output ("PENDENTE pixels de {0}: jogo aberto (CPU limitada); rode tools/dev.ps1 full sem o jogo antes de lançar" -f (($todo | ForEach-Object page) -join ', '))
     } elseif ($todo.Count) {
-        # O coss.com (CloudFront) bloqueia por ~1 h depois de muitas cargas
-        # seguidas (30/11/2026: 31 páginas com 12 navegadores cada). Por rodada,
-        # no máximo $perRun páginas, uma pausa entre elas e 6 navegadores; as
-        # outras ficam pendentes para a rodada seguinte (sem carimbo).
-        $perRun = 6
-        if ($todo.Count -gt $perRun) {
-            $pixelsPending = $true
-            Write-Output ("PENDENTE pixels de {0} (no máximo {1} páginas por rodada, para o site não bloquear): rode tools/dev.ps1 full de novo depois desta" -f (($todo | Select-Object -Skip $perRun | ForEach-Object page) -join ', '), $perRun)
-            $todo = @($todo | Select-Object -First $perRun)
-        }
+        # O site é o local (`tools/parity/coss-site.mjs`, 01/12/2026): sem o
+        # limite de páginas por rodada nem as pausas que o coss.com exigia.
+        & node (Join-Path $root 'tools/parity/coss-site.mjs') start | ForEach-Object { Write-Output "      $_" }
         $t0 = Get-Date
         $first = $true
         foreach ($p in $todo) {
-            if (-not $first) { Start-Sleep -Seconds 20 }
             $first = $false
             $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') $p.page --jobs 6 2>&1 | ForEach-Object { "$_" }
             $inkLog = Join-Path $root "target\gate\pixels-$($p.page).txt"
@@ -209,7 +233,7 @@ if ($full) {
     }
 }
 $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 0)
-Write-Output ("tempo: sem janela {0} s, janela {1} s, pixels {2} s, total {3} s" -f $headlessSeconds, $windowSeconds, $pixelSeconds, $seconds)
+Write-Output ("tempo: números {4} s, sem janela {0} s, janela {1} s, pixels {2} s, total {3} s" -f $headlessSeconds, $windowSeconds, $pixelSeconds, $seconds, $numbersSeconds)
 if ($Script) {
     foreach ($s in $scenarios) { Write-Output "---- $($s.Name) com -Script:"; $headless[$s.Name].Lines | ForEach-Object { Write-Output "  $_" } }
 }

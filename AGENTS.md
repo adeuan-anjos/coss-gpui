@@ -15,7 +15,7 @@ o que fazer):
 | Começar um componente | `tools/dev.ps1 new NOME` (esqueleto e registros) |
 | Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
-| Fechar cada componente | `cargo test --test classes --test origin` e `tools/dev.ps1 pixels PÁGINA` |
+| Fechar cada componente | `cargo test --test classes --test origin`, `tools/dev.ps1 numbers extract PÁGINA` (uma vez, lê o site local) e `numbers compare PÁGINA` |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo, pixels das páginas que mudaram contra o site) |
 | Entregar a documentação | `tools/dev.ps1 deliver` |
 | Lançar uma versão | `tools/dev.ps1 mode` (com jogo aberto não dá), depois `tools/dev.ps1 release` (skill `coss-release`) |
@@ -25,6 +25,14 @@ no PC. Com jogo aberto a CPU fica limitada e o `full` deixa os pixels pendentes
 (aprova o resto, sem carimbo); o `release` exige os pixels, sem o jogo.
 Página sem base em `tools/gate/pixels-baseline.json` reprova no `full` com o
 relatório em `target/gate/pixels-<página>.txt`.
+**Comparação numérica** (decisão do usuário de 01/12/2026): o `quick` e o
+`full` comparam, sem navegador, a cena do GPUI com os números do coss
+guardados em `tools/parity/numbers/` (só as páginas cuja impressão mudou, no
+`quick`); relatório em `target/parity/numbers/<página>-<tema>.md`. Diferença
+que fica vai para `tools/gate/numbers-baseline.json` **com o motivo**. Página
+nova portada com `.mdx` entra sozinha: rode `tools/dev.ps1 numbers extract
+PÁGINA` (o site do coss roda localmente, `tools/dev.ps1 site`; nunca o
+coss.com). Detalhes: `docs/agents/plano-comparacao-numerica.md`.
 Mudou duração ou tempo de algo? Procure o roteiro que o mede (`dwell`,
 `click-glide` em `src/script.rs`). Toda mudança visível entra em "Não lançado"
 no `CHANGELOG.md`.

@@ -40,7 +40,10 @@ pub const BLOCKS: &[Block] = &[
     // p-frame-1
     Block::Preview(Preview {
         id: "frame-hero",
-        width: None,
+        // `**:data-[slot=preview]:w-full` do registro: a largura do conteúdo
+        // do preview (686 px), não a do Frame encolhido (achado da comparação
+        // numérica: o exemplo tinha 276 px).
+        width: Some(768.),
         code: r#"Frame::new()
     .header(FrameHeader::new().title("Section header").description("Brief description about the section"))
     .panel(FramePanel::new().child(/* Section title + description */))
@@ -90,7 +93,7 @@ pub const BLOCKS: &[Block] = &[
     // p-frame-3
     Block::Preview(Preview {
         id: "frame-separated",
-        width: None,
+        width: Some(768.),
         code: r#"Frame::new()
     .header(/* … */)
     .panel(FramePanel::new().child(/* Separated panel */))

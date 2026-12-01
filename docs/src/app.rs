@@ -615,6 +615,10 @@ fn preview(
                     .flex()
                     .items_center()
                     .justify_center()
+                    // A caixa do contêiner (`[data-slot=preview]` do site): a
+                    // comparação numérica confere a posição do exemplo nele.
+                    .relative()
+                    .children(coss_gpui::script::mark(format!("{id}#preview")))
                     .child({
                         let example =
                             crate::script::measured(id, (preview.render)(app, window, cx));
