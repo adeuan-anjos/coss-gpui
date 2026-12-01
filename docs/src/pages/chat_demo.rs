@@ -2009,12 +2009,14 @@ pub fn timeline_state(
         };
     if scenario == TimelineScenario::Loading {
         return ChatLoadingState::new("Loading conversation")
-            .child(div().flex().child(action(
+            // Filho direto da coluna (`flex flex-col`): o botão estica na
+            // largura, como no original.
+            .child(action(
                 "chat-state-finish-loading",
                 "Finish loading preview",
                 ButtonVariant::Outline,
                 ButtonSize::Sm,
-            )))
+            ))
             .into_any_element();
     }
     let (icon, title, description) = match scenario {
@@ -2168,14 +2170,13 @@ pub fn states_section(window: &mut Window, cx: &mut Context<DocsApp>) -> AnyElem
                         .min_h_0()
                         .child(
                             div().px(px(16.)).child(
+                                // Filho direto da coluna: o botão estica na largura.
                                 ChatLoadingState::new("Loading conversation").child(
-                                    div().flex().child(
-                                        Button::new("chat-state-finish")
-                                            .variant(ButtonVariant::Outline)
-                                            .size(ButtonSize::Sm)
-                                            .label("Finish loading preview")
-                                            .on_click(move |_, window, cx| finish(window, cx)),
-                                    ),
+                                    Button::new("chat-state-finish")
+                                        .variant(ButtonVariant::Outline)
+                                        .size(ButtonSize::Sm)
+                                        .label("Finish loading preview")
+                                        .on_click(move |_, window, cx| finish(window, cx)),
                                 ),
                             ),
                         ),
