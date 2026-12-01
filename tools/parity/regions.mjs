@@ -113,6 +113,12 @@ const UNROTATED = (root) => `(() => {
 })()`;
 
 const generated = generatedPages();
+// O `p-skeleton-1` troca o skeleton pelo cartão depois de 3 a 4 s (ao
+// acaso): os dois lados esperam o cartão. Sem isso, o site guardado já tinha
+// o cartão e a documentação, logo depois do `reset`, ainda o skeleton.
+if (generated.skeleton) {
+  generated.skeleton.regions = generated.skeleton.regions.map((r) => (r.id === 'skeleton-hero' ? { ...r, settle: 4500 } : r));
+}
 if (generated.spinner) {
   generated.spinner.regions = generated.spinner.regions.map((r) => ({ ...r, rect: UNROTATED(r.root) }));
 }

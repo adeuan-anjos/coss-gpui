@@ -21,7 +21,48 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "hover-3": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-3": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "hover-15": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-15": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "hover-3": [],
+    "hover-15": [],
+    "click-3": [],
+    "click-15": []
+   }
   },
   "tile-Replies": {
    "rect": {
@@ -37,7 +78,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "tile-Reactions": {
    "rect": {
@@ -53,7 +98,66 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "hover-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "hover-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "hover-3": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-3": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "hover-1": [],
+    "hover-2": [],
+    "click-1": [],
+    "click-2": [],
+    "hover-3": [],
+    "click-3": []
+   }
   },
   "tile-Mentions": {
    "rect": {
@@ -69,7 +173,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "tile-Delivery states": {
    "rect": {
@@ -85,7 +193,21 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "hover-3": {
+     "m": {
+      "left": 45,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "hover-3": []
+   }
   },
   "tile-Long messages": {
    "rect": {
@@ -101,7 +223,21 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-1": []
+   }
   },
   "tile-Timeline-inner": {
    "rect": {
@@ -117,7 +253,30 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": [
+     {
+      "x": 183.1484375,
+      "y": -122.9140625,
+      "w": 65.703125,
+      "h": 24
+     },
+     {
+      "x": 178.625,
+      "y": 16,
+      "w": 74.75,
+      "h": 24
+     },
+     {
+      "x": 189.7265625,
+      "y": 96.4765625,
+      "w": 52.546875,
+      "h": 24
+     }
+    ]
+   }
   },
   "chat-states": {
    "rect": {
@@ -206,6 +365,10 @@
      },
      "at": 1875
     }
+   },
+   "open": {},
+   "backdrop": {
+    "rest": []
    }
   }
  }

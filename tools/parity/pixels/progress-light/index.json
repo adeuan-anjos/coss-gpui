@@ -21,7 +21,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "progress-label-value": {
    "rect": {
@@ -37,7 +41,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "progress-formatted": {
    "rect": {
@@ -53,7 +61,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   }
  }
 }

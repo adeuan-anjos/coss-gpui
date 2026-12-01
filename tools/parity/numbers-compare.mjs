@@ -78,6 +78,34 @@ export function anchorFixed(n, shift, size) {
 }
 export const shiftOf = (n, scene) => (n.origin && scene?.region ? { x: n.origin.x - scene.region[0], y: n.origin.y - scene.region[1] } : null);
 
+/// O site mede cada estado na caixa do trecho tirada antes do gesto; o nosso
+/// lado, na caixa depois dele (`scene … região`). Um exemplo centrado no
+/// cartão que cresce (o Collapsible aberto) sobe junto com o cartão: os
+/// números do site voltam à origem atual pelo deslocamento do contêiner
+/// (`[data-slot=preview]`) em relação ao repouso, e, quando o contêiner é o
+/// próprio trecho, o tamanho é o atual. Na linha do tempo, o nosso lado mede
+/// todas as amostras na caixa do fim (`at`: o estado parado).
+export const rebase = (n, rest, at = n) => {
+  const c = at.container && rectOf(at.container), rc = rest.container && rectOf(rest.container);
+  if (!c || !rc) return n;
+  const dx = c.x - rc.x, dy = c.y - rc.y;
+  const self = Math.abs(rc.x) < 0.5 && Math.abs(rc.y) < 0.5 && Math.abs(rc.w - rest.size.w) < 0.5 && Math.abs(rc.h - rest.size.h) < 0.5;
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && !(self && (Math.abs(c.w - n.size.w) > 0.5 || Math.abs(c.h - n.size.h) > 0.5))) return n;
+  const move = (r) => (Array.isArray(r) ? [r[0] - dx, r[1] - dy, r[2], r[3]] : { ...r, x: r.x - dx, y: r.y - dy });
+  // O que é preso à janela (`fixed`: a gaveta, o fundo dela) não sobe com o
+  // cartão: fica onde está e `anchorFixed` o mede na janela (Astra,
+  // 01/12/2026: o `rebase` o deslocava junto).
+  const keep = (x, f) => (x.fixed ? x : f(x));
+  return {
+    ...n, size: self ? { w: c.w, h: c.h } : n.size,
+    container: move(n.container),
+    boxes: n.boxes.map((b) => keep(b, () => ({ ...b, rect: move(b.rect) }))),
+    texts: n.texts.map((t) => keep(t, () => ({ ...t, ink: move(t.ink), line: move(t.line) }))),
+    icons: n.icons.map((x) => keep(x, () => ({ ...x, rect: move(x.rect) }))),
+    images: n.images.map((x) => keep(x, () => ({ ...x, rect: move(x.rect) }))),
+  };
+};
+
 /// Os itens do site numa amostra.
 export function siteItems(n, page) {
   const items = [];
@@ -130,14 +158,14 @@ export function siteItems(n, page) {
       });
     }
   }
-  // Nós de texto vizinhos do mesmo elemento na mesma linha (`Item {i + 1}`
-  // no React vira "Item " e "1"): uma linha só, como os glifos do nosso lado
-  // (`textLines`).
+  // Nós de texto vizinhos na mesma linha, colados e com o mesmo estilo
+  // (`Item {i + 1}` no React vira "Item " e "1"; "15k" e o `<span>` filho
+  // " followers" do Skeleton): uma linha só, como os glifos do nosso lado
+  // (`textLines`, que junta pela folga, sem saber de elementos).
   const texts = [];
   for (const t of n.texts) {
     const prev = texts.at(-1);
-    const base = (p) => p.split('#')[0];
-    if (prev && !prev.field && !t.field && base(prev.path) === base(t.path) && prev.baseline === t.baseline
+    if (prev && !prev.field && !t.field && prev.baseline === t.baseline
       && prev.font.size === t.font.size && prev.font.weight === t.font.weight && prev.font.family === t.font.family
       && JSON.stringify(prev.color) === JSON.stringify(t.color) && (prev.opacity ?? 1) === (t.opacity ?? 1)
       && Math.abs(rectOf(t.line).x - (rectOf(prev.line).x + rectOf(prev.line).w)) <= 1) {
@@ -161,13 +189,15 @@ export function siteItems(n, page) {
     if (!i.color) continue;
     items.push({ type: 'icon', id: i.path, slot: i.name ?? i.slot, still: i.still, rect: rectOf(i.rect), name: i.name, color: over([...i.color.slice(0, 3), i.color[3] * (i.opacity ?? 1)], page), raw: i.color, opacity: i.opacity ?? 1 });
   }
-  stackFills(items, n.size);
+  stackFills(items, n.size, page);
   visibleInk(items, page, 'site');
+  // As imagens também: três fotos com o mesmo caminho tinham o mesmo id e a
+  // linha do tempo lia sempre a primeira.
+  for (const i of n.images) items.push({ type: 'image', id: i.path, slot: 'img', rect: rectOf(i.rect), radius: i.radius });
   // O caminho por slots se repete entre irmãos (`/group/button` em cada botão):
   // a ordem de ocorrência o torna único (a mesma em todas as amostras).
   const seen = new Map();
   for (const i of items) { const n = seen.get(i.id) ?? 0; seen.set(i.id, n + 1); if (n) i.id = `${i.id}~${n}`; }
-  for (const i of n.images) items.push({ type: 'image', id: i.path, slot: 'img', rect: rectOf(i.rect), radius: i.radius });
   return items;
 }
 
@@ -201,18 +231,15 @@ function visibleInk(items, page, side) {
 /// contém (já composta), não sobre a página. O botão de enviar desabilitado
 /// (`opacity-64`) fica sobre a moldura (branco a 2,6%), não sobre o fundo da
 /// página: 0,64·244,9 + 0,36·23,5 = 165,2 no navegador, e não 163.
-function stackFills(items, size) {
+function stackFills(items, size, page) {
   // A borda translúcida também (a do botão de enviar desabilitado): sobre a
   // caixa de trás, não sobre a página.
   const quads = items.filter((q) => q.type === 'quad' && !q.line && (q.bga > 0.004 || q.rawBorder))
     .sort((a, b) => area(b.rect) - area(a.rect));
-  for (const q of quads) {
-    const translucentBorder = q.rawBorder && q.rawBorder[3] < 0.99;
-    if (q.bga >= 0.99 && !translucentBorder) continue;
-    if (q.bga <= 0.004 && !translucentBorder) continue;
+  const underOf = (q, accept = () => true) => {
     let under = null;
     for (const c of quads) {
-      if (c.bga <= 0.004) continue;
+      if (c.bga <= 0.004 || !accept(c)) continue;
       if (c === q || area(c.rect) <= area(q.rect)) continue;
       const r = q.rect, b = c.rect;
       // Só caixas do próprio exemplo: a moldura da documentação em volta dele
@@ -221,8 +248,27 @@ function stackFills(items, size) {
       if (r.x < b.x - 0.5 || r.y < b.y - 0.5 || r.x + r.w > b.x + b.w + 0.5 || r.y + r.h > b.y + b.h + 0.5) continue;
       if (!under || area(c.rect) < area(under.rect)) under = c;
     }
+    return under;
+  };
+  for (const q of quads) {
+    const translucentBorder = q.rawBorder && q.rawBorder[3] < 0.99;
+    if (q.bga >= 0.99 && !translucentBorder) continue;
+    if (q.bga <= 0.004 && !translucentBorder) continue;
+    const under = underOf(q);
     if (!under) continue;
-    if (q.bga > 0.004 && q.bga < 0.99) q.bg = over([...q.raw.slice(0, 3), q.bga], under.bg);
+    const op = q.opacity ?? 1;
+    if (op < 0.99 && Math.abs((under.opacity ?? 1) - op) < 0.001 && q.bga > 0.004) {
+      // Os dois no mesmo grupo (`disabled:opacity-64` do Switch: o polegar
+      // sobre o trilho). O grupo se compõe primeiro, sem a opacidade, e só
+      // então esmaece sobre o que está atrás dele: o polegar opaco esconde
+      // o trilho. Compor o polegar esmaecido sobre o trilho esmaecido dava
+      // 24 no escuro onde o navegador pinta 20 (Switch desabilitado).
+      const behind = underOf(under, (c) => Math.abs((c.opacity ?? 1) - op) >= 0.001);
+      const X = behind ? behind.bg : page;
+      const qa = q.raw[3], ua = under.raw[3];
+      const A = qa + (1 - qa) * ua;
+      q.bg = [0, 1, 2].map((i) => op * (qa * q.raw[i] + (1 - qa) * ua * under.raw[i]) + (1 - op * A) * X[i]);
+    } else if (q.bga > 0.004 && q.bga < 0.99) q.bg = over([...q.raw.slice(0, 3), q.bga], under.bg);
     // A borda passa por cima do próprio fundo (`background-clip: border-box`).
     // Com opacidade do elemento (`opacity-64`), fundo e borda esmaecem juntos
     // sobre a caixa de trás.
@@ -245,9 +291,13 @@ function textLines(glyphs) {
     // O emoji colorido sai noutra fonte (Segoe UI Emoji) e sem cor: entra na
     // linha do texto vizinho, como no site (uma linha só, `measureText`). Um
     // glifo alto (a aspa “) não parte a linha: basta sobrepor a faixa dela.
-    const emoji = /Emoji/.test(String(g.font));
+    // Também o emoji colorido de uma fonte de reserva que o sistema de texto
+    // não devolve pelo id (fonte "?", sem cor: sprite policromático), e o
+    // glifo de reserva monocromático (fonte "?") junta com a mesma cor.
+    const emoji = /Emoji/.test(String(g.font)) || g.poly;
+    const sameFont = (l) => l.font === g.font || g.font === '?' || l.font === '?';
     const line = lines.find((l) => l.size === g.size
-      && (emoji || (l.font === g.font && colorDiff(l.c, g.c) < 1 && Math.abs((l.c[3] ?? 1) - (g.c[3] ?? 1)) < 0.01))
+      && (emoji || (!l.poly && sameFont(l) && colorDiff(l.c, g.c) < 1 && Math.abs((l.c[3] ?? 1) - (g.c[3] ?? 1)) < 0.01))
       && (Math.abs(l.cy - cy) < g.size * 0.45 || (g.v.y < l.rect.y + l.rect.h && g.v.y + g.v.h > l.rect.y && Math.abs(l.cy - cy) < g.size * 0.8))
       && g.v.x - (l.rect.x + l.rect.w) < g.size * 0.6);
     if (line) {
@@ -255,8 +305,10 @@ function textLines(glyphs) {
       line.rect.x = Math.min(line.rect.x, g.v.x); line.rect.y = Math.min(line.rect.y, g.v.y);
       line.rect.w = x1 - line.rect.x; line.rect.h = y1 - line.rect.y;
       line.count++;
+      // A linha fica com a fonte e a cor do texto, não as do emoji.
+      if ((line.poly || line.font === '?') && !g.poly && g.font !== '?') { line.font = g.font; line.c = g.c; line.poly = false; }
     } else {
-      lines.push({ size: g.size, font: g.font, c: g.c, cy, rect: { ...g.v }, count: 1 });
+      lines.push({ size: g.size, font: g.font, c: g.c, cy, rect: { ...g.v }, count: 1, poly: !!g.poly });
     }
   }
   return lines;
@@ -275,19 +327,43 @@ function plainBorders(prims) {
       && JSON.stringify(p.bg) === JSON.stringify(p.bc) && JSON.stringify(p.b) !== JSON.stringify(p.v);
     if (!strip) { out.push(p); continue; }
     const b = rectOf(p.b), v = rectOf(p.v);
+    // Faixa é fina (no máximo 8 px e menos da metade da caixa) e encosta num
+    // lado só. Um quad de fundo recortado em parte pela máscara (a rolagem)
+    // não é faixa (Astra, 01/12/2026: um recorte parcial virava borda), nem
+    // uma linha vertical de 2 px cortada embaixo (largura igual à da caixa)
+    // é borda de cima. A faixa recortada em parte continua faixa: a
+    // espessura não muda com o recorte do comprimento.
+    const side = [
+      eq(v.y, b.y) && v.h <= 8 && v.h < b.h / 2 && v.w >= v.h ? 0 : -1,
+      eq(v.y + v.h, b.y + b.h) && v.h <= 8 && v.h < b.h / 2 && v.w >= v.h ? 2 : -1,
+      eq(v.x, b.x) && v.w <= 8 && v.w < b.w / 2 && v.h >= v.w ? 3 : -1,
+      eq(v.x + v.w, b.x + b.w) && v.w <= 8 && v.w < b.w / 2 && v.h >= v.w ? 1 : -1,
+    ].find((s) => s >= 0);
+    if (side === undefined) { out.push(p); continue; }
     const key = JSON.stringify([p.b, p.bc, p.r]);
     let q = strips.get(key);
     if (!q) {
-      q = { ...p, v: p.b, bg: [...p.bc.slice(0, 3), 0], bw: [0, 0, 0, 0] };
+      q = { ...p, v: p.v, bg: [...p.bc.slice(0, 3), 0], bw: [0, 0, 0, 0] };
       strips.set(key, q);
       out.push(q);
     }
-    const full = eq(v.w, b.w);
-    if (full && eq(v.y, b.y)) q.bw[0] = Math.max(q.bw[0], v.h);
-    else if (full && eq(v.y + v.h, b.y + b.h)) q.bw[2] = Math.max(q.bw[2], v.h);
-    else if (eq(v.x, b.x)) q.bw[3] = Math.max(q.bw[3], v.w);
-    else if (eq(v.x + v.w, b.x + b.w)) q.bw[1] = Math.max(q.bw[1], v.w);
+    q.bw[side] = Math.max(q.bw[side], side % 2 ? v.w : v.h);
+    // O visível é a soma das faixas (recortada como elas).
+    const a = rectOf(q.v);
+    const x0 = Math.min(a.x, v.x), y0 = Math.min(a.y, v.y);
+    q.v = [x0, y0, Math.max(a.x + a.w, v.x + v.w) - x0, Math.max(a.y + a.h, v.y + v.h) - y0];
     q.o = Math.min(q.o, p.o);
+  }
+  // Lado inteiro fora da máscara (o anel do viewport recortado pela rolagem
+  // do Chat): a faixa dele nem entra na cena, e a largura dele não se sabe.
+  // Num eixo recortado dos dois lados, vale a largura do outro eixo (o
+  // anel tem a mesma em volta); o site mede o anel sem o recorte.
+  for (const q of strips.values()) {
+    const b = rectOf(q.b), v = rectOf(q.v);
+    const cutX = v.x > b.x + 0.01 && v.x + v.w < b.x + b.w - 0.01;
+    const cutY = v.y > b.y + 0.01 && v.y + v.h < b.y + b.h - 0.01;
+    if (cutX && !q.bw[1] && !q.bw[3] && q.bw[0] && q.bw[0] === q.bw[2]) q.bw[1] = q.bw[3] = q.bw[0];
+    if (cutY && !q.bw[0] && !q.bw[2] && q.bw[1] && q.bw[1] === q.bw[3]) q.bw[0] = q.bw[2] = q.bw[1];
   }
   return out;
 }
@@ -343,6 +419,36 @@ function mergeQuads(prims) {
   return merged;
 }
 
+/// Caminhos (`paint_path`, o cartão girado do Empty): no site, um elemento
+/// com `transform` (a caixa medida é a envolvente do elemento girado). Os
+/// caminhos seguidos que ficam dentro do primeiro (as camadas do mesmo
+/// desenho: o fundo, o traço da borda, o reflexo, o fundo de novo) viram um
+/// quad: a caixa e a cor do primeiro, e a cor da borda do traço que contorna
+/// a mesma caixa (até 1 px de folga). Raio e largura da borda não se medem
+/// num desenho girado: ficam com os pixels (`comparePair`, `path`).
+function pathItems(prims, page) {
+  const out = [];
+  let group = null;
+  const within = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
+  const close = (a, b) => ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= 1);
+  for (const p of prims) {
+    if (p.k !== 'p' || !p.c || p.c[3] < 0.004) continue;
+    const b = rectOf(p.b);
+    if (group && within(b, group.rect)) {
+      if (!group.bc && close(b, group.rect) && colorDiff(p.c, group.raw) >= 1) {
+        group.bc = over(p.c, page); group.rawBorder = p.c; group.bw = [1, 1, 1, 1];
+      }
+      continue;
+    }
+    group = {
+      type: 'quad', slot: 'caminho', rect: b, visible: rectOf(p.v), path: true,
+      bg: over(p.c, page), bga: p.c[3], raw: p.c, bw: [0, 0, 0, 0], bc: null, radius: [0, 0, 0, 0],
+    };
+    out.push(group);
+  }
+  return out;
+}
+
 /// Os itens da nossa cena numa amostra.
 export function ourItems(scene, page) {
   const items = [];
@@ -395,9 +501,10 @@ export function ourItems(scene, page) {
       continue;
     } else if (p.k === 's' && (() => {
       // A sombra do cartão da documentação em volta do exemplo (cobre o
-      // exemplo inteiro e passa dele), como o fundo da página acima.
+      // exemplo inteiro e passa dele), como o fundo da página acima: só a
+      // que fica atrás do exemplo (a sombra da gaveta, por cima dele, conta).
       const b = rectOf(p.e);
-      return b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16);
+      return p.o <= own && b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= rw - 0.5 && b.y + b.h >= rh - 0.5 && (b.w > rw + 16 || b.h > rh + 16);
     })()) {
       continue;
     } else if (p.k === 's') {
@@ -429,7 +536,7 @@ export function ourItems(scene, page) {
       // tinta inteira de uma linha que entra na margem, então aqui também.
       const v = rectOf(p.v), M = 96, e = 0.01;
       const atMargin = Math.abs(v.x + M) < e || Math.abs(v.y + M) < e || Math.abs(v.x + v.w - rw - M) < e || Math.abs(v.y + v.h - rh - M) < e;
-      glyphs.push({ v: atMargin ? rectOf(p.b) : v, size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1] });
+      glyphs.push({ v: atMargin ? rectOf(p.b) : v, size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1], poly: !p.c });
     } else if (p.k === 'i' && (p.c?.[3] ?? 1) < 0.004) {
       // Ícone de alfa 0 (a barra de ações escondida, `opacity-0`): invisível, como no site.
       continue;
@@ -445,11 +552,12 @@ export function ourItems(scene, page) {
       items.push({ type: 'image', id: `img${ii++}`, slot: 'img', rect: rectOf(p.b), visible: p.v && rectOf(p.v), order: p.o });
     }
   }
+  pathItems(scene.prims, page).forEach((q, i) => items.push({ ...q, id: `p${i}` }));
   textLines(glyphs).forEach((l, i) => {
     const [family, weight] = String(l.font).split('/');
     items.push({ type: 'text', id: `t${i}`, slot: `${family} ${l.size}`, rect: l.rect, color: over(l.c, page), size: l.size, weight: Number(weight) || null, family, raw: l.c });
   });
-  stackFills(items, { w: rw, h: rh });
+  stackFills(items, { w: rw, h: rh }, page);
   visibleInk(items, page, 'ours');
   return items;
 }
@@ -522,6 +630,19 @@ export function comparePair(s, o) {
     if (s.bw.some((w, i) => Math.abs(w - o.bw[i]) > TOL.border)) push('borda', 'lado ou largura da linha', s.bw.join('/'), o.bw.map(r2).join('/'));
     else if (Math.abs(a.x - b.x) > TOL.pos + 1 || Math.abs(a.y - b.y) > TOL.pos || Math.abs(a.w - b.w) > 2.5 || Math.abs(a.h - b.h) > 2.5) push('caixa', 'faixa da linha', fmtRect(a), fmtRect(b));
     if (s.bc && o.bc && colorDiff(s.bc, o.bc) > TOL.color) push('cor', 'cor da linha', fmtColor(s.bc), fmtColor(o.bc));
+  } else if (s.type === 'quad' && o.path) {
+    // Caminho (desenho girado): a caixa envolvente, o fundo e a cor da borda.
+    // O site mede a envolvente da caixa girada (`getBoundingClientRect`, sem
+    // o raio); o caminho, a do desenho, cujos cantos arredondados encolhem a
+    // envolvente em até 2r(√2 − 1) por eixo. Mesmo centro; o tamanho entre
+    // os dois.
+    const shrink = 2 * (Math.SQRT2 - 1) * Math.max(0, ...s.radius);
+    const off = ['w', 'h'].some((k) => o.rect[k] > s.rect[k] + TOL.box || o.rect[k] < s.rect[k] - shrink - TOL.box)
+      || Math.abs(center(s.rect).x - center(o.rect).x) > TOL.pos || Math.abs(center(s.rect).y - center(o.rect).y) > TOL.pos;
+    if (off) push('caixa', 'caixa do caminho', fmtRect(s.rect), fmtRect(o.rect));
+    if (colorDiff(s.bg, o.bg) > TOL.color) push('cor', 'fundo do caminho', fmtColor(s.bg), fmtColor(o.bg));
+    if (!!s.bc !== !!o.bc) push('borda', 'borda do caminho', s.bc ? 'com borda' : 'sem borda', o.bc ? 'com borda' : 'sem borda');
+    else if (s.bc && colorDiff(s.bc, o.bc) > TOL.color) push('cor', 'cor da borda do caminho', fmtColor(s.bc), fmtColor(o.bc));
   } else if (s.type === 'quad') {
     if (rectFinding(s, o, TOL.box)) push('caixa', 'caixa', fmtRect(s.rect), fmtRect(o.rect));
     if (colorDiff(s.bg, o.bg) > TOL.color) push('cor', 'fundo', fmtColor(s.bg), fmtColor(o.bg));
@@ -624,7 +745,13 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
     if (Math.abs(rs - ro) > TOL.center) findings.push({ rule: 'tamanho', type: 'exemplo', slot: 'exemplo', what: 'posição do exemplo no contêiner (x)', coss: r2(rs), ours: r2(ro) });
   }
   const site = filterMargin(siteItems(anchorFixed(siteN, shiftOf(siteN, scene), size), page), size, restSite);
-  const ours = filterMargin(ourItems(scene, page), size, restOurs);
+  // A alça de redimensionar do `<textarea>` (`resize: vertical` do preflight)
+  // o Chrome desenha fora do DOM: a sonda não a mede. A nossa (caminhos no
+  // canto de baixo à direita do controle) fica com os pixels.
+  const grips = site.filter((s) => s.type === 'quad' && /^textarea-control$/.test(s.slot ?? ''))
+    .map((s) => ({ x: s.rect.x + s.rect.w - 16, y: s.rect.y + s.rect.h - 16, w: 16, h: 16 }));
+  const ours = filterMargin(ourItems(scene, page), size, restOurs)
+    .filter((o) => !o.path || !grips.some((g) => o.rect.x >= g.x && o.rect.y >= g.y && o.rect.x + o.rect.w <= g.x + g.w && o.rect.y + o.rect.h <= g.y + g.h));
   const { pairs, missing, extra, ambiguous } = match(site, ours);
   for (const [s, o] of pairs) findings.push(...comparePair(s, o));
   findings.push(...centering(pairs, site, ours));
@@ -635,11 +762,13 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
 }
 
 /// Os valores numéricos de um item que a linha do tempo acompanha.
-function track(item) {
+function track(item, mid = false) {
   // Linha: o que se vê é a faixa do lado com borda (a caixa de cada lado é
   // outra: a do `::before` no site, a da borda aqui), como em `comparePair`.
   const r = item.line ? lineStrip(item) : item.rect;
-  const v = { x: r.x, y: r.y, w: r.w, h: r.h };
+  // Caminho (desenho girado, `pathItems`): só o centro (as envolventes de
+  // cada lado são outras).
+  const v = mid ? { cx: r.x + r.w / 2, cy: r.y + r.h / 2 } : { x: r.x, y: r.y, w: r.w, h: r.h };
   // O lado da linha também é acompanhado (a espessura fica em w ou h).
   if (item.line) v.side = item.bw.findIndex((w) => w > 0);
   const color = item.type === 'quad' ? item.bg : item.color;
@@ -647,7 +776,13 @@ function track(item) {
   if (item.type === 'quad' && item.bc) { v.br = item.bc[0]; v.bg = item.bc[1]; v.bb = item.bc[2]; }
   return v;
 }
-const TRACK_TOL = { x: TOL.pos, y: TOL.pos, w: TOL.box, h: TOL.box, r: TOL.color, g: TOL.color, b: TOL.color, br: TOL.color, bg: TOL.color, bb: TOL.color };
+const TRACK_TOL = { x: TOL.pos, y: TOL.pos, w: TOL.box, h: TOL.box, cx: TOL.pos, cy: TOL.pos, r: TOL.color, g: TOL.color, b: TOL.color, br: TOL.color, bg: TOL.color, bb: TOL.color };
+/// Linha: folga só no comprimento (as pontas dentro dos cantos, como em
+/// `comparePair`); a espessura e a posição perpendicular ficam justas, e o
+/// lado tem de ser o mesmo.
+const trackTols = (s) => (!s.line ? TRACK_TOL : (s.bw[0] > 0 || s.bw[2] > 0)
+  ? { ...TRACK_TOL, x: TOL.pos + 1, w: 2.5, side: 0 }
+  : { ...TRACK_TOL, y: TOL.pos + 1, h: 2.5, side: 0 });
 
 /// Linha do tempo: cada amostra nossa (instante observado `obs`) contra as
 /// do site em `obs ± TOL.frame`: o valor nosso de cada item casado tem de
@@ -656,6 +791,10 @@ export function compareTimeline(timeline, scenes, page) {
   const findings = [];
   const worst = new Map();
   const siteByT = timeline.samples.map((s) => ({ t: s.t, items: siteItems(anchorFixed(s.numbers, shiftOf(s.numbers, scenes[0]), s.numbers.size), page) }));
+  // Os valores nossos de cada item do site casado, em todas as amostras: uma
+  // animação que some inteira aqui (nada muda) casa só nas amostras em que o
+  // site já está perto do fim, e cada uma, sozinha, passa (Astra, 01/12/2026).
+  const oursById = new Map();
   for (const scene of scenes) {
     const t = scene.obs;
     const window = siteByT.filter((s) => Math.abs(s.t - t) <= TOL.frame);
@@ -666,17 +805,13 @@ export function compareTimeline(timeline, scenes, page) {
     for (const [s, o] of pairs) {
       // Item parado posto só de fundo (`numbers.mjs`): não se acompanha.
       if (s.still) continue;
-      const ov = track(o);
-      // Linha: folga só no comprimento (as pontas dentro dos cantos, como em
-      // `comparePair`); a espessura e a posição perpendicular ficam justas, e
-      // o lado tem de ser o mesmo.
-      const horizontal = s.line && (s.bw[0] > 0 || s.bw[2] > 0);
-      const tols = !s.line ? TRACK_TOL : horizontal
-        ? { ...TRACK_TOL, x: TOL.pos + 1, w: 2.5, side: 0 }
-        : { ...TRACK_TOL, y: TOL.pos + 1, h: 2.5, side: 0 };
+      const ov = track(o, o.path);
+      if (!oursById.has(s.id)) oursById.set(s.id, { s, mid: !!o.path, values: [] });
+      oursById.get(s.id).values.push(ov);
+      const tols = trackTols(s);
       for (const [k, tol] of Object.entries(tols)) {
         if (ov[k] === undefined) continue;
-        const values = window.map((w) => w.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i)[k]).filter((v) => v !== undefined);
+        const values = window.map((w) => w.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i, o.path)[k]).filter((v) => v !== undefined);
         if (!values.length) continue;
         const lo = Math.min(...values) - tol, hi = Math.max(...values) + tol;
         if (ov[k] < lo || ov[k] > hi) {
@@ -690,6 +825,29 @@ export function compareTimeline(timeline, scenes, page) {
             if (dev > prev.dev) Object.assign(prev, { dev, t, lo: lo + tol, hi: hi - tol, v: ov[k] });
           }
         }
+      }
+    }
+  }
+  // Animação ausente: o valor anda no site (mais que 3 tolerâncias entre as
+  // amostras do mesmo intervalo) e fica parado em todas as nossas amostras
+  // casadas. A janela de ±1 quadro, sozinha, aceitava: o nosso valor final
+  // casa com as amostras finais do site e as do começo não casam.
+  const end = Math.max(...scenes.map((x) => x.obs)) + TOL.frame;
+  for (const { s, mid, values } of oursById.values()) {
+    const site = siteByT.filter((x) => x.t <= end).map((x) => x.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i, mid));
+    if (site.length < 2) continue;
+    for (const [k, tol] of Object.entries(trackTols(s))) {
+      if (k === 'side') continue;
+      const sv = site.map((v) => v[k]).filter((v) => v !== undefined);
+      const ov = values.map((v) => v[k]).filter((v) => v !== undefined);
+      if (sv.length < 2 || !ov.length) continue;
+      const span = (list) => Math.max(...list) - Math.min(...list);
+      if (span(sv) > 3 * tol && span(ov) <= tol && !worst.has(`${s.id}|${k}`)) {
+        findings.push({
+          rule: 'animação', type: s.type, slot: s.slot,
+          what: `${k} fora: anima no site e fica parado aqui (${ov.length} de ${scenes.length} amostras casadas)`,
+          coss: `${r2(Math.min(...sv))}…${r2(Math.max(...sv))}`, ours: r2(ov[0]),
+        });
       }
     }
   }

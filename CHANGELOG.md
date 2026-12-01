@@ -26,6 +26,13 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
   (`tabIndex={-1}`) com o anel de foco; iniciais dos avatares do cabeçalho
   do grupo em 10 px. ChatReplyPreview: as opacidades de entrada e saída em
   `ease-out`, como no site. Empty: o título na linha de base do Chrome.
+- Ferramentas: `painted::Prim::Path` passa a ter caixa, máscara e cor (a
+  cena grava os caminhos; antes só contava); comparação numérica reprova
+  animação ausente, compara os caminhos do Empty e todas as peças de um
+  quad que entra na amostra; pista de pixels compara menus, popovers,
+  tooltips e gavetas abertos, halos de sombra fora do exemplo e zonas de
+  `backdrop-filter` (imagens do site regravadas); lei do design aceita o
+  raio do anel e o raio concêntrico ao pai.
 
 ## v0.7.0 — 2026-12-01
 

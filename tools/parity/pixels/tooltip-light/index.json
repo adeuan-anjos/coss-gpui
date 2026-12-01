@@ -21,7 +21,21 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "hover-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "hover-0": []
+   }
   },
   "tooltip-grouped": {
    "rect": {
@@ -37,7 +51,39 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "hover-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "hover-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "hover-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "hover-0": [],
+    "hover-2": [],
+    "hover-1": []
+   }
   }
  }
 }

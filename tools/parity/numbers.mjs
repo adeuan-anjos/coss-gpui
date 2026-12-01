@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { PAGES } from './regions.mjs';
 import { cached, extractPage } from './numbers-extract.mjs';
 import { readNumbers } from './numbers-store.mjs';
-import { compareSample, compareTimeline, siteItems, ourItems } from './numbers-compare.mjs';
+import { compareSample, compareTimeline, siteItems, ourItems, rebase } from './numbers-compare.mjs';
 import { ensureSite } from './coss-site.mjs';
 
 const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -217,30 +217,6 @@ const deflate = (n, i) => {
   };
 };
 
-/// O site mede cada estado na caixa do trecho tirada antes do gesto; o nosso
-/// lado, na caixa depois dele (`scene … região`). Um exemplo centrado no
-/// cartão que cresce (o Collapsible aberto) sobe junto com o cartão: os
-/// números do site voltam à origem atual pelo deslocamento do contêiner
-/// (`[data-slot=preview]`) em relação ao repouso, e, quando o contêiner é o
-/// próprio trecho, o tamanho é o atual. Na linha do tempo, o nosso lado mede
-/// todas as amostras na caixa do fim (`at`: o estado parado).
-const rebase = (n, rest, at = n) => {
-  const c = at.container && rectOf(at.container), rc = rest.container && rectOf(rest.container);
-  if (!c || !rc) return n;
-  const dx = c.x - rc.x, dy = c.y - rc.y;
-  const self = Math.abs(rc.x) < 0.5 && Math.abs(rc.y) < 0.5 && Math.abs(rc.w - rest.size.w) < 0.5 && Math.abs(rc.h - rest.size.h) < 0.5;
-  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && !(self && (Math.abs(c.w - n.size.w) > 0.5 || Math.abs(c.h - n.size.h) > 0.5))) return n;
-  const move = (r) => (Array.isArray(r) ? [r[0] - dx, r[1] - dy, r[2], r[3]] : { ...r, x: r.x - dx, y: r.y - dy });
-  return {
-    ...n, size: self ? { w: c.w, h: c.h } : n.size,
-    container: move(n.container),
-    boxes: n.boxes.map((b) => ({ ...b, rect: move(b.rect) })),
-    texts: n.texts.map((t) => ({ ...t, ink: move(t.ink), line: move(t.line) })),
-    icons: n.icons.map((x) => ({ ...x, rect: move(x.rect) })),
-    images: n.images.map((x) => ({ ...x, rect: move(x.rect) })),
-  };
-};
-const rectOf = (a) => (Array.isArray(a) ? { x: a[0], y: a[1], w: a[2], h: a[3] } : a);
 
 let unknownTotal = 0, knownTotal = 0, failTotal = 0;
 const perPage = new Map();

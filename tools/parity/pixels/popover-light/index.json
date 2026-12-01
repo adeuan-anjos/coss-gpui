@@ -21,7 +21,21 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": []
+   }
   },
   "popover-close": {
    "rect": {
@@ -37,7 +51,21 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": []
+   }
   },
   "popover-tooltip-style": {
    "rect": {
@@ -53,7 +81,30 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {
+    "hover-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "hover-1": [],
+    "click-1": []
+   }
   }
  }
 }

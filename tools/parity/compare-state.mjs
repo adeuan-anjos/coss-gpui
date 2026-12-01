@@ -16,11 +16,17 @@ export const cropAround = (img, rect, m) => crop(img, (rect.x - m.left) * 2, (re
 /// vizinhos juntos, até 4 px físicos de distância): o miolo de um popup da
 /// mesma cor do fundo da página não muda em relação ao repouso, e apagá-lo
 /// só de um lado (os fundos das duas páginas são diferentes) virava achado.
-export function maskOutside(img, rest, m, inner) {
+///
+/// `halos`: zonas (px lógicos relativos ao trecho) que ficam mesmo fora dele,
+/// nos dois lados: os halos de sombra e desfoque que passam da caixa do
+/// trecho (a pista restrita os compara; antes, a margem era toda apagada).
+export function maskOutside(img, rest, m, inner, halos = []) {
   const out = { width: img.width, height: img.height, data: new Uint8Array(img.data) };
   const { width: w, height: h } = img;
   const x0 = m.left * 2, y0 = m.top * 2, x1 = x0 + inner.width * 2, y1 = y0 + inner.height * 2;
-  const inside = (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1;
+  const zones = halos.map((r) => ({ x0: x0 + r.x * 2, y0: y0 + r.y * 2, x1: x0 + (r.x + r.w) * 2, y1: y0 + (r.y + r.h) * 2 }));
+  const inside = (x, y) => (x >= x0 && x < x1 && y >= y0 && y < y1)
+    || zones.some((z) => x >= z.x0 && x < z.x1 && y >= z.y0 && y < z.y1);
   const changed = new Uint8Array(w * h);
   if (rest) {
     for (let y = 0; y < h; y++) {
@@ -106,14 +112,15 @@ const same = (a, b) => a.kind === b.kind && a.dx === b.dx && a.dy === b.dy && a.
 export function compareState(job) {
   const state = cuts(job, job);
   let chrome, ours;
+  const keep = job.keep ?? [];
   if (!job.rest) {
-    chrome = maskOutside(state.chrome, null, state.m, state.inner);
-    ours = maskOutside(state.ours, null, state.m, state.inner);
+    chrome = maskOutside(state.chrome, null, state.m, state.inner, keep);
+    ours = maskOutside(state.ours, null, state.m, state.inner, keep);
   } else {
     const rest = cuts(job, { ...job.rest, cache: true });
     const sameMargins = ['left', 'top', 'right', 'bottom'].every((k) => rest.m[k] === state.m[k]);
-    chrome = maskOutside(state.chrome, sameMargins ? rest.chrome : null, state.m, state.inner);
-    ours = maskOutside(state.ours, sameMargins ? rest.ours : null, state.m, state.inner);
+    chrome = maskOutside(state.chrome, sameMargins ? rest.chrome : null, state.m, state.inner, keep);
+    ours = maskOutside(state.ours, sameMargins ? rest.ours : null, state.m, state.inner, keep);
   }
   let findings = compare(chrome, ours);
   if (job.restFindings) findings = findings.filter((f) => !job.restFindings.some((r) => same(f, r)));

@@ -4,7 +4,7 @@
   "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
   "lock": "1121197ecd9d6e3e",
   "theme": "light",
-  "regions": "54de8af177ea20f3"
+  "regions": "f95936e60d4c72e8"
  },
  "regions": {
   "skeleton-hero": {
@@ -21,7 +21,11 @@
     "bottom": 96
    },
    "loop": 0,
-   "frames": {}
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
   },
   "skeleton-only": {
    "rect": {
@@ -110,6 +114,10 @@
      },
      "at": 1875
     }
+   },
+   "open": {},
+   "backdrop": {
+    "rest": []
    }
   }
  }

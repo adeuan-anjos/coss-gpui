@@ -106,12 +106,17 @@ if (stored) {
 /// lógicos relativos ao trecho, como os números do repouso): os halos das
 /// sombras com desfoque ou deslocamento, e o que não está no miolo de uma
 /// caixa opaca (as cores lisas de dentro já são comparadas pelos números).
-function blindOf(regionId) {
-  const data = readNumbers(pageKey, theme);
-  const rest = data?.regions.find((r) => r.id === regionId)?.states.find((s) => s.name === 'rest')?.numbers;
+///
+/// Cada estado usa os números dele (o popup aberto tem a sua sombra e o seu
+/// miolo). `backdrop`: as caixas com `backdrop-filter` que o site tinha na
+/// captura guardada (a sonda dos números não lê essa propriedade; o
+/// desfoque, só os pixels comparam).
+const numbersData = readNumbers(pageKey, theme);
+function blindOf(regionId, stateName = 'rest', backdrop = []) {
+  const rest = numbersData?.regions.find((r) => r.id === regionId)?.states.find((s) => s.name === stateName)?.numbers;
   if (!rest) return null;
   const rectOf = (a) => (Array.isArray(a) ? { x: a[0], y: a[1], w: a[2], h: a[3] } : { x: a.x, y: a.y, w: a.w, h: a.h });
-  const halos = [], interiors = [];
+  const halos = backdrop.map((r) => ({ ...r })), interiors = [];
   for (const b of rest.boxes) {
     const r = rectOf(b.rect);
     for (const s of b.shadows ?? []) {
@@ -119,7 +124,6 @@ function blindOf(regionId) {
       const d = s.blur + Math.max(0, s.spread) + 2;
       halos.push(s.inset ? r : { x: r.x + s.x - d, y: r.y + s.y - d, w: r.w + 2 * d, h: r.h + 2 * d });
     }
-    if ((b.backdrop ?? '') !== '' && b.backdrop !== 'none') halos.push(r);
     const alpha = (b.bg?.[3] ?? 0) * (b.opacity ?? 1);
     const inset = Math.max(2, ...(b.radius ?? [0]));
     if (alpha >= 0.99 && r.w > 2 * inset && r.h > 2 * inset) {
@@ -128,6 +132,34 @@ function blindOf(regionId) {
   }
   return { halos, interiors };
 }
+
+/// Os estados que abrem algo (popup, gaveta): os cliques e hovers dos números
+/// guardados que põem uma caixa nova fora do trecho num portal (`/portal…`)
+/// ou presa à janela (o Collapsible que cresce não é popup).
+/// A pista restrita compara também esses (Astra, 01/12/2026:
+/// menus e popovers abertos ficavam de fora).
+function openStatesOf(regionId) {
+  const region = numbersData?.regions.find((r) => r.id === regionId);
+  const rest = region?.states.find((s) => s.name === 'rest')?.numbers;
+  if (!rest) return [];
+  const rectOf = (a) => (Array.isArray(a) ? { x: a[0], y: a[1], w: a[2], h: a[3] } : a);
+  const out = (n, b) => {
+    const r = rectOf(b.rect);
+    return b.fixed || r.x < -0.5 || r.y < -0.5 || r.x + r.w > n.size.w + 0.5 || r.y + r.h > n.size.h + 0.5;
+  };
+  const before = new Set(rest.boxes.filter((b) => out(rest, b)).map((b) => b.path));
+  // O hover também abre (Tooltip, com o atraso que o estado já espera).
+  return region.states.filter((s) => /^(click|hover)-\d+$/.test(s.name)
+    && s.numbers.boxes.some((b) => out(s.numbers, b) && !before.has(b.path) && (b.fixed || b.path.startsWith('/portal'))))
+    .map((s) => ({ name: s.name, steps: s.steps }));
+}
+
+/// As caixas visíveis com `backdrop-filter` (relativas ao trecho), no Edge.
+const BACKDROP = (rect) => `(() => [...document.querySelectorAll('*')].filter((el) => {
+  const f = getComputedStyle(el).backdropFilter;
+  return f && f !== 'none' && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+}).map((el) => { const b = el.getBoundingClientRect();
+  return { x: b.x - ${rect.x}, y: b.y - ${rect.y}, w: b.width, h: b.height }; }).filter((r) => r.w > 0 && r.h > 0))()`;
 // Tipos de achado da pista restrita: posição e tamanho ficam com os números.
 const ONLY = ['diferente', 'a mais', 'superfície', 'detalhe fraco'];
 
@@ -345,6 +377,10 @@ async function runUnit(worker, unit) {
       result.rect = { ...saved.rect };
       result.targets = [];
       result.shots.set('rest', { rect: { ...saved.rect }, m: saved.m });
+      // Imagens guardadas antes das zonas de `backdrop-filter`: o desfoque
+      // ficaria sem zona (passaria calado). Regravar.
+      if (!saved.backdrop) throw new Error(`as imagens guardadas de ${pageKey} (${theme}) não têm as zonas de backdrop-filter: rode inkdiff.mjs ${pageKey} --store --theme ${theme} (site local)`);
+      result.backdrop = saved.backdrop;
       return { rest: { name: 'rest', steps: [], order: 0 }, targets: [], loop: saved.loop };
     })() : (async () => {
       const rect = await chromeFresh(worker, region);
@@ -354,6 +390,7 @@ async function runUnit(worker, unit) {
       const rest = { name: 'rest', steps: [], order: 0 };
       await sleep(300);
       await chromeShot(worker, result, rest, rect);
+      result.backdrop = { rest: await browser.eval(BACKDROP(rect)) };
       let loop = 0;
       if (!restOnly || store) {
         await browser.motion(false);
@@ -386,16 +423,44 @@ async function runUnit(worker, unit) {
     for (let k = 0; loop > 0 && k < FRAMES; k++) {
       states.push({ name: `frame-${k}`, steps: [], frame: true, at: Math.round((loop * (k + 0.5)) / FRAMES) });
     }
+    // Pista restrita: os estados abertos (o mesmo clique dos números).
+    if (stored || store) for (const s of openStatesOf(region.id)) states.push({ ...s, open: true });
     for (let k = states.length - 1; k >= 0; k--) if (!wanted(states[k].name)) states.splice(k, 1);
     states.forEach((s, k) => { s.order = k; });
     result.states = states;
-    const hovers = states.filter((s) => !s.reload && !s.frame && s.name !== 'rest');
+    for (const state of states.filter((s) => s.open)) schedule({ kind: 'open', region, state });
+    const hovers = states.filter((s) => !s.reload && !s.frame && !s.open && s.name !== 'rest');
     for (let k = 0; k < hovers.length; k += HOVERS_PER_UNIT) {
       schedule({ kind: 'hovers', region, states: hovers.slice(k, k + HOVERS_PER_UNIT) });
     }
     for (const state of states.filter((s) => s.reload)) schedule({ kind: 'state', region, state });
     const frames = states.filter((s) => s.frame);
     if (frames.length) schedule({ kind: 'frames', region, states: frames });
+    return;
+  }
+
+  if (unit.kind === 'open') {
+    // Um estado aberto da pista restrita: o clique dos números nos dois
+    // lados (o `click` do roteiro na janela fora da tela da documentação),
+    // e a captura depois de a entrada terminar.
+    const { state } = unit;
+    const chrome = stored ? (async () => {
+      const saved = index.regions[region.id]?.open?.[state.name];
+      if (!saved) throw new Error(`o estado aberto ${region.id} ${state.name} não tem imagem guardada: rode inkdiff.mjs ${pageKey} --store --theme ${theme} (site local)`);
+      copyFileSync(join(STORE, `${slug(region.id)}-${state.name}.png`), join(outDir, `${slug(region.id)}-${state.name}-chrome.png`));
+      result.shots.set(state.name, { rect: { ...index.regions[region.id].rect }, m: saved.m });
+    })() : (async () => {
+      await chromeFresh(worker, region);
+      const rect = await stableRect(browser, region);
+      await chromeSteps(browser, state, rect);
+      await sleep(HOVER_WAIT);
+      await chromeShot(worker, result, state, rect);
+      result.backdrop[state.name] = await browser.eval(BACKDROP(rect));
+      await browser.mouse(1, 1);
+    })();
+    const ours = docs.run(`${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${state.name}; ${docsSteps(state, id, region.inflate)}; wait ${HOVER_WAIT}; shot ${tag}-${state.name}`);
+    const [, shots] = await Promise.all([chrome, ours]);
+    keepDocs(result, shots);
     return;
   }
 
@@ -565,7 +630,12 @@ if (store) {
       copyFileSync(join(outDir, `${slug(r.id)}-${st.name}-chrome.png`), join(STORE, `${slug(r.id)}-${st.name}.png`));
       frames[st.name] = { m: result.shots.get(st.name).m, at: st.at };
     }
-    saved.regions[r.id] = { rect: result.rect, m: rest.m, loop: result.loop ?? 0, frames };
+    const open = {};
+    for (const st of result.states.filter((s) => s.open && result.shots.has(s.name))) {
+      copyFileSync(join(outDir, `${slug(r.id)}-${st.name}-chrome.png`), join(STORE, `${slug(r.id)}-${st.name}.png`));
+      open[st.name] = { m: result.shots.get(st.name).m };
+    }
+    saved.regions[r.id] = { rect: result.rect, m: rest.m, loop: result.loop ?? 0, frames, open, backdrop: result.backdrop ?? { rest: [] } };
   }
   writeFileSync(INDEX, `${JSON.stringify(saved, null, 1)}\n`);
   console.error(`imagens guardadas em tools/parity/pixels/${pageKey}-${theme}/`);
@@ -587,11 +657,14 @@ const jobOf = (result, state, extra) => ({
   sheetPath: join(outDir, `${slug(result.region.id)}-${state.name}.png`),
   // Pista restrita: os quadros das animações em loop comparam a superfície
   // inteira (o brilho do Skeleton é um degradê que os números não veem).
-  ...(restricted ? { only: ONLY, blind: state.frame ? null : blinds.get(result.region.id) } : {}),
+  // Os halos (sombra com desfoque, `backdrop-filter`) que passam da caixa do
+  // trecho também se comparam na margem: antes, ali tudo era apagado.
+  ...(restricted ? { only: ONLY, blind: state.frame ? null : blindFor(result, state), keep: blindFor(result, state)?.halos ?? [] } : {}),
   ...extra,
 });
 const restricted = stored || store;
-const blinds = new Map(restricted ? regions.map((r) => [r.id, blindOf(r.id)]) : []);
+const blindFor = (result, state) => blindOf(result.region.id, state.open ? state.name : 'rest',
+  result.backdrop?.[state.open ? state.name : 'rest'] ?? []);
 const captured = (result, state) => existsSync(join(parity, `${result.tag}-${state.name}.png`))
   && existsSync(join(outDir, `${slug(result.region.id)}-${state.name}-chrome.png`)) && result.shots.has(state.name);
 const ordered = regions.map((r) => results.get(r.id));
