@@ -74,8 +74,11 @@ impl RenderOnce for Kbd {
                 Part::Icon(icon) => Icon::new(icon).size(12.).color(color).into_any_element(),
             })
             .collect();
-        div()
-            .flex()
+        let mut root = div();
+        // `font-sans`: os símbolos de tecla caem na mesma fonte que o Chrome
+        // usa (`style::symbol_fallbacks`).
+        root.text_style().font_fallbacks = Some(crate::style::symbol_fallbacks());
+        root.flex()
             .flex_shrink_0()
             .items_center()
             .justify_center()

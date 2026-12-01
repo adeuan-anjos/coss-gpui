@@ -199,6 +199,16 @@ pub fn ease(t: f32) -> f32 {
     cubic_bezier(0.4, 0., 0.2, 1., t)
 }
 
+/// A queda de fonte do Chrome no Windows para os símbolos de tecla (`⌘`,
+/// `⌃`, `⇧`, `⌥`), que não existem na Cal Sans nem na Arial do
+/// `fontSans Fallback` do coss: o Chrome desenha com a Cambria Math
+/// (avanços medidos no site a 12 px: 13,16, 6,65 e 7,13 px, os da Cambria),
+/// e a queda do sistema do DirectWrite escolheria a Segoe UI Symbol (9,67 px
+/// para o `⌘`).
+pub fn symbol_fallbacks() -> crate::kit::FontFallbacks {
+    crate::kit::FontFallbacks::from_fonts(vec!["Cambria Math".into()])
+}
+
 /// `duration-150`, a duração padrão das transições do Tailwind.
 pub const TRANSITION: std::time::Duration = std::time::Duration::from_millis(150);
 
