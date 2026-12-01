@@ -168,6 +168,16 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "wheel 700 200 -300; wait 300; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; mark history; down-part same:more; up-part kind:menu-item:last; wait 300; expect-any menu-item present; expect-sum history +0; key escape; wait 300; expect-any menu-item absent; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; down-part same:more; wait 300; expect-any menu-item present; up-part kind:menu-item:last; wait 800; expect-any menu-item absent; expect-sum history -1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; mark history; down-part same:more; wait 300; expect-any menu-item present; up 5 5; wait 300; expect-any menu-item absent; expect-sum history +0".into(),
         ),
     ];
+    // GroupText com `render={<Label/>}`: o rótulo inteiro é o `<label>`, e
+    // clicar no padding dele (3 px da borda esquerda) foca o campo.
+    list.push(scenario(
+        "group-label-padding-focus",
+        "Group",
+        "dark",
+        Some("group-start-text"),
+        None,
+        "reset group-start-text; wait 300; origin group-start-text; click 3 18; wait 200; expect-focus Input".into(),
+    ));
     // Popover aberto de início (`defaultOpen`): o `initialFocus` do Base UI
     // leva o foco ao primeiro focável do popup (o campo), como ao abrir pelo
     // clique.
