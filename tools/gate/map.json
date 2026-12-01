@@ -1,4 +1,10 @@
 {
+  "notPortedExamples": {
+    "composer": ["p-composer-13", "p-composer-3"], "drawer": ["p-drawer-12"], "group": ["p-group-14"],
+    "input": ["p-input-5", "p-form-1"], "input-group": ["p-input-group-6"], "label": ["checkbox-demo"],
+    "menu": ["p-dialog-2"], "popover": ["p-popover-3"], "segmented-control": ["p-tabs-1"],
+    "switch": ["p-switch-5"], "textarea": ["p-textarea-6"], "tooltip": ["p-tooltip-3"]
+  },
   "_comment": "Mapa de dependências dos portões (tools/gate/select.mjs). engine: mudou, roda tudo. shared: a base de toda conversa (mudou, roda tudo da conversa; o que ela usa não é seguido). pixelEngine: o que toda comparação de pixels usa (mudou, compara de novo todas as páginas; pixel-pages.mjs). suite: os arquivos que cada roteiro da CONVERSATION_SUITE exercita; o seletor segue o que eles usam (tipos e módulos citados). Roteiro sem entrada aqui faz o seletor rodar tudo.",
   "engine": [
     "src/script.rs",
@@ -33,7 +39,7 @@
     "tools/parity/site-lib.mjs",
     "tools/parity/regions.mjs",
     "tools/parity/pages.mjs",
-    "tools/gate/numbers-baseline.json",
+    "tools/gate/occurrences.mjs",
     "tools/gate/pixel-pages.mjs",
     "src/painted.rs",
     "src/headless.rs",
@@ -45,6 +51,7 @@
     "assets/fonts"
   ],
   "pixelEngine": [
+    "tools/gate/occurrences.mjs",
     "tools/parity/inkdiff.mjs",
     "tools/parity/inkdiff-core.mjs",
     "tools/parity/regions.mjs",

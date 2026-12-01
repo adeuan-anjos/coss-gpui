@@ -29,6 +29,7 @@
 // `--jobs N` (padrão 4) trabalhadores os dividem; o relatório sai na ordem
 // de uma execução sequencial.
 
+import { Occurrences, digest, pixelOccurrence } from '../gate/occurrences.mjs';
 import { mkdirSync, writeFileSync, existsSync, rmSync, readdirSync, readFileSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -149,8 +150,12 @@ function openStatesOf(regionId) {
   };
   const before = new Set(rest.boxes.filter((b) => out(rest, b)).map((b) => b.path));
   // O hover também abre (Tooltip, com o atraso que o estado já espera).
+  // O índice também exige estados já fotografados. O gesto vem da referência
+  // numérica atual; se não existir, a validação dos pares reprova.
+  const required = stored ? index.regions[regionId]?.open ?? {} : {};
   return region.states.filter((s) => /^(click|hover)-\d+$/.test(s.name)
-    && s.numbers.boxes.some((b) => out(s.numbers, b) && !before.has(b.path) && (b.fixed || b.path.startsWith('/portal'))))
+    && (Object.hasOwn(required, s.name) || s.numbers.boxes.some((b) =>
+      out(s.numbers, b) && !before.has(b.path) && (b.fixed || b.path.startsWith('/portal')))))
     .map((s) => ({ name: s.name, steps: s.steps }));
 }
 
@@ -427,6 +432,12 @@ async function runUnit(worker, unit) {
     if (stored || store) for (const s of openStatesOf(region.id)) states.push({ ...s, open: true });
     for (let k = states.length - 1; k >= 0; k--) if (!wanted(states[k].name)) states.splice(k, 1);
     states.forEach((s, k) => { s.order = k; });
+    if (stored) {
+      const saved = index.regions[region.id];
+      for (const name of [...Object.keys(saved.frames), ...Object.keys(saved.open ?? {})]) {
+        if (wanted(name) && !states.some((st) => st.name === name)) throw Error('Estado obrigatório sem par: ' + region.id + ' ' + name);
+      }
+    }
     result.states = states;
     for (const state of states.filter((s) => s.open)) schedule({ kind: 'open', region, state });
     const hovers = states.filter((s) => !s.reload && !s.frame && !s.open && s.name !== 'rest');
@@ -470,7 +481,7 @@ async function runUnit(worker, unit) {
       for (const state of unit.states) {
         const frame = saved.frames?.[state.name];
         // Quadro que o Edge não deixou congelar não foi guardado.
-        if (!frame) continue;
+        if (!frame) throw Error('Quadro obrigatório ausente: ' + region.id + ' ' + state.name);
         copyFileSync(join(STORE, `${slug(region.id)}-${state.name}.png`), join(outDir, `${slug(region.id)}-${state.name}-chrome.png`));
         result.shots.set(state.name, { rect: { ...saved.rect }, m: frame.m });
       }
@@ -663,9 +674,12 @@ const jobOf = (result, state, extra) => ({
   ...extra,
 });
 const restricted = stored || store;
+const ledger = stored ? new Occurrences(JSON.parse(readFileSync(join(root, 'tools/gate/pixels-baseline.json'), 'utf8')).known
+  .filter((f) => f.page === pageKey && f.theme === theme && (!onlyRegion || f.region === onlyRegion) && wanted(f.state))) : null;
+if (!regions.length) throw Error('Nenhuma região de pixels selecionada');
 const blindFor = (result, state) => blindOf(result.region.id, state.open ? state.name : 'rest',
   result.backdrop?.[state.open ? state.name : 'rest'] ?? []);
-const captured = (result, state) => existsSync(join(parity, `${result.tag}-${state.name}.png`))
+const captured = (result, state) => result.docsBounds.has(state.name) && existsSync(join(parity, `${result.tag}-${state.name}.png`))
   && existsSync(join(outDir, `${slug(result.region.id)}-${state.name}-chrome.png`)) && result.shots.has(state.name);
 const ordered = regions.map((r) => results.get(r.id));
 for (const result of ordered) result.states.sort((a, b) => a.order - b.order);
@@ -726,10 +740,23 @@ for (const { region, states, docsBounds, warnings, rect, probe, drift } of order
     const what = state.target ? ` — ${state.target.slot} "${state.target.label}" (${state.target.x}, ${state.target.y})` : '';
     const empty = state.name === 'rest' ? '- igual' : '- nada além do repouso';
     report.push(`### ${state.name}${what}`, '', ...(outcome.lines.length ? outcome.lines : [empty]), '');
-    total += outcome.lines.length;
+    if (ledger) {
+      const reference = digest(readFileSync(join(STORE, slug(region.id) + '-' + state.name + '.png')));
+      const context = { page: pageKey, theme, region: region.id, state: state.name, reference };
+      for (const finding of outcome.findings) {
+        const f = pixelOccurrence(context, finding);
+        const result = ledger.take(f);
+        if (result.status !== 'conhecida') {
+          report.push('- ' + result.status + ': ' + JSON.stringify(f));
+          total++;
+        }
+      }
+    } else total += outcome.lines.length;
   }
 }
 total += uncontrolled;
+if (ledger && !uncontrolled && ordered.every((r) => r.states.every((st) => captured(r, st)))) for (const f of ledger.pending.values()) report.push('- resolvida: ' + JSON.stringify(f));
+if (stored) console.log('pixels concluídos ' + pageKey + ' ' + theme + ' ' + outcomes.size);
 console.error(`capturas e comparação em ${elapsed()} com ${JOBS} trabalhador(es) e ${pool.threads} threads de comparação`);
 writeFileSync(join(outDir, 'report.md'), report.join('\n'));
 console.log(report.join('\n'));

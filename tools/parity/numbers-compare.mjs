@@ -709,7 +709,7 @@ const rectFinding = (s, o, tol) => ['w', 'h'].some((k) => Math.abs(s.rect[k] - o
 /// As diferenças de um par (lista de `{ rule, what, coss, ours }`).
 export function comparePair(s, o) {
   const out = [];
-  const push = (rule, what, coss, ours) => out.push({ rule, type: s.type, slot: s.slot, what, coss, ours });
+  const push = (rule, what, coss, ours) => out.push({ rule, type: s.type, slot: s.slot, part: s.id, what, coss, ours });
   if (s.type === 'quad' && s.line) {
     // Linha: o que se vê é a faixa do lado com borda; confere o lado, a
     // largura, a cor e onde a faixa está (as pontas podem diferir 1 px
@@ -807,7 +807,7 @@ export function centering(pairs, siteAll, oursAll) {
       // tem resíduo grande e já entra na posição da tinta.
       if (Math.abs(rs[axis]) > 2) continue;
       if (Math.abs(rs[axis] - ro[axis]) > TOL.center) {
-        out.push({ rule: 'centro', type: s.type, slot: s.slot, what: `centralização em ${axis} na caixa ${sc.slot}`, coss: r2(rs[axis]), ours: r2(ro[axis]) });
+        out.push({ rule: 'centro', type: s.type, slot: s.slot, part: s.id, what: `centralização em ${axis} na caixa ${sc.slot}`, coss: r2(rs[axis]), ours: r2(ro[axis]) });
       }
     }
   }
@@ -831,13 +831,13 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
   const size = siteN.size;
   const [rx, ry, rw, rh] = scene.region;
   if (Math.abs(size.w - rw) > TOL.size || Math.abs(size.h - rh) > TOL.size) {
-    findings.push({ rule: 'tamanho', type: 'exemplo', slot: 'exemplo', what: 'tamanho do exemplo', coss: `${size.w}×${size.h}`, ours: `${r2(rw)}×${r2(rh)}` });
+    findings.push({ rule: 'tamanho', type: 'exemplo', slot: 'exemplo', part: 'exemplo', what: 'tamanho do exemplo', coss: `${size.w}×${size.h}`, ours: `${r2(rw)}×${r2(rh)}` });
   }
   if (siteN.container && scene.container) {
     const sc = rectOf(siteN.container), oc = rectOf(scene.container);
     const rs = size.w / 2 - (sc.x + sc.w / 2);
     const ro = rw / 2 - (oc.x + oc.w / 2);
-    if (Math.abs(rs - ro) > TOL.center) findings.push({ rule: 'tamanho', type: 'exemplo', slot: 'exemplo', what: 'posição do exemplo no contêiner (x)', coss: r2(rs), ours: r2(ro) });
+    if (Math.abs(rs - ro) > TOL.center) findings.push({ rule: 'tamanho', type: 'exemplo', slot: 'exemplo', part: 'exemplo', what: 'posição do exemplo no contêiner (x)', coss: r2(rs), ours: r2(ro) });
   }
   const site = filterMargin(siteItems(anchorFixed(siteN, shiftOf(siteN, scene), size), page), size, restSite);
   // A alça de redimensionar do `<textarea>` (`resize: vertical` do preflight)
@@ -850,12 +850,12 @@ export function compareSample(siteN, scene, page, restSite = null, restOurs = nu
   const { pairs, missing, extra, ambiguous } = match(site, ours);
   for (const [s, o] of pairs) findings.push(...comparePair(s, o));
   findings.push(...centering(pairs, site, ours));
-  for (const s of missing) findings.push({ rule: 'falta', type: s.type, slot: s.slot, what: `${s.type} só no site`, coss: fmtRect(s.rect), ours: '—' });
+  for (const s of missing) findings.push({ rule: 'falta', type: s.type, slot: s.slot, part: s.id, what: `${s.type} só no site`, coss: fmtRect(s.rect), ours: '—' });
   // Degradê do nosso lado sem par: só os de parada sólida se medem no site
   // (`solidStrip`); os outros (o brilho do Skeleton, as bordas da conversa)
   // ficam com a pista de pixels.
-  for (const o of extra) if (!o.gradient) findings.push({ rule: 'sobra', type: o.type, slot: o.slot, what: `${o.type} só aqui`, coss: '—', ours: fmtRect(o.rect) });
-  for (const [s, o] of ambiguous) findings.push({ rule: 'ambíguo', type: s.type, slot: s.slot, what: 'casamento ambíguo', coss: fmtRect(s.rect), ours: fmtRect(o.rect) });
+  for (const o of extra) if (!o.gradient) findings.push({ rule: 'sobra', type: o.type, slot: o.slot, part: o.id, what: `${o.type} só aqui`, coss: '—', ours: fmtRect(o.rect) });
+  for (const [s, o] of ambiguous) findings.push({ rule: 'ambíguo', type: s.type, slot: s.slot, part: s.id, what: 'casamento ambíguo', coss: fmtRect(s.rect), ours: fmtRect(o.rect) });
   return { findings, site, ours, pairs };
 }
 
@@ -867,6 +867,8 @@ function track(item, mid = false) {
   // Caminho (desenho girado, `pathItems`): só o centro (as envolventes de
   // cada lado são outras).
   const v = mid ? { cx: r.x + r.w / 2, cy: r.y + r.h / 2 } : { x: r.x, y: r.y, w: r.w, h: r.h };
+  // O centro do SVG já tem limites aprovados. A escala acrescenta largura e altura.
+  if (mid && item.type === 'icon') { v.w = r.w; v.h = r.h; }
   // O lado da linha também é acompanhado (a espessura fica em w ou h).
   if (item.line) v.side = item.bw.findIndex((w) => w > 0);
   const color = item.type === 'quad' ? item.bg : item.color;
@@ -893,23 +895,27 @@ export function compareTimeline(timeline, scenes, page) {
   // animação que some inteira aqui (nada muda) casa só nas amostras em que o
   // site já está perto do fim, e cada uma, sozinha, passa (Astra, 01/12/2026).
   const oursById = new Map();
+  const oursOf = new Map();
   for (const scene of scenes) {
     const t = scene.obs;
     const window = siteByT.filter((s) => Math.abs(s.t - t) <= TOL.frame);
     if (!window.length) continue;
     const nearest = window.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
     const ours = ourItems(scene, page);
+    oursOf.set(scene, ours);
     const { pairs } = match(nearest.items, ours);
     for (const [s, o] of pairs) {
       // Item parado posto só de fundo (`numbers.mjs`): não se acompanha.
       if (s.still) continue;
-      const ov = track(o, o.path);
-      if (!oursById.has(s.id)) oursById.set(s.id, { s, mid: !!o.path, values: [] });
+      const mid = Boolean(o.path);
+      const ov = track(o, mid);
+      if (!oursById.has(s.id)) oursById.set(s.id, { s, mid, values: [], scenes: new Set() });
       oursById.get(s.id).values.push(ov);
+      oursById.get(s.id).scenes.add(scene);
       const tols = trackTols(s);
       for (const [k, tol] of Object.entries(tols)) {
         if (ov[k] === undefined) continue;
-        const values = window.map((w) => w.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i, o.path)[k]).filter((v) => v !== undefined);
+        const values = window.map((w) => w.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i, mid)[k]).filter((v) => v !== undefined);
         if (!values.length) continue;
         const lo = Math.min(...values) - tol, hi = Math.max(...values) + tol;
         if (ov[k] < lo || ov[k] > hi) {
@@ -931,23 +937,60 @@ export function compareTimeline(timeline, scenes, page) {
   // casadas. A janela de ±1 quadro, sozinha, aceitava: o nosso valor final
   // casa com as amostras finais do site e as do começo não casam.
   const end = Math.max(...scenes.map((x) => x.obs)) + TOL.frame;
-  for (const { s, mid, values } of oursById.values()) {
+  const unmatched = new Map();
+  for (const frame of siteByT) {
+    if (frame.t > end) continue;
+    for (const item of frame.items) {
+      if (item.still || oursById.has(item.id)) continue;
+      if (!unmatched.has(item.id)) unmatched.set(item.id, []);
+      unmatched.get(item.id).push(item);
+    }
+  }
+  for (const items of unmatched.values()) {
+    const first = items[0];
+    for (const [k, tol] of Object.entries(trackTols(first))) {
+      const values = items.map((item) => track(item, false)[k]).filter(Number.isFinite);
+      if (values.length && Math.max(...values) - Math.min(...values) > 3 * tol) {
+        findings.push({ rule: 'animação', type: first.type, slot: first.slot, part: first.id,
+          property: k + ' sem par', what: k + ': animação obrigatória sem par',
+          coss: 'presente', ours: 'ausente' });
+      }
+    }
+  }
+  for (const { s, mid, values: paired, scenes: seen } of oursById.values()) {
     const site = siteByT.filter((x) => x.t <= end).map((x) => x.items.find((i) => i.id === s.id)).filter(Boolean).map((i) => track(i, mid));
     if (site.length < 2) continue;
-    for (const [k, tol] of Object.entries(trackTols(s))) {
+    const tols = trackTols(s);
+    // Amostras sem par: o site estava longe do nosso item (a animação que
+    // falta inteira só casa no fim). Se o mesmo item nosso está lá, parado
+    // no mesmo lugar (todos os valores dentro da tolerância), ele conta como
+    // parado nessa amostra; faltar par não absolve (Astra, 01/12/2026: uma
+    // imagem de 8 px indo de 0 a 96 px no site e parada em 96 aqui passava).
+    // Um item que some ou muda nas amostras sem par (a linha do "Show more"
+    // recortada pela caixa que cresce: `v` parcial, sem par nas primeiras)
+    // mudou: continua fora desta regra.
+    const ref = paired[paired.length - 1];
+    const same = (v) => Object.entries(tols).every(([k, tol]) => ref[k] === undefined || (v[k] !== undefined && Math.abs(v[k] - ref[k]) <= tol));
+    let values = paired;
+    for (const sc of scenes) {
+      if (seen.has(sc) || !values) continue;
+      const ours = oursOf.get(sc) ?? ourItems(sc, page);
+      const hit = ours.find((i) => i.type === s.type && !!i.line === !!s.line && Boolean(i.path) === mid && same(track(i, mid)));
+      values = hit ? [...values, track(hit, mid)] : null;
+    }
+    if (!values) continue;
+    for (const [k, tol] of Object.entries(tols)) {
       if (k === 'side') continue;
       const sv = site.map((v) => v[k]).filter((v) => v !== undefined);
       const ov = values.map((v) => v[k]).filter((v) => v !== undefined);
       if (sv.length < 2 || !ov.length) continue;
-      // Parado é parado em todas as nossas amostras: um item que some ou não
-      // casa em parte delas mudou (a linha do "Show more" recortada pela
-      // caixa que cresce: `v` parcial na cena, sem par nas primeiras amostras).
+      // Parado é parado em todas as nossas amostras.
       if (ov.length < scenes.length) continue;
       const span = (list) => Math.max(...list) - Math.min(...list);
       if (span(sv) > 3 * tol && span(ov) <= tol && !worst.has(`${s.id}|${k}`)) {
         findings.push({
-          rule: 'animação', type: s.type, slot: s.slot,
-          what: `${k} fora: anima no site e fica parado aqui (${ov.length} de ${scenes.length} amostras casadas)`,
+          rule: 'animação', type: s.type, slot: s.slot, part: s.id, property: `${k} parado`, limit: [span(sv)],
+          what: `${k} fora: anima no site e fica parado aqui (${paired.length} de ${scenes.length} amostras casadas)`,
           coss: `${r2(Math.min(...sv))}…${r2(Math.max(...sv))}`, ours: r2(ov[0]),
         });
       }
@@ -955,7 +998,7 @@ export function compareTimeline(timeline, scenes, page) {
   }
   for (const w of worst.values()) {
     findings.push({
-      rule: 'animação', type: w.s.type, slot: w.s.slot,
+      rule: 'animação', type: w.s.type, slot: w.s.slot, part: w.s.id, property: w.k, limit: [r2(w.dev), w.count],
       what: `${w.k} fora em ${w.count} de ${scenes.length} amostras (${Math.round(w.first)}–${Math.round(w.last)} ms; pior em ${Math.round(w.t)} ms)`,
       coss: `${r2(w.lo)}…${r2(w.hi)}`, ours: r2(w.v),
     });

@@ -19,6 +19,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { PAGES } from './regions.mjs';
 import { cached, extractPage } from './numbers-extract.mjs';
+import { Occurrences, digest, numericOccurrence } from '../gate/occurrences.mjs';
+import { numbersFile } from './numbers-store.mjs';
 import { readNumbers } from './numbers-store.mjs';
 import { compareSample, compareTimeline, siteItems, ourItems, rebase } from './numbers-compare.mjs';
 import { ensureSite } from './coss-site.mjs';
@@ -102,7 +104,11 @@ for (const p of pages) {
     // `--stale`: só para investigar, usa os números guardados mesmo com a chave velha.
     const data = cached(p, PAGES[p], theme) ?? (args.includes('--stale') ? readNumbers(p, theme) : null);
     if (!data) { missing.push(`${p} ${theme}`); continue; }
-    work.push({ page: p, theme, data });
+    const expected = PAGES[p].regions.filter((r) => !onlyRegion || r.id === onlyRegion);
+    if (!expected.length || expected.some((r) => data.regions.filter((x) => x.id === r.id).length !== 1)) {
+      throw Error('Referência sem a região obrigatória: ' + p + '/' + (onlyRegion ?? '*'));
+    }
+    work.push({ page: p, theme, data, reference: digest(readFileSync(numbersFile(p, theme))) });
   }
 }
 if (missing.length) {
@@ -206,19 +212,28 @@ if (scenarios.length && !reuse) {
     cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28,
     env: { ...process.env, NUMBERS_SCENARIOS: listFile, NUMBERS_OUT: runDir, GATE_JOBS: option('--jobs', '8'), COSS_DOCS_PLACE: placeFile },
   });
-  if (!existsSync(join(runDir, 'summary.tsv'))) {
+  if (cargo.status !== 0 || cargo.error || !existsSync(join(runDir, 'summary.tsv'))) {
     console.log('FALHA a cena sem janela não rodou:');
     console.log((cargo.stdout + cargo.stderr).split('\n').filter((l) => /^error|panicked|could not compile/.test(l)).slice(0, 20).join('\n'));
     process.exit(1);
   }
 }
+if (!reuse) {
+  const pending = new Set(scenarios.map((s) => s.name));
+  for (const line of readFileSync(join(runDir, 'summary.tsv'), 'utf8').trimEnd().split(/\r?\n/)) {
+    const [name, , , , timeout] = line.split('\t');
+    if (!pending.delete(name) || timeout !== 'false') throw Error('Resumo inválido ou timeout: ' + name);
+  }
+  if (pending.size) throw Error('Roteiro ausente: ' + [...pending].join(', '));
+}
 const sceneSeconds = (Date.now() - sceneStart) / 1000;
 
-// Diferenças conhecidas.
+// O portão só lê ocorrências já aprovadas em uma sessão da régua.
+if (args.includes('--accept') || args.includes('--prune')) throw Error('A régua é congelada durante o port.');
 const baselineFile = join(root, 'tools', 'gate', 'numbers-baseline.json');
-const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')).known ?? [] : [];
-const fits = (pattern, value) => pattern === undefined || pattern === '*' || (pattern.startsWith('/') ? new RegExp(pattern.slice(1, -1)).test(String(value)) : pattern === String(value));
-const known = (f) => baseline.find((k) => ['page', 'region', 'state', 'rule', 'type', 'slot', 'what'].every((key) => fits(k[key], f[key])));
+const baseline = JSON.parse(readFileSync(baselineFile, 'utf8')).known;
+const inScope = (k) => pages.includes(k.page) && themes.includes(k.theme) && (!onlyRegion || onlyRegion === k.region);
+const ledger = new Occurrences(baseline.filter(inScope));
 
 /// Tira o `inflate` dos números do site (a caixa crescida do trecho).
 const deflate = (n, i) => {
@@ -237,9 +252,8 @@ const deflate = (n, i) => {
 
 let unknownTotal = 0, knownTotal = 0, failTotal = 0;
 const perPage = new Map();
-const usedBaseline = new Set();
 const baselineCount = new Map();
-const countKnown = (k) => { usedBaseline.add(k); baselineCount.set(k, (baselineCount.get(k) ?? 0) + 1); };
+const countKnown = (k) => { baselineCount.set(k, (baselineCount.get(k) ?? 0) + 1); };
 for (const s of regionShards.values()) {
   const logs = s.names.map((n) => join(runDir, `${n}.out.txt`));
   const log = logs.join(', ');
@@ -249,6 +263,7 @@ for (const s of regionShards.values()) {
   for (const l of lines) {
     if (!l.startsWith('scene ')) continue;
     const json = JSON.parse(l.slice(6));
+    if (scenes.has(json.name)) throw Error('Cena duplicada: ' + json.name + ' em ' + log);
     scenes.set(json.name, json);
   }
   const region = s.work.data.regions[s.ri];
@@ -257,10 +272,7 @@ for (const s of regionShards.values()) {
   const pageOut = perPage.get(key);
   pageOut.regions++;
   for (const f of failures) {
-    // Uma falha de execução também pode ser conhecida (regra `execução`, o texto em `what`).
-    const full = { page: s.work.page, region: region.id, state: '*', rule: 'execução', type: 'roteiro', slot: 'roteiro', what: f.trim() };
-    const k = known(full);
-    if (k) { countKnown(k); pageOut.known.push({ ...full, coss: '—', ours: '—', reason: k.reason }); } else pageOut.failures.push(`${region.id}: ${f.trim()}`);
+    pageOut.failures.push(region.id + ': ' + f.trim());
   }
   const rest = region.states.find((st) => st.name === 'rest');
   const pageBg = rest.numbers.page ?? [255, 255, 255, 1];
@@ -275,8 +287,16 @@ for (const s of regionShards.values()) {
     const scene = scenes.get(state.name);
     const record = (f) => {
       const full = { page: s.work.page, region: region.id, state: state.name, target: state.target, ...f };
-      const k = known(full);
-      if (k) { countKnown(k); pageOut.known.push({ ...full, reason: k.reason }); } else pageOut.unknown.push(full);
+      const context = { page: s.work.page, region: region.id, state: state.name, theme: s.work.theme, reference: s.work.reference };
+      const occurrence = numericOccurrence(context, f);
+      const { status, approved } = ledger.take(occurrence);
+      if (status === 'conhecida') {
+        countKnown(approved);
+        pageOut.known.push({ ...full, reason: approved.reason });
+      } else {
+        const limit = approved ? ' (limite ' + approved.limit.join('/') + ', atual ' + occurrence.limit.join('/') + ')' : '';
+        pageOut.unknown.push({ ...full, what: status + ': ' + full.what + limit + ' [' + occurrence.part + ']' });
+      }
     };
     if (!scene) { pageOut.failures.push(`${region.id} ${state.name}: a amostra não veio (roteiro: ${log})`); continue; }
     const restN = deflate(rest.numbers, region.inflate);
@@ -285,7 +305,11 @@ for (const s of regionShards.values()) {
     for (const f of result.findings) record(f);
     if (state.timeline) {
       const samples = [...scenes.values()].filter((x) => x.name.startsWith(`${state.name}~tl@`));
-      if (!samples.length) { pageOut.failures.push(`${region.id} ${state.name}: linha do tempo sem amostra`); continue; }
+      const expected = ourTimes(state.timeline.end);
+      if (samples.length !== expected.length || expected.some((t) => !scenes.has(state.name + '~tl@' + t))) {
+        pageOut.failures.push(region.id + ' ' + state.name + ': linha do tempo incompleta');
+        continue;
+      }
       // Cada amostra do site guarda só o que se move; o que fica parado (a
       // caixa que contém um ícone, para a cor que se vê) vem do estado parado.
       // Um item que aparece em alguma amostra se move: não entra daqui.
@@ -302,42 +326,6 @@ for (const s of regionShards.values()) {
       for (const f of compareTimeline(timeline, samples, pageBg)) record(f);
     }
   }
-}
-
-// `--accept`: as diferenças novas viram diferenças conhecidas na base, uma
-// entrada por página, regra, tipo e peça, com o motivo da primeira causa de
-// `tools/gate/numbers-causes.json` que casa (sem causa: "a investigar", com
-// um exemplo). Use só depois de corrigir o que for erro de porte.
-if (args.includes('--accept')) {
-  const causesFile = join(root, 'tools', 'gate', 'numbers-causes.json');
-  const causes = existsSync(causesFile) ? JSON.parse(readFileSync(causesFile, 'utf8')).causes : [];
-  const fitsCause = (c, f) => ['page', 'region', 'rule', 'type', 'slot', 'what', 'state'].every((key) => fits(c[key], f[key]));
-  const groups = new Map();
-  for (const p of perPage.values()) {
-    for (const f of p.unknown) {
-      const ci = causes.findIndex((c) => fitsCause(c, f));
-      const key = JSON.stringify([f.page, f.rule, f.type, f.slot, ci]);
-      if (!groups.has(key)) groups.set(key, { f, ci, count: 0, regions: new Set() });
-      const g = groups.get(key);
-      g.count++;
-      g.regions.add(f.region);
-    }
-  }
-  const data = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : { known: [] };
-  for (const g of groups.values()) {
-    const c = causes[g.ci];
-    const entry = { page: g.f.page, rule: g.f.rule, type: g.f.type, slot: g.f.slot };
-    // O que a causa restringe vale também na entrada (uma entrada larga casaria
-    // diferenças futuras sem relação, Astra 01/12/2026).
-    for (const key of ['state', 'what', 'region']) if (c?.[key]) entry[key] = c[key];
-    entry.reason = c ? c.reason
-      : `a investigar: ${g.f.what} (ex.: ${g.f.region} · ${g.f.state}, coss ${g.f.coss}, aqui ${g.f.ours}; ${g.count} caso(s) em ${g.regions.size} trecho(s))`;
-    // O tipo vem da causa (`kind`: "não portado" ou "gpui").
-    if (c?.kind) entry.kind = c.kind;
-    data.known.push(entry);
-  }
-  writeFileSync(baselineFile, `${JSON.stringify(data, null, 2)}\n`);
-  console.log(`base: ${groups.size} entrada(s) nova(s) em tools/gate/numbers-baseline.json (${[...groups.values()].filter((g) => g.ci < 0).length} a investigar)`);
 }
 
 // Relatório por página e tema.
@@ -373,30 +361,17 @@ const tally = [];
 for (const [k, n] of baselineCount) {
   const kind = k.kind ?? 'dívida';
   byKind[kind] = (byKind[kind] ?? 0) + n;
-  tally.push({ n, kind, page: k.page, region: k.region, state: k.state, rule: k.rule, type: k.type, slot: k.slot, what: k.what, reason: k.reason });
+  tally.push({ n, ...k });
 }
 tally.sort((a, b) => b.n - a.n);
 // O escopo diz de que rodada é a contagem (uma página só não é a base inteira).
 const scope = { pages: [...new Set(work.map((w) => w.page))], themes, region: onlyRegion };
 writeFileSync(join(outDir, 'tally.json'), `${JSON.stringify({ scope, byKind, entries: tally }, null, 1)}\n`);
 console.log(`base por tipo: ${Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join(', ') || 'vazia'} → target/parity/numbers/tally.json`);
-const stale = baseline.filter((k) => !usedBaseline.has(k) && pages.includes(k.page) && (!onlyRegion || k.region === onlyRegion));
-for (const k of stale) console.log(`aviso diferença conhecida que não apareceu mais (tire da base): ${k.page} ${k.region ?? '*'} ${k.rule ?? '*'} ${k.what ?? ''}`);
-// `--prune`: tira da base as entradas que não apareceram — só numa rodada
-// completa e sã: a página inteira, os dois temas, sem `--region`, sem falha de
-// execução nem número do coss faltando (senão a entrada sumiria por falta de
-// amostra, não por ter sido corrigida). Pela posição: duplicatas iguais não
-// levam junto a que foi usada.
-if (args.includes('--prune') && stale.length) {
-  if (onlyRegion || themes.length !== 2 || failTotal || missing.length) {
-    console.log('aviso --prune ignorado: só poda numa rodada completa (dois temas, sem --region) sem falhas nem números faltando');
-  } else {
-    const data = JSON.parse(readFileSync(baselineFile, 'utf8'));
-    const drop = new Set(stale.map((k) => baseline.indexOf(k)));
-    data.known = data.known.filter((_, i) => !drop.has(i));
-    writeFileSync(baselineFile, `${JSON.stringify(data, null, 2)}\n`);
-    console.log(`base: ${stale.length} entrada(s) que não apareceram mais saíram de tools/gate/numbers-baseline.json`);
-  }
+for (const k of ledger.pending.values()) {
+  const result = perPage.get(k.page + '-' + k.theme);
+  if (!result || result.failures.length) continue;
+  console.log('resolvida: ' + [k.page, k.region, k.state, k.theme, k.part, k.property].join(' / '));
 }
-console.log(`números: ${regionShards.size} trecho(s) em ${scenarios.length} roteiro(s), cena sem janela ${sceneSeconds.toFixed(1)} s, total ${((Date.now() - started) / 1000).toFixed(1)} s; ${unknownTotal} nova(s), ${knownTotal} conhecida(s), ${failTotal} falha(s)`);
+console.log(`números: ${regionShards.size} trecho(s), ${unknownTotal} nova(s), ${knownTotal} conhecida(s), ${failTotal} falha(s)`);
 process.exit(unknownTotal || failTotal || missing.length ? 1 : 0);

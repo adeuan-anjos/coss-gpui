@@ -10,6 +10,10 @@ comportamento vêm do código-fonte do coss ui. "Parece igual" não basta; cada
 valor é conferido com o que o Chrome calcula e com os pixels que o GPUI pinta.
 Caminhos relativos à raiz do repositório coss-gpui.
 
+## Régua congelada durante ports
+
+Uma sessão de port usa a versão fixa da ferramenta, das referências e das exceções. Mudanças no comparador, na cobertura, nos limites ou nas aprovações exigem sessão própria. Pronto exige execução completa e zero ocorrência nova ou agravada. Dívida histórica só vale na peça, exemplo, estado, tema, propriedade e referência aprovados. Uma ocorrência que desaparece é resolvida. Falha de execução ou saída obrigatória ausente reprova.
+
 ## Comandos
 
 Tudo por `tools/dev.ps1` (sem argumentos mostra a ajuda):

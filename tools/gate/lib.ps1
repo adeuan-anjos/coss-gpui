@@ -57,6 +57,7 @@ function Invoke-GateRuns($Runs, [string]$Exe, [string]$WorkDir, [string]$Logs, [
             if (-not $a.Process.HasExited -and -not $timedOut) { continue }
             if (-not $a.Process.HasExited) { $a.Process.Kill(); $a.Process.WaitForExit(5000) | Out-Null }
             $out = $a.Out.Result; $err = $a.Err.Result
+            if ($a.Process.ExitCode -ne 0) { $err += "`nFALHOU processo terminou com código $($a.Process.ExitCode)" }
             Set-Content -Path (Join-Path $Logs "$($a.Run.Name).out.txt") -Value $out -Encoding utf8
             Set-Content -Path (Join-Path $Logs "$($a.Run.Name).err.txt") -Value $err -Encoding utf8
             $results[$a.Run.Name] = @{
@@ -143,6 +144,7 @@ function Get-GateScenarioList([string]$Exe, [string]$ListVar, [string[]]$Fields)
     $p = [Diagnostics.Process]::Start($psi)
     $text = $p.StandardOutput.ReadToEnd()
     $p.WaitForExit()
+    if ($p.ExitCode -ne 0) { throw "Listagem de roteiros terminou com código $($p.ExitCode)" }
     $list = foreach ($line in ($text -split "`r?`n" | Where-Object { $_ })) {
         $parts = $line -split "`t"
         $item = [ordered]@{}
@@ -166,17 +168,19 @@ function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, 
         if ($Package) { $args2 += @('-p', $Package) }
         $args2 += @('headless_gate', '--', '--ignored', '--nocapture')
         $out = & cargo @args2 2>&1 | ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
     } finally {
         Remove-Item Env:GATE_SCENARIOS, Env:GATE_JOBS -ErrorAction SilentlyContinue
     }
     $results = @{}
     $summary = Join-Path $Dir 'summary.tsv'
-    if (-not (Test-Path $summary)) {
+    if ($code -ne 0 -or -not (Test-Path $summary)) {
         $out | Where-Object { $_ -match '^error|panicked|could not compile' } | Select-Object -First 20 | ForEach-Object { Write-Output "      $_" }
         throw 'o portão sem janela não rodou (veja a compilação acima)'
     }
     foreach ($row in (Get-Content $summary | Where-Object { $_ })) {
         $f = $row -split "`t"
+        if ($f.Count -ne 5 -or $results.ContainsKey($f[0])) { throw "Registro inválido ou duplicado no resumo: $row" }
         $log = Join-Path $Dir "$($f[0]).out.txt"
         $results[$f[0]] = @{
             Lines = @(Get-Content $log -Encoding utf8 -ErrorAction SilentlyContinue | Where-Object { $_ })

@@ -20,9 +20,15 @@ if (!root) {
 const numbers = process.argv[3] === 'numbers';
 const map = JSON.parse(readFileSync(join(root, 'tools/gate/map.json'), 'utf8'));
 if (numbers) map.pixelEngine = map.numbersEngine;
-const baseline = numbers ? {} : JSON.parse(readFileSync(join(root, 'tools/gate/pixels-baseline.json'), 'utf8'));
-const { closure } = dependencyGraph(root, map);
+const baseline = JSON.parse(readFileSync(join(root, 'tools/gate', numbers ? 'numbers-baseline.json' : 'pixels-baseline.json'), 'utf8')).known;
 const { PAGES } = await import(new URL('../parity/regions.mjs', import.meta.url));
+const refs = readdirSync(join(root, 'tools/parity/numbers')).filter((f) => f.endsWith('-dark.json.gz'));
+for (const f of refs) {
+  const page = f.slice(0, -'-dark.json.gz'.length);
+  if (!PAGES[page]) throw Error('Página obrigatória sem par: ' + page);
+}
+if (!refs.length) throw Error('Nenhuma referência numérica');
+const { closure } = dependencyGraph(root, map);
 
 // Uma pasta em `pixelEngine` conta com tudo o que tem dentro.
 function expand(path, out = []) {
@@ -37,6 +43,14 @@ const engine = map.pixelEngine.flatMap((p) => expand(p)).sort();
 
 const out = [];
 for (const [key, config] of Object.entries(PAGES)) {
+  const stored = JSON.parse(readFileSync(join(root, 'tools/parity/pixels', key + '-dark', 'index.json'), 'utf8'));
+  for (const id of Object.keys(stored.regions)) {
+    if (!config.regions.some((region) => region.id === id)) throw Error(key + ': exemplo obrigatório sem par: ' + id);
+  }
+  const allowed = map.notPortedExamples?.[key] ?? [];
+  for (const id of config.unmatched?.site ?? []) {
+    if (!allowed.includes(id)) throw Error(key + ': particle obrigatório sem par: ' + id);
+  }
   const files = [...closure([config.module])].sort();
   const hash = createHash('sha256');
   // A própria referência do site: os números guardados ou o índice das imagens guardadas.
@@ -48,14 +62,11 @@ for (const [key, config] of Object.entries(PAGES)) {
     hash.update(f);
     hash.update(existsSync(join(root, f)) ? readFileSync(join(root, f)) : 'ausente');
   }
-  // A base de cada página: `{ count, reason }` (ou só o número, formato antigo).
-  const base = baseline[key] === undefined ? null : (baseline[key].count ?? baseline[key]);
-  hash.update(String(base ?? 'sem base'));
+  hash.update(JSON.stringify(baseline.filter((entry) => entry.page === key)));
   out.push({
     page: key,
     name: config.page,
     hash: hash.digest('hex'),
-    base,
     unmatched: config.unmatched ?? null,
   });
 }

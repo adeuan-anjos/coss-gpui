@@ -27,6 +27,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 . (Join-Path $PSScriptRoot 'lib.ps1')
+. (Join-Path $PSScriptRoot 'compare-result.ps1')
 $started = Get-Date
 $stampFile = Join-Path $root 'target\gate\extension-pass.json'
 $hashArgs = @{ Root = $root; Exclude = @('\.md$', '^\.agents/', '^\.claude/') }
@@ -41,6 +42,7 @@ if ($Release) {
 }
 $partial = [bool]$Only -or $Changed
 $full = -not $partial
+if ($full -and (Test-Path $stampFile)) { Remove-Item -LiteralPath $stampFile }
 $inputsAtStart = if ($full) { Get-GateInputsHash @hashArgs } else { '' }
 
 # A documentação compilada (a lista de roteiros e a pista de janela).
@@ -65,7 +67,10 @@ if ($Only) {
 $numbersFailures = 0
 $numbersSeconds = 0
 if (-not $Only) {
+    & node (Join-Path $root 'tools/parity/selftest.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Falha nos controles positivos do comparador' }
     $numPages = @(& node (Join-Path $PSScriptRoot 'pixel-pages.mjs') $root numbers | ConvertFrom-Json)
+    if ($LASTEXITCODE -ne 0 -or !$numPages.Count) { throw 'Inventário numérico incompleto' }
     $numPassFile = Join-Path $root 'target\gate\numbers-pass.json'
     $numPass = @{}
     if (Test-Path $numPassFile) { (Get-Content $numPassFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $numPass[$_.Name] = $_.Value } }
@@ -73,15 +78,27 @@ if (-not $Only) {
     Write-Output ("números: {0} página(s) com original, {1} a comparar: {2}" -f $numPages.Count, @($numTodo).Count, ((@($numTodo) | ForEach-Object page) -join ', '))
     if (@($numTodo).Count) {
         $t0 = Get-Date
+        foreach ($p in @($numTodo)) { $numPass.Remove($p.page) }
         $numOut = @(& node (Join-Path $root 'tools/parity/numbers.mjs') compare @(@($numTodo) | ForEach-Object page) 2>&1 | ForEach-Object { "$_" })
+        $numExit = $LASTEXITCODE
         $numbersSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
-        $numOut | Where-Object { $_ -match '^(FALHA|aviso|números:)' } | ForEach-Object { Write-Output $_ }
+        $numOut | Where-Object { $_ -match '^(FALHA|aviso|resolvida:|números:)' } | ForEach-Object { Write-Output $_ }
         foreach ($p in @($numTodo)) {
             $bad = $numOut | Where-Object { $_ -match ('^FALHA números ' + [regex]::Escape($p.page) + ' \(') }
-            $okLines = @($numOut | Where-Object { $_ -match ('^ok\s+números ' + [regex]::Escape($p.page) + ' \(') })
-            if ($okLines.Count -ge 2 -and -not $bad) { $numPass[$p.page] = $p.hash }
+            if ($bad) { continue }
+            if (Test-NumberOutput $numExit $numOut $p.page) {
+                $numPass[$p.page] = $p.hash
+            } elseif ($numExit -eq 0) {
+                $numbersFailures++
+                Write-Output "FALHA números $($p.page): saída incompleta, duplicada ou comparador reprovado (código $numExit)"
+            }
         }
-        $numbersFailures = @($numOut | Where-Object { $_ -match '^FALHA' }).Count
+        if ($numExit -ne 0) {
+            $numbersFailures++
+            Write-Output "FALHA comparador numérico terminou com código $numExit"
+            if (!($numOut -match '^números:')) { $numOut | Select-Object -Last 10 | Write-Output }
+        }
+        $numbersFailures += @($numOut | Where-Object { $_ -match '^FALHA' }).Count
         New-Item -ItemType Directory -Force (Split-Path $numPassFile) | Out-Null
         ($numPass | ConvertTo-Json) | Set-Content $numPassFile -Encoding utf8
     }
@@ -206,27 +223,23 @@ if ($full) {
     if ($todo.Count) {
         $t0 = Get-Date
         foreach ($p in $todo) {
-            $found = 0
+            $pass.Remove($p.page)
             $ok = $true
             $logs = @()
             foreach ($theme in 'dark', 'light') {
                 $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') $p.page --stored --theme $theme --jobs 6 2>&1 | ForEach-Object { "$_" }
+                $inkExit = $LASTEXITCODE
                 $inkLog = Join-Path $root "target\gate\pixels-$($p.page)-$theme.txt"
                 $ink | Set-Content $inkLog -Encoding utf8
                 $logs += "target/gate/pixels-$($p.page)-$theme.txt"
-                $count = [regex]::Match(($ink -join "`n"), '(\d+) achado').Groups[1].Value
-                if (-not $count) {
+                $pattern = '^pixels concluídos ' + [regex]::Escape($p.page) + ' ' + $theme + ' [1-9]\d*$'
+
+                if ($inkExit -ne 0 -or @($ink | Where-Object { $_ -match $pattern }).Count -ne 1) {
                     $ok = $false
-                    $why = ($ink | Where-Object { $_ -match '^FALHA' } | Select-Object -First 1)
-                    Write-Output ("FALHA pixels {0} ({1}): {2}" -f $p.page, $theme, ($(if ($why) { $why } else { "a comparação não terminou. Erro no fim de target/gate/pixels-$($p.page)-$theme.txt" })))
-                } else { $found += [int]$count }
+                    Write-Output "FALHA pixels $($p.page) ($theme), código $inkExit. Confira $inkLog"
+                }
             }
-            $rel = $logs -join ', '
-            if (-not $ok) { $failures++ }
-            elseif ($null -eq $p.base -and $found -eq 0) { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): 0 achados" }
-            elseif ($null -eq $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados e a página ainda não tem base. Corrija o que for erro do porte (relatórios: $rel); o resto vai para tools/gate/pixels-baseline.json com o motivo" }
-            elseif ($found -gt $p.base) { $failures++; Write-Output "FALHA pixels $($p.page): $found achados (base $($p.base)). Relatórios: $rel" }
-            else { $pass[$p.page] = $p.hash; Write-Output "ok    pixels $($p.page): $found achados (base $($p.base))" }
+            if ($ok) { $pass[$p.page] = $p.hash } else { $failures++ }
         }
         $pixelSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
         New-Item -ItemType Directory -Force (Split-Path $passFile) | Out-Null
