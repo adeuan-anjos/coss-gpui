@@ -22,7 +22,11 @@ use crate::kit::{
     IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, hsla, point, prelude::FluentBuilder as _, px,
 };
+use std::time::Duration;
+
+use crate::kit::MouseButton;
 use crate::spinner::Spinner;
+use crate::style::{TRANSITION, Transition, ease};
 use crate::theme::{ActiveTheme, Theme, group_opacity, over, radius};
 
 /// `disabled:opacity-64`.
@@ -138,6 +142,9 @@ struct VariantStyle {
     highlight: Option<(f32, Hsla)>,
     active_highlight: Option<(f32, Hsla)>,
     underline_on_hover: bool,
+    /// O reflexo é o `inset-shadow` do próprio botão (cheios), que anda com o
+    /// `transition-shadow`; nos contornos é o `::before`, que troca na hora.
+    inset_on_button: bool,
 }
 
 fn white(alpha: f32) -> Hsla {
@@ -169,6 +176,7 @@ impl ButtonVariant {
             highlight: None,
             active_highlight: None,
             underline_on_hover: false,
+            inset_on_button: false,
         };
         // Contornos: `bg-popover` no claro, `bg-input/32` no escuro.
         let outline_bg = if t.is_dark {
@@ -181,6 +189,9 @@ impl ButtonVariant {
         } else {
             (-1., black(0.04))
         };
+        // Apertado: no escuro sobra o `dark:not-disabled:before:shadow-[0_-1px_
+        // white/2%]` (o de 6% é `not-active:not-data-pressed:`); no claro, nada.
+        let outline_active_highlight = t.is_dark.then(|| (1., white(0.02)));
         match self {
             Self::Default => VariantStyle {
                 bg: Some(t.primary),
@@ -191,6 +202,7 @@ impl ButtonVariant {
                 shadow: Some(scale_alpha(t.primary, 0.24)),
                 highlight: Some((1., white(0.16))),
                 active_highlight: Some((1., black(0.08))),
+                inset_on_button: true,
                 ..base
             },
             Self::Destructive => VariantStyle {
@@ -202,6 +214,7 @@ impl ButtonVariant {
                 shadow: Some(scale_alpha(t.destructive, 0.24)),
                 highlight: Some((1., white(0.16))),
                 active_highlight: Some((1., black(0.08))),
+                inset_on_button: true,
                 ..base
             },
             Self::Outline => VariantStyle {
@@ -220,6 +233,7 @@ impl ButtonVariant {
                 }),
                 shadow: Some(black(0.05)),
                 highlight: Some(outline_highlight),
+                active_highlight: outline_active_highlight,
                 ..base
             },
             Self::DestructiveOutline => VariantStyle {
@@ -242,6 +256,7 @@ impl ButtonVariant {
                 }),
                 shadow: Some(black(0.05)),
                 highlight: Some(outline_highlight),
+                active_highlight: outline_active_highlight,
                 ..base
             },
             Self::Secondary => VariantStyle {
@@ -282,6 +297,71 @@ thread_local! {
     /// `data-pressed` vindo do componente que usa o botão como gatilho
     /// (ver [`PressedScope`]).
     static TRIGGER_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Algum botão desenhado dentro de um [`PressedProbe`] está com
+    /// `data-pressed`.
+    static PRESSED_SEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Envolve um item (sem caixa própria: o layout é o do filho) e conta se o
+/// [`Button`] dentro dele está com `data-pressed`, como o
+/// `[data-slot][data-pressed]` dos seletores do Group, que muda o separador
+/// vizinho. O botão é desenhado depois do separador que vem antes dele: o
+/// resultado vale para o quadro seguinte.
+pub(crate) struct PressedProbe {
+    pub seen: Rc<std::cell::Cell<bool>>,
+    pub child: AnyElement,
+}
+
+impl crate::kit::Element for PressedProbe {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&crate::kit::GlobalElementId>,
+        _: Option<&crate::kit::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (crate::kit::LayoutId, ()) {
+        let previous = PRESSED_SEEN.with(|cell| cell.replace(false));
+        let layout = self.child.request_layout(window, cx);
+        self.seen
+            .set(PRESSED_SEEN.with(|cell| cell.replace(previous)));
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&crate::kit::GlobalElementId>,
+        _: Option<&crate::kit::InspectorElementId>,
+        _: crate::kit::Bounds<crate::kit::Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&crate::kit::GlobalElementId>,
+        _: Option<&crate::kit::InspectorElementId>,
+        _: crate::kit::Bounds<crate::kit::Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
 }
 
 /// Consome a marca de gatilho aberto ([`PressedScope`]): o primeiro botão
@@ -377,6 +457,7 @@ pub struct Button {
     pressed: bool,
     in_input_group: bool,
     justify_start: bool,
+    min_width: Option<f32>,
 }
 
 impl Button {
@@ -399,7 +480,15 @@ impl Button {
             pressed: false,
             in_input_group: false,
             justify_start: false,
+            min_width: None,
         }
+    }
+
+    /// `className="min-w-8"`: largura mínima, com o conteúdo no centro (os
+    /// números de página do exemplo "Nested Groups" do Group).
+    pub fn min_w(mut self, width: f32) -> Self {
+        self.min_width = Some(width);
+        self
     }
 
     /// `className="justify-start"`: o conteúdo no começo do botão, não no
@@ -507,6 +596,11 @@ impl Button {
         self
     }
 
+    /// Desabilitado ou carregando (`disabled:pointer-events-none`).
+    pub(crate) fn is_disabled(&self) -> bool {
+        self.disabled || self.loading
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -550,8 +644,135 @@ fn inset_line(offset_y: f32, color: Hsla) -> BoxShadow {
     }
 }
 
+/// `:active` do botão e o `transition-shadow` das sombras.
+struct PressState {
+    down: bool,
+    shadow: Transition,
+}
+
+/// O `:active` (apertado com o mouse, até soltar em qualquer lugar) de um
+/// botão e o andamento do `transition-shadow` (150 ms, `ease`) entre as
+/// sombras de solto e de apertado. O `.active()` do GPUI troca o estilo na
+/// hora; as sombras precisam saber o tempo. Usado pelo Button e pelo Toggle.
+pub(crate) struct Press {
+    state: crate::kit::Entity<PressState>,
+    /// Apertado com o mouse agora.
+    pub down: bool,
+    /// 0 (sombras de solto) a 1 (de apertado).
+    pub t: f32,
+}
+
+impl Press {
+    /// `pressed`: o `data-pressed`, que também leva às sombras de apertado.
+    pub(crate) fn new(
+        id: &ElementId,
+        pressed: bool,
+        disabled: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let now = crate::clock::instant();
+        let state = window.use_keyed_state((id.clone(), "press"), cx, move |_, _| PressState {
+            down: false,
+            shadow: Transition::at(
+                if pressed { 1. } else { 0. },
+                TRANSITION,
+                Duration::ZERO,
+                ease,
+            ),
+        });
+        let down = state.read(cx).down && !disabled;
+        let reduce = cx.reduce_motion();
+        let (t, running) = state.update(cx, |state, _| {
+            state
+                .shadow
+                .set_motion(if pressed || down { 1. } else { 0. }, now, reduce);
+            (state.shadow.value(now), state.shadow.running(now))
+        });
+        if running {
+            window.request_animation_frame();
+        }
+        Self { state, down, t }
+    }
+
+    /// Liga o mouse do elemento ao `:active`.
+    pub(crate) fn track<E: InteractiveElement>(&self, this: E) -> E {
+        let down = self.state.clone();
+        let up = self.state.clone();
+        let out = self.state.clone();
+        this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            down.update(cx, |press, _| press.down = true);
+            window.refresh();
+        })
+        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+            release(&up, window, cx)
+        })
+        .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+            release(&out, window, cx)
+        })
+    }
+}
+
+fn release(press: &crate::kit::Entity<PressState>, window: &mut Window, cx: &mut App) {
+    let was_down = press.update(cx, |press, _| std::mem::replace(&mut press.down, false));
+    if was_down {
+        window.refresh();
+    }
+}
+
+/// Sombra nenhuma (`0 0 #0000`), o par de uma sombra que some no
+/// `box-shadow` interpolado.
+pub(crate) fn no_shadow(inset: bool) -> BoxShadow {
+    BoxShadow {
+        color: hsla(0., 0., 0., 0.),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: px(0.),
+        inset,
+    }
+}
+
+/// Uma sombra do `box-shadow` no meio da transição: deslocamento, desfoque
+/// e espalhamento lineares; a cor como o navegador mistura (pré-multiplicada
+/// pelo alfa: uma sombra que some para `#0000` só perde o alfa).
+pub(crate) fn lerp_shadow(from: &BoxShadow, to: &BoxShadow, t: f32) -> BoxShadow {
+    if t <= 0. {
+        return from.clone();
+    }
+    if t >= 1. {
+        return to.clone();
+    }
+    let lerp = |a: f32, b: f32| a + (b - a) * t;
+    let a = crate::kit::Rgba::from(from.color);
+    let b = crate::kit::Rgba::from(to.color);
+    let alpha = lerp(a.a, b.a);
+    let channel = |x: f32, y: f32| {
+        if alpha <= 0. {
+            0.
+        } else {
+            lerp(x * a.a, y * b.a) / alpha
+        }
+    };
+    let color = crate::kit::Rgba {
+        r: channel(a.r, b.r),
+        g: channel(a.g, b.g),
+        b: channel(a.b, b.b),
+        a: alpha,
+    };
+    BoxShadow {
+        color: color.into(),
+        offset: point(
+            px(lerp(from.offset.x.into(), to.offset.x.into())),
+            px(lerp(from.offset.y.into(), to.offset.y.into())),
+        ),
+        blur_radius: px(lerp(from.blur_radius.into(), to.blur_radius.into())),
+        spread_radius: px(lerp(from.spread_radius.into(), to.spread_radius.into())),
+        inset: to.inset,
+    }
+}
+
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let mut metrics = self.size.metrics();
         if self.in_input_group && self.size == ButtonSize::IconXs {
@@ -562,40 +783,62 @@ impl RenderOnce for Button {
         let disabled = self.disabled || self.loading;
         let loading = self.loading;
         let pressed = self.pressed || take_trigger_pressed();
+        if pressed {
+            PRESSED_SEEN.with(|cell| cell.set(true));
+        }
         // O reflexo (`::before`) some nos itens de dentro de um grupo vertical.
         let highlight = self
             .segment
             .is_none_or(|segment| segment.shows_highlight(theme.is_dark));
 
+        // `:active` (o botão apertado, até soltar o mouse em qualquer lugar)
+        // e `data-pressed`, com o `transition-shadow` (150 ms, `ease`): a
+        // `box-shadow` do botão anda de uma lista para a outra.
+        let press = Press::new(&self.id, pressed, disabled, window, cx);
+        let active = pressed || press.down;
+        let t = press.t;
+
         let mut shadows = Vec::new();
         if !disabled {
+            // `shadow-xs` → `[:active,[data-pressed]]:shadow-none`.
             if let Some(color) = style.shadow {
-                shadows.push(BoxShadow {
+                let shadow = BoxShadow {
                     color,
                     offset: point(px(0.), px(1.)),
                     blur_radius: px(2.),
                     spread_radius: px(0.),
                     inset: false,
-                });
+                };
+                shadows.push(lerp_shadow(&shadow, &no_shadow(false), t));
             }
-            if let Some((offset, color)) = style.highlight
-                && highlight
-            {
-                shadows.push(inset_line(offset, color));
+            if style.inset_on_button {
+                // `inset-shadow-[0_1px_white/16%]` →
+                // `[:active,[data-pressed]]:inset-shadow-[0_1px_black/8%]`, na
+                // própria `box-shadow` do botão: anda junto.
+                if let (Some((offset, rest)), Some((pressed_offset, pressed))) =
+                    (style.highlight, style.active_highlight)
+                {
+                    shadows.push(lerp_shadow(
+                        &inset_line(offset, rest),
+                        &inset_line(pressed_offset, pressed),
+                        t,
+                    ));
+                }
+            } else if highlight {
+                // O reflexo do `::before` (contornos): o `transition-shadow`
+                // é do botão, não do `::before`; troca na hora.
+                let line = if active {
+                    style.active_highlight
+                } else {
+                    style.highlight
+                };
+                if let Some((offset, color)) = line {
+                    shadows.push(inset_line(offset, color));
+                }
             }
         }
-        let pressed_shadows: Vec<BoxShadow> = style
-            .active_highlight
-            .filter(|_| highlight)
-            .map(|(offset, color)| inset_line(offset, color))
-            .into_iter()
-            .collect();
-        let active_shadows: Vec<BoxShadow> = style
-            .active_highlight
-            .filter(|_| highlight)
-            .map(|(offset, color)| inset_line(offset, color))
-            .into_iter()
-            .collect();
+        // A sombra que já sumiu (`shadow-none` no fim da transição) não pinta.
+        shadows.retain(|shadow| shadow.color.a > 0.);
         // `focus-visible:ring-*`: no CSS o anel entra na mesma `box-shadow`
         // junto do `inset-shadow` e do `shadow-xs`, que continuam (achado da
         // comparação numérica: o foco tirava as duas sombras do botão).
@@ -613,7 +856,10 @@ impl RenderOnce for Button {
             let paint =
                 |color: Hsla| group_opacity(over(color, bg_flat), DISABLED_OPACITY, surface);
             (
-                style.bg.map(|_| paint(hsla(0., 0., 0., 0.))),
+                style
+                    .bg
+                    .filter(|c| c.a > 0.)
+                    .map(|_| paint(hsla(0., 0., 0., 0.))),
                 paint(style.border),
                 paint(style.fg),
                 paint(scale_alpha(style.fg, ICON_OPACITY)),
@@ -671,6 +917,7 @@ impl RenderOnce for Button {
                 Some(padding) => this.px(px(padding)),
                 None => this.w(px(metrics.height)),
             })
+            .when_some(self.min_width, |this, width| this.min_w(px(width)))
             .gap(px(gap))
             .rounded(px(self
                 .radius
@@ -709,17 +956,17 @@ impl RenderOnce for Button {
                     Some(bg) => s.bg(bg),
                     None => s,
                 };
-                let s = s.shadow(active_shadows);
                 if underline { s.text_decoration_1() } else { s }
             })
             .focus_visible(move |s| s.shadow(focus_shadows))
+            // O `:active` das sombras (que andam com o tempo, acima).
+            .map(|this| press.track(this))
             // `data-pressed`: os mesmos estilos do `:active`.
             .when(pressed, |this| {
                 let this = match active_bg {
                     Some(bg) => this.bg(bg),
                     None => this,
                 };
-                let this = this.shadow(pressed_shadows);
                 if underline {
                     this.text_decoration_1()
                 } else {
