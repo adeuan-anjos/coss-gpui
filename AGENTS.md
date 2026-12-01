@@ -16,6 +16,13 @@ o que fazer):
 | Entregar a documentação | `tools/dev.ps1 deliver` |
 | Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
 
+As janelas de teste abrem fora da tela e camufladas: rode mesmo com o usuário
+no PC. Com jogo aberto a CPU fica limitada e o `full` deixa os pixels do chat
+pendentes (aprova o resto, sem carimbo); o `release` exige os pixels, sem o jogo.
+Mudou duração ou tempo de algo? Procure o roteiro que o mede (`dwell`,
+`click-glide` em `src/script.rs`). Toda mudança visível entra em "Não lançado"
+no `CHANGELOG.md`.
+
 Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
 `docs/src/gate.rs`, passos em `src/script.rs`), `tools/dev.ps1 shot`/`run`/`pixels`.
 

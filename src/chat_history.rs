@@ -225,6 +225,8 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     /// termina. O coss pulsa o anel por 420 ms; aqui (decisão do usuário de
     /// 30/11/2026, "durar o suficiente pra pessoa acompanhar") ele entra em
     /// 200 ms, fica e sai nos últimos 500 ms, como o destaque do WhatsApp.
+    /// O roteiro `quote` da suíte (`script::CONVERSATION_SUITE`) cobra o tempo
+    /// à vista com `dwell … MIN MAX`: mudou aqui, mude os limites lá.
     pub const HIGHLIGHT: Duration = Duration::from_millis(2000);
     /// Duração da rolagem até a citação: [`Self::JUMP_MIN`] mais
     /// [`Self::JUMP_PER_SCREEN`] por tela de distância, até [`Self::JUMP_MAX`]

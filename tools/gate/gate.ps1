@@ -36,7 +36,7 @@ if ($Release) {
         Write-Output ("portão da documentação: reaproveitado (rodada completa de {0}, {1} roteiros, mesmo código {2})" -f $stamp.at, $stamp.scenarios, $inputs.Substring(0, 12))
         exit 0
     }
-    Write-Output 'portão da documentação: o código mudou desde a última rodada completa; rodando tudo'
+    Write-Output 'portão da documentação: nenhuma rodada completa aprovada para este código; rodando tudo'
 }
 $partial = [bool]$Only -or $Changed
 $full = -not $partial
