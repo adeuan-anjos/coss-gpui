@@ -317,7 +317,6 @@ coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.6.0" 
         "`render` with any element: only a link (`href`) is available besides the button itself.",
         "The touch target of `pointer-coarse` (`after:min-h-11 after:min-w-11`): GPUI does not tell coarse pointers apart.",
         "The mobile sizes (`h-9`, `text-base`, 18 px icons below `sm`): only the desktop sizes are ported.",
-        "The dark Outline and Destructive Outline highlight while pressed (`dark:before:shadow-[0_-1px_white/2%]`): the top highlight disappears instead of dimming to 2%.",
         "The `before:` highlight sits over the border band in CSS; here it is a 1 px inset shadow inside the border.",
     ]),
 ];

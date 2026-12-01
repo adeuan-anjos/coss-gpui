@@ -23,6 +23,7 @@ use std::rc::Rc;
 
 use crate::composite::{self, Items};
 use crate::group::Segment;
+use crate::hover_group::SiblingHover;
 use crate::icon::IconName;
 use crate::kit::{
     AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement, ParentElement,
@@ -288,9 +289,23 @@ impl RenderOnce for ToggleGroup {
         let outline = self.variant == ToggleVariant::Outline;
         let vertical = self.orientation == Orientation::Vertical;
         let entry_count = self.entries.len();
-        let group_name = |index: usize| -> SharedString {
-            format!("coss-toggle-group-{:?}-{index}", self.id).into()
-        };
+        // Hover do item vizinho de cada separador (`separator:has(+toggle:hover)`,
+        // `toggle:hover+separator`), só no escuro.
+        let targets: Vec<bool> = self
+            .entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Item(item) => !(self.disabled || item.disabled),
+                Entry::Separator => false,
+            })
+            .collect();
+        let hover = (theme.is_dark
+            && self
+                .entries
+                .iter()
+                .any(|entry| matches!(entry, Entry::Separator)))
+        .then(|| SiblingHover::new((self.id.clone(), "hover"), window, cx));
+        let hovered = hover.as_ref().and_then(SiblingHover::hovered);
         // Pressionado de cada entrada, para a cor dos separadores vizinhos.
         let pressed_at: Vec<Option<bool>> = self
             .entries
@@ -322,24 +337,17 @@ impl RenderOnce for ToggleGroup {
                     } else {
                         with_alpha(theme.input, 0.32)
                     };
-                    let hover_overlay = with_alpha(theme.input, 0.64);
-                    // Com id: sem ele, o GPUI não redesenha quando o hover do
-                    // vizinho muda, e o `group_hover` ficava parado.
+                    let neighbor_hovered =
+                        hovered.is_some_and(|h| h + 1 == index || h == index + 1);
+                    let overlay = if !neighbor_pressed && neighbor_hovered {
+                        with_alpha(theme.input, 0.64)
+                    } else {
+                        overlay
+                    };
                     let before = div()
-                        .id(ElementId::NamedInteger(
-                            format!("{:?}-separator", self.id).into(),
-                            index as u64,
-                        ))
                         .absolute()
                         .inset_0()
-                        .when(theme.is_dark, |this| {
-                            this.bg(overlay).when(!neighbor_pressed, |this| {
-                                this.group_hover(group_name(index.wrapping_sub(1)), move |s| {
-                                    s.bg(hover_overlay)
-                                })
-                                .group_hover(group_name(index + 1), move |s| s.bg(hover_overlay))
-                            })
-                        });
+                        .when(theme.is_dark, |this| this.bg(overlay));
                     // `<Separator className="pointer-events-none relative bg-input …">`,
                     // perpendicular ao grupo.
                     let separator = if vertical {
@@ -412,12 +420,10 @@ impl RenderOnce for ToggleGroup {
                         .into_any_element(),
                         None => toggle.into_any_element(),
                     };
-                    // Um grupo de hover por item, para os separadores vizinhos.
                     children.push(
                         div()
                             .flex()
                             .when(vertical, |this| this.flex_col())
-                            .group(group_name(index))
                             .child(element)
                             .into_any_element(),
                     );
@@ -425,8 +431,11 @@ impl RenderOnce for ToggleGroup {
             }
         }
 
-        let root = div()
-            .id(self.id.clone())
+        let root = match hover {
+            Some(hover) => hover.attach(div(), self.id.clone(), targets),
+            None => div().id(self.id.clone()),
+        };
+        let root = root
             .flex()
             .when(vertical, |this| this.flex_col())
             .when(!outline, |this| this.gap(px(2.)));

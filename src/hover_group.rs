@@ -16,7 +16,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::kit::{App, ElementId, FocusHandle, Window};
+use crate::kit::{
+    AnyElement, App, Bounds, Div, ElementId, FocusHandle, InteractiveElement as _,
+    IntoElement as _, Pixels, Stateful, StatefulInteractiveElement as _, Window,
+};
 
 struct State {
     hovered: bool,
@@ -92,5 +95,108 @@ impl HoverGroup {
             state.borrow_mut().open = open;
             window.refresh();
         }
+    }
+}
+
+/// Hover entre irmãos: o `:has(~button:hover)` e o `button:hover~` do CSS,
+/// com que um separador muda de cor ao lado do botão com hover (o Group e o
+/// Toggle Group). O `group_hover` do GPUI só chega aos descendentes do
+/// elemento do grupo, não aos irmãos dele; aqui o pai guarda a caixa de cada
+/// filho ([`SiblingHover::attach`]) e acha o filho sob o ponteiro, que os
+/// filhos leem no quadro seguinte ([`SiblingHover::hovered`]).
+#[derive(Clone)]
+pub(crate) struct SiblingHover(Rc<RefCell<SiblingState>>);
+
+#[derive(Default)]
+struct SiblingState {
+    bounds: Vec<Bounds<Pixels>>,
+    hovered: Option<usize>,
+    /// `data-pressed` de cada filho visto no último layout
+    /// ([`SiblingHover::probe`]) e o valor que o último render usou.
+    pressed: Vec<Rc<std::cell::Cell<bool>>>,
+    used: Vec<bool>,
+}
+
+impl SiblingHover {
+    /// O estado do pai `id` (o mesmo a cada quadro).
+    pub(crate) fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        let state = window
+            .use_keyed_state(id, cx, |_, _| {
+                Rc::new(RefCell::new(SiblingState::default()))
+            })
+            .read(cx)
+            .clone();
+        Self(state)
+    }
+
+    /// O filho sob o ponteiro, entre os que contam.
+    pub(crate) fn hovered(&self) -> Option<usize> {
+        self.0.borrow().hovered
+    }
+
+    /// Os filhos com `data-pressed` (os `count` primeiros), como o último
+    /// layout os viu.
+    pub(crate) fn pressed(&self, count: usize) -> Vec<bool> {
+        let mut state = self.0.borrow_mut();
+        while state.pressed.len() < count {
+            state.pressed.push(Rc::default());
+        }
+        let used: Vec<bool> = state.pressed[..count].iter().map(|c| c.get()).collect();
+        state.used = used.clone();
+        used
+    }
+
+    /// Envolve o filho `index` para saber se o botão dele está com
+    /// `data-pressed` ([`crate::button::PressedProbe`], sem caixa própria).
+    /// Chame [`Self::pressed`] antes, no mesmo render.
+    pub(crate) fn probe(&self, index: usize, child: AnyElement) -> AnyElement {
+        let seen = self.0.borrow().pressed[index].clone();
+        crate::button::PressedProbe { seen, child }.into_any_element()
+    }
+
+    /// Liga o pai (`parent`, com o `id` dele): só os filhos com
+    /// `targets[i] == true` contam (um botão desabilitado não tem hover).
+    pub(crate) fn attach(
+        &self,
+        parent: Div,
+        id: impl Into<ElementId>,
+        targets: Vec<bool>,
+    ) -> Stateful<Div> {
+        let prepainted = self.0.clone();
+        let moved = self.0.clone();
+        let left = self.0.clone();
+        parent
+            .on_children_prepainted(move |bounds, window, _| {
+                let mut state = prepainted.borrow_mut();
+                state.bounds = bounds;
+                // O botão apertado é desenhado depois do separador que vem
+                // antes dele: se mudou, mais um quadro.
+                let changed = state
+                    .used
+                    .iter()
+                    .zip(&state.pressed)
+                    .any(|(used, seen)| *used != seen.get());
+                if changed {
+                    window.refresh();
+                }
+            })
+            .id(id)
+            .on_mouse_move(move |event, window, _| {
+                let mut state = moved.borrow_mut();
+                let now = state
+                    .bounds
+                    .iter()
+                    .position(|bounds| bounds.contains(&event.position))
+                    .filter(|&ix| targets.get(ix).copied().unwrap_or(false));
+                if now != state.hovered {
+                    state.hovered = now;
+                    window.refresh();
+                }
+            })
+            .on_hover(move |hovered, window, _| {
+                if !*hovered && left.borrow_mut().hovered.take().is_some() {
+                    window.refresh();
+                }
+            })
     }
 }

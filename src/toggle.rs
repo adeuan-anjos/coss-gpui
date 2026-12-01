@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
-    Styled, Window, base::StyledExt as _, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, BoxShadow, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, base::StyledExt as _, div, prelude::FluentBuilder as _, px,
 };
 use crate::style::{edge_highlight, shadow_xs};
 use crate::theme::{ActiveTheme, radius, with_alpha};
@@ -246,13 +246,60 @@ impl RenderOnce for Toggle {
                 Part::Element(element) => element,
             })
             .collect();
-        let focus_ring = crate::style::focus_ring_at(&theme, ring);
-        let show_ring = ring > 0.;
         let on_change = self.on_change;
         let controlled = self.pressed.is_some();
         let disabled = self.disabled;
-        let resting_outline = outline && !pressed && !disabled;
         let segment = self.segment;
+        // Contorno: `shadow-xs/5` → `[:disabled,:active,[data-pressed]]:shadow-none`
+        // com o `transition-shadow` (150 ms); o reflexo do `::before` troca na
+        // hora (a transição é do botão, não do `::before`).
+        let press = crate::button::Press::new(&self.id, pressed, disabled, window, cx);
+        let shadows: Vec<BoxShadow> = if outline && !disabled {
+            shadow_xs(0.05)
+                .iter()
+                .map(|shadow| {
+                    crate::button::lerp_shadow(
+                        shadow,
+                        &crate::button::no_shadow(shadow.inset),
+                        press.t,
+                    )
+                })
+                // A que já sumiu (`shadow-none` no fim da transição) não pinta.
+                .filter(|shadow| shadow.color.a > 0.)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // O `className` (`shadow-none` do chip de reação) troca o `shadow-xs`
+        // também sob o anel do foco.
+        let shadows = self.style.box_shadow.clone().unwrap_or(shadows);
+        // `not-disabled:not-active:not-data-pressed:before:shadow-[…]` (6% no
+        // escuro, 4% preto no claro) e, só no escuro,
+        // `dark:not-disabled:not-data-pressed:before:shadow-[0_-1px_white/2%]`,
+        // que fica sozinho enquanto o mouse aperta: o mesmo reflexo com 1/3
+        // da opacidade.
+        let highlight = (outline
+            && !disabled
+            && !pressed
+            && (!press.down || theme.is_dark)
+            && segment.is_none_or(|segment| segment.shows_highlight(theme.is_dark)))
+        .then(|| {
+            let highlight = edge_highlight(&theme, corner, 0.04)
+                .when(press.down, |this| this.opacity(0.02 / 0.06));
+            match segment {
+                Some(segment) => segment.apply_corners(highlight),
+                None => highlight,
+            }
+        });
+        // `focus-visible:ring-2`: o anel entra na mesma `box-shadow`, com o
+        // `shadow-xs` que continua.
+        let ring_only = crate::style::focus_ring_at(&theme, ring);
+        let focus_ring: Vec<BoxShadow> = ring_only
+            .iter()
+            .cloned()
+            .chain(shadows.iter().cloned())
+            .collect();
+        let show_ring = ring > 0.;
 
         crate::kit::base::Button::new(self.id)
             .track_focus(&focus)
@@ -283,17 +330,9 @@ impl RenderOnce for Toggle {
             .text_size(px(14.))
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
-            .when(
-                resting_outline
-                    && segment.is_none_or(|segment| segment.shows_highlight(theme.is_dark)),
-                |this| {
-                    let highlight = edge_highlight(&theme, corner, 0.04);
-                    this.shadow(shadow_xs(0.05)).child(match segment {
-                        Some(segment) => segment.apply_corners(highlight),
-                        None => highlight,
-                    })
-                },
-            )
+            .when(!shadows.is_empty(), |this| this.shadow(shadows))
+            .children(highlight)
+            .map(|this| press.track(this))
             // O `className` vale por cima (`shadow-none`, `h-6`...).
             .refine_style(&self.style)
             .when(disabled, |this| this.opacity(DISABLED_OPACITY))
@@ -303,17 +342,40 @@ impl RenderOnce for Toggle {
             })
             // Num grupo, o anel vai por cima dos vizinhos (`*:focus-visible:z-10`).
             .when(show_ring, |this| match segment {
-                Some(segment) => this.child(
-                    crate::kit::deferred(
-                        div()
-                            .absolute()
-                            .inset(px(-1.))
-                            .rounded(px(corner))
-                            .map(|this| segment.apply_corners(this))
-                            .shadow(focus_ring),
+                Some(segment) => {
+                    // A caixa da borda do item: o grupo tira a borda dos lados
+                    // encostados, e o anel acompanha a caixa (sem o -1 px
+                    // desses lados).
+                    let edge = |joined: bool| px(if joined { 0. } else { -1. });
+                    let (top, right, bottom, left) = match segment.orientation {
+                        crate::separator::Orientation::Horizontal => (
+                            edge(false),
+                            edge(segment.has_next),
+                            edge(false),
+                            edge(segment.has_previous),
+                        ),
+                        crate::separator::Orientation::Vertical => (
+                            edge(segment.has_previous),
+                            edge(false),
+                            edge(segment.has_next),
+                            edge(false),
+                        ),
+                    };
+                    this.child(
+                        crate::kit::deferred(
+                            div()
+                                .absolute()
+                                .top(top)
+                                .right(right)
+                                .bottom(bottom)
+                                .left(left)
+                                .rounded(px(corner))
+                                .map(|this| segment.apply_corners(this))
+                                .shadow(ring_only),
+                        )
+                        .with_priority(crate::field::GROUP_RING_PRIORITY),
                     )
-                    .with_priority(crate::field::GROUP_RING_PRIORITY),
-                ),
+                }
                 None => this.shadow(focus_ring),
             })
             .when(!disabled, |this| {
