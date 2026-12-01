@@ -7,6 +7,14 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Ferramentas: `painted::Prim::Path` passa a ter caixa, máscara e cor (a
+  cena grava os caminhos; antes só contava); comparação numérica reprova
+  animação ausente, compara os caminhos do Empty e todas as peças de um
+  quad que entra na amostra; pista de pixels compara menus, popovers,
+  tooltips e gavetas abertos, halos de sombra fora do exemplo e zonas de
+  `backdrop-filter` (imagens do site regravadas); lei do design aceita o
+  raio do anel e o raio concêntrico ao pai.
+
 ## v0.7.0 — 2026-12-01
 
 Comparação numérica com o site do coss no portão, pista de pixels restrita,
