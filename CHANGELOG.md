@@ -13,6 +13,9 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
   usuário (roda, ponteiro, teclado, arrasto), não quando o programa rola ou o
   conteúdo troca, como no Base UI. ChatReplyPreview: o desbotado de trás é
   uma caixa só com o degradê nos 4rem de cima.
+- Collapsible (e o "Show more" do ChatCollapsibleMessage): a altura do painel
+  começa a animar um quadro depois do clique, ao abrir e ao fechar, como o
+  `data-starting-style`/`data-ending-style` do Base UI.
 - Reflexo de 1 px (`before:shadow-[0_±1px_…]`) portado literalmente
   (`style::reflection`: caixa `inset-0` sem fundo, raio `r − 1`, sombra
   externa sem desfoque recortada pelo GPUI) em Button, Toggle, campos,
