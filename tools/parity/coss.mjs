@@ -9,7 +9,7 @@
 //                                                (sem imports nem linhas vazias)
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COSS_SRC } from './pages.mjs';
+import { COSS_SRC, previewWidth } from './pages.mjs';
 
 const name = process.argv[2];
 const withSource = process.argv.includes('--source');
@@ -79,7 +79,8 @@ if (existsSync(at(mdx))) {
     if (m[1]) { title = m[1].trim(); continue; }
     const file = `${UI}/registry/default/particles/${m[2]}.tsx`;
     particles.push(file);
-    console.log(`exemplo  ${title} · ${m[2]} · ${existsSync(at(file)) ? `${lines(file)} linhas` : 'sem arquivo'}`);
+    const w = previewWidth(m[2]);
+    console.log(`exemplo  ${title} · ${m[2]} · ${existsSync(at(file)) ? `${lines(file)} linhas` : 'sem arquivo'} · Preview.width ${w.rust}${w.className ? ` (${w.className})` : ''}`);
   }
 } else console.log('doc      sem página .mdx (componente sem documentação no site)');
 

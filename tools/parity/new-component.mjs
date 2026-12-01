@@ -10,7 +10,7 @@
 // Uso: node tools/parity/new-component.mjs NOME   (NOME como no coss: alert, input-group)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COSS_SRC } from './pages.mjs';
+import { COSS_SRC, previewWidth } from './pages.mjs';
 
 const name = process.argv[2];
 if (!name || name.startsWith('-')) {
@@ -113,7 +113,7 @@ for (const [i, ex] of examples.entries()) {
   let id = i === 0 && !ex.heading ? `${name}-hero` : `${name}-${slugify(ex.heading?.text ?? ex.particle)}`;
   while (ids.has(id)) id += '-2';
   ids.add(id);
-  blocks.push(`    Block::Preview(Preview {\n        id: ${rust(id)},\n        width: None,\n        code: ${rust(`// ${ex.particle}: not ported yet`)},\n        render: |_, _, _| pending(${rust(ex.particle)}),\n    }),`);
+  blocks.push(`    Block::Preview(Preview {\n        id: ${rust(id)},\n        width: ${previewWidth(ex.particle).rust},\n        code: ${rust(`// ${ex.particle}: not ported yet`)},\n        render: |_, _, _| pending(${rust(ex.particle)}),\n    }),`);
 }
 const notPorted = examples.map((e) => `        ${rust(`\`${e.particle}\`: not ported yet.`)},`);
 write(`docs/src/pages/${snake}.rs`, `//! Página ${title} — mesmo roteiro de coss.com/ui/docs/components/${name}.
@@ -166,4 +166,5 @@ edit('CHANGELOG.md', (t) => t.includes(`- ${pascal}:`), (t) => t.replace('## Nã
 console.log(`esqueleto de ${name}: ${examples.length} exemplos pendentes`);
 if (done.length) console.log(`criado/registrado: ${done.join(', ')}`);
 if (skipped.length) console.log(`já existia (intocado): ${skipped.join(', ')}`);
-console.log(`próximo: tools/dev.ps1 coss ${name} --source; converta em src/${snake}.rs; tools/dev.ps1 quick`);
+console.log(`próximo: tools/dev.ps1 coss ${name} --source; converta em src/${snake}.rs e troque cada pending da página (Preview.width já vem do registro); tools/dev.ps1 quick`);
+console.log('os arquivos já existem: mude por trechos com Edit, sem reescrever o arquivo inteiro');

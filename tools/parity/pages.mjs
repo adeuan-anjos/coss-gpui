@@ -101,3 +101,23 @@ export function generatedPages() {
   }
   return pages;
 }
+
+const NAMED = { xs: 320, sm: 384, md: 448, lg: 512, xl: 576, '2xl': 672, '3xl': 768 };
+
+/// Largura do exemplo no site, do `meta.className` do particle no registro
+/// (`**:data-[slot=preview]:w-full **:data-[slot=preview]:max-w-64`): o valor
+/// de `Preview::width` (`max-w-64` = 256 px; `w-full` sozinho = a largura do
+/// conteúdo, `max-w-3xl` = 768 px; sem classe = `None`, o exemplo no tamanho dele).
+export function previewWidth(particle) {
+  const file = join(COSS_SRC, 'apps', 'ui', 'public', 'r', `${particle}.json`);
+  const className = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).meta?.className ?? '' : '';
+  const desktop = className.split(/\s+/).map((c) => c.replace(/^sm:/, '')).filter((c) => c.startsWith('**:data-[slot=preview]:'))
+    .map((c) => c.slice('**:data-[slot=preview]:'.length));
+  let width = null;
+  for (const c of desktop) {
+    const m = /^max-w-(?:\[(\d+)px\]|(\d+(?:\.\d+)?)|(xs|sm|md|lg|xl|2xl|3xl))$/.exec(c);
+    if (m) width = m[1] ? Number(m[1]) : m[2] ? Number(m[2]) * 4 : NAMED[m[3]];
+  }
+  if (width === null && desktop.includes('w-full')) width = 768;
+  return { className, width, rust: width === null ? 'None' : `Some(${width}.)` };
+}
