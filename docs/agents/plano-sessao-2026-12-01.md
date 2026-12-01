@@ -81,5 +81,30 @@ em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
 - Travado >30 min num problema de ambiente: registrar e seguir.
 - Decisão sozinho: a opção mais segura e reversível, anotada aqui.
 
+## Revisão do Astra (01/12, astra-high) — ajustes aceitos
+- G2-A: o fork já recorta sombras externas e o `edge_highlight` já é a borda
+  de um lado (afina diferente nos cantos); o comparador converte a sombra do
+  site nessa borda, então o verde não prova nada. Novo A: portar o `::before`
+  literal (caixa `inset-0`, raio `r-1`, sombra externa 0 ±1px sem desfoque,
+  recortada pelo fork) e o comparador passa a comparar a sombra como sombra.
+- Donos refeitos (arquivos disjuntos): **A** reflexo (`style.rs`, todos os
+  chamadores, Group e Slider inteiros, incluindo o clique no padding do
+  rótulo do Group que não foca); **P** popups (Menu, Popover, Drawer, Kbd);
+  **C** Chat e Composer (inclui animações de `chat-hero`/`tile-Reactions` e
+  a mancha do Composer na pista de pixels); **T** ferramentas (comparador,
+  pista de pixels, `painted.rs`, bases json; inclui `backdrop-filter` sem
+  zona, `plainBorders` com recorte parcial, `rebase` × itens `fixed`, linha
+  vertical de 2 px; corrige os portes não listados: collapsible,
+  input-group, switch, tabs, toolbar, card, scroll-area, skeleton).
+  A, P e C não editam `tools/`; dizem a T (por mim) as entradas que sumiram.
+- Depois de juntar, todo item da base sem `kind` reprova a revisão final
+  (conferido por contagem), não só o `full`.
+- G1 regrava `frontend/design/approved/TELA.json` (`--approve TELA`) só das
+  telas mudadas de propósito, conferindo a diferença antes.
+- G3: auditoria adversária e correções **antes** da segunda tag (Zapzap
+  validado com `[patch]` local); depois a tag, a troca e o EXE.
+
 ## Decisões tomadas sozinho
-- (preenchido durante a sessão)
+- Plano commitado depois do commit da versão (o `release` exige árvore limpa).
+- Quatro worktrees no coss-gpui (não seis): 84 GB livres no D e cada
+  `target` novo do GPUI ocupa ~10–15 GB.
