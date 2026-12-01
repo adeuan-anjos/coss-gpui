@@ -27,7 +27,7 @@ use std::cell::RefCell;
 use std::time::Duration;
 
 use crate::style::{Transition, css_ease, ease, shadow_sm};
-use crate::theme::{ActiveTheme, group_opacity};
+use crate::theme::{ActiveTheme, group_opacity, with_alpha};
 
 /// `sm:[--thumb-size:--spacing(4)]`.
 pub const THUMB_SIZE: f32 = 16.;
@@ -281,9 +281,12 @@ pub(crate) fn switch_parts(
     if animating {
         window.request_animation_frame();
     }
-    // `data-disabled:opacity-64` vale para o switch inteiro; o GPUI aplicaria
-    // a opacidade a cada camada e o trilho apareceria através do polegar,
-    // então as cores finais saem prontas (`group_opacity`).
+    // `data-disabled:opacity-64` vale para o switch inteiro (opacidade de
+    // grupo). O GPUI só tem a opacidade por camada (`with_element_opacity`):
+    // nela o trilho apareceria através do polegar. O trilho é a camada de
+    // baixo, sozinha sobre o que está atrás: com a opacidade na própria cor
+    // ele é igual ao grupo sobre qualquer superfície. O polegar cobre o
+    // trilho e sai pronto (`group_opacity` sobre `surface`).
     let fade = |color| {
         if disabled {
             group_opacity(color, DISABLED_OPACITY, surface)
@@ -291,11 +294,12 @@ pub(crate) fn switch_parts(
             color
         }
     };
-    let track = fade(crate::theme::lerp_color(
-        theme.input,
-        theme.primary,
-        track_mix,
-    ));
+    let track = crate::theme::lerp_color(theme.input, theme.primary, track_mix);
+    let track = if disabled {
+        with_alpha(track, DISABLED_OPACITY)
+    } else {
+        track
+    };
     // O polegar é posto à mão dentro do `p-px`: `translate-x` mais o
     // `scale-x` a partir da origem (a largura cresce para dentro do trilho).
     let width = thumb * scale;
