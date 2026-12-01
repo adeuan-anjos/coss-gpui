@@ -24,7 +24,7 @@
 //! | `justify-self-end` / `col-start-2 row-start-1` | `self_end` / recuo de 36 px (28 + 8) |
 //! | `min-w-0 truncate` (`role="status"`) | `min_w_0 truncate` |
 //! | `pointer-events-auto relative row-start-2 max-w-full rounded-2xl bg-popover` com `width: target.width` | `relative max_w_full rounded 16 bg popover`, `w(target.width)` |
-//! | `rounded-se-md` / `rounded-ss-md` (`firstInGroup`) | canto superior do lado da mensagem com 6 px |
+//! | `rounded-se-md` / `rounded-ss-md` (`firstInGroup`) | canto superior do lado da mensagem com `radius::MD` (8 px, `--radius` − 2px) |
 //! | `absolute -top-2.5 z-10 flex rounded-full bg-popover` com `-start-2.5` / `-end-2.5` | `absolute top −10`, `left −10` / `right −10`, `rounded_full bg popover` |
 //! | `Button size="icon-xs" variant="outline"` `size-6 rounded-full before:rounded-full`, `XIcon` | [`Button`] `IconXs` `Outline` 24 px redondo com [`IconName::X`], num [`Tooltip`] |
 //! | `onMouseDown={preventDefault}` (botões) | `window.prevent_default()`: o compositor não perde o foco |
@@ -484,7 +484,8 @@ impl RenderOnce for ChatReplyPreview {
                     .flatten(),
             );
 
-        let corner = if first { 6. } else { 16. };
+        // `rounded-se-md` / `rounded-ss-md`: o mesmo canto do balão do lugar.
+        let corner = if first { crate::theme::radius::MD } else { 16. };
         // O corpo do balão: com anexo, o mesmo do balão do lugar (extensão).
         let mut children = self.children;
         let attached = self.attachment.is_some();
