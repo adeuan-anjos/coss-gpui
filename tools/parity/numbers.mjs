@@ -43,7 +43,9 @@ for (let i = 1; i < args.length; i++) {
 }
 const themeArg = option('--theme', 'both');
 const themes = themeArg === 'both' ? ['dark', 'light'] : [themeArg];
+// `--region A,B`: só esses trechos (o teste de um componente pede os trechos em que a peça aparece).
 const onlyRegion = option('--region', null);
+const regionSet = onlyRegion ? new Set(onlyRegion.split(',')) : null;
 
 if (!command || !['extract', 'compare', 'pages'].includes(command)) {
   console.log('Uso: node tools/parity/numbers.mjs extract|compare [PÁGINA…] [--theme dark|light|both] [--force] [--jobs N] [--region ID]');
@@ -104,7 +106,7 @@ for (const p of pages) {
     // `--stale`: só para investigar, usa os números guardados mesmo com a chave velha.
     const data = cached(p, PAGES[p], theme) ?? (args.includes('--stale') ? readNumbers(p, theme) : null);
     if (!data) { missing.push(`${p} ${theme}`); continue; }
-    const expected = PAGES[p].regions.filter((r) => !onlyRegion || r.id === onlyRegion);
+    const expected = PAGES[p].regions.filter((r) => !regionSet || regionSet.has(r.id));
     if (!expected.length || expected.some((r) => data.regions.filter((x) => x.id === r.id).length !== 1)) {
       throw Error('Referência sem a região obrigatória: ' + p + '/' + (onlyRegion ?? '*'));
     }
@@ -140,7 +142,7 @@ const scenarios = [];
 const regionShards = new Map();
 for (const w of work) {
   w.data.regions.forEach((region, ri) => {
-    if (onlyRegion && region.id !== onlyRegion) return;
+    if (regionSet && !regionSet.has(region.id)) return;
     // O exemplo que a página põe à vista (`reveal` das regiões à mão, como os blocos do Chat).
     const reveal = PAGES[w.page].regions.find((r) => r.id === region.id)?.reveal ?? region.id;
     const open = `reset ${reveal}; origin ${region.id}${region.settle ? `; wait ${region.settle}` : ''}${region.loops ? '; clock 0' : ''}`;
@@ -208,8 +210,11 @@ for (const w of work) {
 if (!reuse) writeFileSync(placeFile, [...placed.values()].join('\n'));
 const sceneStart = Date.now();
 if (scenarios.length && !reuse) {
-  const cargo = spawnSync('cargo', ['test', '-p', 'coss-gpui-docs', 'numbers_scenes', '--', '--ignored', '--nocapture'], {
-    cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28,
+  // `NUMBERS_TEST_EXE`: o binário de teste já compilado (o teste de um
+  // componente, `tools/gate/component.mjs`, compila tudo de uma vez antes).
+  const exe = process.env.NUMBERS_TEST_EXE;
+  const cargo = spawnSync(exe ?? 'cargo', exe ? ['headless::numbers_scenes', '--exact', '--ignored', '--nocapture'] : ['test', '-p', 'coss-gpui-docs', 'numbers_scenes', '--', '--ignored', '--nocapture'], {
+    cwd: exe ? join(root, 'docs') : root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28,
     env: { ...process.env, NUMBERS_SCENARIOS: listFile, NUMBERS_OUT: runDir, GATE_JOBS: option('--jobs', '8'), COSS_DOCS_PLACE: placeFile },
   });
   if (cargo.status !== 0 || cargo.error || !existsSync(join(runDir, 'summary.tsv'))) {
@@ -232,7 +237,7 @@ const sceneSeconds = (Date.now() - sceneStart) / 1000;
 if (args.includes('--accept') || args.includes('--prune')) throw Error('A régua é congelada durante o port.');
 const baselineFile = join(root, 'tools', 'gate', 'numbers-baseline.json');
 const baseline = JSON.parse(readFileSync(baselineFile, 'utf8')).known;
-const inScope = (k) => pages.includes(k.page) && themes.includes(k.theme) && (!onlyRegion || onlyRegion === k.region);
+const inScope = (k) => pages.includes(k.page) && themes.includes(k.theme) && (!regionSet || regionSet.has(k.region));
 const ledger = new Occurrences(baseline.filter(inScope));
 
 /// Tira o `inflate` dos números do site (a caixa crescida do trecho).
@@ -369,6 +374,8 @@ for (const [key, p] of perPage) {
   group(p.unknown, 'Diferenças novas', false);
   group(p.known, 'Diferenças conhecidas', true);
   writeFileSync(join(outDir, `${key}.md`), md.join('\n'));
+  // Os mesmos achados, estruturados, para o relatório por componente (`tools/gate/component.mjs`).
+  writeFileSync(join(outDir, `${key}.json`), JSON.stringify(p));
   const rules = {};
   for (const f of p.unknown) rules[f.rule] = (rules[f.rule] ?? 0) + 1;
   summary.push(`${p.unknown.length || p.failures.length ? 'FALHA' : 'ok   '} números ${p.page} (${p.theme}): ${p.unknown.length} nova(s)${Object.keys(rules).length ? ` [${Object.entries(rules).map(([r, n]) => `${r} ${n}`).join(', ')}]` : ''}, ${p.known.length} conhecida(s)${p.failures.length ? `, ${p.failures.length} falha(s)` : ''} → target/parity/numbers/${key}.md`);

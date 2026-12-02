@@ -3,6 +3,10 @@
 # Qual comando, em cada momento:
 #   tools/dev.ps1 quick     durante o trabalho (~30 s): cargo fmt, clippy e o portão
 #                           sem janela só do que o diff afeta
+#   tools/dev.ps1 component NOME   um componente em < 1 min (compilação aquecida): só a
+#                           página dele contra o coss (ou os contratos, numa extensão),
+#                           os roteiros e testes dele; relatório com a causa candidata
+#                           de cada diferença (-Region ID, -Theme, -Known)
 #   tools/dev.ps1 full      antes de entregar ou commitar (~5 min): fmt --check, clippy,
 #                           cargo test e o portão completo (sem janela, janela real e
 #                           números contra o coss e pixels contra o site local das páginas que mudaram)
@@ -147,6 +151,7 @@ try {
             node tools/parity/inkdiff.mjs @rest; exit $LASTEXITCODE
         }
         'numbers' { node tools/parity/numbers.mjs @rest; exit $LASTEXITCODE }
+        'component' { node tools/gate/component.mjs @rest; exit $LASTEXITCODE }
         'site' { node tools/parity/coss-site.mjs @rest; exit $LASTEXITCODE }
         'coss' {
             if ($rest -contains '-Fetch') { & (Join-Path $root 'tools/parity/fetch-coss.ps1'); exit $LASTEXITCODE }
@@ -162,7 +167,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         default {
-            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, full, deliver, release, coss, new, kit, mode, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, deliver, release, coss, new, kit, mode, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
             exit 2
         }

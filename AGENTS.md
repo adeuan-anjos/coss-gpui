@@ -15,6 +15,7 @@ o que fazer):
 | Começar um componente | `tools/dev.ps1 new NOME` (esqueleto e registros) |
 | Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
+| Testar um componente (< 1 min, compilação aquecida) | `tools/dev.ps1 component NOME` (página do coss, tipo ou módulo: `menu`, `ChatVoice`; só a página dele contra o coss, ou os contratos numa extensão, os roteiros e testes dele; cada diferença com a causa candidata e o comando que a repete; avisa se uma peça compartilhada mudou) |
 | Fechar cada componente | `cargo test --test classes --test origin`, `tools/dev.ps1 numbers extract PÁGINA` (uma vez, lê o site local) e `numbers compare PÁGINA` |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo, pixels das páginas que mudaram contra o site) |
 | Entregar a documentação | `tools/dev.ps1 deliver` |

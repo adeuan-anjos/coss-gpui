@@ -66,6 +66,16 @@ fn numbers_scenes(_cx: &mut TestAppContext) {
     write(Path::new(&out), &runs).expect("gravar o resultado");
 }
 
+/// A lista dos roteiros (`gate::listing`) gravada em `GATE_LIST_OUT`, para o
+/// teste de um componente (`tools/gate/component.mjs`) escolher os dele sem
+/// compilar o executável da documentação à parte.
+#[test]
+#[ignore = "lista dos roteiros: tools/gate/component.mjs"]
+fn gate_listing() {
+    let out = std::env::var("GATE_LIST_OUT").expect("GATE_LIST_OUT");
+    std::fs::write(out, crate::gate::listing()).expect("gravar a lista");
+}
+
 #[gpui_kit::test]
 #[ignore = "portão sem janela: tools/gate/gate.ps1"]
 fn headless_gate(_cx: &mut TestAppContext) {

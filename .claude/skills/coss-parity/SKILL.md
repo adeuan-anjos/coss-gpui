@@ -24,6 +24,7 @@ Tudo por `tools/dev.ps1` (sem argumentos mostra a ajuda):
 | Começar um componente | `tools/dev.ps1 new NOME` (esqueleto, página com um exemplo pendente por particle, registros) |
 | Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` (definição e usos no coss-gpui) |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
+| A cada mudança num componente (< 1 min) | `tools/dev.ps1 component NOME [-Region ID] [-Theme T] [-Known]`: só a página dele contra o coss (um tipo: só os trechos em que a peça aparece), os roteiros e testes dele; extensão roda os contratos. Cada diferença sai com a peça, o valor do coss, o nosso, a diferença, a causa candidata (`arquivo:linha`; a linha que você mudou vem primeiro) e o comando que repete só aquele exemplo; a caixa que cresceu vem antes das peças que ela empurra. Peça compartilhada mudada (tema, estilo, Scroll Area): o aviso diz quais componentes conferir no `full`. Relatório em `target/component/NOME.md` |
 | Fechar cada componente, antes do próximo | `cargo test --test classes --test origin`, `tools/dev.ps1 pixels PÁGINA` (com jogo aberto: pendente), `crop` dos estados que mudaram |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo e pixels das páginas que mudaram contra o site) |
 | Entregar a documentação ao usuário | `tools/dev.ps1 deliver` (troca o `Desktop\coss-gpui-docs.exe`) |

@@ -7,6 +7,14 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- Ferramentas: `tools/dev.ps1 component NOME` testa um componente em
+  segundos (Menu 2,5 s, ChatVoice 3,1 s, uma peça do Chat 37 s, com a
+  compilação aquecida): compila uma vez, compara só a página dele (um tipo:
+  só os trechos em que a peça aparece no site), roda os roteiros e testes
+  dele (extensão: os contratos) e mostra cada diferença com a causa
+  candidata no código e o comando que repete o exemplo. A régua (comparador,
+  referências, base) não mudou; o comparador só aceita vários trechos
+  (`--region A,B`), o binário já compilado e grava os achados em JSON.
 - GPUI (`gpui-anjos` 7f2b95e, correção 32): o app que desenhou um emoji
   COLRv1 não termina mais com 0xC000000D (-1073741811) ao fechar a janela;
   o pintor Direct2D do emoji não é mais destruído depois que o Windows

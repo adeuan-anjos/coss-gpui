@@ -81,5 +81,5 @@ export function dependencyGraph(root, map) {
     }
     return seen;
   }
-  return { files, text, closure };
+  return { files, text, closure, uses };
 }
