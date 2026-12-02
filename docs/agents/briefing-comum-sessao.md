@@ -4,7 +4,7 @@ Você trabalha num worktree próprio do coss-gpui (port do coss ui para GPUI):
 `D:\cargo-temp\wt-s-<nome>`, branch `sessao/<nome>`. Leia antes:
 `AGENTS.md` e `.claude/skills/coss-parity/SKILL.md` do worktree, e o plano
 `docs/agents/plano-sessao-2026-12-01.md` no checkout principal
-(`D:\Developer\coss-gpui`, versão mais nova, com a revisão do Astra).
+(a pasta do repositório, versão mais nova, com a revisão do Astra).
 
 Regras:
 - Responda e escreva commits em pt-BR. Commits na sua branch com a linha
@@ -12,7 +12,7 @@ Regras:
   rebase, sem reset, sem apagar branch ou tag; nada destrutivo no Git.
 - Compile com `CARGO_TARGET_DIR=D:\cargo-temp\wt-s-<nome>-target` (defina no
   ambiente de cada comando: `$env:CARGO_TARGET_DIR='...'` no PowerShell).
-- Fonte do coss: `pwsh -NoProfile -File D:\Developer\coss-gpui\tools\dev.ps1 coss NOME [--source]`
+- Fonte do coss: `pwsh -NoProfile -File <checkout principal>\tools\dev.ps1 coss NOME [--source]`
   (rode do checkout principal, só leitura). API do GPUI: `tools/dev.ps1 kit NOME`.
   Nunca clone o coss nem acesse coss.com.
 - **Nada do desenho do coss muda**: converta o `.tsx` classe por classe; bug se
