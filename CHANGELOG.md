@@ -7,6 +7,13 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.7.1 — 2026-12-02
+
+Correções de porte acumuladas depois da 0.7.0, o teste de um componente
+em menos de 1 minuto e a régua por ocorrência. Sem quebra de API. Fixa o
+GPUI `gpui-anjos` em `1bc8141` (correção 32: o emoji COLRv1 não derruba
+mais o app ao fechar).
+
 - Ferramentas: `tools/dev.ps1 component NOME` testa um componente em
   segundos (Menu 2,5 s, ChatVoice 3,1 s, uma peça do Chat 37 s, com a
   compilação aquecida): compila uma vez, compara só a página dele (um tipo:
