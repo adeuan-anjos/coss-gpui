@@ -105,7 +105,10 @@ if (PAGES[key]) {
   } else if (mod) {
     comp.owner = [mod];
     comp.words = [name.replace(/_/g, '-'), name.replace(/_/g, ' ')];
-    comp.draws = docsPages.filter((f) => graph.closure([f]).has(mod) && new RegExp(`\\b${name}\\b|${name.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('')}`).test(graph.text.get(f) ?? ''));
+    // As páginas que citam o módulo ou um tipo público dele (`ChatVoice` no `chat_media`).
+    const types = [...graph.text.get(mod).matchAll(/^pub\s+(?:struct|enum)\s+(\w+)/gm)].map((m) => m[1]);
+    const cited = new RegExp(`\\b(?:${[name, ...types].join('|')})\\b`);
+    comp.draws = docsPages.filter((f) => graph.closure([f]).has(mod) && cited.test(graph.text.get(f) ?? ''));
   } else fail(`componente desconhecido: '${name}'. Use uma página (${Object.keys(PAGES).join(', ')}), um tipo público (ChatVoice) ou um módulo (chat_media).`);
 }
 if (onlyRegion) {
@@ -145,7 +148,9 @@ const scenarios = readFileSync(listFile, 'utf8').split(/\r?\n/).filter(Boolean).
 });
 const scenarioFiles = (s) => {
   const f = s.suite ? ['docs/src/pages/chat_history.rs', ...(map.suite[s.suite] ?? []), ...map.shared] : (map.docs[s.name] ?? [pageModule(s.page)].filter(Boolean));
-  const deps = graph.closure(f.filter((x) => !x.startsWith('@')));
+  // `@suite:NOME` no mapa: os arquivos daquele roteiro da suíte.
+  const files = f.flatMap((x) => (x.startsWith('@suite:') ? map.suite[x.slice(7)] ?? [] : [x]));
+  const deps = graph.closure(files.filter((x) => !x.startsWith('@')));
   if (s.suite || (map.docs[s.name] ?? []).includes('@shared') || s.page === 'Chat History') for (const x of map.shared) deps.add(x);
   return deps;
 };
@@ -167,17 +172,27 @@ function run(cmd, argv, opts = {}) {
   });
 }
 const headlessDir = join(root, 'target', 'gate', 'headless-docs');
+// Nada de outra rodada: o resumo e as saídas dos roteiros escolhidos saem antes.
 rmSync(join(headlessDir, 'summary.tsv'), { force: true });
+for (const s of mine) rmSync(join(headlessDir, `${s.name}.out.txt`), { force: true });
 const tasks = {};
 if (!extension) {
   const regionArgs = [];
   if (onlyRegion) regionArgs.push('--region', onlyRegion);
   // Um tipo: só os trechos em que a peça aparece no site.
-  tasks.numbers = Promise.all(comp.pages.map((page) => {
-    const regions = comp.regions?.[page];
-    return run('node', [join(root, 'tools/parity/numbers.mjs'), 'compare', page, '--theme', themes.length > 1 ? 'both' : themes[0], '--jobs', String(jobs), ...(regions ? ['--region', regions.join(',')] : regionArgs)],
-      { cwd: root, env: { ...process.env, NUMBERS_TEST_EXE: docsExe } }).then((x) => ({ ...x, page, region: regions?.join(',') }));
-  }));
+  // Uma página por vez: o comparador usa uma pasta só (`target/gate/numbers-out`).
+  // O resultado de outra rodada sai antes: só vale o que esta gravar.
+  tasks.numbers = (async () => {
+    const out = [];
+    for (const page of comp.pages) {
+      for (const t of themes) rmSync(join(root, 'target', 'parity', 'numbers', `${page}-${t}.json`), { force: true });
+      const regions = comp.regions?.[page];
+      const x = await run('node', [join(root, 'tools/parity/numbers.mjs'), 'compare', page, '--theme', themes.length > 1 ? 'both' : themes[0], '--jobs', String(jobs), ...(regions ? ['--region', regions.join(',')] : regionArgs)],
+        { cwd: root, env: { ...process.env, NUMBERS_TEST_EXE: docsExe } });
+      out.push({ ...x, page, region: regions?.join(',') });
+    }
+    return out;
+  })();
 }
 if (mine.length) {
   tasks.scenarios = run(docsExe, ['headless::headless_gate', '--exact', '--ignored', '--nocapture'],
@@ -227,7 +242,7 @@ const fmtGroup = (g, full) => {
   for (const c of cands.slice(0, full ? 4 : 2)) out.push(`    causa candidata ${c.file}:${c.line}  ${c.text.slice(0, 90)}  ← ${c.why}`);
   if (!cands.length) out.push('    causa candidata: nenhuma linha achada (confira o dono da peça)');
   if (g.pushed.length) {
-    const shown = g.pushed.slice(0, full ? 8 : 3).map((p) => `${p.slot ?? p.type}${p.rule === 'animação' ? ' (animação)' : ''} ${p.delta.rect ? `x ${signed(p.delta.dx)} y ${signed(p.delta.dy)}` : p.what.replace(/ \[.*\]$/, '').slice(0, 40)}`);
+    const shown = [...g.pushed].sort((a, b) => a.known - b.known).slice(0, full ? 8 : 3).map((p) => `${p.known ? "" : "NOVA "}${p.slot ?? p.type}${p.rule === 'animação' ? ' (animação)' : ''} ${p.delta.rect ? `x ${signed(p.delta.dx)} y ${signed(p.delta.dy)}` : p.what.replace(/ \[.*\]$/, '').slice(0, 40)}`);
     out.push(`    empurradas por ela (${g.pushed.length}): ${shown.join('; ')}${g.pushed.length > shown.length ? '; …' : ''}`);
   }
   out.push(`    repetir: ${repeat(f.region, themesSeen.length === 1 ? themesSeen[0] : null)}`);
@@ -240,6 +255,9 @@ if (!extension) {
   let runFailures = [];
   for (const r of numOut) {
     if (r.code !== 0 && !/^números: /m.test(r.out)) { failures++; say(`FALHA números ${r.page}${r.region ? ' ' + r.region : ''}: o comparador não terminou (código ${r.code})`); say(r.out.split(/\r?\n/).slice(-8).join('\n')); continue; }
+    // Código 1 sem diferença nova nos resultados (referência faltando ou
+    // velha) também reprova: o comparador diz o motivo.
+    if (r.code !== 0) { failures++; for (const l of r.out.split(/\r?\n/).filter((l) => /^FALHA/.test(l))) say(l); }
     for (const theme of themes) {
       const file = join(root, 'target', 'parity', 'numbers', `${r.page}-${theme}.json`);
       if (!existsSync(file)) { failures++; say(`FALHA números ${r.page} ${theme}: sem o resultado (${file})`); continue; }
@@ -254,9 +272,11 @@ if (!extension) {
   const slot = comp.type ? kebab(comp.type) : null;
   const ofMine = (f) => !slot || (f.part ?? '').split(/[/:#~]/).includes(slot);
   const groups = groupFindings(all);
-  const fresh = groups.filter((g) => !g.root.known);
-  const known = groups.filter((g) => g.root.known && ofMine(g.root));
-  const elsewhere = groups.filter((g) => g.root.known && !ofMine(g.root));
+  // Uma diferença nova empurrada por uma raiz conhecida põe o grupo entre as novas.
+  const isNew = (g) => !g.root.known || g.pushed.some((p) => !p.known);
+  const fresh = groups.filter(isNew);
+  const known = groups.filter((g) => !isNew(g) && ofMine(g.root));
+  const elsewhere = groups.filter((g) => !isNew(g) && !ofMine(g.root));
   const nNew = all.filter((f) => !f.known).length;
   failures += nNew ? 1 : 0;
   failures += runFailures.length;
@@ -278,6 +298,8 @@ if (mine.length) {
   const summary = join(headlessDir, 'summary.tsv');
   const rows = existsSync(summary) ? readFileSync(summary, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => l.split('\t')) : [];
   say(`roteiros (${r.seconds} s): ${mine.map((s) => s.name).join(', ')}${others ? ` · mais ${others} roteiro(s) usam ${comp.owner.join(', ')} e ficam com o full` : ''}`);
+  // O teste sai com código 1 quando um roteiro falha; sem falha achada nas saídas, o código manda.
+  const before = failures;
   if (!rows.length) { failures++; say('FALHA os roteiros não rodaram:'); say(r.out.split(/\r?\n/).filter((l) => /error|panicked/.test(l)).slice(0, 10).join('\n')); }
   // A mesma falha em várias peças e roteiros vira uma entrada só: o texto
   // sem a peça é a chave; a primeira peça (a de fora, `row`, antes da
@@ -289,7 +311,8 @@ if (mine.length) {
     const lines = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean) : [];
     const bad = lines.filter((l) => /FALHOU|panicked|passo desconhecido/.test(l));
     if (!row) bad.push('FALHOU sem resultado');
-    else if (row[4] === 'true') bad.push('FALHOU o roteiro estourou o prazo');
+    else if (row.length !== 5) bad.push('FALHOU linha do resumo inválida');
+    else if (row[4] !== 'false') bad.push('FALHOU o roteiro estourou o prazo');
     if (row && !lines.some((l) => /script: cobertura/.test(l))) bad.push('FALHOU o roteiro não terminou (sem a linha de cobertura)');
     if (lines.some((l) => /contratos: 0 partes/.test(l))) bad.push('FALHOU nenhuma parte medida');
     if (lines.some((l) => /script: pulado/.test(l))) bad.push('FALHOU pulado: a página não tem o que ele exercita');
@@ -311,6 +334,7 @@ if (mine.length) {
       e.scenarios.add(s.name);
     }
   }
+  if (r.code !== 0 && failures === before) { failures++; say(`FALHA os roteiros terminaram com código ${r.code} sem falha nas saídas: ${r.out.split(/\r?\n/).filter((l) => /panicked|error/.test(l)).slice(0, 3).join(' | ')}`); }
   for (const e of entries.values()) {
     say(`  ${e.line.replace(/^script: /, '')}`);
     if (e.parts.size > 1 || e.scenarios.size > 1) say(`    também: ${e.parts.size > 1 ? `peças ${[...e.parts].join(', ')}` : ''}${e.parts.size > 1 && e.scenarios.size > 1 ? ' · ' : ''}${e.scenarios.size > 1 ? `roteiros ${[...e.scenarios].join(', ')}` : ''}`);

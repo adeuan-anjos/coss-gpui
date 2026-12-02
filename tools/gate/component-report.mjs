@@ -92,6 +92,7 @@ export function groupFindings(findings) {
     for (const [root, pushed] of [...owned, ...loose.map((f) => [f, []])]) {
       const sig = [root.known ? 'k' : 'n', root.region, root.part, root.what, root.coss, root.ours].join('|');
       if (!groups.has(sig)) groups.set(sig, { root, pushed, where: [] });
+      else groups.get(sig).pushed.push(...pushed.filter((p) => !p.known));
       groups.get(sig).where.push(`${root.state} · ${root.theme}`);
     }
   }

@@ -107,6 +107,8 @@ for (const p of pages) {
     const data = cached(p, PAGES[p], theme) ?? (args.includes('--stale') ? readNumbers(p, theme) : null);
     if (!data) { missing.push(`${p} ${theme}`); continue; }
     const expected = PAGES[p].regions.filter((r) => !regionSet || regionSet.has(r.id));
+    // Todo trecho pedido existe (um nome errado na lista não some calado).
+    if (regionSet && expected.length !== regionSet.size) throw Error('Trecho desconhecido em --region ' + onlyRegion + ' (' + p + ')');
     if (!expected.length || expected.some((r) => data.regions.filter((x) => x.id === r.id).length !== 1)) {
       throw Error('Referência sem a região obrigatória: ' + p + '/' + (onlyRegion ?? '*'));
     }
