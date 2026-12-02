@@ -268,7 +268,7 @@ fn content(window: &mut Window, cx: &mut Context<DocsApp>) -> ViewerContent {
                 s.pages.clone()
             });
             ViewerContent::Pdf {
-                page: pages[page.min(pages.len() - 1)].clone(),
+                page: Some(pages[page.min(pages.len() - 1)].clone()),
                 index: page,
                 count: pages.len(),
             }
@@ -375,7 +375,7 @@ pub const BLOCKS: &[Block] = &[
         description: "Not part of coss ui. Opens a photo, video, song, PDF or file from a conversation over the whole window.",
     },
     Block::Text(
-        "A coss-gpui extension built only from ported components: Avatar and text for the sender, ghost icon Buttons with Tooltips for the actions, Separators between the header, the stage and the bars, outline icon Buttons to move between items, Sliders for position and volume, Spinner and Progress while loading, and Empty for errors and files without a preview. It plays nothing: the app passes the state (`ViewerContent`, the player's `PlaybackState`) and gets back intents (`ViewerIntent`). This demo uses the fake engine (`media::fake`), driven by the coss-gpui clock, so it runs without a window or sound in the gate.",
+        "A coss-gpui extension composed of its own documented pieces: Media Viewer Header (sender, date, position, actions, close), Media Stage (the media and the previous and next attachment arrows), Media Player Controls, Page Navigator, Zoom Controls and Thumbnail Strip, with Separators between them, Spinner and Progress while loading, and Empty for errors and files without a preview. The layout is stable: the header, the stage, the arrows, the 56 px controls area and the strip keep their place and size for every kind of attachment and state; only the content changes. The side arrows (left and right) move between attachments and the header says the position (3 of 7); a PDF's pages move with the up and down arrows next to \"Page 3 of 6\" in the controls area. It plays nothing: the app passes the state (`ViewerContent`, the player's `PlaybackState`) and gets back intents (`ViewerIntent`). This demo uses the fake engine (`media::fake`), driven by the coss-gpui clock, so it runs without a window or sound in the gate.",
     ),
     Block::H2("Keyboard"),
     Block::Table {
@@ -387,7 +387,7 @@ pub const BLOCKS: &[Block] = &[
             &["J / L", "Back and forward 5 s"],
             &["M", "Mute"],
             &["+ / − / 0", "Zoom in, out, fit"],
-            &["Page Up / Page Down", "PDF page"],
+            &["Page Up / Page Down, ↑ / ↓", "PDF page"],
         ],
     },
     Block::Text(

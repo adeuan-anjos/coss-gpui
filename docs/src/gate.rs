@@ -210,6 +210,37 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "expect @stage == 1; expect @pan == 0; click-part @zoom-in; click-part @zoom-in; drag-part @pan 0.5 0.6; expect @pan > 0; click-part @zoom-out; click-part @zoom-out; expect @zoom-out == 1; expect @pan == 0",
         )),
         scenario("viewer-light", "Media Viewer", "light", Some("Demo"), viewer, v("click-part @next; wait 500; contracts; click-part @thumb-3; contracts")),
+        // Layout estável: cabeçalho, palco, setas, fechar, área de controles
+        // e faixa no mesmo lugar e tamanho em toda troca entre foto, vídeo,
+        // música, PDF, arquivo, erro e download; o zoom no mesmo lugar na
+        // foto e no PDF, e o cabeçalho não anda com ele.
+        scenario("viewer-stable", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "expect @stage == 1; pin @header @stage @controls @strip @previous @next @close; click-part @thumb-1; wait 500; expect-pinned; click-part @thumb-3; expect-pinned; click-part @thumb-4; expect-pinned; click-part @thumb-2; wait 500; expect-pinned; click-part @thumb-0; expect-pinned; click-part @thumb-4; expect-pinned; click-part @thumb-1; wait 500; expect-pinned; click-part @thumb-3; expect-pinned; click-part @thumb-2; wait 500; expect-pinned; click-part @thumb-5; wait 500; expect-pinned; click-part @thumb-6; expect-pinned; wait 2500; click-part @thumb-0; pin @zoom-out @zoom-in @zoom-reset @close @header; click-part @zoom-in; expect-pinned; click-part @thumb-3; expect-pinned; click-part @zoom-in; click-part @zoom-in; expect-pinned",
+        )),
+        // PDF: as setas de baixo trocam de página (para cima e para baixo,
+        // também pelo teclado); as laterais, de anexo.
+        scenario("viewer-pdf-nav", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "click-part @thumb-3; expect @stage == 34; expect @page == 0; click-part @page-next; expect @page == 1; key down; expect @page == 2; key up; expect @page == 1; expect @stage == 34; click-part @next; expect @stage == 45; click-part @previous; expect @stage == 34; expect @page == 0",
+        )),
+    ]);
+    // Peças do visualizador, cada uma na sua página.
+    list.extend([
+        // A área de clique do Slider (hit_slop): 10 px acima e abaixo do
+        // trilho, fora do polegar, o clique e o arraste mexem o valor.
+        scenario("player-controls", "Media Player Controls", "dark", Some("Ready"), Some("Media Player Controls"),
+            "expect media-controls-demo/play == 0; click-part media-controls-demo/play; expect media-controls-demo/play == 1; origin-part media-controls-demo/seek; click 250 12; expect media-controls-demo/seek > 0.4; click 20 -8; expect media-controls-demo/seek < 0.1; down 20 12; move 120 -8; move 250 -8; up 250 -8; expect media-controls-demo/seek > 0.4; origin-part media-controls-demo/volume; click 10 12; expect media-controls-demo/volume < 0.2; click 166 -8; expect media-controls-demo/volume > 0.8; click-part media-controls-demo/mute; expect media-controls-demo/mute == 1; origin; contracts".into()),
+        scenario("zoom-controls", "Zoom Controls", "dark", Some("Default"), Some("Zoom Controls"),
+            "expect zoom-controls-demo/zoom-in == 1; click-part zoom-controls-demo/zoom-in; expect zoom-controls-demo/zoom-in == 1.25; pin zoom-controls-demo/zoom-out zoom-controls-demo/zoom-in; click-part zoom-controls-demo/zoom-in; click-part zoom-controls-demo/zoom-in; click-part zoom-controls-demo/zoom-in; expect-pinned; click-part zoom-controls-demo/zoom-reset; expect zoom-controls-demo/zoom-in == 1; contracts".into()),
+        scenario("page-navigator", "Page Navigator", "dark", Some("Default"), Some("Page Navigator"),
+            "expect page-navigator-demo/page == 0; pin page-navigator-demo/page-previous page-navigator-demo/page-next; click-part page-navigator-demo/page-next; expect page-navigator-demo/page == 1; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; click-part page-navigator-demo/page-next; expect page-navigator-demo/page == 9; expect-pinned; click-part page-navigator-demo/page-previous; expect page-navigator-demo/page == 8; contracts".into()),
+        // Faixa: cabendo, centrada; não cabendo, a primeira e a última
+        // inteiras na margem, e a selecionada sempre inteira.
+        scenario("thumbnail-strip", "Thumbnail Strip", "dark", Some("Fits"), Some("Thumbnail Strip"),
+            "expect thumbnail-strip-few/strip == 1; click-part thumbnail-strip-few/thumb-3; expect thumbnail-strip-few/thumb-3 == 1; expect thumbnail-strip-many/strip == 0; contracts".into()),
+        scenario("media-header", "Media Viewer Header", "dark", Some("Default"), Some("Media Viewer Header"),
+            "expect media-header-demo/header == 56; expect media-header-compact/header == 40; click-part media-header-demo/save; click-part media-header-demo/open-external; click-part media-header-demo/close; contracts".into()),
+        scenario("media-stage", "Media Stage", "dark", Some("Photos"), Some("Media Stage"),
+            "expect media-stage-demo/stage == 1; pin media-stage-demo/previous media-stage-demo/next; click-part media-stage-demo/next; expect media-stage-demo/stage == 2; click-part media-stage-demo/next; expect media-stage-demo/stage == 3; expect-pinned; click-part media-stage-demo/previous; expect media-stage-demo/stage == 2; contracts".into()),
     ]);
     // GroupText com `render={<Label/>}`: o rótulo inteiro é o `<label>`, e
     // clicar no padding dele (3 px da borda esquerda) foca o campo.

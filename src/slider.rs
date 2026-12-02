@@ -144,6 +144,7 @@ pub struct Slider {
     on_value_committed: Option<ValueHandler>,
     surface: Option<Hsla>,
     waveform: Option<Rc<[u8]>>,
+    hit_slop: f32,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -207,6 +208,7 @@ impl Slider {
             on_value_committed: None,
             surface: None,
             waveform: None,
+            hit_slop: 0.,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -217,6 +219,18 @@ impl Slider {
     /// áudio, em qualquer escala (o maior vira a barra mais alta).
     pub fn waveform(mut self, samples: impl Into<Rc<[u8]>>) -> Self {
         self.waveform = Some(samples.into());
+        self
+    }
+
+    /// Extensão (não existe no coss ui): área de clique e de arraste
+    /// `slop` px acima e abaixo do trilho, invisível. No original o
+    /// `Slider.Control` só tem a altura do trilho (`h-1`, 4 px) e o polegar;
+    /// num player, acertar 4 px exige precisão demais. Nenhuma caixa muda:
+    /// a faixa é uma camada absoluta sobre o controle (padrão 0 = original).
+    /// A forma de onda (`waveform`) não usa: o controle dela já tem a altura
+    /// das barras.
+    pub fn hit_slop(mut self, slop: f32) -> Self {
+        self.hit_slop = slop.max(0.);
         self
     }
 
@@ -956,6 +970,38 @@ impl RenderOnce for Slider {
             .w_full()
             .child(before)
             .child(indicator)
+            .when(self.hit_slop > 0. && !disabled, |this| {
+                // gpui: extensão `hit_slop` — a faixa invisível que aceita o
+                // clique perto do trilho (atrás do polegar, que fica por cima).
+                let down = shared.clone();
+                let slop = self.hit_slop;
+                this.child(
+                    div()
+                        .id((self.id.clone(), "hit"))
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(-slop))
+                        .bottom(px(-slop))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            move |event: &MouseDownEvent, window, cx| {
+                                // Dentro do trilho, o próprio controle já
+                                // trata (e o polegar, por cima, também).
+                                let skip = {
+                                    let state = down.state.borrow();
+                                    state.pressed
+                                        || state
+                                            .control
+                                            .is_some_and(|c| c.contains(&event.position))
+                                };
+                                if !skip {
+                                    down.press(event.position, false, window, cx)
+                                }
+                            },
+                        ),
+                )
+            })
             .child(thumb_rail)
             .child(measure);
         let control = div()

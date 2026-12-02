@@ -7,6 +7,15 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.8.0 — 2026-12-02
+
+- Quebra de API: `ViewerContent::Pdf { page }` passa a ser `Option<Arc<RenderImage>>` (`None` mostra o carregando enquanto a página desenha, sem esvaziar o palco). Migração: `page: Some(imagem)`.
+- O `MediaViewer` vira composição de seis extensões novas, cada uma com página, estados e roteiro no portão: `MediaViewerHeader` (quem enviou, data, posição na galeria, ações e fechar; `height` ocupa a barra de título do app e `drag_region` arrasta a janela), `MediaStage` (palco e setas de anexo, com `media_stage::pan_zoom`), `MediaPlayerControls` (tocar, busca, mudo e volume), `ZoomControls` (−, porcentagem fixa em 64 px, +), `PageNavigator` (página anterior e próxima com "Página 3 de 120") e `ThumbnailStrip` (faixa que começa e termina na margem, rola em 200 ms com a curva `ease` e mantém a selecionada inteira).
+- `MediaViewer`: layout estável. Cabeçalho, palco, setas, fechar, área de controles (sempre 56 px) e faixa ficam no mesmo lugar e tamanho para foto, vídeo, PDF, documento e música; o zoom saiu do cabeçalho para a área de controles. Novos `position(índice, total)` e `header_height`; textos novos `zoom_reset`, `position` e `page`; setas laterais trocam de anexo ("Anexo anterior"), ↑/↓ e Page Up/Down trocam de página.
+- `Slider::hit_slop(px)`: variante de extensão (o controle do coss tem só os 4 px da trilha) que amplia a área de clique e arrasto acima e abaixo sem mudar o desenho; o player do visualizador usa 12 px.
+- Roteiros: passos `pin SEL…`/`expect-pinned` (posição e tamanho iguais em ±0,5 px depois de trocas) e `origin-part SEL` (cliques relativos ao canto de uma parte, fora dela também).
+- Fixa o GPUI `gpui-anjos` em `4d66f2a` (o mesmo da v0.7.4).
+
 ## v0.7.4 — 2026-12-02
 
 - Componente novo `MediaViewer` (visualizador de mídia): foto, vídeo, PDF, música e outros arquivos, com zoom, faixa de miniaturas que acompanha a selecionada, teclado, download com progresso e erro com nova tentativa. Página e roteiros no portão.

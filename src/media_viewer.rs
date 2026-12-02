@@ -3,38 +3,51 @@
 //!
 //! A tela que abre uma foto, um vídeo, uma música, um PDF ou outro arquivo de
 //! uma conversa, por cima da janela inteira. O coss não tem visualizador
-//! (o chat dele não tem anexos); o desenho é próprio, montado só com
-//! componentes portados, e não toca nem lê nada: recebe o estado
-//! ([`ViewerContent`], com o [`PlaybackState`] do player) e as capacidades
-//! do aplicativo e devolve intenções ([`ViewerIntent`]). Quem abre o
-//! arquivo, baixa, toca e guarda é o aplicativo.
+//! (o chat dele não tem anexos); a tela é só a composição de peças próprias,
+//! cada uma com página, estados e roteiros, montadas com componentes
+//! portados. Não toca nem lê nada: recebe o estado ([`ViewerContent`], com o
+//! [`PlaybackState`] do player) e as capacidades do aplicativo e devolve
+//! intenções ([`ViewerIntent`]). Quem abre o arquivo, baixa, toca e guarda é
+//! o aplicativo.
 //!
-//! | Parte | De onde vem |
+//! | Parte | Componente |
 //! |---|---|
 //! | fundo | `bg-background` do tema (claro ou escuro), como o resto da janela |
-//! | cabeçalho | [`crate::Avatar`] 32, nome `text-sm font-medium` e data `text-xs text-muted-foreground` (os do [`crate::ChatMessageInfo`]), ações [`crate::Button`] `ghost` `icon` com [`crate::Tooltip`] |
-//! | linhas | [`crate::Separator`] |
-//! | anterior e próximo | [`crate::Button`] `outline` `icon` nas bordas do palco |
-//! | foto, página do PDF | `img` com `object-contain`; zoom em múltiplos do tamanho que cabe |
+//! | cabeçalho | [`crate::MediaViewerHeader`]: autor, data, posição "3 de 15", guardar, abrir e fechar |
+//! | palco e setas de anexo | [`crate::MediaStage`] e [`crate::media_stage::pan_zoom`] (foto, página) |
 //! | vídeo | o quadro da placa de vídeo (elemento `surface`) ou da CPU (`img`) |
 //! | música | capa `rounded-xl` ou o [`crate::EmptyMedia`] com o ícone [`IconName::Music`] |
-//! | barra do player | [`crate::Button`] `ghost`, [`crate::Slider`] (posição e volume), tempos `text-xs tabular-nums text-muted-foreground` |
+//! | área de controles | sempre presente, [`CONTROLS_HEIGHT`] px: [`crate::MediaPlayerControls`] (vídeo, música); [`crate::PageNavigator`] no meio e [`crate::ZoomControls`] à direita (PDF); só o zoom (foto); vazia nos outros |
 //! | carregando | [`crate::Spinner`]; baixando, [`crate::Progress`] |
 //! | erro, arquivo sem prévia | [`crate::Empty`] com ícone, título, descrição e botões |
-//! | miniaturas | `img` `object-cover` `size-14 rounded-lg`; as outras com opacidade 50 % |
+//! | miniaturas | [`crate::ThumbnailStrip`] |
+//! | linhas | [`crate::Separator`] |
 //! | foco | preso dentro (`focus_trap`), papel de diálogo; Esc fecha |
+//!
+//! **Layout estável.** Cabeçalho, palco, setas, área de controles e faixa
+//! têm o mesmo lugar e o mesmo tamanho para qualquer tipo de anexo e
+//! qualquer estado (carregando, baixando, erro): só o conteúdo muda. As
+//! ações do cabeçalho não dependem do tipo; o zoom fica na área de
+//! controles, sempre à direita.
+//!
+//! **Duas navegações.** As setas laterais (esquerda e direita) trocam de
+//! anexo; o cabeçalho diz a posição ("3 de 15"). As páginas de um PDF
+//! trocam pelas setas para cima e para baixo da área de controles, ao lado
+//! de "Página 3 de 120".
 //!
 //! **Teclado** (contexto `MediaViewer`): Esc fecha; ←/→ anterior e próximo;
 //! Espaço ou K toca e pausa; J e L voltam e avançam 5 s; M liga e desliga o
 //! som; `+`, `-` e `0` aproximam, afastam e voltam ao tamanho que cabe;
-//! Page Up e Page Down trocam a página do PDF. Um controle com o foco fica
-//! com as teclas dele (as setas no [`crate::Slider`], o Espaço no
+//! Page Up e Page Down (ou ↑ e ↓) trocam a página do PDF. Um controle com o
+//! foco fica com as teclas dele (as setas no [`crate::Slider`], o Espaço no
 //! [`crate::Button`]), como em qualquer formulário; num botão, as setas
 //! ainda trocam de item.
 //!
-//! **Janela.** O visualizador cobre a janela inteira: o aplicativo passa os
-//! controles da janela em [`MediaViewer::header_end`] e o arraste da janela
-//! fica no espaço livre do cabeçalho ([`MediaViewer::drag_region`]).
+//! **Janela.** O visualizador cobre a janela inteira: o cabeçalho fica no
+//! lugar da barra de título ([`MediaViewer::header_height`] com a altura
+//! dela), o espaço livre arrasta a janela ([`MediaViewer::drag_region`]) e,
+//! se o aplicativo quiser, os controles da janela vão no fim
+//! ([`MediaViewer::header_end`]).
 //!
 //! **Foco ao fechar.** Quem abriu guarda o foco anterior e o devolve na
 //! intenção [`ViewerIntent::Close`] (a bolha pode ter saído da lista
@@ -44,36 +57,36 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::avatar::Avatar;
-use crate::button::{Button, ButtonSize, ButtonVariant};
-use crate::chat_media::format_duration;
+use crate::button::{Button, ButtonVariant};
 use crate::empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
-use crate::icon::{Icon, IconName};
+use crate::icon::IconName;
 use crate::kit::base::FocusTrapElement as _;
 use crate::kit::base::actions::Cancel;
 use crate::kit::{
-    AnyElement, App, CursorStyle, ElementId, FocusHandle, FontWeight, ImageSource,
-    InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ObjectFit, ParentElement as _,
-    Pixels, Point, RenderImage, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, WindowControlArea,
-    container_query, div, img, prelude::FluentBuilder as _, px, relative, surface,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, ImageSource, InteractiveElement as _,
+    IntoElement, KeyBinding, ObjectFit, ParentElement as _, Pixels, RenderImage, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
+    prelude::FluentBuilder as _, px, surface,
 };
 use crate::media::playback::{PlaybackIntent, PlaybackState, PlaybackStatus, VideoFrame};
+use crate::media_controls::{MediaPlayerControls, PlayerLabels};
+use crate::media_header::{HeaderAction, MediaViewerHeader};
+use crate::media_stage::{MediaStage, StageLabels, pan_zoom};
+use crate::page_navigator::{PageLabels, PageNavigator};
 use crate::progress::Progress;
 use crate::separator::Separator;
 use crate::spinner::Spinner;
-use crate::style::tabular_nums;
 use crate::theme::ActiveTheme as _;
-use crate::tooltip::Tooltip;
+use crate::thumbnail_strip::{ThumbnailItem, ThumbnailStrip};
+pub use crate::zoom_controls::{ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, step_zoom};
+use crate::zoom_controls::{ZoomControls, ZoomLabels};
 
 const CONTEXT: &str = "MediaViewer";
 
 /// Passo das teclas J e L.
 pub const SEEK_STEP: Duration = Duration::from_secs(5);
-/// Zoom: do tamanho que cabe (1) até 8 vezes, em passos de 25 %.
-pub const ZOOM_MIN: f32 = 1.;
-pub const ZOOM_MAX: f32 = 8.;
-pub const ZOOM_STEP: f32 = 1.25;
+/// Altura da área de controles (a mesma para todo tipo de anexo).
+pub const CONTROLS_HEIGHT: f32 = 56.;
 
 crate::kit::actions!(
     media_viewer,
@@ -122,6 +135,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("0", ZoomReset, c),
         KeyBinding::new("pageup", PreviousPage, c),
         KeyBinding::new("pagedown", NextPage, c),
+        KeyBinding::new("up", PreviousPage, c),
+        KeyBinding::new("down", NextPage, c),
     ]);
 }
 
@@ -205,7 +220,8 @@ pub enum ViewerContent {
         state: PlaybackState,
     },
     Pdf {
-        page: Arc<RenderImage>,
+        /// A página atual desenhada (`None`: ainda desenhando).
+        page: Option<Arc<RenderImage>>,
         /// Página atual (de 0).
         index: usize,
         count: usize,
@@ -252,7 +268,9 @@ pub enum ViewerIntent {
 #[derive(Clone)]
 pub struct ViewerLabels {
     pub close: SharedString,
+    /// Seta lateral: o anexo anterior.
     pub previous: SharedString,
+    /// Seta lateral: o próximo anexo.
     pub next: SharedString,
     pub play: SharedString,
     pub pause: SharedString,
@@ -262,14 +280,17 @@ pub struct ViewerLabels {
     pub volume: SharedString,
     pub zoom_in: SharedString,
     pub zoom_out: SharedString,
+    /// Dica da porcentagem do zoom (volta ao tamanho que cabe).
+    pub zoom_reset: SharedString,
     pub save: SharedString,
     pub open_external: SharedString,
     pub retry: SharedString,
     pub previous_page: SharedString,
     pub next_page: SharedString,
-    /// "Página {page} de {count}" sem os números: o visualizador mostra
-    /// "3 / 120".
+    /// "Página {page} de {count}".
     pub page: SharedString,
+    /// A posição do anexo no cabeçalho: "{index} de {count}".
+    pub position: SharedString,
     pub downloading: SharedString,
 }
 
@@ -277,8 +298,8 @@ impl Default for ViewerLabels {
     fn default() -> Self {
         Self {
             close: "Close".into(),
-            previous: "Previous".into(),
-            next: "Next".into(),
+            previous: "Previous attachment".into(),
+            next: "Next attachment".into(),
             play: "Play".into(),
             pause: "Pause".into(),
             mute: "Mute".into(),
@@ -287,12 +308,14 @@ impl Default for ViewerLabels {
             volume: "Volume".into(),
             zoom_in: "Zoom in".into(),
             zoom_out: "Zoom out".into(),
+            zoom_reset: "Fit to screen".into(),
             save: "Save".into(),
             open_external: "Open in default app".into(),
             retry: "Try again".into(),
             previous_page: "Previous page".into(),
             next_page: "Next page".into(),
-            page: "Page".into(),
+            page: "Page {page} of {count}".into(),
+            position: "{index} of {count}".into(),
             downloading: "Downloading…".into(),
         }
     }
@@ -308,12 +331,14 @@ pub struct MediaViewer {
     focus: FocusHandle,
     items: Vec<ViewerItem>,
     index: usize,
+    position: Option<(usize, usize)>,
     content: ViewerContent,
     sender: Option<ViewerSender>,
     zoom: f32,
     can_save: bool,
     can_open_external: bool,
     labels: ViewerLabels,
+    header_height: f32,
     header_end: Option<AnyElement>,
     drag_region: bool,
     on_intent: Option<IntentHandler>,
@@ -327,12 +352,14 @@ impl MediaViewer {
             focus: focus.clone(),
             items: Vec::new(),
             index: 0,
+            position: None,
             content,
             sender: None,
             zoom: 1.,
             can_save: false,
             can_open_external: false,
             labels: ViewerLabels::default(),
+            header_height: crate::media_header::HEADER_HEIGHT,
             header_end: None,
             drag_region: false,
             on_intent: None,
@@ -343,6 +370,14 @@ impl MediaViewer {
     pub fn items(mut self, items: Vec<ViewerItem>, index: usize) -> Self {
         self.index = index.min(items.len().saturating_sub(1));
         self.items = items;
+        self
+    }
+
+    /// A posição no cabeçalho, de 1, quando a galeria é um recorte de uma
+    /// maior (a conversa inteira): "120 de 342". Sem ela, a posição nos
+    /// [`MediaViewer::items`].
+    pub fn position(mut self, index: usize, count: usize) -> Self {
+        self.position = Some((index, count));
         self
     }
 
@@ -374,7 +409,15 @@ impl MediaViewer {
         self
     }
 
-    /// Elemento no fim do cabeçalho: os controles da janela do aplicativo.
+    /// Altura do cabeçalho: a da barra de título do aplicativo, que ele
+    /// cobre (padrão [`crate::media_header::HEADER_HEIGHT`]).
+    pub fn header_height(mut self, height: f32) -> Self {
+        self.header_height = height;
+        self
+    }
+
+    /// Elemento no fim do cabeçalho, depois do fechar (os controles da
+    /// janela, se o aplicativo os quiser ali).
     pub fn header_end(mut self, element: impl IntoElement) -> Self {
         self.header_end = Some(element.into_any_element());
         self
@@ -396,57 +439,8 @@ impl MediaViewer {
     }
 }
 
-/// Um botão de ícone com dica, medido nos roteiros.
-fn icon_button(
-    (id, part, handler): (&ElementId, &'static str, &Option<IntentHandler>),
-    icon: IconName,
-    label: SharedString,
-    variant: ButtonVariant,
-    value: Option<f32>,
-    disabled: bool,
-    intent: ViewerIntent,
-) -> AnyElement {
-    let handler = handler.clone();
-    let button = Button::new((id.clone(), part))
-        .variant(variant)
-        .size(ButtonSize::Icon)
-        .icon(icon)
-        .disabled(disabled)
-        .accessibility_label(label.clone())
-        .on_click(move |_, window, cx| {
-            if let Some(handler) = &handler {
-                handler(intent, window, cx);
-            }
-        });
-    let measured = crate::probe::wrap(
-        button,
-        || crate::probe::key(id, part),
-        "viewer-action",
-        value,
-        !disabled,
-    );
-    Tooltip::new(
-        (id.clone(), SharedString::from(format!("{part}-tip"))),
-        measured,
-    )
-    .content(label)
-    .into_any_element()
-}
-
-/// O zoom seguinte (para cima ou para baixo), limitado.
-pub fn step_zoom(zoom: f32, up: bool) -> f32 {
-    let next = if up {
-        zoom * ZOOM_STEP
-    } else {
-        zoom / ZOOM_STEP
-    };
-    // Perto de 1, volta exatamente a 1 (o tamanho que cabe).
-    let next = if (next - 1.).abs() < 0.01 { 1. } else { next };
-    next.clamp(ZOOM_MIN, ZOOM_MAX)
-}
-
 impl RenderOnce for MediaViewer {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let id = self.id.clone();
         let handler = self.on_intent.clone();
@@ -457,6 +451,10 @@ impl RenderOnce for MediaViewer {
                     handler(intent, window, cx);
                 }
             }
+        };
+        let on = |intent: ViewerIntent| {
+            let emit = emit.clone();
+            move |window: &mut Window, cx: &mut App| emit(intent, window, cx)
         };
         let count = self.items.len();
         let index = self.index;
@@ -477,309 +475,187 @@ impl RenderOnce for MediaViewer {
             .map(|item| item.name.clone())
             .unwrap_or_default();
 
-        // Cabeçalho.
+        // Cabeçalho: as ações não dependem do tipo do anexo.
         let sender = self.sender.clone().unwrap_or_default();
-        let avatar = {
-            let mut avatar = Avatar::new()
-                .size(32.)
-                .fallback(Avatar::initials(&sender.name));
-            if let Some(image) = sender.avatar.clone() {
-                avatar = avatar.image(image);
-            }
-            avatar
+        let (shown, total) = self.position.unwrap_or((index + 1, count));
+        let position = (total > 1).then(|| {
+            SharedString::from(
+                labels
+                    .position
+                    .replace("{index}", &shown.to_string())
+                    .replace("{count}", &total.to_string()),
+            )
+        });
+        let action = |part, icon, label: SharedString, intent| HeaderAction {
+            part,
+            icon,
+            label,
+            on_click: Rc::new(on(intent)),
         };
-        let who = div()
-            .flex()
-            .min_w_0()
-            .items_center()
-            .gap(px(12.))
-            .child(avatar)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(14.))
-                            .line_height(px(20.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .truncate()
-                            .child(sender.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
-                            .text_color(theme.muted_foreground)
-                            .truncate()
-                            .child(sender.subtitle.clone()),
-                    ),
-            );
-        let mut actions: Vec<AnyElement> = Vec::new();
-        if zoomable {
-            actions.push(icon_button(
-                (&id, "zoom-out", &handler),
-                IconName::ZoomOut,
-                labels.zoom_out.clone(),
-                ButtonVariant::Ghost,
-                Some(zoom),
-                zoom <= ZOOM_MIN,
-                ViewerIntent::Zoom(step_zoom(zoom, false)),
-            ));
-            actions.push(icon_button(
-                (&id, "zoom-in", &handler),
-                IconName::ZoomIn,
-                labels.zoom_in.clone(),
-                ButtonVariant::Ghost,
-                Some(zoom),
-                zoom >= ZOOM_MAX,
-                ViewerIntent::Zoom(step_zoom(zoom, true)),
-            ));
-        }
+        let mut header = MediaViewerHeader::new(id.clone(), sender.name.clone())
+            .avatar(sender.avatar.clone())
+            .subtitle(sender.subtitle.clone())
+            .position(position)
+            .height(self.header_height)
+            .drag_region(self.drag_region)
+            .end(self.header_end);
         if self.can_save {
-            actions.push(icon_button(
-                (&id, "save", &handler),
+            header = header.action(action(
+                "save",
                 IconName::Download,
                 labels.save.clone(),
-                ButtonVariant::Ghost,
-                None,
-                false,
                 ViewerIntent::Save,
             ));
         }
         if self.can_open_external {
-            actions.push(icon_button(
-                (&id, "open-external", &handler),
+            header = header.action(action(
+                "open-external",
                 IconName::ExternalLink,
                 labels.open_external.clone(),
-                ButtonVariant::Ghost,
-                None,
-                false,
                 ViewerIntent::OpenExternal,
             ));
         }
-        actions.push(icon_button(
-            (&id, "close", &handler),
+        let header = header.close(action(
+            "close",
             IconName::X,
             labels.close.clone(),
-            ButtonVariant::Ghost,
-            None,
-            false,
             ViewerIntent::Close,
         ));
-        let spacer = div()
-            .id((id.clone(), "drag"))
-            .flex_1()
-            .h_full()
-            .when(self.drag_region, |this| {
-                this.window_control_area(WindowControlArea::Drag)
-            });
-        let header = div()
-            .flex()
-            .flex_none()
-            .h(px(56.))
-            .pl(px(16.))
-            .when(self.header_end.is_none(), |this| this.pr(px(8.)))
-            .items_center()
-            .gap(px(8.))
-            .child(who)
-            .child(spacer)
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(4.))
-                    .children(actions),
-            )
-            .children(self.header_end);
 
-        // Palco.
-        let stage_content = stage(
-            &self.content,
-            &id,
-            zoom,
-            &labels,
-            &handler,
-            &theme,
-            self.can_open_external,
-        );
-        let mut stage = div()
-            .id((id.clone(), "stage"))
+        // Palco: o mesmo tamanho para todo tipo; as setas na metade dele.
+        let stage = MediaStage::new(
+            id.clone(),
+            stage(
+                &self.content,
+                &id,
+                zoom,
+                &labels,
+                &handler,
+                &theme,
+                self.can_open_external,
+            ),
+        )
+        .value(index as f32 * 10. + kind.map(ViewerKind::code).unwrap_or(0.))
+        .arrows(count > 1)
+        .on_previous(has_previous.then(|| on(ViewerIntent::Previous)))
+        .on_next(has_next.then(|| on(ViewerIntent::Next)))
+        .labels(StageLabels {
+            previous: labels.previous.clone(),
+            next: labels.next.clone(),
+        });
+
+        // Área de controles: sempre a mesma altura; o player ocupa a linha,
+        // as páginas ficam no meio e o zoom sempre à direita.
+        let zoom_controls = || {
+            let emit = emit.clone();
+            ZoomControls::new(id.clone(), zoom)
+                .labels(ZoomLabels {
+                    zoom_in: labels.zoom_in.clone(),
+                    zoom_out: labels.zoom_out.clone(),
+                    reset: labels.zoom_reset.clone(),
+                })
+                .on_change(move |to, window, cx| emit(ViewerIntent::Zoom(to), window, cx))
+        };
+        let (center, end): (Option<AnyElement>, Option<AnyElement>) = match (&playback, page) {
+            (Some(_), _) => (None, None),
+            (None, Some((page, pages))) => {
+                let emit = emit.clone();
+                (
+                    Some(
+                        PageNavigator::new(id.clone(), page, pages)
+                            .labels(PageLabels {
+                                previous_page: labels.previous_page.clone(),
+                                next_page: labels.next_page.clone(),
+                                page_of: labels.page.clone(),
+                            })
+                            .on_change(move |to, window, cx| {
+                                emit(ViewerIntent::Page(to), window, cx)
+                            })
+                            .into_any_element(),
+                    ),
+                    Some(zoom_controls().into_any_element()),
+                )
+            }
+            (None, None) if zoomable => (None, Some(zoom_controls().into_any_element())),
+            _ => (None, None),
+        };
+        let controls = div()
             .relative()
             .flex()
-            .flex_1()
-            .min_h_0()
-            .overflow_hidden()
+            .flex_none()
+            .h(px(CONTROLS_HEIGHT))
+            .px(px(16.))
             .items_center()
-            .justify_center()
-            .child(stage_content)
-            .children(crate::probe::here(
-                || crate::probe::key(&id, "stage"),
-                "viewer-stage",
-                crate::probe::square(),
-                Some(index as f32 * 10. + kind.map(ViewerKind::code).unwrap_or(0.)),
-            ));
-        if count > 1 {
-            let side = |part: &'static str, icon, label: SharedString, enabled: bool, intent| {
-                icon_button(
-                    (&id, part, &handler),
-                    icon,
-                    label,
-                    ButtonVariant::Outline,
-                    None,
-                    !enabled,
-                    intent,
-                )
-            };
-            stage = stage
-                .child(
-                    div()
-                        .absolute()
-                        .left(px(16.))
-                        .top(relative(0.5))
-                        .mt(px(-18.))
-                        .child(side(
-                            "previous",
-                            IconName::ChevronLeft,
-                            labels.previous.clone(),
-                            has_previous,
-                            ViewerIntent::Previous,
-                        )),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .right(px(16.))
-                        .top(relative(0.5))
-                        .mt(px(-18.))
-                        .child(side(
-                            "next",
-                            IconName::ChevronRight,
-                            labels.next.clone(),
-                            has_next,
-                            ViewerIntent::Next,
-                        )),
-                );
-        }
-
-        // Barra do player ou das páginas.
-        let bar = if let Some(state) = playback.clone() {
-            Some(player_bar(&id, &state, &labels, &handler, &theme))
-        } else {
-            page.map(|(index, count)| page_bar(&id, index, count, &labels, &handler, &theme))
-        };
-
-        // Miniaturas. Centradas por dois espaçadores elásticos (não por
-        // `justify_center`, que com mais miniaturas que a largura joga as
-        // primeiras para fora, à esquerda, sem rolagem que alcance), e a
-        // selecionada rolada para a vista quando muda.
-        let strip_scroll = window
-            .use_keyed_state((id.clone(), "strip-scroll"), cx, |_, _| {
-                (ScrollHandle::new(), None::<usize>)
+            .map(|this| match &playback {
+                Some(state) => {
+                    let emit = emit.clone();
+                    this.child(
+                        MediaPlayerControls::new(id.clone(), state.clone())
+                            .labels(PlayerLabels {
+                                play: labels.play.clone(),
+                                pause: labels.pause.clone(),
+                                mute: labels.mute.clone(),
+                                unmute: labels.unmute.clone(),
+                                seek: labels.seek.clone(),
+                                volume: labels.volume.clone(),
+                            })
+                            .on_intent(move |intent, window, cx| {
+                                emit(ViewerIntent::Playback(intent), window, cx)
+                            }),
+                    )
+                }
+                None => this
+                    .child(div().flex_1())
+                    .children(center)
+                    .child(div().flex().flex_1().justify_end().children(end)),
             })
-            .clone();
-        let (scroll, shown) = strip_scroll.read(cx).clone();
-        if count > 1 && shown != Some(index) {
-            // A selecionada no meio da faixa (inteira, longe das bordas),
-            // pela largura do quadro anterior; no primeiro, outro quadro.
-            // Sem faixa (um item só), nada a rolar nem a esperar.
-            let width = scroll.bounds().size.width;
-            if width > px(0.) {
-                // Filhos: espaçador, miniaturas, espaçador; o `gap` também
-                // separa os espaçadores (vazios quando a faixa transborda).
-                let (pad, gap, side) = (px(16.), px(8.), px(56.));
-                let step = side + gap;
-                let content = pad * 2. + side * count as f32 + gap * (count + 1) as f32;
-                let center = pad + gap + step * index as f32 + side / 2.;
-                let x = (center - width / 2.).clamp(px(0.), (content - width).max(px(0.)));
-                scroll.set_offset(crate::kit::point(-x, px(0.)));
-                strip_scroll.update(cx, |state, _| state.1 = Some(index));
-            } else {
-                window.request_animation_frame();
-            }
-        }
+            .children(crate::probe::here(
+                || crate::probe::key(&id, "controls"),
+                "viewer-controls",
+                crate::probe::square(),
+                Some(kind.map(ViewerKind::code).unwrap_or(0.)),
+            ));
+
+        // Miniaturas.
         let strip = (count > 1).then(|| {
-            div()
-                .id((id.clone(), "strip"))
-                .flex()
-                .flex_none()
-                .h(px(80.))
-                .px(px(16.))
-                .gap(px(8.))
-                .items_center()
-                .overflow_x_scroll()
-                .track_scroll(&scroll)
-                .child(div().flex_1())
-                .children(self.items.iter().enumerate().map(|(i, item)| {
-                    let handler = handler.clone();
-                    let picture = match &item.thumbnail {
-                        Some(source) => img(source.clone())
-                            .size_full()
-                            .object_fit(ObjectFit::Cover)
-                            .into_any_element(),
-                        None => div()
-                            .size_full()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(theme.secondary)
-                            .text_color(theme.secondary_foreground)
-                            .child(Icon::new(item.kind.icon()))
-                            .into_any_element(),
-                    };
-                    div()
-                        .id((id.clone(), SharedString::from(format!("thumb-{i}"))))
-                        .relative()
-                        .flex_none()
-                        .size(px(56.))
-                        .rounded(px(8.))
-                        .overflow_hidden()
-                        .cursor_pointer()
-                        .when(i != index, |this| this.opacity(0.5))
-                        .child(picture)
-                        .on_click(move |_, window, cx| {
-                            if let Some(handler) = &handler {
-                                handler(ViewerIntent::Select(i), window, cx);
-                            }
-                        })
-                        .children(crate::probe::here_interactive(
-                            || crate::probe::key(&id, &format!("thumb-{i}")),
-                            "viewer-thumb",
-                            crate::kit::Corners::all(px(8.)),
-                            Some((i == index) as u8 as f32),
-                        ))
-                }))
-                .child(div().flex_1())
+            let emit = emit.clone();
+            ThumbnailStrip::new(
+                id.clone(),
+                self.items
+                    .iter()
+                    .map(|item| ThumbnailItem {
+                        icon: item.kind.icon(),
+                        name: item.name.clone(),
+                        thumbnail: item.thumbnail.clone(),
+                    })
+                    .collect(),
+                index,
+            )
+            .on_select(move |i, window, cx| emit(ViewerIntent::Select(i), window, cx))
         });
 
         // Teclado.
-        let key = |intent: ViewerIntent| {
-            let emit = emit.clone();
-            move |window: &mut Window, cx: &mut App| emit(intent, window, cx)
-        };
         let seek_by = |forward: bool| {
             let ms = SEEK_STEP.as_millis() as i64;
             ViewerIntent::Playback(PlaybackIntent::SeekBy(if forward { ms } else { -ms }))
         };
-        let close = key(ViewerIntent::Close);
-        let previous = has_previous.then(|| key(ViewerIntent::Previous));
-        let next = has_next.then(|| key(ViewerIntent::Next));
+        let close = on(ViewerIntent::Close);
+        let previous = has_previous.then(|| on(ViewerIntent::Previous));
+        let next = has_next.then(|| on(ViewerIntent::Next));
         let has_player = playback
             .as_ref()
             .is_some_and(|s| s.status == PlaybackStatus::Ready);
-        let toggle = has_player.then(|| key(ViewerIntent::Playback(PlaybackIntent::TogglePlay)));
-        let back = has_player.then(|| key(seek_by(false)));
-        let forward = has_player.then(|| key(seek_by(true)));
-        let mute = has_player.then(|| key(ViewerIntent::Playback(PlaybackIntent::ToggleMute)));
+        let toggle = has_player.then(|| on(ViewerIntent::Playback(PlaybackIntent::TogglePlay)));
+        let back = has_player.then(|| on(seek_by(false)));
+        let forward = has_player.then(|| on(seek_by(true)));
+        let mute = has_player.then(|| on(ViewerIntent::Playback(PlaybackIntent::ToggleMute)));
         let zoom_in =
-            (zoomable && zoom < ZOOM_MAX).then(|| key(ViewerIntent::Zoom(step_zoom(zoom, true))));
+            (zoomable && zoom < ZOOM_MAX).then(|| on(ViewerIntent::Zoom(step_zoom(zoom, true))));
         let zoom_out =
-            (zoomable && zoom > ZOOM_MIN).then(|| key(ViewerIntent::Zoom(step_zoom(zoom, false))));
-        let zoom_reset = (zoomable && zoom != 1.).then(|| key(ViewerIntent::Zoom(1.)));
-        let page_up = page.and_then(|(i, _)| (i > 0).then(|| key(ViewerIntent::Page(i - 1))));
-        let page_down = page.and_then(|(i, n)| (i + 1 < n).then(|| key(ViewerIntent::Page(i + 1))));
+            (zoomable && zoom > ZOOM_MIN).then(|| on(ViewerIntent::Zoom(step_zoom(zoom, false))));
+        let zoom_reset = (zoomable && zoom != 1.).then(|| on(ViewerIntent::Zoom(1.)));
+        let page_up = page.and_then(|(i, _)| (i > 0).then(|| on(ViewerIntent::Page(i - 1))));
+        let page_down = page.and_then(|(i, n)| (i + 1 < n).then(|| on(ViewerIntent::Page(i + 1))));
 
         // Com um controle focado (o Slider, um botão), as setas e o Espaço
         // são dele: o atalho propaga, e as setas que ele não usou (num botão)
@@ -790,7 +666,6 @@ impl RenderOnce for MediaViewer {
         let fallback_focus = self.focus.clone();
         let only_root = move |window: &Window| root_focus.is_focused(window);
         let (only_root_next, only_root_toggle) = (only_root.clone(), only_root.clone());
-        let _ = window;
         div()
             .id(id.clone())
             .absolute()
@@ -875,22 +750,13 @@ impl RenderOnce for MediaViewer {
             .child(header)
             .child(Separator::horizontal())
             .child(stage)
-            .when_some(bar, |this, bar| {
-                this.child(Separator::horizontal()).child(bar)
-            })
+            .child(Separator::horizontal())
+            .child(controls)
             .when_some(strip, |this, strip| {
                 this.child(Separator::horizontal()).child(strip)
             })
             .focus_trap((id.clone(), "trap"), &self.focus)
     }
-}
-
-/// O deslocamento da imagem ampliada (por palco) e o arraste em curso.
-#[derive(Clone, Copy, Default)]
-struct Pan {
-    zoom: f32,
-    offset: Point<Pixels>,
-    drag: Option<(Point<Pixels>, Point<Pixels>)>,
 }
 
 /// O conteúdo do palco.
@@ -911,88 +777,10 @@ fn stage(
             value,
         )
     };
-    // A foto ou a página: o palco menos a margem, vezes o zoom, centrada.
-    // O `img` impõe a proporção da imagem à própria caixa e ignora tamanhos
-    // relativos: o palco é medido e a caixa recebe tamanho e proporção fixos;
-    // o `object_fit` encaixa a imagem dentro dela.
-    //
-    // Maior que o palco, a imagem anda pela roda do mouse e pelo arraste até
-    // cada borda (o deslocamento volta a zero quando o zoom muda).
+    // A foto ou a página: o palco menos a margem, vezes o zoom, centrada
+    // ([`pan_zoom`]).
     let zoomed = |zoom: f32, picture: Box<dyn FnOnce(Pixels, Pixels) -> AnyElement>| {
-        let id = id.clone();
-        container_query(move |size, window, cx| {
-            let inset = px(16.);
-            let width = (size.width - inset * 2.).max(px(0.)) * zoom;
-            let height = (size.height - inset * 2.).max(px(0.)) * zoom;
-            let limit = Point::new(
-                ((width - size.width) / 2. + inset).max(px(0.)),
-                ((height - size.height) / 2. + inset).max(px(0.)),
-            );
-            let clamp = move |offset: Point<Pixels>| {
-                Point::new(
-                    offset.x.clamp(-limit.x, limit.x),
-                    offset.y.clamp(-limit.y, limit.y),
-                )
-            };
-            let pan = window.use_keyed_state((id.clone(), "pan"), cx, |_, _| Pan {
-                zoom,
-                ..Pan::default()
-            });
-            if pan.read(cx).zoom != zoom {
-                pan.update(cx, |pan, _| {
-                    *pan = Pan {
-                        zoom,
-                        ..Pan::default()
-                    }
-                });
-            }
-            let offset = clamp(pan.read(cx).offset);
-            let pannable = limit.x > px(0.) || limit.y > px(0.);
-            let (wheel, down, moved, up) = (pan.clone(), pan.clone(), pan.clone(), pan);
-            div()
-                .absolute()
-                .left((size.width - width) / 2. + offset.x)
-                .top((size.height - height) / 2. + offset.y)
-                .w(width)
-                .h(height)
-                .child(picture(width, height))
-                .children(crate::probe::here(
-                    || crate::probe::key(&id, "pan"),
-                    "viewer-pan",
-                    crate::probe::square(),
-                    Some(f32::from(offset.x.abs() + offset.y.abs())),
-                ))
-                .when(pannable, |this| {
-                    this.cursor(CursorStyle::OpenHand)
-                        .on_scroll(move |event, window, cx| {
-                            let delta = event.delta.pixel_delta(px(20.));
-                            wheel.update(cx, |pan, _| pan.offset = clamp(pan.offset + delta));
-                            window.refresh();
-                            cx.stop_propagation();
-                        })
-                        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                            down.update(cx, |pan, _| {
-                                pan.drag = Some((event.position, clamp(pan.offset)))
-                            });
-                        })
-                        .on_mouse_move(move |event, window, cx| {
-                            let Some((start, origin)) = moved.read(cx).drag else {
-                                return;
-                            };
-                            if event.pressed_button != Some(MouseButton::Left) {
-                                moved.update(cx, |pan, _| pan.drag = None);
-                                return;
-                            }
-                            let to = clamp(origin + (event.position - start));
-                            moved.update(cx, |pan, _| pan.offset = to);
-                            window.refresh();
-                        })
-                        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-                            up.update(cx, |pan, _| pan.drag = None);
-                        })
-                })
-        })
-        .into_any_element()
+        pan_zoom(id, zoom, picture)
     };
     match content {
         ViewerContent::Loading => div()
@@ -1078,8 +866,10 @@ fn stage(
             .inset_0()
             .child(zoomed(zoom, {
                 let source = source.clone();
+                let image_id = (id.clone(), "image");
                 Box::new(move |w, h| {
                     img(source)
+                        .id(image_id)
                         .w(w)
                         .h(h)
                         .aspect_ratio(w / h.max(px(1.)))
@@ -1089,7 +879,14 @@ fn stage(
             }))
             .children(probe("viewer-image", Some(zoom)))
             .into_any_element(),
-        ViewerContent::Pdf { page, .. } => div()
+        ViewerContent::Pdf { page: None, .. } => div()
+            .relative()
+            .child(Spinner::new().size(24.))
+            .children(probe("viewer-loading", None))
+            .into_any_element(),
+        ViewerContent::Pdf {
+            page: Some(page), ..
+        } => div()
             .absolute()
             .inset_0()
             .child(zoomed(zoom, {
@@ -1283,212 +1080,4 @@ fn text_button(
         None,
         true,
     )
-}
-
-/// Tocar, posição, tempos, som e volume.
-fn player_bar(
-    id: &ElementId,
-    state: &PlaybackState,
-    labels: &ViewerLabels,
-    handler: &Option<IntentHandler>,
-    theme: &crate::Theme,
-) -> AnyElement {
-    let ready = state.status == PlaybackStatus::Ready;
-    let playing = state.playing;
-    let toggle = icon_button(
-        (id, "play", handler),
-        if playing {
-            IconName::Pause
-        } else {
-            IconName::Play
-        },
-        if playing {
-            labels.pause.clone()
-        } else {
-            labels.play.clone()
-        },
-        ButtonVariant::Ghost,
-        Some(playing as u8 as f32),
-        !ready,
-        ViewerIntent::Playback(PlaybackIntent::TogglePlay),
-    );
-    let muted = state.muted || state.volume == 0.;
-    let mute = icon_button(
-        (id, "mute", handler),
-        if muted {
-            IconName::VolumeX
-        } else {
-            IconName::Volume2
-        },
-        if muted {
-            labels.unmute.clone()
-        } else {
-            labels.mute.clone()
-        },
-        ButtonVariant::Ghost,
-        Some(muted as u8 as f32),
-        !ready || !state.has_audio,
-        ViewerIntent::Playback(PlaybackIntent::ToggleMute),
-    );
-    let duration = state.duration;
-    let seek_handler = handler.clone();
-    let seek = Slider::new((id.clone(), "seek"), state.fraction() * 1000.)
-        .max(1000.)
-        .large_step(50.)
-        .disabled(!ready || duration.is_zero())
-        .accessibility_label(labels.seek.clone())
-        .on_value_change(move |value, window, cx| {
-            if let Some(handler) = &seek_handler {
-                let to = duration.mul_f32((value / 1000.).clamp(0., 1.));
-                handler(ViewerIntent::Playback(PlaybackIntent::Seek(to)), window, cx);
-            }
-        })
-        .flex_1();
-    let volume_handler = handler.clone();
-    let volume = Slider::new(
-        (id.clone(), "volume"),
-        if state.muted { 0. } else { state.volume * 100. },
-    )
-    .disabled(!ready || !state.has_audio)
-    .accessibility_label(labels.volume.clone())
-    .on_value_change(move |value, window, cx| {
-        if let Some(handler) = &volume_handler {
-            handler(
-                ViewerIntent::Playback(PlaybackIntent::SetVolume(value / 100.)),
-                window,
-                cx,
-            );
-        }
-    });
-    let time = |d: Duration| {
-        div()
-            .flex_none()
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .text_color(theme.muted_foreground)
-            .font_features(tabular_nums())
-            .child(format_duration(d))
-    };
-    div()
-        .flex()
-        .flex_none()
-        .h(px(56.))
-        .px(px(16.))
-        .gap(px(12.))
-        .items_center()
-        .child(toggle)
-        .child(time(state.position))
-        .child(
-            div()
-                .relative()
-                .flex()
-                .flex_1()
-                .items_center()
-                .child(seek)
-                .children(crate::probe::here_interactive(
-                    || crate::probe::key(id, "seek"),
-                    "viewer-seek",
-                    crate::probe::square(),
-                    Some(state.fraction()),
-                )),
-        )
-        .child(time(duration))
-        .child(mute)
-        .child(
-            div()
-                .relative()
-                .flex()
-                .flex_none()
-                .w(px(176.)) // o mínimo do Slider do coss (min-w-44)
-                .items_center()
-                .child(volume)
-                .children(crate::probe::here_interactive(
-                    || crate::probe::key(id, "volume"),
-                    "viewer-volume",
-                    crate::probe::square(),
-                    Some(if state.muted { 0. } else { state.volume }),
-                )),
-        )
-        .into_any_element()
-}
-
-/// Página anterior, "3 / 120", próxima.
-fn page_bar(
-    id: &ElementId,
-    index: usize,
-    count: usize,
-    labels: &ViewerLabels,
-    handler: &Option<IntentHandler>,
-    theme: &crate::Theme,
-) -> AnyElement {
-    div()
-        .flex()
-        .flex_none()
-        .h(px(56.))
-        .px(px(16.))
-        .gap(px(12.))
-        .items_center()
-        .justify_center()
-        .child(icon_button(
-            (id, "page-previous", handler),
-            IconName::ChevronLeft,
-            labels.previous_page.clone(),
-            ButtonVariant::Ghost,
-            None,
-            index == 0,
-            ViewerIntent::Page(index.saturating_sub(1)),
-        ))
-        .child(
-            div()
-                .relative()
-                .text_size(px(14.))
-                .line_height(px(20.))
-                .text_color(theme.muted_foreground)
-                .font_features(tabular_nums())
-                .id((id.clone(), "page-label"))
-                .aria_label(labels.page.clone())
-                .child(format!("{} / {}", index + 1, count))
-                .children(crate::probe::here(
-                    || crate::probe::key(id, "page"),
-                    "viewer-page",
-                    crate::probe::square(),
-                    Some(index as f32),
-                )),
-        )
-        .child(icon_button(
-            (id, "page-next", handler),
-            IconName::ChevronRight,
-            labels.next_page.clone(),
-            ButtonVariant::Ghost,
-            None,
-            index + 1 >= count,
-            ViewerIntent::Page(index + 1),
-        ))
-        .into_any_element()
-}
-
-use crate::slider::Slider;
-
-#[cfg(test)]
-mod tests {
-    use super::{ZOOM_MAX, ZOOM_MIN, step_zoom};
-
-    #[test]
-    fn zoom_steps_return_to_fit_and_stay_in_range() {
-        let mut zoom = 1.;
-        for _ in 0..3 {
-            zoom = step_zoom(zoom, true);
-        }
-        assert!(zoom > 1.9 && zoom < 2.);
-        for _ in 0..3 {
-            zoom = step_zoom(zoom, false);
-        }
-        assert_eq!(zoom, 1.);
-        assert_eq!(step_zoom(ZOOM_MIN, false), ZOOM_MIN);
-        let mut zoom = 1.;
-        for _ in 0..40 {
-            zoom = step_zoom(zoom, true);
-        }
-        assert_eq!(zoom, ZOOM_MAX);
-    }
 }

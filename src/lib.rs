@@ -39,8 +39,12 @@ pub mod item;
 pub mod kbd;
 pub mod label;
 pub mod media;
+pub mod media_controls;
+pub mod media_header;
+pub mod media_stage;
 pub mod media_viewer;
 pub mod menu;
+pub mod page_navigator;
 #[cfg(feature = "headless")]
 pub mod painted;
 pub mod popover;
@@ -62,12 +66,14 @@ pub mod switch;
 pub mod tabs;
 pub mod textarea;
 pub mod theme;
+pub mod thumbnail_strip;
 pub mod toast;
 pub mod toggle;
 pub mod toggle_group;
 pub mod toolbar;
 pub mod tooltip;
 pub mod window_controls;
+pub mod zoom_controls;
 
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
@@ -111,6 +117,9 @@ pub use kbd::{Kbd, KbdGroup};
 /// Estados de texto do `gpui-base` usados pelo [`Input`] e pelo [`Textarea`].
 pub use kit::base::input::{InputState, TextareaState};
 pub use label::Label;
+pub use media_controls::{MediaPlayerControls, PlayerLabels};
+pub use media_header::{HeaderAction, MediaViewerHeader};
+pub use media_stage::{MediaStage, StageLabels};
 pub use media_viewer::{
     MediaViewer, ViewerContent, ViewerIntent, ViewerItem, ViewerKind, ViewerLabels, ViewerSender,
 };
@@ -118,6 +127,7 @@ pub use menu::{
     Menu, MenuCheckboxItem, MenuCheckboxVariant, MenuItem, MenuItemVariant, MenuRadioGroup,
     MenuRadioItem, MenuSub,
 };
+pub use page_navigator::{PageLabels, PageNavigator};
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
@@ -135,11 +145,13 @@ pub use switch::{Switch, SwitchLabel};
 pub use tabs::{TabState, Tabs, TabsList, TabsPanel, TabsSize, TabsTab, TabsVariant};
 pub use textarea::{Textarea, TextareaSize, textarea_state};
 pub use theme::{ActiveTheme, Theme};
+pub use thumbnail_strip::{ThumbnailItem, ThumbnailStrip};
 pub use toast::{ToastManager, ToastOptions, ToastType, ToastViewport};
 pub use toggle::{Toggle, ToggleSize, ToggleVariant};
 pub use toggle_group::{ToggleGroup, ToggleGroupItem};
 pub use toolbar::{Toolbar, ToolbarGroup, ToolbarSeparator};
 pub use tooltip::Tooltip;
+pub use zoom_controls::{ZoomControls, ZoomLabels};
 
 /// Família da fonte do coss ui: Cal Sans, versão `calsans-cossui` (OFL-1.1),
 /// embutida e registrada por [`init`]. Aplique na raiz da janela, junto com a

@@ -565,6 +565,15 @@ enum Step {
     /// tudo de volta à caixa do começo.
     Rigid(Vec<String>),
     EndRigid,
+    /// `pin SELETOR SELETOR …`: guarda a caixa de cada parte (esperando
+    /// parar). `expect-pinned`: cada uma continua na mesma caixa (±0,5 px)
+    /// — o lugar fixo do que não pode andar ao trocar de conteúdo.
+    Pin(Vec<String>),
+    ExpectPinned,
+    /// `origin-part SELETOR`: as coordenadas dos passos seguintes contam a
+    /// partir do canto da parte (sem limitar o ponto a ela, como o
+    /// `click-part`: para clicar perto dela, por fora).
+    OriginPart(String),
     /// `reply-check SELETOR`: responde à mensagem que contém a parte e
     /// confere que a levantada é a mesma mensagem (caixa, coluna e peças
     /// do balão do lugar); Esc a devolve, e ela pousa no lugar sem salto.
@@ -630,6 +639,7 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 steps.push(Step::ExpectFocus(args[0].to_string()))
             }
             "origin" => steps.push(Step::Origin(rest())),
+            "origin-part" if !args.is_empty() => steps.push(Step::OriginPart(args[0].to_string())),
             "reset" => steps.push(Step::Reset(rest())),
             "clock" if args.first() == Some(&"off") => steps.push(Step::Clock(None)),
             "clock" => steps.push(Step::Clock(Some(num(0).max(0.)))),
@@ -750,6 +760,10 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[0].split(',').map(str::to_string).collect(),
             )),
             "end-rigid" => steps.push(Step::EndRigid),
+            "pin" if !args.is_empty() => {
+                steps.push(Step::Pin(args.iter().map(|a| a.to_string()).collect()))
+            }
+            "expect-pinned" => steps.push(Step::ExpectPinned),
             "reply-check" if !args.is_empty() => steps.push(Step::ReplyCheck(
                 args[0].to_string(),
                 args.get(1) == Some(&"send"),
@@ -796,6 +810,8 @@ struct Runner {
     skipping: bool,
     /// `rigid`: as caixas do começo e o que já reprovou.
     rigid: Option<RigidWatch>,
+    /// `pin`: as caixas guardadas, por seletor.
+    pinned: Vec<(String, Bounds<Pixels>)>,
 }
 
 /// O que uma mensagem tem dentro e a levantada da resposta precisa ter
@@ -874,6 +890,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
         exercised: BTreeSet::new(),
         skipping: false,
         rigid: None,
+        pinned: Vec::new(),
     };
     window
         .spawn(cx, async move |cx| {
@@ -2115,6 +2132,14 @@ impl Runner {
                 }
             }
             Step::Origin(None) => self.origin = point(0., 0.),
+            Step::OriginPart(selector) => {
+                let part = self.part(cx, &selector).await?;
+                self.exercised(&part);
+                self.origin = point(
+                    f32::from(part.bounds.origin.x),
+                    f32::from(part.bounds.origin.y),
+                );
+            }
             Step::Origin(Some(id)) => {
                 let Some(bounds) = bounds_of(&id) else {
                     return Err(format!("origin: a caixa `{id}` não foi desenhada"));
@@ -2513,6 +2538,40 @@ impl Runner {
                 for problem in watch.problems.iter().take(8) {
                     say_err!("script: FALHOU rigid: {problem}");
                 }
+            }
+            Step::Pin(selectors) => {
+                self.pinned.clear();
+                for selector in selectors {
+                    let part = self.part(cx, &selector).await?;
+                    self.pinned.push((selector, part.bounds));
+                }
+            }
+            Step::ExpectPinned => {
+                if self.pinned.is_empty() {
+                    return Err("FALHOU expect-pinned sem pin".into());
+                }
+                let mut problems = Vec::new();
+                for (selector, base) in self.pinned.clone() {
+                    let part = self.part(cx, &selector).await?;
+                    let b = part.bounds;
+                    let d = |a: Pixels, b: Pixels| f32::from(a) - f32::from(b);
+                    let off = [
+                        d(b.origin.x, base.origin.x),
+                        d(b.origin.y, base.origin.y),
+                        d(b.size.width, base.size.width),
+                        d(b.size.height, base.size.height),
+                    ];
+                    if off.iter().any(|v| v.abs() > 0.5) {
+                        problems.push(format!(
+                            "{selector} mudou de lugar ({:+.1} {:+.1} {:+.1}×{:+.1})",
+                            off[0], off[1], off[2], off[3]
+                        ));
+                    }
+                }
+                if !problems.is_empty() {
+                    return Err(format!("FALHOU expect-pinned: {}", problems.join("; ")));
+                }
+                say_out!("script: pinned: {} partes no lugar", self.pinned.len());
             }
             Step::ReplyCheck(selector, send) => self.reply_check(cx, &selector, send).await?,
             Step::Ink(kind, vertical) => self.ink(cx, &kind, vertical).await?,

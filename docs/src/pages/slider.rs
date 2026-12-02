@@ -97,6 +97,12 @@ Slider::new("seek", position)
                 "Color behind the slider, for the disabled group opacity",
             ],
             &[
+                "hit_slop",
+                "f32",
+                "0.",
+                "Extension (not in coss ui): invisible press and drag area this many px above and below the 4 px track; no box changes. Not used by `waveform`, whose control is already the waveform height",
+            ],
+            &[
                 "Styled, ParentElement",
                 "-",
                 "w-full",
