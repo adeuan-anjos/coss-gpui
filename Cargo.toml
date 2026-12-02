@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -106,7 +106,7 @@ wic = ["dep:windows"]
 shell = ["dep:windows"]
 
 [workspace]
-members = [".", "docs"]
+members = [".", "docs", "chat-search"]
 resolver = "3"
 
 [profile.dev]

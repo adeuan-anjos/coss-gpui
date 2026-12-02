@@ -804,6 +804,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "chat-search"
+version = "0.11.0"
+dependencies = [
+ "async-channel",
+ "futures",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1104,7 +1112,7 @@ dependencies = [
 
 [[package]]
 name = "coss-gpui"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1121,6 +1129,7 @@ dependencies = [
 name = "coss-gpui-docs"
 version = "0.1.0"
 dependencies = [
+ "chat-search",
  "coss-gpui",
  "gpui-kit",
  "gpui-pre",

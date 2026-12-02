@@ -5,6 +5,15 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.11.0 — 2026-12-02
+
+- Crate novo `chat-search` (no mesmo repositório e tag, sem GPUI): a busca de um app de conversas. Consulta por palavras com começo de palavra, sem acento e sem maiúsculas; filtros `Filter::Chats` (marcas, como não lidas), `Filter::Messages` (tipos: foto, vídeo, link, GIF, áudio, documento, figurinha, enquete, evento) e `Filter::Users` (nome de usuário exato, numa thread própria); seções Conversas, Contatos, Usuários e Mensagens; mensagens da mais nova para a mais antiga com teto (top-K) e poda por conversa; destaque e trecho; cancelamento por geração e lotes a cada 16 ms (`Searcher`, numa thread). `SearchResults` guarda o estado da tela sem interface: linhas achatadas para a lista virtual, seleção por alvo (um lote novo não troca o que Enter abre), ↑ ↓ Enter e tempos medidos. `SearchResults::apply` devolve o trecho de linhas que mudou (`RowsChange`, para `ListState::splice` sem a lista pular para o topo) e `select_target` seleciona pelo alvo (o clique). Os dados vêm pelo trait `SearchSource`: o padrão varre; uma fonte com índice responde `scan_matching` direto e confere o cancelamento enquanto varre; `username` diz a regra do nome de usuário (padrão: a do WhatsApp). Palavras sem acento casam também com acentos decompostos (letra + marca combinante); palavra da consulta que é começo de outra não pede nada a mais ("joão j" ainda acha "João Silva").
+- Extensão nova `SearchResultList` com `SearchResultItem`, `HighlightedText` e `SearchResultRow` (não existe no coss ui: o `Command` do coss é um popup de Autocomplete com itens de uma linha e filtro próprio): os resultados numa `ScrollArea` virtual de altura variável, feitos de `SidebarGroupLabel`, `Item`, `Spinner` e `Empty`; `busy(bool)` expõe a medida `search-list` (1 enquanto a consulta roda) para os roteiros. Página "Search Results" (a mesma busca com outros dados) e três roteiros no portão.
+- Quebra de API: `ExpandableSearch` troca a seleção múltipla do menu "Procurar em" (`selected_filters`) por um filtro só (`filter()`, `set_filter`), mostrado como ficha (`Badge` com X) dentro do campo; Backspace no campo vazio tira o filtro. `SearchHost::search_key` recebe ↑, ↓ e Enter do campo (`SearchKey`); Esc fecha e limpa; fechar devolve o foco a quem o tinha ao abrir. Migração: leia `filter()` no lugar de `selected_filters()`.
+- `ChatHistory::new_at(fonte, chave)`: abre a conversa já numa mensagem (mesmo milhares acima do fim), centrada e destacada, sem carregar o fim antes; `reveal(chave)`: o mesmo salto sem animação numa conversa aberta; `highlighted()`.
+- `SidebarGroupLabel` (o `SidebarGroupLabel` do coss).
+- Mantém o GPUI `gpui-anjos` em `872c9db`.
+
 ## v0.10.0 — 2026-12-02
 
 - Quebra de API (do GPUI): `PathPromptOptions` ganha `filters: Vec<PathPromptFilter>` (correção 35 do `gpui-anjos`: o seletor de arquivos do Windows com tipos, como "Fotos e vídeos"). Migração: acrescente `filters: Vec::new()` nos literais.

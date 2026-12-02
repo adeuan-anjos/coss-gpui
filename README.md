@@ -88,7 +88,15 @@ para o próprio `Cargo.toml`. Sem ele, a compilação falha em
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.10.0" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.11.0" }
+```
+
+A busca de conversas (`chat-search`, sem GPUI: consulta, filtros, ordem,
+destaque, cancelamento e lotes; a página "Search Results") vem do mesmo
+repositório e na mesma tag:
+
+```toml
+chat-search = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.11.0" }
 ```
 
 Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).
