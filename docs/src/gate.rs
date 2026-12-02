@@ -50,6 +50,14 @@ pub fn scenarios() -> Vec<DocsScenario> {
     let media = Some("Chat Media");
     let mut list = vec![
         scenario("expandable-search", "Expandable Search", "dark", None, None, "expect demo-search-toggle == 0; click-part demo-search-toggle; wait 300; expect demo-search-toggle == 1; type test; key escape; wait 300; expect demo-search-toggle == 0; contracts".into()),
+        // Busca: texto em todos os canais, seleção pelo teclado (pula os
+        // títulos de seção), clique num resultado de mensagem antiga abrindo o
+        // canal já nela, centrada e destacada; sem resultado; Esc fecha.
+        scenario("search-results", "Search Results", "dark", None, None, "click-part team-search-toggle; wait 300; type lunch; wait 900; expect team-results == 0; expect-any search-header present; expect kind:search-result:0 == 0; key down; expect kind:search-result:0 == 1; key down; key down; expect kind:search-result:2 == 1; key up; expect kind:search-result:1 == 1; click-part kind:search-result:3; wait 300; expect kind:search-result:3 == 1; centered kind:message:=1 kind:conversation 40; dwell kind:message:=1 1200 3000; contracts".into()),
+        scenario("search-results-empty", "Search Results", "dark", None, None, "click-part team-search-toggle; wait 300; type zzzq; wait 600; expect-any search-empty present; expect-any search-result absent; key escape; wait 300; expect team-search-toggle == 0; expect-any search-empty absent".into()),
+        // Usuários: o filtro escolhido pelo teclado vira a ficha no campo; só
+        // o nome de usuário exato acha; o X da ficha tira o filtro.
+        scenario("search-results-users", "Search Results", "light", None, None, "click-part team-search-toggle; wait 300; type @sam.rivera; key tab; key enter; wait 300; key down; key down; key down; key down; key enter; wait 600; expect-any search-filter-chip present; expect-any search-header present; expect-count search-result ==1; click-part kind:search-filter-chip:0; wait 600; expect-any search-filter-chip absent; expect-any search-result absent; expect-any search-empty present; contracts".into()),
         scenario("window-controls", "Window Controls", "dark", None, None, "expect window-minimize present; expect window-maximize present; expect window-close present; contracts".into()),
         scenario("conversation-row", "Conversation Row", "dark", None, None, "expect row-count == 3; contracts".into()),
         scenario("chat-composer", "Chat Composer", "dark", None, None, "expect composer-submitted == 0; click-part demo-chat-bar 0.25 0.3; type Hello; key enter; wait 300; expect composer-submitted == 1; contracts".into()),

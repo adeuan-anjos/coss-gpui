@@ -37,6 +37,7 @@ pub mod popover;
 pub mod progress;
 pub mod rendering;
 pub mod scroll_area;
+pub mod search_results;
 pub mod segmented_control;
 pub mod separator;
 pub mod sidebar;

@@ -58,6 +58,7 @@ pub mod progress;
 #[cfg(feature = "script")]
 pub mod script;
 pub mod scroll_area;
+pub mod search_results;
 pub mod segmented_control;
 pub mod separator;
 pub mod sidebar;
@@ -140,11 +141,12 @@ pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
 pub use scroll_area::ScrollArea;
+pub use search_results::{HighlightedText, SearchResultItem, SearchResultList, SearchResultRow};
 pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
 };
 pub use separator::{Orientation, Separator};
-pub use sidebar::SidebarMenuAction;
+pub use sidebar::{SidebarGroupLabel, SidebarMenuAction};
 pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue, waveform_bars};
 pub use spinner::Spinner;

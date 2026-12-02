@@ -33,7 +33,11 @@ ChatHistory::conversation(&history, "chat", "Conversation with Maya", "Jump to l
 // A new message, an edit, a jump to a quote:
 history.update(cx, |h, cx| h.push(message, cx));
 history.update(cx, |h, cx| h.update(&id, |m| m.reactions.push(r), cx));
-history.update(cx, |h, cx| h.jump_to(quoted_id, cx));"#;
+history.update(cx, |h, cx| h.jump_to(quoted_id, cx));   // smooth glide, then highlight
+
+// Jump to a message without the trip (a search result, a starred message):
+history.update(cx, |h, cx| h.reveal(message_id, cx));    // centered and highlighted at once
+let history = cx.new(|cx| ChatHistory::new_at(Messages::open(chat_id), message_id, cx)); // open there"#;
 
 /// Bloco "Long conversation" da página Chat (extensão): a mesma conversa
 /// de teste, mais baixa, com o salto para uma citação antiga.

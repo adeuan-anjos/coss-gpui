@@ -206,3 +206,42 @@ impl RenderOnce for SidebarMenuAction {
             .into_any_element()
     }
 }
+
+/// SidebarGroupLabel: o título de um grupo de linhas
+/// (`flex h-8 shrink-0 items-center rounded-lg px-2 font-medium
+/// text-sidebar-foreground text-xs`).
+///
+/// Não portados: `group-data-[collapsible=icon]:` (não há Sidebar
+/// recolhível), o anel de foco (o rótulo do original não é focável sem
+/// `render`) e `[&>svg]:size-4` (o texto vem de fora, sem ícone).
+#[derive(IntoElement)]
+pub struct SidebarGroupLabel {
+    text: SharedString,
+}
+
+impl SidebarGroupLabel {
+    /// Altura (`h-8`).
+    pub const HEIGHT: f32 = 32.;
+
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into() }
+    }
+}
+
+impl RenderOnce for SidebarGroupLabel {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        div()
+            .flex()
+            .h(px(Self::HEIGHT))
+            .flex_shrink_0()
+            .items_center()
+            .rounded(px(radius::LG))
+            .px(px(8.))
+            .font_weight(crate::kit::FontWeight::MEDIUM)
+            .text_color(theme.sidebar_foreground)
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .child(self.text)
+    }
+}

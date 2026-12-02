@@ -2,7 +2,9 @@
 //! `registry/default/ui/sidebar.tsx` (o coss ui não tem página do Sidebar).
 
 use coss_gpui::kit::{IntoElement, SharedString, Styled as _, px};
-use coss_gpui::{Align, IconName, Item, ItemContent, Menu, MenuItem, SidebarMenuAction};
+use coss_gpui::{
+    Align, IconName, Item, ItemContent, Menu, MenuItem, SidebarGroupLabel, SidebarMenuAction,
+};
 
 use crate::page::{Block, Preview};
 
@@ -36,7 +38,7 @@ fn row(id: &'static str, title: &'static str, slide: bool) -> Item {
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Sidebar",
-        description: "Only SidebarMenuAction is ported so far: the action button of a menu row.",
+        description: "Only SidebarMenuAction and SidebarGroupLabel are ported so far: the action button of a menu row and the title of a group.",
     },
     Block::Preview(Preview {
         id: "sidebar-action",
@@ -102,6 +104,16 @@ SidebarMenuAction::new("action")
     .ml(px(4.))"#,
         render: |_, _, _| row("sidebar-slide-row", "Website redesign", true).into_any_element(),
     }),
+    Block::H3("Group label"),
+    Block::Text(
+        "SidebarGroupLabel: the title of a group of rows (`flex h-8 shrink-0 items-center rounded-lg px-2 font-medium text-sidebar-foreground text-xs`). The Search Results list uses it for its sections.",
+    ),
+    Block::Preview(Preview {
+        id: "sidebar-group-label",
+        width: Some(256.),
+        code: r#"SidebarGroupLabel::new("Projects")"#,
+        render: |_, _, _| SidebarGroupLabel::new("Projects").into_any_element(),
+    }),
     Block::H2("API Reference"),
     Block::H3("SidebarMenuAction"),
     Block::Table {
@@ -151,8 +163,9 @@ SidebarMenuAction::new("action")
     ),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The rest of the Sidebar: SidebarProvider, Sidebar (collapsible panel), SidebarTrigger, SidebarRail, SidebarInset, SidebarHeader/Footer/Content, SidebarGroup and its parts, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
+        "The rest of the Sidebar: SidebarProvider, Sidebar (collapsible panel), SidebarTrigger, SidebarRail, SidebarInset, SidebarHeader/Footer/Content, SidebarGroup, SidebarGroupAction, SidebarGroupContent, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
         "The menu action's `absolute top-1.5 right-1` placement inside SidebarMenuItem: the caller places it.",
+        "SidebarGroupLabel: `group-data-[collapsible=icon]:-mt-8 opacity-0` (no collapsible Sidebar), the focus ring and `[&>svg]:size-4` (the text comes from outside, without `render`).",
         "The mobile hit area (`after:-inset-2 md:after:hidden`) and `group-data-[collapsible=icon]:hidden`.",
         "`peer-hover/menu-button:` and `peer-data-[active=true]/menu-button:` text colors (no SidebarMenuButton yet).",
     ]),

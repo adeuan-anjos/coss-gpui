@@ -139,6 +139,9 @@ type RenderMessage<M> = Rc<dyn Fn(ChatRow<M>, &mut Window, &mut App) -> AnyEleme
 struct Jump<K> {
     key: K,
     stage: JumpStage,
+    /// Sem animar a viagem ([`ChatHistory::reveal`]): a linha vai direto
+    /// para o centro.
+    instant: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -253,6 +256,13 @@ impl<S: ChatHistorySource> ChatHistory<S> {
 
     /// Começa pelo fim da conversa.
     pub fn new(source: S, cx: &mut Context<Self>) -> Self {
+        let mut history = Self::empty(source, cx);
+        history.load_latest(cx);
+        history
+    }
+
+    /// Sem mensagens e sem busca em curso.
+    fn empty(source: S, cx: &mut Context<Self>) -> Self {
         // Só as linhas próximas precisam de layout síncrono ao abrir.
         // A Scroll Area mede o restante aos poucos para estabilizar a barra.
         let list = ListState::new(0, ListAlignment::Bottom, px(Self::OVERDRAW));
@@ -260,7 +270,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         // (`after_layout`), não no aviso de rolagem da lista: ele só vem da
         // roda do mouse, e o teclado, a barra e `scroll_to` também rolam.
         let scroll = ChatScroll::from_list(list.clone());
-        let mut history = Self {
+        Self {
             source: Rc::new(source),
             messages: VecDeque::new(),
             positions: HashMap::new(),
@@ -286,9 +296,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             last_offset: None,
             scrolled_at: None,
             sticky_wake: None,
-        };
-        history.load_latest(cx);
-        history
+        }
     }
 
     /// Mensagens por busca (padrão [`Self::PAGE`]).
@@ -439,6 +447,32 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     /// quando chegar. O último pedido vale: uma busca em curso (página,
     /// outra citação, o fim) é cancelada. Devolve sempre `true`.
     pub fn jump_to(&mut self, key: S::Key, cx: &mut Context<Self>) -> bool {
+        self.jump(key, false, cx)
+    }
+
+    /// Como [`Self::jump_to`], mas sem animar a viagem: a mensagem `key` (a
+    /// milhares de linhas, se for) aparece já no centro e destacada por
+    /// [`Self::HIGHLIGHT`]. É o "pular até a mensagem" de um resultado de
+    /// busca, de uma favorita ou de uma resposta numa conversa recém-aberta.
+    pub fn reveal(&mut self, key: S::Key, cx: &mut Context<Self>) -> bool {
+        self.jump(key, true, cx)
+    }
+
+    /// Abre a conversa já na mensagem `key` ([`Self::reveal`]), sem
+    /// carregar o fim antes. Se ela não existe mais, abre pelo fim.
+    pub fn new_at(source: S, key: S::Key, cx: &mut Context<Self>) -> Self {
+        let mut history = Self::empty(source, cx);
+        history.at_end = false;
+        history.jump(key, true, cx);
+        history
+    }
+
+    /// A mensagem destacada agora (pela citação ou pelo salto).
+    pub fn highlighted(&self) -> Option<&S::Key> {
+        self.highlight.as_ref()
+    }
+
+    fn jump(&mut self, key: S::Key, instant: bool, cx: &mut Context<Self>) -> bool {
         // A busca em curso perde a vez (uma página que entrasse no meio da
         // rolagem mudaria o alvo de lugar).
         self.task = None;
@@ -454,6 +488,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             self.jump = Some(Jump {
                 key,
                 stage: JumpStage::Locate { placed: false },
+                instant,
             });
             cx.notify();
             return true;
@@ -478,8 +513,13 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                         history.jump = Some(Jump {
                             key,
                             stage: JumpStage::Locate { placed: false },
+                            instant,
                         });
                     }
+                } else if history.messages.is_empty() {
+                    // Abrindo nela e ela não existe mais: abre pelo fim.
+                    history.load_latest(cx);
+                    return;
                 } else {
                     // A citada não existe mais: as que esperavam entram.
                     history.take_pending(cx);
@@ -973,7 +1013,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                         if delta < px(-0.5) {
                             self.scroll.set_at_bottom(false);
                         }
-                        if cx.reduce_motion() || delta.abs() < px(0.5) {
+                        if jump.instant || cx.reduce_motion() || delta.abs() < px(0.5) {
                             crate::scroll_area::scroll_list_by(&self.list, delta);
                             self.finish_jump(jump.key, cx);
                         } else {
@@ -985,6 +1025,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                                     applied: px(0.),
                                     expected: self.list.logical_scroll_top(),
                                 },
+                                instant: false,
                             });
                         }
                     }
@@ -995,6 +1036,20 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             offset_in_item: px(0.),
                         });
                         self.finish_jump(jump.key, cx);
+                    }
+                    _ if jump.instant => {
+                        // Sem viagem: a linha no alto; o próximo quadro, com
+                        // ela medida, a centra.
+                        self.scroll.set_at_bottom(false);
+                        self.list.scroll_to(ListOffset {
+                            item_ix: ix,
+                            offset_in_item: px(0.),
+                        });
+                        self.jump = Some(Jump {
+                            key: jump.key,
+                            stage: JumpStage::Locate { placed: true },
+                            instant: true,
+                        });
                     }
                     _ => {
                         // Longe: a lista vai para o lado de onde se vem, com
@@ -1013,6 +1068,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                         self.jump = Some(Jump {
                             key: jump.key,
                             stage: JumpStage::Locate { placed: true },
+                            instant: false,
                         });
                     }
                 }
@@ -1050,6 +1106,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             applied: goal,
                             expected: self.list.logical_scroll_top(),
                         },
+                        instant: false,
                     });
                 }
                 window.request_animation_frame();

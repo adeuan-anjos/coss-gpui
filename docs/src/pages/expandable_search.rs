@@ -24,12 +24,18 @@ impl Render for Example {
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Expandable Search",
-        description: "Not part of coss ui. A small Input Group and a checkbox Menu share the title bar with a fixed toggle.",
+        description: "Not part of coss ui. A small Input Group and a radio Menu share the title bar with a fixed toggle. The chosen filter shows as a Badge in the field.",
     },
     Block::H2("Layout rules"),
     Block::Text(
         "The toggle is 28 px wide. The field expands in 200 ms and Escape clears the query and filters.",
     ),
+    Block::Bullets(&[
+        "One filter at a time (MenuRadioGroup, closes on choice), shown as a secondary Badge with an X before the text; clicking the X or Backspace in the empty field removes it.",
+        "Up, Down and Enter in the field go to the host (`SearchHost::search_key`), to move through results.",
+        "Closing (Escape or the X) clears the query and the filter and returns focus to where it was before opening.",
+        "Controlled: the host observes `query()`, reads `filter()` and runs the search (see Search Results).",
+    ]),
     Block::Preview(Preview {
         id: "expandable_search-example",
         width: Some(360.),

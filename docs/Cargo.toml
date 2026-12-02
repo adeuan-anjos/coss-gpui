@@ -6,6 +6,8 @@ publish = false
 
 [dependencies]
 coss-gpui = { path = "..", features = ["script"] }
+# A lógica da busca (página Search Results): a mesma que o Zapzap usa.
+chat-search = { path = "../chat-search" }
 
 # A comparação de pixels (`tools/parity`) captura a cena dentro do app
 # (`Window::render_to_image`), com a janela camuflada (`GPUI_WINDOWS_CLOAKED`).

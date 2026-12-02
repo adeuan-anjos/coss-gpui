@@ -294,8 +294,13 @@ pub struct MockSource {
 
 impl MockSource {
     pub fn new(count: usize, latency: Duration) -> Self {
+        Self::with_seed(count, 0x9E37_79B9_7F4A_7C15, latency)
+    }
+
+    /// Outra conversa (os canais da página Search Results).
+    pub fn with_seed(count: usize, seed: u64, latency: Duration) -> Self {
         Self {
-            messages: Rc::new(RefCell::new(generate(count, 0x9E37_79B9_7F4A_7C15))),
+            messages: Rc::new(RefCell::new(generate(count, seed))),
             deleted: RefCell::default(),
             latency,
         }

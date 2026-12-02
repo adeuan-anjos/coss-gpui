@@ -104,6 +104,9 @@
   },
   "docs": {
     "expandable-search": ["src/expandable_search.rs", "docs/src/pages/expandable_search.rs"],
+    "search-results": ["src/search_results.rs", "src/expandable_search.rs", "src/sidebar.rs", "src/chat_history.rs", "chat-search/src/engine.rs", "chat-search/src/results.rs", "chat-search/src/text.rs", "chat-search/src/lib.rs", "docs/src/pages/search_results.rs"],
+    "search-results-empty": ["src/search_results.rs", "src/expandable_search.rs", "src/sidebar.rs", "src/chat_history.rs", "chat-search/src/engine.rs", "chat-search/src/results.rs", "chat-search/src/text.rs", "chat-search/src/lib.rs", "docs/src/pages/search_results.rs"],
+    "search-results-users": ["src/search_results.rs", "src/expandable_search.rs", "src/sidebar.rs", "src/chat_history.rs", "chat-search/src/engine.rs", "chat-search/src/results.rs", "chat-search/src/text.rs", "chat-search/src/lib.rs", "docs/src/pages/search_results.rs"],
     "window-controls": ["src/window_controls.rs", "docs/src/pages/window_controls.rs"],
     "viewer-stable": ["src/media_viewer.rs", "src/media_controls.rs", "src/media_header.rs", "src/media_stage.rs", "src/page_navigator.rs", "src/zoom_controls.rs", "src/thumbnail_strip.rs", "src/slider.rs", "docs/src/pages/media_viewer.rs"],
     "viewer-pdf-nav": ["src/media_viewer.rs", "src/media_controls.rs", "src/media_header.rs", "src/media_stage.rs", "src/page_navigator.rs", "src/zoom_controls.rs", "src/thumbnail_strip.rs", "src/slider.rs", "docs/src/pages/media_viewer.rs"],

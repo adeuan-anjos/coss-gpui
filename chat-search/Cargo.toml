@@ -1,0 +1,17 @@
+[package]
+name = "chat-search"
+version = "0.11.0"
+edition = "2024"
+description = "Busca de conversas, contatos e mensagens para apps de chat, sem interface"
+license = "MIT"
+repository = "https://github.com/adeuan-anjos/coss-gpui"
+publish = false
+
+# Sem GPUI e sem nada de um app: a interface (coss-gpui) e cada app ficam
+# de fora. Só o canal assíncrono, que funciona com qualquer executor (o do
+# GPUI incluído) e já está no grafo do GPUI.
+[dependencies]
+async-channel = "2"
+
+[dev-dependencies]
+futures = "0.3"

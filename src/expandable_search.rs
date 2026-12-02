@@ -1,13 +1,24 @@
 //! **Não existe no coss ui**. Busca expansível para barras de título.
-//! Campo → InputGroup pequeno; gatilho → Button e Tooltip; filtros → MenuCheckboxItem.
+//! Campo → InputGroup pequeno; gatilho → Button e Tooltip; filtros →
+//! MenuRadioGroup (uma escolha, fecha ao escolher); filtro ativo → Badge com
+//! X dentro do campo (InputGroupAddon `badge`).
+//!
+//! Controlada: não procura nada. Quem usa ([`SearchHost`]) observa o texto
+//! ([`ExpandableSearch::query`]), recebe a mudança de abertura e de filtro
+//! ([`SearchHost::search_changed`]) e as teclas de navegação nos resultados
+//! ([`SearchHost::search_key`]).
+//!
+//! Teclado no campo: Esc fecha e limpa (como o X); ↑ ↓ Enter vão para o
+//! host; Backspace com o campo vazio tira o filtro. Ao fechar, o foco volta
+//! para onde estava antes de abrir.
 use crate::kit::{
-    App, AppContext as _, Context, Div, Entity, InteractiveElement, KeyDownEvent, ParentElement,
-    SharedString, Styled, WeakEntity, Window, div, px,
+    App, AppContext as _, Context, Div, Entity, FocusHandle, InteractiveElement, KeyDownEvent,
+    ParentElement, SharedString, Styled, WeakEntity, Window, div, prelude::FluentBuilder as _, px,
 };
 use crate::style::ease;
 use crate::{
-    Align, Button, ButtonSize, ButtonVariant, IconName, Input, InputGroup, InputGroupAddon,
-    InputSize, InputState, Menu, MenuCheckboxItem, Side, Tooltip,
+    Align, Badge, Button, ButtonSize, ButtonVariant, IconName, Input, InputGroup, InputGroupAddon,
+    InputSize, InputState, Menu, MenuRadioGroup, MenuRadioItem, Side, Tooltip,
 };
 use std::time::{Duration, Instant};
 /// Duração de expandir e recolher o campo (`duration-200`, como o indicador
@@ -71,13 +82,32 @@ pub struct SearchLabels {
     pub filter: SharedString,
     pub options: SharedString,
 }
+/// Tecla de navegação nos resultados, digitada no campo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchKey {
+    Up,
+    Down,
+    Enter,
+}
+
 pub trait SearchHost: Sized + 'static {
     fn search_mut(&mut self) -> &mut ExpandableSearch;
 
-    /// A abertura ou os filtros mudaram por um gesto. O host pode atualizar a lista aqui.
+    /// A abertura ou o filtro mudaram por um gesto. O host pode atualizar a lista aqui.
     /// Alterações de texto podem ser observadas diretamente pela entidade de `query()`.
     fn search_changed(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+    }
+
+    /// ↑ ↓ Enter no campo; `true` se o host usou a tecla (o campo não a
+    /// recebe).
+    fn search_key(
+        &mut self,
+        _key: SearchKey,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> bool {
+        false
     }
 }
 pub struct ExpandableSearch {
@@ -89,8 +119,11 @@ pub struct ExpandableSearch {
     expand: Expand,
     query: Entity<InputState>,
     options: Vec<SharedString>,
-    filters: Vec<bool>,
+    /// O filtro escolhido (posição em `options`).
+    filter: Option<usize>,
     filter_open_at_start: bool,
+    /// Onde o foco estava ao abrir (volta para lá ao fechar).
+    return_focus: Option<FocusHandle>,
 }
 impl ExpandableSearch {
     pub fn new(
@@ -111,9 +144,10 @@ impl ExpandableSearch {
             open: false,
             expand: Expand::fixed(0.),
             query,
-            filters: vec![false; options.len()],
             options,
+            filter: None,
             filter_open_at_start: false,
+            return_focus: None,
         }
     }
     fn field_width(&self) -> f32 {
@@ -128,8 +162,21 @@ impl ExpandableSearch {
     pub fn query(&self) -> &Entity<InputState> {
         &self.query
     }
-    pub fn selected_filters(&self) -> &[bool] {
-        &self.filters
+    /// O filtro escolhido (posição na lista de opções).
+    pub fn filter(&self) -> Option<usize> {
+        self.filter
+    }
+
+    pub fn options(&self) -> &[SharedString] {
+        &self.options
+    }
+
+    /// Escolhe o filtro (`None` tira); abre a busca se estava fechada.
+    pub fn set_filter(&mut self, filter: Option<usize>, window: &mut Window, cx: &mut App) {
+        self.filter = filter.filter(|&ix| ix < self.options.len());
+        if !self.open && self.filter.is_some() {
+            self.open(window, cx);
+        }
     }
     pub fn set_filter_open_at_start(&mut self, open: bool) {
         self.filter_open_at_start = open;
@@ -139,6 +186,9 @@ impl ExpandableSearch {
         self.expand = Expand::fixed(at.clamp(0., 1.));
     }
     pub fn open(&mut self, window: &mut Window, cx: &mut App) {
+        if !self.open {
+            self.return_focus = window.focused(cx);
+        }
         self.open = true;
         self.expand.set(1.);
         self.query.update(cx, |query, cx| query.focus(window, cx));
@@ -147,9 +197,13 @@ impl ExpandableSearch {
     pub fn close(&mut self, window: &mut Window, cx: &mut App) {
         self.open = false;
         self.expand.set(0.);
-        self.filters.fill(false);
+        self.filter = None;
         self.query
             .update(cx, |query, cx| query.set_value("", window, cx));
+        match self.return_focus.take() {
+            Some(focus) => window.focus(&focus, cx),
+            None => window.blur(cx),
+        }
     }
 
     /// Quanto a busca está aberta agora; pede o próximo quadro enquanto anima.
@@ -240,8 +294,40 @@ pub fn search_field<H: SearchHost>(search: &ExpandableSearch, t: f32, cx: &mut C
                 .w_full()
                 .occlude()
                 .capture_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        update_search(&shell, window, cx, ExpandableSearch::close);
+                    let modifiers = event.keystroke.modifiers;
+                    if modifiers.control || modifiers.alt || modifiers.platform || modifiers.shift {
+                        return;
+                    }
+                    let key = match event.keystroke.key.as_str() {
+                        "escape" => {
+                            update_search(&shell, window, cx, ExpandableSearch::close);
+                            cx.stop_propagation();
+                            return;
+                        }
+                        "backspace" => {
+                            // Campo vazio: tira o filtro.
+                            let Some(host) = shell.upgrade() else { return };
+                            let clear = host.update(cx, |host, cx| {
+                                let search = host.search_mut();
+                                search.filter.is_some() && search.query.read(cx).value().is_empty()
+                            });
+                            if clear {
+                                update_search(&shell, window, cx, |search, _, _| {
+                                    search.filter = None
+                                });
+                                cx.stop_propagation();
+                            }
+                            return;
+                        }
+                        "up" => SearchKey::Up,
+                        "down" => SearchKey::Down,
+                        "enter" => SearchKey::Enter,
+                        _ => return,
+                    };
+                    let used = shell
+                        .update(cx, |host, cx| host.search_key(key, window, cx))
+                        .unwrap_or(false);
+                    if used {
                         cx.stop_propagation();
                     }
                 })
@@ -253,17 +339,52 @@ pub fn search_field<H: SearchHost>(search: &ExpandableSearch, t: f32, cx: &mut C
                                 .accessibility_label(search.labels.search.clone()),
                         )
                         .addon(InputGroupAddon::new().icon(IconName::Search))
+                        .when_some(filter_chip(search, cx), |group, chip| group.addon(chip))
                         .addon(InputGroupAddon::inline_end().trigger(filter_menu(search, cx))),
                 ),
         )
 }
 
-/// Botão de filtro e o menu com uma marcação por tipo. Marcar não fecha o
-/// menu (padrão do Base UI), então dá para escolher vários de uma vez. O
-/// botão fica pressionado enquanto houver filtro marcado.
+/// O filtro escolhido, como um Badge com X antes do texto: clicar tira.
+fn filter_chip<H: SearchHost>(
+    search: &ExpandableSearch,
+    cx: &mut Context<H>,
+) -> Option<InputGroupAddon> {
+    let label = search.options.get(search.filter?)?.clone();
+    let shell = cx.entity().downgrade();
+    let key = search.part("-chip");
+    Some(
+        InputGroupAddon::new().child(
+            div()
+                .relative()
+                .flex()
+                .children(crate::probe::here_interactive(
+                    || key.to_string(),
+                    "search-filter-chip",
+                    crate::probe::square(),
+                    None,
+                ))
+                .child(
+                    Badge::new(search.part("-chip-badge"))
+                        .variant(crate::BadgeVariant::Secondary)
+                        .label(label)
+                        .icon(IconName::X)
+                        .on_click(move |_, window, cx| {
+                            update_search(&shell, window, cx, |search, window, cx| {
+                                search.filter = None;
+                                search.query.update(cx, |query, cx| query.focus(window, cx));
+                            })
+                        }),
+                ),
+        ),
+    )
+}
+
+/// Botão de filtro e o menu com uma opção por tipo: uma escolha só, que
+/// fecha o menu. O botão fica pressionado enquanto houver filtro.
 fn filter_menu<H: SearchHost>(search: &ExpandableSearch, cx: &mut Context<H>) -> Menu {
-    let active = search.filters.iter().any(|on| *on);
-    let mut menu = Menu::new(
+    let active = search.filter.is_some();
+    let menu = Menu::new(
         search.part("-filter"),
         Button::new(search.part("-filter-button"))
             .variant(ButtonVariant::Ghost)
@@ -275,19 +396,24 @@ fn filter_menu<H: SearchHost>(search: &ExpandableSearch, cx: &mut Context<H>) ->
     .align(Align::End)
     .default_open(search.filter_open_at_start)
     .label(search.labels.options.clone());
+    let shell = cx.entity().downgrade();
+    let mut group = MenuRadioGroup::new()
+        .value(search.filter.map(|ix| ix.to_string()).unwrap_or_default())
+        .close_on_click(true)
+        .on_change(move |value, window, cx| {
+            let Ok(index) = value.parse::<usize>() else {
+                return;
+            };
+            update_search(&shell, window, cx, |search, window, cx| {
+                search.filter = Some(index);
+                // O texto continua; o campo volta a ter o foco.
+                search.query.update(cx, |query, cx| query.focus(window, cx));
+            })
+        });
     for (index, label) in search.options.iter().cloned().enumerate() {
-        let shell = cx.entity().downgrade();
-        menu = menu.checkbox(
-            MenuCheckboxItem::new(label)
-                .checked(search.filters[index])
-                .on_change(move |checked, window, cx| {
-                    update_search(&shell, window, cx, |search, _, _| {
-                        search.filters[index] = checked
-                    })
-                }),
-        );
+        group = group.item(MenuRadioItem::new(index.to_string(), label));
     }
-    menu
+    menu.radio_group(group)
 }
 
 #[cfg(test)]
