@@ -88,7 +88,7 @@ para o próprio `Cargo.toml`. Sem ele, a compilação falha em
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.7.2" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.7.3" }
 ```
 
 Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).

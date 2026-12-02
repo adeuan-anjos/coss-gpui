@@ -7,6 +7,12 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.7.3 — 2026-12-02
+
+- O Menu mantém a rolagem com barra sobreposta e respeita a altura do conteúdo e a âncora do gatilho quando a janela limita o popup.
+- O histórico virtual mede 256 px além da área visível ao montar as linhas. A medição incremental continua até estabilizar a barra.
+- Sem quebra de API. Mantém o GPUI `1bc8141`.
+
 ## v0.7.2 — 2026-12-02
 
 - Extensões reutilizáveis para clientes de conversa: busca expansível com filtros configuráveis, controles nativos de janela do Windows, linha de conversa sobre Item e barra de composição sobre Composer. O aplicativo fornece textos, dados e a ação de envio. Cada extensão tem exemplo e roteiro no portão por componente.
