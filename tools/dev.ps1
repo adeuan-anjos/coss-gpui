@@ -39,6 +39,8 @@
 #   run      roteiro de entrada simulada com capturas (janela camuflada)
 #   crop     recorte de uma captura na escala original (olhe o recorte, não a tela)
 #   measure  medidas numa captura                    bench   bancada da conversa
+#   pdfium   baixa o PDFium fixado (SHA-256 conferido) para target/pdfium: a DLL
+#            do recurso `pdfium` nos testes, exemplos e no app (-Into PASTA)
 #   mode     modo de CPU agora (com jogo aberto: CPU limitada, pixels pendentes,
 #            sem lançamento)
 #
@@ -91,6 +93,8 @@ if ($command -notin 'help', '-h', '--help', '-?', '/?', 'coss', 'new', 'kit', 'c
     $null = Set-ZapzapComputeAffinity
     Set-ZapzapBuildTools
 }
+# Motores opcionais (recursos do crate): o portão compila e testa com e sem eles.
+$engines = 'coss-gpui/media-foundation,coss-gpui/pdfium,coss-gpui/wic,coss-gpui/shell'
 Push-Location $root
 try {
     switch ($command) {
@@ -98,12 +102,15 @@ try {
         'quick' {
             Step 'cargo fmt' { cargo fmt --all } 'Erro de sintaxe: corrija e rode de novo.'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
+            Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
             Step 'portão rápido' { Gate -Changed } 'Leia o FALHOU de cada roteiro; a saída completa está no caminho impresso.'
         }
         'full' {
             Step 'cargo fmt --check' { cargo fmt --all --check } 'Rode tools/dev.ps1 quick (aplica o fmt).'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima.'
-            Step 'cargo test' { cargo test --workspace -q 2>&1 | Where-Object { "$_" -cmatch 'FAILED|panicked|^error|^failures:|^---- ' } } 'Corrija o teste; as travas (tests/classes.rs, tests/origin.rs) dizem o que mover para onde.'
+            Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima.'
+            Step 'pdfium (DLL fixada dos testes)' { & (Join-Path $root 'tools/media/fetch-pdfium.ps1') } 'Sem rede: copie a pdfium.dll fixada para target/pdfium ou defina COSS_PDFIUM.'
+            Step 'cargo test' { cargo test --workspace -q --features $engines 2>&1 | Where-Object { "$_" -cmatch 'FAILED|panicked|^error|^failures:|^---- ' } } 'Corrija o teste; as travas (tests/classes.rs, tests/origin.rs) dizem o que mover para onde.'
             Step 'portão completo' { Gate -Full } 'Corrija e rode tools/dev.ps1 full de novo.'
         }
         'deliver' {
@@ -160,6 +167,7 @@ try {
         }
         'new' { node tools/parity/new-component.mjs @rest; exit $LASTEXITCODE }
         'kit' { node tools/parity/kit.mjs @rest; exit $LASTEXITCODE }
+        'pdfium' { Tool 'tools/media/fetch-pdfium.ps1' }
         'crop' { Tool 'tools/parity/crop.ps1' }
         'shot' { Tool 'tools/parity/shot.ps1' }
         'sheet' { Tool 'tools/parity/sheet.ps1' }
@@ -167,7 +175,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         default {
-            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, deliver, release, coss, new, kit, mode, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
             exit 2
         }

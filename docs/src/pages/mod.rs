@@ -23,6 +23,7 @@ pub mod introduction;
 pub mod item;
 pub mod kbd;
 pub mod label;
+pub mod media_viewer;
 pub mod menu;
 pub mod popover;
 pub mod progress;

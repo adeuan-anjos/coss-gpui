@@ -7,6 +7,12 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.7.4 — 2026-12-02
+
+- Componente novo `MediaViewer` (visualizador de mídia): foto, vídeo, PDF, música e outros arquivos, com zoom, faixa de miniaturas que acompanha a selecionada, teclado, download com progresso e erro com nova tentativa. Página e roteiros no portão.
+- Motores de mídia opcionais em `coss_gpui::media`, cada um atrás de um recurso: `media-foundation` (vídeo e áudio do Windows desenhados direto na GPU pela textura externa do fork), `pdfium` (PDF pela DLL do PDFium carregada em tempo de execução; `tools/dev.ps1 pdfium` baixa a versão fixada), `wic` (HEIC/AVIF e fotos grandes reduzidas, orientação EXIF) e `shell` (miniatura do Windows e abrir no programa padrão com lista de extensões). Desligados, nada disso entra no binário.
+- Sem quebra de API. Fixa o GPUI `gpui-anjos` em `4d66f2a`, com as correções 33 (textura externa no Windows) e 34 (vídeo não limitado em janela inativa).
+
 ## v0.7.3 — 2026-12-02
 
 - O Menu mantém a rolagem com barra sobreposta e respeita a altura do conteúdo e a âncora do gatilho quando a janela limita o popup.

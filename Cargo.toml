@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.7.3"
+version = "0.7.4"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -13,12 +13,82 @@ gpui-kit = { version = "=0.11.0", default-features = false }
 # A mesma versão que o GPUI usa (sem crate novo): fotos da conversa
 # decodificadas no tamanho de exibição (`chat_media::MediaImageCache`).
 image = { version = "0.25", default-features = false }
+# Avisos dos motores de mídia para a interface (`media::playback`).
+async-channel = "2"
+anyhow = "1"
 # O portão sem janela (recurso `headless`): o `TestAppContext` do GPUI.
 gpui-pre = { version = "=0.3.14", optional = true, features = ["test-support"] }
 
 [target.'cfg(windows)'.dependencies]
 # O texto do DirectWrite no portão sem janela (`headless`).
 gpui-pre-windows = { version = "=0.3.14", optional = true }
+# Motores de mídia (recursos `media-foundation`, `pdfium`, `wic`, `shell`):
+# a mesma versão que o GPUI usa, sem crate novo no grafo.
+windows = { version = "0.62", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    # `ShellExecuteExW` (abrir no programa padrão) vem atrás deste recurso.
+    "Win32_System_Registry",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# O `#[implement]` dos avisos COM (`IMFMediaEngineNotify`).
+windows-core = { version = "0.62", optional = true }
+
+# Prova da textura externa do fork (`tests/external_texture.rs`): uma janela
+# real fora da tela, desenhada pelo WARP e lida de volta pela CPU.
+[target.'cfg(windows)'.dev-dependencies]
+gpui-pre = { version = "=0.3.14", features = ["render-to-image"] }
+gpui-pre-windows = { version = "=0.3.14", features = ["render-to-image"] }
+# Esperar as respostas dos motores nos testes (`block_on`); já no grafo pelo GPUI.
+futures = "0.3"
+windows = { version = "0.62", features = [
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    # O medidor da matriz de mídia (`examples/media_matrix.rs`): contadores
+    # da placa de vídeo, tempo de CPU e memória do processo.
+    "Win32_System_Performance",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
+
+[[test]]
+name = "external_texture"
+harness = false
+
+[[test]]
+name = "media_foundation"
+harness = false
+required-features = ["media-foundation"]
+
+[[test]]
+name = "pdfium"
+required-features = ["pdfium"]
+
+[[test]]
+name = "media_engines"
+required-features = ["wic", "shell"]
+
+[[example]]
+name = "document_matrix"
+required-features = ["pdfium", "wic", "shell"]
+
+[[example]]
+name = "media_matrix"
+required-features = ["media-foundation"]
 
 [features]
 # Roteiros de interação e contratos de geometria (`coss_gpui::script`,
@@ -28,6 +98,12 @@ script = []
 # Portão sem janela (`coss_gpui::headless`): os roteiros num `TestAppContext`
 # com o relógio simulado e o texto do DirectWrite. Só em testes.
 headless = ["script", "dep:gpui-pre", "dep:gpui-pre-windows"]
+# Motores de mídia do visualizador (`coss_gpui::media`). Desligados, nada do
+# Media Foundation nem do PDFium entra no binário.
+media-foundation = ["dep:windows", "dep:windows-core"]
+pdfium = ["dep:windows"]
+wic = ["dep:windows"]
+shell = ["dep:windows"]
 
 [workspace]
 members = [".", "docs"]

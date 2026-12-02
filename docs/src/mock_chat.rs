@@ -542,7 +542,8 @@ fn paint(w: u32, h: u32, seed: usize, kind: u8) -> image::RgbaImage {
     })
 }
 
-fn file_source(name: String) -> ImageSource {
+/// Uma imagem gerada (`photo-N.png`, `poster-N.png`) da pasta de teste.
+pub fn file_source(name: String) -> ImageSource {
     ImageSource::Resource(Resource::Path(Arc::from(media_dir().join(name).as_path())))
 }
 

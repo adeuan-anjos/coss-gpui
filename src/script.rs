@@ -93,8 +93,8 @@
 //!   `~` (a 0,06), `present` ou `absent`;
 //! - `expect-any TIPO OP [VALOR]`: alguma parte desse tipo satisfaz (com
 //!   `absent`, nenhuma é desenhada);
-//! - `mark TIPO` e `expect-count TIPO +N|-N|==N|>N|<N`: quantas partes do
-//!   tipo (+N/-N em relação ao `mark`); `expect-sum` faz o mesmo com a soma
+//! - `mark TIPO` e `expect-count TIPO +N|-N|!N|==N|>N|<N`: quantas partes do
+//!   tipo (+N/-N em relação ao `mark`; `!0`: mudou desde ele); `expect-sum` faz o mesmo com a soma
 //!   dos valores (as reações de todos os chips);
 //! - `dwell SEL MIN [MAX]`: quanto tempo a parte fica com valor 1 (o
 //!   destaque da citação); reprova abaixo de MIN ms ou acima de MAX;
@@ -2318,6 +2318,10 @@ impl Runner {
                 } else if let Some(n) = spec.strip_prefix('-') {
                     let n: f32 = n.parse().unwrap_or(0.);
                     (count == base - n, format!("{}", base - n))
+                } else if let Some(n) = spec.strip_prefix('!') {
+                    // `!0`: mudou desde o `mark` (sem saber para quanto).
+                    let n: f32 = n.parse().unwrap_or(0.);
+                    (count != base + n, format!("diferente de {}", base + n))
                 } else {
                     let (op, n) =
                         spec.split_at(spec.find(|c: char| c.is_ascii_digit()).unwrap_or(0));

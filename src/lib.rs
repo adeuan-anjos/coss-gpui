@@ -38,6 +38,8 @@ pub mod input_group;
 pub mod item;
 pub mod kbd;
 pub mod label;
+pub mod media;
+pub mod media_viewer;
 pub mod menu;
 #[cfg(feature = "headless")]
 pub mod painted;
@@ -109,6 +111,9 @@ pub use kbd::{Kbd, KbdGroup};
 /// Estados de texto do `gpui-base` usados pelo [`Input`] e pelo [`Textarea`].
 pub use kit::base::input::{InputState, TextareaState};
 pub use label::Label;
+pub use media_viewer::{
+    MediaViewer, ViewerContent, ViewerIntent, ViewerItem, ViewerKind, ViewerLabels, ViewerSender,
+};
 pub use menu::{
     Menu, MenuCheckboxItem, MenuCheckboxVariant, MenuItem, MenuItemVariant, MenuRadioGroup,
     MenuRadioItem, MenuSub,
@@ -181,6 +186,7 @@ pub fn init(cx: &mut kit::App) {
     drawer::init(cx);
     scroll_area::init(cx);
     composite::init(cx);
+    media_viewer::init(cx);
 }
 
 #[cfg(test)]

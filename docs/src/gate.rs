@@ -172,6 +172,45 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "wheel 700 200 -300; wait 300; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; mark history; down-part same:more; up-part kind:menu-item:last; wait 300; expect-any menu-item present; expect-sum history +0; key escape; wait 300; expect-any menu-item absent; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; down-part same:more; wait 300; expect-any menu-item present; up-part kind:menu-item:last; wait 800; expect-any menu-item absent; expect-sum history -1; park; wait 300; hover-part kind:message:last 0.5 0.5; wait 400; mark history; down-part same:more; wait 300; expect-any menu-item present; up 5 5; wait 300; expect-any menu-item absent; expect-sum history +0".into(),
         ),
     ];
+    // Visualizador de mídia (extensão): o motor falso anda pelo relógio do
+    // portão. `stage` = item × 10 + tipo (1 foto, 2 vídeo, 3 música, 4 PDF,
+    // 5 arquivo); `content` = a posição em segundos no player.
+    let viewer = Some("Media Viewer");
+    let v = |steps: &str| steps.replace("@", "media-viewer-demo/");
+    list.extend([
+        // Foto: zoom e volta; PDF: páginas; arquivo e erro: os botões avisam.
+        scenario("viewer-photo-pdf", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "expect @stage == 1; click-part @zoom-in; expect @zoom-in == 1.25; click-part @zoom-in; expect @zoom-out ~ 1.5625; click-part @zoom-out; click-part @zoom-out; expect @zoom-out == 1; click-part @save; click-part @open-external; click-part @thumb-3; expect @stage == 34; expect @page == 0; click-part @page-next; expect @page == 1; click-part @page-previous; expect @page == 0; click-part @thumb-4; expect @stage == 45; click-part @document-open; contracts",
+        )),
+        // Vídeo: abre tocando, pausa, busca pelo slider, som e volume, fim.
+        scenario("viewer-video", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "click-part @next; expect @stage == 12; wait 500; expect @play == 1; wait 1000; expect @content > 0.9; click-part @play; expect @play == 0; drag-part @seek 0.1 0.5; wait 300; expect @seek ~ 0.5; expect @content ~ 6; click-part @mute; expect @mute == 1; click-part @mute; expect @mute == 0; drag-part @volume 0.9 0.2; expect @volume < 0.5; drag-part @seek 0.5 0.95; click-part @play; wait 1500; expect @play == 0; expect @content == 12; contracts",
+        )),
+        // Teclado com o foco no visualizador.
+        scenario("viewer-keys", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "key =; expect @zoom-in == 1.25; key 0; expect @zoom-in == 1; key right; expect @stage == 12; wait 500; key space; expect @play == 0; key l; expect @content > 5; key j; expect @content < 1; key m; expect @mute == 1; key k; expect @play == 1; key left; expect @stage == 1; key escape; expect @stage absent; click-part media-viewer-reopen; expect @stage == 1; key right; expect @stage == 12",
+        )),
+        // Música, codec sem decodificador e o download que falha e volta.
+        scenario("viewer-states", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "click-part @thumb-2; expect @stage == 23; wait 500; expect @play == 1; click-part @thumb-5; wait 500; expect @fallback-open present; click-part @fallback-open; click-part @thumb-6; expect @progress present; wait 1200; expect @progress absent; expect @retry present; click-part @retry; wait 2200; expect @retry absent; expect @stage == 61; contracts",
+        )),
+        // Troca rápida: cada troca fecha o player anterior; o último abre tocando.
+        scenario("viewer-fast-switch", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "key right; key right; key right; key left; key left; expect @stage == 12; wait 500; expect @play == 1; key right; key right; key left; expect @stage == 23; wait 500; expect @play == 1",
+        )),
+        // Controle focado: o Slider fica com as setas; num botão, as setas
+        // ainda trocam de item. Volume em zero mostra o mudo, e o clique
+        // devolve o som.
+        scenario("viewer-focus", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "click-part @thumb-2; expect @stage == 23; wait 500; drag-part @volume 0.5 0; expect @volume == 0; expect @mute == 1; click-part @mute; expect @mute == 0; expect @volume == 1; click-part @volume; key right; expect @stage == 23; key left; expect @stage == 23; click-part @mute; key right; expect @stage == 34",
+        )),
+        // Ampliada, a foto anda pelo arraste até a borda; o zoom de volta a
+        // 1 a recentra.
+        scenario("viewer-pan", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "expect @stage == 1; expect @pan == 0; click-part @zoom-in; click-part @zoom-in; drag-part @pan 0.5 0.6; expect @pan > 0; click-part @zoom-out; click-part @zoom-out; expect @zoom-out == 1; expect @pan == 0",
+        )),
+        scenario("viewer-light", "Media Viewer", "light", Some("Demo"), viewer, v("click-part @next; wait 500; contracts; click-part @thumb-3; contracts")),
+    ]);
     // GroupText com `render={<Label/>}`: o rótulo inteiro é o `<label>`, e
     // clicar no padding dele (3 px da borda esquerda) foca o campo.
     list.push(scenario(

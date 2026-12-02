@@ -107,6 +107,12 @@ pub enum IconName {
     Ban,
     ArrowUpRight,
     ZoomOut,
+    ChevronLeft,
+    Volume2,
+    VolumeX,
+    FileText,
+    Music,
+    RefreshCw,
 }
 
 impl IconName {
@@ -205,6 +211,12 @@ impl IconName {
             Self::Ban => include_str!("icons/ban.svg"),
             Self::ArrowUpRight => include_str!("icons/arrow-up-right.svg"),
             Self::ZoomOut => include_str!("icons/zoom-out.svg"),
+            Self::ChevronLeft => include_str!("icons/chevron-left.svg"),
+            Self::Volume2 => include_str!("icons/volume-2.svg"),
+            Self::VolumeX => include_str!("icons/volume-x.svg"),
+            Self::FileText => include_str!("icons/file-text.svg"),
+            Self::Music => include_str!("icons/music.svg"),
+            Self::RefreshCw => include_str!("icons/refresh-cw.svg"),
         }
     }
 }
