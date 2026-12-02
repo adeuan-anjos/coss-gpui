@@ -93,6 +93,8 @@ pub mod radius {
 /// Tailwind CSS v4 (`neutral-*`, `red-*`, `blue-*`, `emerald-*`, `amber-*`,
 /// `sky-*`, `white`, `black`) em sRGB.
 pub mod palette {
+    /// Cor nativa de hover do botão Fechar do Windows 11.
+    pub const WINDOW_CLOSE_HOVER: u32 = 0xc42b1c;
     pub const WHITE: u32 = 0xffffff;
     pub const BLACK: u32 = 0x000000;
     pub const NEUTRAL_50: u32 = 0xfafafa;
@@ -184,7 +186,7 @@ pub fn with_alpha(color: Hsla, factor: f32) -> Hsla {
     }
 }
 
-fn solid(color: u32) -> Hsla {
+pub(crate) fn solid(color: u32) -> Hsla {
     rgb(color).into()
 }
 

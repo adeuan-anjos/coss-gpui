@@ -11,6 +11,7 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod chat;
+pub mod chat_composer;
 pub mod chat_history;
 pub mod chat_media;
 pub mod chat_reply;
@@ -21,8 +22,10 @@ mod composite;
 mod context;
 #[cfg(feature = "script")]
 pub mod contracts;
+pub mod conversation_row;
 pub mod drawer;
 pub mod empty;
+pub mod expandable_search;
 mod field;
 pub mod frame;
 pub mod group;
@@ -62,6 +65,7 @@ pub mod toggle;
 pub mod toggle_group;
 pub mod toolbar;
 pub mod tooltip;
+pub mod window_controls;
 
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};

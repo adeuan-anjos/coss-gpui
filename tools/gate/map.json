@@ -103,6 +103,10 @@
     "scroll": ["src/chat/chat_jump_to_latest_button.rs"]
   },
   "docs": {
+    "expandable-search": ["src/expandable_search.rs", "docs/src/pages/expandable_search.rs"],
+    "window-controls": ["src/window_controls.rs", "docs/src/pages/window_controls.rs"],
+    "conversation-row": ["src/conversation_row.rs", "docs/src/pages/conversation_row.rs"],
+    "chat-composer": ["src/chat_composer.rs", "docs/src/pages/chat_composer.rs"],
     "chat-media-dark": ["src/chat_media.rs", "docs/src/pages/chat_media.rs"],
     "chat-media-light": ["src/chat_media.rs", "docs/src/pages/chat_media.rs"],
     "chat-tiles": ["src/chat_media.rs", "docs/src/pages/chat.rs"],

@@ -107,6 +107,25 @@ fn sibling<'a>(parts: &'a [Part], part: &Part, name: &str) -> Option<&'a Part> {
 /// Confere as regras; devolve uma linha por violação.
 pub fn check(parts: &[Part]) -> Vec<String> {
     let mut problems = Vec::new();
+    for part in parts {
+        let size = part.bounds.size;
+        let width = f32::from(size.width);
+        let height = f32::from(size.height);
+        let expected = match part.kind {
+            "window-control" => Some((46., part.value.unwrap_or(height))),
+            "search-toggle" => Some((28., 28.)),
+            "unread-status" => Some((width, 16.)),
+            _ => None,
+        };
+        if let Some((w, h)) = expected
+            && (!near(width, w) || !near(height, h))
+        {
+            problems.push(format!(
+                "{}: caixa {width} × {height} (regra: {w} × {h})",
+                part.key
+            ));
+        }
+    }
     // 7. Nada passado e jogado fora.
     for part in parts.iter().filter(|p| p.kind == "dropped") {
         problems.push(format!(
@@ -539,6 +558,21 @@ mod tests {
             !problems.iter().any(|p| p.contains("texto junto do anexo")),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn shell_controls_reject_oversized_hit_targets_and_status() {
+        for (kind, width, height, bad_width, bad_height) in [
+            ("window-control", 46., 40., 47., 40.),
+            ("search-toggle", 28., 28., 28., 30.),
+            ("unread-status", 32., 16., 32., 18.),
+        ] {
+            for (w, h, valid) in [(width, height, true), (bad_width, bad_height, false)] {
+                let mut measured = part("example/part", kind, 0., 0., w, h, [0.; 4]);
+                measured.value = Some(height);
+                assert_eq!(check(&[measured]).is_empty(), valid, "{kind} {w} × {h}");
+            }
+        }
     }
 
     #[test]
