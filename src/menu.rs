@@ -1394,7 +1394,7 @@ fn render_level(
                                 MenuBodyOptions {
                                     width: None,
                                     // O submenu cabe na janela; o que passar rola.
-                                    max_height: Some(sub_max_height),
+                                    max_height: Some((sub_max_height - 2.).max(0.)),
                                     close_on_outside: Some(level.downgrade()),
                                 },
                                 theme,
@@ -1545,15 +1545,12 @@ fn menu_body(
             ScrollArea::new((id.clone(), "items"))
                 .track_scroll(&scroll)
                 .list(true)
-                // `overflow-y-auto` do original: a barra fica ao lado das
-                // linhas (a caixa alarga), sem cobrir os atalhos.
-                .scrollbar_gutter(true)
                 // Divergência intencional: o original rola com `overflow-y-auto`
                 // sem desbotado; seguimos os popups parecidos do coss (Combobox,
                 // Autocomplete), que usam a Scroll Area com `scrollFade`.
                 .scroll_fade(true)
                 .content_padding(4.)
-                .max_height((options.max_height.unwrap_or(f32::MAX) - 2.).max(0.))
+                .max_height(options.max_height.unwrap_or(f32::MAX).max(0.))
                 .surface(theme.popover)
                 .text_color(theme.foreground)
                 .children(children),
@@ -1849,7 +1846,8 @@ impl RenderOnce for Menu {
                     window,
                     cx,
                 );
-                div()
+                let popup = div()
+                    .flex_shrink_0()
                     .id((id.clone(), "hover-content"))
                     .when_some(content_hover, |this, hover| {
                         this.on_hover(move |hovered, _, cx| {
@@ -1862,12 +1860,25 @@ impl RenderOnce for Menu {
                         children,
                         MenuBodyOptions {
                             width,
-                            max_height,
+                            max_height: max_height.map(|h| match side {
+                                Side::Left | Side::Right => (h - 2.).max(0.),
+                                _ => h,
+                            }),
                             close_on_outside: None,
                         },
                         &theme,
                         cx,
-                    ))
+                    ));
+                div()
+                    // gpui: o posicionador limita a caixa inteira à margem da
+                    // janela. No coss o limite é do conteúdo; as bordas do
+                    // popup podem avançar no lado oposto ao gatilho.
+                    .when_some(max_height, |this, height| match side {
+                        Side::Bottom => this.max_h(px(height)),
+                        Side::Top => this.max_h(px(height)).flex().flex_col().justify_end(),
+                        _ => this,
+                    })
+                    .child(popup)
                     .child(probe.probe())
                     // O `MenuPopup` do coss não tem transição: aparece de uma
                     // vez. Só o primeiro quadro, em que o lado e a altura ainda

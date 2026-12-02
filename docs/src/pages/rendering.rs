@@ -141,7 +141,7 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::H2("Native controls"),
     Block::Bullets(&[
         "Textarea: Tailwind's preflight gives `<textarea>` `resize: vertical`, so Chrome draws its resize grip. coss-gpui draws the same two lines (measured in Chrome) and handles the drag; inside an Input Group there is none (`resize-none`).",
-        "Menu and Popover scroll with `overflow-y-auto`, which on Windows is the native 15 px scrollbar beside the content. GPUI has none, so they use the Scroll Area with a gutter: the bar sits beside the rows and never covers them.",
+        "Menu and Popover use Scroll Area for `overflow-y-auto`. The Menu overlays its scrollbar to match the measured popup width. The Popover reserves a gutter.",
     ]),
     Block::H2("Block layout"),
     Block::Text(

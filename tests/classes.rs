@@ -1205,7 +1205,7 @@ const PENDING_EXTRA: &[(&str, usize)] = &[
     ("src/avatar.rs", 5),
     ("src/card.rs", 4),
     ("src/group.rs", 3),
-    ("src/menu.rs", 5),
+    ("src/menu.rs", 4),
     ("src/popover.rs", 1),
     ("src/switch.rs", 3),
     ("src/tabs.rs", 2),
