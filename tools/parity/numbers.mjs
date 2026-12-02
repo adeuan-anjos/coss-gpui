@@ -257,14 +257,26 @@ const countKnown = (k) => { baselineCount.set(k, (baselineCount.get(k) ?? 0) + 1
 for (const s of regionShards.values()) {
   const logs = s.names.map((n) => join(runDir, `${n}.out.txt`));
   const log = logs.join(', ');
-  const lines = logs.flatMap((l) => (existsSync(l) ? readFileSync(l, 'utf8').split('\n') : []));
   const scenes = new Map();
-  const failures = lines.filter((l) => /FALHOU|panicked/.test(l));
-  for (const l of lines) {
-    if (!l.startsWith('scene ')) continue;
-    const json = JSON.parse(l.slice(6));
-    if (scenes.has(json.name)) throw Error('Cena duplicada: ' + json.name + ' em ' + log);
-    scenes.set(json.name, json);
+  const failures = [];
+  const focusFailures = new Map();
+  for (const path of logs) {
+    const lines = existsSync(path) ? readFileSync(path, 'utf8').split(/\r?\n/) : [];
+    for (const [i, line] of lines.entries()) {
+      if (line.startsWith('scene ')) {
+        const scene = JSON.parse(line.slice(6));
+        if (scenes.has(scene.name)) throw Error('Cena duplicada: ' + scene.name + ' em ' + path);
+        scenes.set(scene.name, scene);
+      } else if (/FALHOU|panicked/.test(line)) {
+        // O foco é um gesto da referência. Só a cena imediatamente seguinte
+        // da mesma fatia pode atribuir a ausência ao alvo daquele gesto.
+        const match = /^script: FALHOU focus: nada focável em (\d+) (\d+)$/.exec(line);
+        if (match && lines[i + 1]?.startsWith('scene ')) {
+          const scene = JSON.parse(lines[i + 1].slice(6));
+          focusFailures.set(scene.name, { line, x: Number(match[1]), y: Number(match[2]) });
+        } else failures.push(line);
+      }
+    }
   }
   const region = s.work.data.regions[s.ri];
   const key = `${s.work.page}-${s.work.theme}`;
@@ -299,6 +311,14 @@ for (const s of regionShards.values()) {
       }
     };
     if (!scene) { pageOut.failures.push(`${region.id} ${state.name}: a amostra não veio (roteiro: ${log})`); continue; }
+    const focus = focusFailures.get(state.name);
+    if (focus && state.steps.length === 1 && state.steps[0][0] === 'focus') {
+      const { x, y } = state.steps[0][1];
+      if (focus.x === scene.region[0] + x - region.inflate && focus.y === scene.region[1] + y - region.inflate) {
+        record({ rule: 'foco', type: state.target, part: state.target, property: `focus ${x} ${y}`, what: 'alvo sem foco no ponto da referência', coss: 'focável', ours: 'ausente' });
+        focusFailures.delete(state.name);
+      }
+    }
     const restN = deflate(rest.numbers, region.inflate);
     const result = compareSample(rebase(deflate(state.numbers, region.inflate), restN), scene, pageBg,
       state.name === 'rest' ? null : restSite, state.name === 'rest' ? null : restOurs);
@@ -326,6 +346,7 @@ for (const s of regionShards.values()) {
       for (const f of compareTimeline(timeline, samples, pageBg)) record(f);
     }
   }
+  for (const { line } of focusFailures.values()) pageOut.failures.push(region.id + ': ' + line);
 }
 
 // Relatório por página e tema.

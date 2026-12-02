@@ -7,6 +7,11 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- GPUI (`gpui-anjos` 7f2b95e, correção 32): o app que desenhou um emoji
+  COLRv1 não termina mais com 0xC000000D (-1073741811) ao fechar a janela;
+  o pintor Direct2D do emoji não é mais destruído depois que o Windows
+  desmontou o pool de threads. Portão: a falha de foco de um gesto da
+  referência vira ocorrência da base (`foco`), não falha de execução.
 - Ferramentas: `probe::layout_box` (`painted::layout_box`) marca na cena a
   borda transparente e o contêiner de layout sem fundo (o Item declara a
   borda de 1 px); a lei do design mede o recuo contra eles. Comparação
