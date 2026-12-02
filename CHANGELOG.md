@@ -7,6 +7,11 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.7.2 — 2026-12-02
+
+- Extensões reutilizáveis para clientes de conversa: busca expansível com filtros configuráveis, controles nativos de janela do Windows, linha de conversa sobre Item e barra de composição sobre Composer. O aplicativo fornece textos, dados e a ação de envio. Cada extensão tem exemplo e roteiro no portão por componente.
+- Sem quebra de API. Mantém o GPUI `1bc8141`.
+
 ## v0.7.1 — 2026-12-02
 
 Correções de porte acumuladas depois da 0.7.0, o teste de um componente
