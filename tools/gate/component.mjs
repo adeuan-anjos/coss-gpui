@@ -138,14 +138,16 @@ const docsExe = exes['coss-gpui-docs:bin'];
 const buildSeconds = secs(t0);
 
 // ---- os roteiros dele ---------------------------------------------------------
-const listFile = join(root, 'target', 'component', 'scenarios.tsv');
+const listFile = join(root, 'target', 'component', 'scenarios-' + process.pid + '.tsv');
 mkdirSync(join(root, 'target', 'component'), { recursive: true });
 const listing = spawnSync(docsExe, ['headless::gate_listing', '--exact', '--ignored', '-q'], { cwd: join(root, 'docs'), env: { ...process.env, GATE_LIST_OUT: listFile }, encoding: 'utf8', windowsHide: true });
-if (listing.status !== 0) fail('a lista de roteiros não saiu (gate_listing)');
+if (listing.status !== 0 || !/test result: ok\. 1 passed/.test(listing.stdout) || !existsSync(listFile)) fail('a lista de roteiros não saiu (gate_listing)');
 const scenarios = readFileSync(listFile, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => {
   const [n, page, theme, anchor, coverage, suite, timed, win, script] = l.split('\t');
   return { name: n, page, theme, anchor, coverage, suite, timed, win, script };
 });
+rmSync(listFile, { force: true });
+if (!scenarios.length || scenarios.some((s) => !s.name || !s.page || !s.script)) fail('lista de roteiros vazia ou incompleta');
 const scenarioFiles = (s) => {
   const f = s.suite ? ['docs/src/pages/chat_history.rs', ...(map.suite[s.suite] ?? []), ...map.shared] : (map.docs[s.name] ?? [pageModule(s.page)].filter(Boolean));
   // `@suite:NOME` no mapa: os arquivos daquele roteiro da suíte.

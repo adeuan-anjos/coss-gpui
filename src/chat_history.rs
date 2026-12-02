@@ -199,7 +199,7 @@ pub struct ChatHistory<S: ChatHistorySource> {
     page: usize,
     images: Entity<MediaImageCache>,
     /// As linhas que a lista montou neste quadro (à vista e a margem de
-    /// 1000 px acima e abaixo): perto da borda da janela, a próxima página.
+    /// pré-medição acima e abaixo): perto da borda da janela, a próxima página.
     rendered: Rc<std::cell::Cell<Option<(usize, usize)>>>,
     /// As do último quadro desenhado.
     last_rows: Option<(usize, usize)>,
@@ -219,6 +219,8 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     pub const THRESHOLD: usize = 25;
     /// Mensagens por busca (o Zed usa 50 no chat).
     pub const PAGE: usize = 50;
+    // Reserva síncrona para o primeiro layout. O restante é medido entre quadros.
+    const OVERDRAW: f32 = 256.;
     /// Teto da janela; passando, solta as mensagens do lado longe da tela.
     pub const MAX_LOADED: usize = 1500;
     /// Quanto tempo a mensagem citada fica destacada depois que a rolagem
@@ -251,7 +253,9 @@ impl<S: ChatHistorySource> ChatHistory<S> {
 
     /// Começa pelo fim da conversa.
     pub fn new(source: S, cx: &mut Context<Self>) -> Self {
-        let list = ListState::new(0, ListAlignment::Bottom, px(crate::chat::LIST_OVERDRAW));
+        // Só as linhas próximas precisam de layout síncrono ao abrir.
+        // A Scroll Area mede o restante aos poucos para estabilizar a barra.
+        let list = ListState::new(0, ListAlignment::Bottom, px(Self::OVERDRAW));
         // As bordas da janela são conferidas a cada quadro desenhado
         // (`after_layout`), não no aviso de rolagem da lista: ele só vem da
         // roda do mouse, e o teclado, a barra e `scroll_to` também rolam.
@@ -625,7 +629,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                 // antes do layout (`apply_arrived`): entrando aqui, um giro da
                 // roda antes do quadro seguinte via as linhas novas sem
                 // medida (altura zero) e saltava a página inteira. O layout
-                // mede as linhas novas perto da tela (a sobra de 1000 px);
+                // mede as linhas novas perto da tela (a margem de pré-medição);
                 // medir a página toda de uma vez custava 15 ms por página.
                 history.arrived = Some(Box::new(move |history, cx| {
                     history.loading = None;
@@ -791,7 +795,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         // Perto de uma borda da janela: a próxima página, depois do quadro
         // (a lista está no meio do desenho).
         // As linhas que estão na tela, pelas posições medidas: as desenhadas
-        // neste quadro incluem as de fora dela (a sobra de 1000 px e a
+        // neste quadro incluem as de fora dela (a margem de pré-medição e a
         // medida de todas antes do arrasto da barra), e uma linha 0 medida
         // fora da tela pedia a página anterior sem parar.
         let rendered = self.rendered.take().and(self.on_screen_rows());
