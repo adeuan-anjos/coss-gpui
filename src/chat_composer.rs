@@ -8,6 +8,7 @@
 //! | `Composer layout="adaptive" submitOnEnter="desktop"` | [`crate::Composer`] |
 //! | `ComposerActionGroup align="start" className="in-[[data-layout=adaptive]:not([data-multiline])]:me-0"` (o `startAction`) | [`crate::ComposerActionGroup`] com `margin(0.)` |
 //! | o anexo (`p-composer-4`: `Button size="icon" variant="ghost"` com `PaperclipIcon`) | [`crate::Button`] com [`crate::Tooltip`] |
+//! | o anexo com escolhas ([`ChatComposer::attach_menu`]: Documento, Fotos e vídeos) | o mesmo botão como gatilho de um [`crate::Menu`] (`side="top"`, `align="start"`) |
 //! | `ComposerSubmit` com `Button size="icon" className="rounded-full"` e `Tooltip side="bottom"` | [`crate::ComposerSubmit`], [`crate::Button`], [`crate::Tooltip`] |
 //! | `data-disabled:opacity-50` | `Composer::disabled_opacity(0.5)` |
 //! | o aviso (`flex min-h-4 items-center justify-between px-1 text-muted-foreground text-xs`, `opacity-50` desabilitado) | `notice` |
@@ -23,6 +24,8 @@ use crate::kit::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled,
     Window, div, prelude::FluentBuilder as _, px,
 };
+use crate::menu::{Menu, MenuItem};
+use crate::popup::{Align, Side};
 use crate::theme::ActiveTheme as _;
 use crate::{
     ActionAlign, Button, ButtonSize, ButtonVariant, Composer, ComposerActionGroup, ComposerActions,
@@ -40,6 +43,7 @@ pub struct ChatComposer {
     placeholder: SharedString,
     submit_label: SharedString,
     attach: Option<(SharedString, OnClick)>,
+    attach_menu: Option<(SharedString, Vec<MenuItem>)>,
     start_action: Option<AnyElement>,
     above: Option<AnyElement>,
     notice: Option<SharedString>,
@@ -59,6 +63,7 @@ impl ChatComposer {
             placeholder: "Message the group…".into(),
             submit_label: "Send message".into(),
             attach: None,
+            attach_menu: None,
             start_action: None,
             above: None,
             notice: None,
@@ -92,6 +97,14 @@ impl ChatComposer {
         on_click: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         self.attach = Some((label.into(), Rc::new(on_click)));
+        self
+    }
+
+    /// O mesmo botão de anexar abrindo um [`Menu`] para cima, com as
+    /// escolhas (o "+" do WhatsApp: documento, fotos e vídeos); no lugar de
+    /// [`ChatComposer::attach`]. O menu é `{id}-attach-menu`.
+    pub fn attach_menu(mut self, label: impl Into<SharedString>, items: Vec<MenuItem>) -> Self {
+        self.attach_menu = Some((label.into(), items));
         self
     }
 
@@ -138,6 +151,7 @@ impl ChatComposer {
             placeholder,
             submit_label,
             attach,
+            attach_menu,
             start_action,
             above,
             notice,
@@ -174,6 +188,36 @@ impl ChatComposer {
             )
             .content(label)
             .into_any_element()
+        });
+        let attach = attach.or_else(|| {
+            let (label, items) = attach_menu?;
+            let button = Button::new(ElementId::Name(format!("{id}-attach").into()))
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Icon)
+                .icon(IconName::Paperclip)
+                .disabled(disabled)
+                .accessibility_label(label.clone());
+            let key = format!("{id}-attach");
+            let menu = items.into_iter().fold(
+                Menu::new(
+                    ElementId::Name(format!("{id}-attach-menu").into()),
+                    Tooltip::new(
+                        ElementId::Name(format!("{id}-attach-tooltip").into()),
+                        button,
+                    )
+                    .content(label),
+                )
+                .side(Side::Top)
+                .align(Align::Start),
+                Menu::item,
+            );
+            Some(crate::probe::wrap(
+                menu,
+                || key,
+                "composer-attach",
+                None,
+                !disabled,
+            ))
         });
         let start: Vec<AnyElement> = attach.into_iter().chain(start_action).collect();
         let mut actions = ComposerActions::new();

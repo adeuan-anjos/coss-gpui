@@ -96,7 +96,7 @@ use crate::icon::IconName;
 use crate::kit::base::FocusTrapElement as _;
 use crate::kit::base::actions::Cancel;
 use crate::kit::{
-    AnyElement, App, AppContext as _, Div, ElementId, Entity, FocusHandle, FontWeight,
+    AnyElement, App, AppContext as _, Div, ElementId, Entity, FocusHandle, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, KeyBinding, MouseButton, ParentElement, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Task, WeakEntity,
     Window, anchored, base::StyledExt as _, canvas, deferred, div, hsla, point,
@@ -661,7 +661,7 @@ fn layer(
             // A opacidade da camada inteira (`opacity` da transição) mistura
             // o desfoque com o fundo nítido, como no navegador.
             .opacity(progress)
-            .bg(hsla(0., 0., 0., 0.32)) // bg-black/32
+            .bg(backdrop_color()) // bg-black/32
             .backdrop_blur(px(8.)) // backdrop-blur-sm
     });
 
@@ -1323,4 +1323,11 @@ impl RenderOnce for DrawerClose {
             handle.request(false, DrawerChangeReason::ClosePress, window, cx);
         })
     }
+}
+
+/// O fundo escurecido atrás do drawer (`bg-black/32` do `DrawerBackdrop`):
+/// também o véu das extensões sobre uma imagem (o "+N" do álbum, o que
+/// fica fora do corte no editor de fotos).
+pub fn backdrop_color() -> Hsla {
+    hsla(0., 0., 0., 0.32)
 }

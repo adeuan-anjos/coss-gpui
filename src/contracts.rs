@@ -37,6 +37,9 @@
 //!    `py-2.5` de um balão de texto: até o anexo de um lado e até a borda do
 //!    balão do outro (a legenda tinha 4 px em cima e 10 embaixo, grudada no
 //!    alto).
+//! 10. **O álbum é uma mídia só.** A grade do [`crate::ChatAlbum`] segue as
+//!     regras 1 e 2 como uma foto sozinha; as peças de dentro só têm canto
+//!     arredondado onde tocam a borda da grade (os outros são retos).
 
 use crate::kit::{Bounds, Pixels};
 use crate::probe::Part;
@@ -135,8 +138,17 @@ pub fn check(parts: &[Part]) -> Vec<String> {
     }
     let bubbles: Vec<&Part> = parts.iter().filter(|p| p.kind == "bubble").collect();
     let mut columns: Vec<(String, [f32; 3])> = Vec::new();
+    // 10. As peças de um álbum ficam por conta da grade.
+    let albums: Vec<String> = parts
+        .iter()
+        .filter(|p| p.kind == "media")
+        .filter_map(|p| p.key.strip_suffix("/album").map(|a| format!("{a}/item-")))
+        .collect();
     for part in parts {
         if !matches!(part.kind, "media" | "lead" | "row") {
+            continue;
+        }
+        if albums.iter().any(|a| part.key.starts_with(a.as_str())) {
             continue;
         }
         let Some(bubble) = bubble_of(part, &bubbles) else {

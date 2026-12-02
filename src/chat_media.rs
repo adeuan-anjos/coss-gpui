@@ -116,15 +116,19 @@ pub enum MediaCorners {
     /// A mensagem é só a mídia (`ChatMessage::bubble(false)`): a mídia tem a
     /// forma do balão, com o canto de cima menor quando abre um grupo.
     Bare { side: ChatSide, grouped: bool },
+    /// Cantos dados (cada peça de um [`crate::ChatAlbum`]: arredondada só
+    /// onde toca a borda do balão).
+    Custom(Corners<Pixels>),
 }
 
 impl MediaCorners {
-    fn resolve(self) -> Corners<Pixels> {
+    pub(crate) fn resolve(self) -> Corners<Pixels> {
         match self {
             Self::InBubble => crate::context::current::<AttachmentInset>()
                 .map(|inset| inset.corners)
                 .unwrap_or_else(|| Corners::all(px(BUBBLE_RADIUS - ATTACHMENT_INSET))),
             Self::Bare { side, grouped } => bubble_corners(side.align(), grouped),
+            Self::Custom(corners) => corners,
         }
     }
 }
@@ -401,6 +405,7 @@ pub struct ChatImage {
     height: u32,
     thumbnail: Option<ImageSource>,
     corners: MediaCorners,
+    frame: Option<Size<Pixels>>,
     label: SharedString,
     download: MediaDownload,
     on_download: Option<OnClick>,
@@ -423,6 +428,7 @@ impl ChatImage {
             height,
             thumbnail: None,
             corners: MediaCorners::InBubble,
+            frame: None,
             label: "Photo".into(),
             download: MediaDownload::Ready,
             on_download: None,
@@ -438,6 +444,13 @@ impl ChatImage {
 
     pub fn corners(mut self, corners: MediaCorners) -> Self {
         self.corners = corners;
+        self
+    }
+
+    /// A caixa com tamanho dado em vez de [`media_size`] (uma peça de
+    /// [`crate::ChatAlbum`]); a foto a cobre (`object-cover`).
+    pub fn frame(mut self, size: Size<Pixels>) -> Self {
+        self.frame = Some(size);
         self
     }
 
@@ -483,7 +496,9 @@ impl RenderOnce for ChatImage {
         let overlay = download_overlay(&self.id, &self.download, self.on_download);
         MediaFrame {
             id: self.id,
-            size: media_size(self.width, self.height),
+            size: self
+                .frame
+                .unwrap_or_else(|| media_size(self.width, self.height)),
             corners: self.corners.resolve(),
             image,
             thumbnail: self.thumbnail,
@@ -508,6 +523,7 @@ pub struct ChatVideo {
     height: u32,
     duration: Duration,
     corners: MediaCorners,
+    frame: Option<Size<Pixels>>,
     label: SharedString,
     download: MediaDownload,
     on_download: Option<OnClick>,
@@ -529,6 +545,7 @@ impl ChatVideo {
             height,
             duration,
             corners: MediaCorners::InBubble,
+            frame: None,
             label: "Play video".into(),
             download: MediaDownload::Ready,
             on_download: None,
@@ -538,6 +555,13 @@ impl ChatVideo {
 
     pub fn corners(mut self, corners: MediaCorners) -> Self {
         self.corners = corners;
+        self
+    }
+
+    /// A caixa com tamanho dado em vez de [`media_size`] (uma peça de
+    /// [`crate::ChatAlbum`]); o pôster a cobre.
+    pub fn frame(mut self, size: Size<Pixels>) -> Self {
+        self.frame = Some(size);
         self
     }
 
@@ -603,7 +627,9 @@ impl RenderOnce for ChatVideo {
         );
         MediaFrame {
             id: self.id,
-            size: media_size(self.width, self.height),
+            size: self
+                .frame
+                .unwrap_or_else(|| media_size(self.width, self.height)),
             corners: self.corners.resolve(),
             image: Some(self.poster),
             thumbnail: None,

@@ -252,6 +252,26 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "expect media-header-demo/header == 56; expect media-header-compact/header == 40; click-part media-header-demo/save; click-part media-header-demo/open-external; click-part media-header-demo/close; contracts".into()),
         scenario("media-stage", "Media Stage", "dark", Some("Photos"), Some("Media Stage"),
             "expect media-stage-demo/stage == 1; pin media-stage-demo/previous media-stage-demo/next; click-part media-stage-demo/next; expect media-stage-demo/stage == 2; click-part media-stage-demo/next; expect media-stage-demo/stage == 3; expect-pinned; click-part media-stage-demo/previous; expect media-stage-demo/stage == 2; contracts".into()),
+        // Tirar a miniatura escolhida e acrescentar uma no fim (que fica
+        // escolhida).
+        scenario("thumbnail-strip-edit", "Thumbnail Strip", "dark", Some("Remove and add"), Some("Thumbnail Strip"),
+            "expect thumbnail-strip-edit/thumb-0 == 1; expect thumbnail-strip-edit/thumb-3 present; click-part thumbnail-strip-edit/remove; expect thumbnail-strip-edit/thumb-3 absent; click-part thumbnail-strip-edit/add; expect thumbnail-strip-edit/thumb-3 == 1; contracts".into()),
+        // O clipe abre o menu para cima; cada escolha chama o seu tratador e
+        // fecha o menu.
+        scenario("chat-composer-attach-menu", "Chat Composer", "dark", Some("Attach menu"), None,
+            "expect composer-picked == 0; click-part demo-attach-menu-attach; wait 300; expect-any menu-item present; click-part demo-attach-menu-attach-menu/menu-item-1; wait 300; expect-any menu-item absent; expect composer-picked == 2; click-part demo-attach-menu-attach; wait 300; click-part demo-attach-menu-attach-menu/menu-item-0; wait 300; expect composer-picked == 1; contracts".into()),
+        // Álbuns de duas, três, quatro e nove peças; cada peça abre a sua.
+        scenario("chat-album", "Chat Album", "dark", Some("Two"), Some("Chat Album"),
+            "expect album-two-album/album == 2; expect album-three-album/album == 3; expect album-four-album/album == 4; expect album-many-album/album == 9; expect album-many-album/more == 5; expect-height album-two-album/item-0/media == 186; expect-height album-three-album/item-0/media == 139; click-part album-two-album/item-1/media; click-part album-three-album/item-0/media; contracts".into()),
+        // A prévia: trocar de item pela seta e pela faixa, tirar, acrescentar,
+        // editar, enviar a legenda e cancelar com Esc.
+        scenario("media-composer", "Media Composer", "dark", Some("Default"), Some("Media Composer"),
+            "expect media-composer-count == 5; expect media-composer-strip/thumb-0 == 1; click-part media-composer-demo/next; expect media-composer-strip/thumb-1 == 1; click-part media-composer-strip/thumb-3; expect media-composer-strip/thumb-3 == 1; click-part media-composer-strip/remove; expect media-composer-count == 4; click-part media-composer-strip/add; expect media-composer-count == 5; expect media-composer-strip/thumb-4 == 1; wait 300; click-part media-composer-demo/edit; expect media-composer-last == 3; click-part media-composer-caption-frame 0.5 0.5; type Trip; key enter; wait 300; expect media-composer-last == 1; key escape; wait 300; expect media-composer-last == 2; contracts".into()),
+        // O editor: girar muda o tamanho gerado (640 × 400 vira 400 × 640),
+        // arrastar a alça encolhe o corte e arrastar o corte o move, a proporção 1:1 deixa lados
+        // iguais, desfazer volta um passo, e o teclado faz o mesmo.
+        scenario("photo-editor", "Photo Editor", "dark", Some("Default"), Some("Photo Editor"),
+            "expect photo-editor-demo/out-w == 640; expect photo-editor-demo/out-h == 400; expect photo-editor-demo/crop == 0; click-part photo-editor-demo/rotate-left; wait 300; expect photo-editor-demo/crop == 1; expect photo-editor-demo/out-w == 400; expect photo-editor-demo/out-h == 640; click-part photo-editor-demo/rotate-right; wait 300; expect photo-editor-demo/crop == 0; expect photo-editor-demo/out-w == 640; drag-part photo-editor-demo/handle-se 0.5 -4; wait 200; expect photo-editor-demo/out-w < 640; expect photo-editor-demo/out-h == 400; drag-part photo-editor-demo/crop 0.3 0.6; wait 200; expect photo-editor-demo/out-w < 640; click-part photo-editor-demo/undo; click-part photo-editor-demo/undo; expect photo-editor-demo/out-w == 640; click-part photo-editor-demo/ratios 0.4 0.5; wait 200; expect photo-editor-demo/ratios == 2; expect photo-editor-demo/out-w == 400; expect photo-editor-demo/out-h == 400; key ctrl-z; expect photo-editor-demo/out-w == 640; key r; wait 300; expect photo-editor-demo/crop == 1; key enter; wait 200; expect photo-editor-outcome == 1; key escape; wait 200; expect photo-editor-outcome == 2; contracts".into()),
     ]);
     // GroupText com `render={<Label/>}`: o rótulo inteiro é o `<label>`, e
     // clicar no padding dele (3 px da borda esquerda) foca o campo.

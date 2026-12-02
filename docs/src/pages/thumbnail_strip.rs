@@ -13,6 +13,8 @@ use crate::page::{Block, Preview};
 thread_local! {
     static FEW: Cell<usize> = const { Cell::new(1) };
     static MANY: Cell<usize> = const { Cell::new(0) };
+    /// O exemplo "Remove and add": quantos itens e o escolhido.
+    static EDIT: Cell<(usize, usize)> = const { Cell::new((4, 0)) };
 }
 
 /// `count` miniaturas: fotos e, a cada quinta, um documento sem imagem.
@@ -52,6 +54,31 @@ fn many(_: &DocsApp, _: &mut Window, _: &mut Context<DocsApp>) -> AnyElement {
         .into_any_element()
 }
 
+/// Tirar o escolhido e acrescentar no fim, como na prévia de envio.
+fn editable(_: &DocsApp, _: &mut Window, _: &mut Context<DocsApp>) -> AnyElement {
+    let (count, selected) = EDIT.with(Cell::get);
+    ThumbnailStrip::new("thumbnail-strip-edit", items(count), selected)
+        .on_select(|i, window, _| {
+            EDIT.with(|s| s.set((s.get().0, i)));
+            window.refresh();
+        })
+        .on_remove("Remove", |i, window, _| {
+            EDIT.with(|s| {
+                let count = s.get().0.saturating_sub(1);
+                s.set((count, i.min(count.saturating_sub(1))));
+            });
+            window.refresh();
+        })
+        .on_add("Add", |window, _| {
+            EDIT.with(|s| {
+                let count = (s.get().0 + 1).min(40);
+                s.set((count, count - 1));
+            });
+            window.refresh();
+        })
+        .into_any_element()
+}
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Thumbnail Strip",
@@ -80,6 +107,16 @@ pub const BLOCKS: &[Block] = &[
         code: "ThumbnailStrip::new(\"strip\", forty_items, selected).on_select(show)",
         render: many,
     }),
+    Block::H3("Remove and add"),
+    Block::Preview(Preview {
+        id: "thumbnail-strip-edit",
+        width: None,
+        code: "ThumbnailStrip::new(\"strip\", items, selected)
+    .on_select(show)
+    .on_remove(\"Remove\", remove)
+    .on_add(\"Add\", pick_more)",
+        render: editable,
+    }),
     Block::H2("API Reference"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
@@ -95,6 +132,18 @@ pub const BLOCKS: &[Block] = &[
                 "Fn(usize, &mut Window, &mut App)",
                 "-",
                 "A thumbnail was clicked",
+            ],
+            &[
+                "on_remove",
+                "impl Into<SharedString>, Fn(usize, &mut Window, &mut App)",
+                "-",
+                "A round secondary X button on the selected thumbnail, 4 px from its corner, with the label as Tooltip",
+            ],
+            &[
+                "on_add",
+                "impl Into<SharedString>, Fn(&mut Window, &mut App)",
+                "-",
+                "A 56 px outline icon Button with Plus after the last thumbnail, with the label as Tooltip",
             ],
         ],
     },

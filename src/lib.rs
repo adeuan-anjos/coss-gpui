@@ -11,6 +11,7 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod chat;
+pub mod chat_album;
 pub mod chat_attachments;
 pub mod chat_composer;
 pub mod chat_history;
@@ -40,6 +41,7 @@ pub mod item;
 pub mod kbd;
 pub mod label;
 pub mod media;
+pub mod media_composer;
 pub mod media_controls;
 pub mod media_header;
 pub mod media_stage;
@@ -48,6 +50,7 @@ pub mod menu;
 pub mod page_navigator;
 #[cfg(feature = "headless")]
 pub mod painted;
+pub mod photo_editor;
 pub mod popover;
 mod popup;
 pub mod probe;
@@ -85,6 +88,7 @@ pub use card::{
     CardTitle,
 };
 pub use chat::*;
+pub use chat_album::{AlbumMedia, ChatAlbum, ChatAlbumItem};
 pub use chat_attachments::{ChatAttachment, ChatAttachmentLabels, ChatAttachmentTray};
 pub use chat_history::{ChatHistory, ChatHistorySource, ChatHistoryView, ChatRow, ChatSlice};
 pub use chat_media::{
@@ -119,6 +123,7 @@ pub use kbd::{Kbd, KbdGroup};
 /// Estados de texto do `gpui-base` usados pelo [`Input`] e pelo [`Textarea`].
 pub use kit::base::input::{InputState, TextareaState};
 pub use label::Label;
+pub use media_composer::{MediaComposer, MediaComposerLabels};
 pub use media_controls::{MediaPlayerControls, PlayerLabels};
 pub use media_header::{HeaderAction, MediaViewerHeader};
 pub use media_stage::{MediaStage, StageLabels};
@@ -130,6 +135,7 @@ pub use menu::{
     MenuRadioItem, MenuSub,
 };
 pub use page_navigator::{PageLabels, PageNavigator};
+pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEditorState};
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
@@ -201,6 +207,8 @@ pub fn init(cx: &mut kit::App) {
     scroll_area::init(cx);
     composite::init(cx);
     media_viewer::init(cx);
+    photo_editor::init(cx);
+    media_composer::init(cx);
 }
 
 #[cfg(test)]

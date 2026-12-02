@@ -1,7 +1,8 @@
 //! Mídia fora da conversa: reprodução, PDF, imagens e arquivos — **não
 //! existe no coss ui** (extensão do coss-gpui).
 //!
-//! [`playback`] é o contrato sem motor e [`fake`] o motor falso dos testes
+//! [`playback`] é o contrato sem motor, [`fake`] o motor falso dos testes e
+//! [`edit`] o giro e o corte de fotos (só pixels)
 //! (sempre compilados). Os motores ficam
 //! atrás de recursos, para um app sem vídeo ou sem PDF não carregar o peso:
 //!
@@ -15,6 +16,7 @@
 //! Só Windows por enquanto. No Linux, o motor é escolhido depois: o
 //! visualizador e o [`playback::PlaybackEngine`] já não dependem do Windows.
 
+pub mod edit;
 pub mod fake;
 pub mod playback;
 

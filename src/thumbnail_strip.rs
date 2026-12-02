@@ -12,6 +12,8 @@
 //! | miniatura | `img` `object-cover` `size-14 rounded-lg` (a imagem do [`crate::Avatar`]) |
 //! | sem imagem | `bg-secondary text-secondary-foreground` com o [`crate::Icon`] do tipo |
 //! | não selecionada | `opacity-50`, `hover:opacity-80` |
+//! | tirar a selecionada ([`ThumbnailStrip::on_remove`]) | [`crate::Button`] `secondary` `icon-xs` redondo com [`crate::Tooltip`], ícone `x`, a 4 px do canto |
+//! | acrescentar ([`ThumbnailStrip::on_add`]) | [`crate::Button`] `outline` `icon-lg` com [`crate::Tooltip`], ícone `plus`, no lugar de mais uma miniatura |
 //!
 //! **Medidas.** Faixa de [`STRIP_HEIGHT`] px, miniaturas de [`THUMB`] px com
 //! [`GAP`] px entre elas e [`PAD`] px de margem nas pontas. A rolagem anda
@@ -20,6 +22,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     App, ElementId, ImageSource, InteractiveElement as _, IntoElement, ObjectFit,
@@ -28,6 +31,7 @@ use crate::kit::{
 };
 use crate::style::{Transition, css_ease};
 use crate::theme::ActiveTheme as _;
+use crate::tooltip::Tooltip;
 
 pub const STRIP_HEIGHT: f32 = 80.;
 pub const THUMB: f32 = 56.;
@@ -47,6 +51,7 @@ pub struct ThumbnailItem {
 }
 
 type Handler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type AddHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A faixa.
 #[derive(IntoElement)]
@@ -55,6 +60,8 @@ pub struct ThumbnailStrip {
     items: Vec<ThumbnailItem>,
     selected: usize,
     on_select: Option<Handler>,
+    on_remove: Option<(SharedString, Handler)>,
+    on_add: Option<(SharedString, AddHandler)>,
 }
 
 impl ThumbnailStrip {
@@ -66,7 +73,30 @@ impl ThumbnailStrip {
             selected: selected.min(items.len().saturating_sub(1)),
             items,
             on_select: None,
+            on_remove: None,
+            on_add: None,
         }
+    }
+
+    /// O botão de tirar na miniatura selecionada (`id/remove`), com o rótulo
+    /// e a dica; recebe a posição dela.
+    pub fn on_remove(
+        mut self,
+        label: impl Into<SharedString>,
+        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_remove = Some((label.into(), Rc::new(handler)));
+        self
+    }
+
+    /// O botão de acrescentar depois da última miniatura (`id/add`).
+    pub fn on_add(
+        mut self,
+        label: impl Into<SharedString>,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_add = Some((label.into(), Rc::new(handler)));
+        self
     }
 
     pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
@@ -118,8 +148,11 @@ impl RenderOnce for ThumbnailStrip {
             items,
             selected,
             on_select,
+            on_remove,
+            on_add,
         } = self;
-        let count = items.len();
+        // O botão de acrescentar ocupa o lugar de mais uma miniatura.
+        let count = items.len() + on_add.is_some() as usize;
         let state = window
             .use_keyed_state((id.clone(), "strip-scroll"), cx, |_, _| Scroll {
                 offset: Transition::at(0., SCROLL, Duration::ZERO, css_ease),
@@ -196,6 +229,33 @@ impl RenderOnce for ThumbnailStrip {
                             .into_any_element(),
                     };
                     let current = i == selected;
+                    let remove = on_remove
+                        .clone()
+                        .filter(|_| current)
+                        .map(|(label, handler)| {
+                            div().absolute().top(px(4.)).right(px(4.)).child(
+                                Tooltip::new(
+                                    (strip_id.clone(), "remove-tooltip"),
+                                    crate::probe::wrap(
+                                        Button::new((strip_id.clone(), "remove"))
+                                            .variant(ButtonVariant::Secondary)
+                                            .size(ButtonSize::IconXs)
+                                            .radius(f32::INFINITY)
+                                            .icon(IconName::X)
+                                            .accessibility_label(label.clone())
+                                            .on_click(move |_, window, cx| {
+                                                cx.stop_propagation();
+                                                handler(i, window, cx);
+                                            }),
+                                        || crate::probe::key(&strip_id, "remove"),
+                                        "strip-remove",
+                                        None,
+                                        true,
+                                    ),
+                                )
+                                .content(label),
+                            )
+                        });
                     div()
                         .id((strip_id.clone(), SharedString::from(format!("thumb-{i}"))))
                         .relative()
@@ -220,6 +280,33 @@ impl RenderOnce for ThumbnailStrip {
                             crate::kit::Corners::all(px(8.)),
                             Some(current as u8 as f32),
                         ))
+                        .children(remove)
+                }))
+                .children(on_add.clone().map(|(label, handler)| {
+                    div()
+                        .flex_none()
+                        .size(px(THUMB))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            Tooltip::new(
+                                (strip_id.clone(), "add-tooltip"),
+                                crate::probe::wrap(
+                                    Button::new((strip_id.clone(), "add"))
+                                        .variant(ButtonVariant::Outline)
+                                        .size(ButtonSize::IconLg)
+                                        .icon(IconName::Plus)
+                                        .accessibility_label(label.clone())
+                                        .on_click(move |_, window, cx| handler(window, cx)),
+                                    || crate::probe::key(&strip_id, "add"),
+                                    "strip-add",
+                                    None,
+                                    true,
+                                ),
+                            )
+                            .content(label),
+                        )
                 }));
             div()
                 .id((strip_id.clone(), "strip-body"))

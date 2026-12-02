@@ -1,6 +1,6 @@
 //! Chat Composer — extensão do coss-gpui (o `ChatDemoComposer` da
 //! demonstração de chat do coss).
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::app::DocsApp;
 use crate::page::{Block, Preview};
@@ -9,7 +9,8 @@ use coss_gpui::kit::prelude::FluentBuilder as _;
 use coss_gpui::kit::{AnyElement, Context, IntoElement, Window};
 use coss_gpui::kit::{ParentElement, SharedString, div};
 use coss_gpui::{
-    ActiveTheme as _, ChatAttachment, ChatAttachmentTray, ComposerState, composer_text,
+    ActiveTheme as _, ChatAttachment, ChatAttachmentTray, ComposerState, MenuItem, composer_text,
+    icon::IconName,
 };
 
 /// O primeiro exemplo: Enter envia o rascunho, e o texto aparece embaixo.
@@ -113,6 +114,51 @@ fn with_attachments(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>)
         })
 }
 
+thread_local! {
+    /// A última escolha do menu de anexar (0 nenhuma, 1 documento, 2 fotos
+    /// e vídeos).
+    static PICKED: Cell<u8> = const { Cell::new(0) };
+}
+
+/// O clipe abrindo um menu com o que anexar.
+fn attach_menu(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>) -> AnyElement {
+    let draft = window.use_keyed_state("draft-attach-menu", cx, ComposerState::new);
+    let surface = cx.theme().background;
+    let pick = |value: u8| {
+        move |window: &mut Window, _: &mut coss_gpui::kit::App| {
+            PICKED.with(|p| p.set(value));
+            window.refresh();
+        }
+    };
+    let picked = PICKED.with(Cell::get);
+    div()
+        .child(
+            ChatComposer::new("demo-attach-menu")
+                .placeholder("Message")
+                .attach_menu(
+                    "Attach",
+                    vec![
+                        MenuItem::new("Document")
+                            .icon(IconName::FileText)
+                            .on_click(pick(1)),
+                        MenuItem::new("Photos and videos")
+                            .icon(IconName::Images)
+                            .on_click(pick(2)),
+                    ],
+                )
+                .render(&draft, surface, window, cx, |_, _, _| {
+                    coss_gpui::probe::note("attach-menu-submit")
+                }),
+        )
+        .children(coss_gpui::probe::here(
+            || "composer-picked".into(),
+            "demo-picked",
+            coss_gpui::probe::square(),
+            Some(picked as f32),
+        ))
+        .into_any_element()
+}
+
 fn disabled(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>) -> AnyElement {
     let draft = window.use_keyed_state("draft-disabled", cx, ComposerState::new);
     let surface = cx.theme().background;
@@ -155,6 +201,18 @@ pub const BLOCKS: &[Block] = &[
         code: "ChatComposer::new(\"chat\")\n    .attach(\"Attach a document\", pick_files)\n    .above(ChatAttachmentTray::new(\"files\", \"4 files\").items(files))\n    .allow_empty(true)\n    .render(&draft, surface, window, cx, send)",
         render: with_attachments,
     }),
+    Block::H3("Attach menu"),
+    Block::Preview(Preview {
+        id: "chat_composer-attach-menu",
+        width: Some(480.),
+        code: "ChatComposer::new(\"chat\")
+    .attach_menu(\"Attach\", vec![
+        MenuItem::new(\"Document\").icon(IconName::FileText).on_click(pick_documents),
+        MenuItem::new(\"Photos and videos\").icon(IconName::Images).on_click(pick_media),
+    ])
+    .render(&draft, surface, window, cx, send)",
+        render: attach_menu,
+    }),
     Block::H3("Disabled"),
     Block::Preview(Preview {
         id: "chat_composer-disabled",
@@ -195,6 +253,12 @@ pub const BLOCKS: &[Block] = &[
                 "label, Fn(&mut Window, &mut App)",
                 "-",
                 "The paperclip button at the start",
+            ],
+            &[
+                "attach_menu",
+                "label, Vec<MenuItem>",
+                "-",
+                "The same paperclip opening a Menu above it, aligned to its start (-attach-menu); instead of attach",
             ],
             &[
                 "start_action",

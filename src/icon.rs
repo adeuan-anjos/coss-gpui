@@ -113,6 +113,11 @@ pub enum IconName {
     FileText,
     Music,
     RefreshCw,
+    Crop,
+    RotateCcw,
+    RotateCw,
+    Undo2,
+    Images,
 }
 
 impl IconName {
@@ -217,6 +222,11 @@ impl IconName {
             Self::FileText => include_str!("icons/file-text.svg"),
             Self::Music => include_str!("icons/music.svg"),
             Self::RefreshCw => include_str!("icons/refresh-cw.svg"),
+            Self::Crop => include_str!("icons/crop.svg"),
+            Self::RotateCcw => include_str!("icons/rotate-ccw.svg"),
+            Self::RotateCw => include_str!("icons/rotate-cw.svg"),
+            Self::Undo2 => include_str!("icons/undo-2.svg"),
+            Self::Images => include_str!("icons/images.svg"),
         }
     }
 }

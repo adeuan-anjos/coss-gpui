@@ -274,3 +274,66 @@ fn sta<T: Send + 'static>(
 fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
+
+/// O que o Windows sabe de um vídeo sem abri-lo: a duração e o tamanho do
+/// quadro (as propriedades que o Explorer mostra).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VideoInfo {
+    pub duration: std::time::Duration,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// A duração e o tamanho de `path` pelas propriedades do Shell
+/// (`System.Media.Duration`, `System.Video.FrameWidth`/`FrameHeight`).
+/// Sem alguma delas, `None`.
+pub fn video_info(path: &Path) -> Option<VideoInfo> {
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::System::Com::StructuredStorage::{
+        PropVariantToUInt32, PropVariantToUInt64,
+    };
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        GPS_DEFAULT, IPropertyStore, SHGetPropertyStoreFromParsingName,
+    };
+    use windows::core::GUID;
+    // {64440490-4C8B-11D1-8B70-080036B11A03}: propriedades de mídia;
+    // {64440491-…}: de vídeo.
+    const MEDIA: GUID = GUID::from_u128(0x64440490_4c8b_11d1_8b70_080036b11a03);
+    const VIDEO: GUID = GUID::from_u128(0x64440491_4c8b_11d1_8b70_080036b11a03);
+    let duration_key = PROPERTYKEY {
+        fmtid: MEDIA,
+        pid: 3,
+    };
+    let width_key = PROPERTYKEY {
+        fmtid: VIDEO,
+        pid: 3,
+    };
+    let height_key = PROPERTYKEY {
+        fmtid: VIDEO,
+        pid: 4,
+    };
+    let path = check(path, false).ok()?;
+    sta(move || unsafe {
+        let wide = wide(&path);
+        let fail = |_| ShellError::NoThumbnail;
+        let store: IPropertyStore =
+            SHGetPropertyStoreFromParsingName(PCWSTR(wide.as_ptr()), None, GPS_DEFAULT)
+                .map_err(fail)?;
+        let duration =
+            PropVariantToUInt64(&store.GetValue(&duration_key).map_err(fail)?).map_err(fail)?;
+        let width =
+            PropVariantToUInt32(&store.GetValue(&width_key).map_err(fail)?).map_err(fail)?;
+        let height =
+            PropVariantToUInt32(&store.GetValue(&height_key).map_err(fail)?).map_err(fail)?;
+        if width == 0 || height == 0 {
+            return Err(ShellError::NoThumbnail);
+        }
+        Ok(VideoInfo {
+            // Em unidades de 100 ns.
+            duration: std::time::Duration::from_nanos(duration.saturating_mul(100)),
+            width,
+            height,
+        })
+    })
+    .ok()
+}

@@ -51,6 +51,7 @@ pub struct MediaViewerHeader {
     id: ElementId,
     name: SharedString,
     avatar: Option<ImageSource>,
+    show_avatar: bool,
     subtitle: SharedString,
     position: Option<SharedString>,
     actions: Vec<HeaderAction>,
@@ -67,6 +68,7 @@ impl MediaViewerHeader {
             id: id.into(),
             name: name.into(),
             avatar: None,
+            show_avatar: true,
             subtitle: SharedString::default(),
             position: None,
             actions: Vec::new(),
@@ -83,6 +85,13 @@ impl MediaViewerHeader {
     }
 
     /// "Hoje às 14:32".
+    /// Sem o avatar (o cabeçalho de uma tela que não é de uma pessoa: a
+    /// prévia de envio, o editor de fotos).
+    pub fn no_avatar(mut self) -> Self {
+        self.show_avatar = false;
+        self
+    }
+
     pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
         self.subtitle = subtitle.into();
         self
@@ -133,6 +142,7 @@ impl RenderOnce for MediaViewerHeader {
             id,
             name,
             avatar,
+            show_avatar,
             subtitle,
             position,
             actions,
@@ -171,7 +181,7 @@ impl RenderOnce for MediaViewerHeader {
             .min_w_0()
             .items_center()
             .gap(px(12.))
-            .child(avatar)
+            .when(show_avatar, |this| this.child(avatar))
             .child(
                 div()
                     .flex()

@@ -47,6 +47,8 @@
 //!
 //! Passos com partes:
 //!
+//! - `drop-part SEL A|B`: solta os arquivos A e B (caminhos, separados por
+//!   `|`) no meio da parte, como um arraste do Explorer; precisa mudar algo.
 //! - `click-part SEL [FX FY]`, `hover-part SEL [FX FY]`: clica (ou só
 //!   passa o ponteiro) no ponto FX, FY da caixa da parte (frações; padrão, o
 //!   centro). **Um gesto sem efeito reprova**: se nenhuma parte medida mudar
@@ -527,6 +529,10 @@ enum Step {
     Clock(Option<f32>),
     Motion(bool),
     ClickPart(String, f32, f32),
+    /// `drop-part SELETOR CAMINHO|CAMINHO…`: arquivos do Explorer soltos
+    /// no meio da parte (os eventos de arrastar e soltar do sistema: entra,
+    /// passa, solta); precisa mudar alguma parte.
+    DropPart(String, Vec<String>),
     HoverPart(String, f32, f32),
     /// Aperta (`true`) ou solta o botão esquerdo no ponto da parte.
     PressPart(String, f32, f32, bool),
@@ -653,6 +659,19 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[0].to_string(),
                 opt(1, 0.5),
                 opt(2, 0.5),
+            )),
+            "drop-part" if args.len() >= 2 => steps.push(Step::DropPart(
+                args[0].to_string(),
+                raw.trim_start()
+                    .strip_prefix("drop-part")
+                    .unwrap_or("")
+                    .trim_start()
+                    .strip_prefix(args[0])
+                    .unwrap_or("")
+                    .split('|')
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect(),
             )),
             "hover-part" if !args.is_empty() => steps.push(Step::HoverPart(
                 args[0].to_string(),
@@ -2209,6 +2228,35 @@ impl Runner {
                 wait(cx, 60).await;
                 dispatch(cx, mouse_up(at));
                 self.effect(cx, &before, &format!("clique em {}", part.key))
+                    .await?;
+            }
+            Step::DropPart(selector, paths) => {
+                let part = self.part(cx, &selector).await?;
+                self.exercised(&part);
+                self.pointer_to(cx, &part, 0.5, 0.5).await;
+                let at = point(px(self.pointer.x), px(self.pointer.y));
+                let before = snapshot(&self.parts());
+                let paths =
+                    crate::kit::ExternalPaths(paths.iter().map(std::path::PathBuf::from).collect());
+                dispatch(
+                    cx,
+                    PlatformInput::FileDrop(crate::kit::FileDropEvent::Entered {
+                        position: at,
+                        paths,
+                    }),
+                );
+                wait(cx, 30).await;
+                dispatch(
+                    cx,
+                    PlatformInput::FileDrop(crate::kit::FileDropEvent::Pending { position: at }),
+                );
+                wait(cx, 30).await;
+                dispatch(
+                    cx,
+                    PlatformInput::FileDrop(crate::kit::FileDropEvent::Submit { position: at }),
+                );
+                wait(cx, 60).await;
+                self.effect(cx, &before, &format!("arquivos soltos em {}", part.key))
                     .await?;
             }
             Step::PressPart(selector, fx, fy, down) => {
