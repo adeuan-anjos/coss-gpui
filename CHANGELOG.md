@@ -5,7 +5,19 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.10.0 — 2026-12-02
+
+- Quebra de API (do GPUI): `PathPromptOptions` ganha `filters: Vec<PathPromptFilter>` (correção 35 do `gpui-anjos`: o seletor de arquivos do Windows com tipos, como "Fotos e vídeos"). Migração: acrescente `filters: Vec::new()` nos literais.
+- Extensão nova `ChatAlbum` (não existe no coss ui): fotos e vídeos enviados juntos numa grade dentro do balão (duas lado a lado, três com a primeira em cima, quatro ou mais em 2 × 2 com "+N"), feita de `ChatImage` e `ChatVideo` com o véu do `Drawer` e um `Badge`. Página "Chat Album" e roteiro no portão; a regra 10 dos contratos trata a grade como uma mídia só.
+- Extensão nova `PhotoEditor` com `PhotoEditorState` (não existe no coss ui): girar de 90 em 90 graus, cortar livre ou em proporções prontas (Original, 1:1, 4:3, 3:4, 16:9, 9:16), desfazer e restaurar, com teclado (R, Shift+R, setas, Ctrl+Z, Enter, Esc). Devolve a edição; `media::edit::apply` gera a imagem nova sem tocar no original. Página "Photo Editor" e roteiro que confere o giro e o corte pelo tamanho gerado.
+- Extensão nova `MediaComposer` (não existe no coss ui): a prévia antes de enviar fotos e vídeos, com `MediaViewerHeader` sem avatar, `MediaStage`, `ChatComposer` da legenda e `ThumbnailStrip`; Esc, Alt+←/→ e Ctrl+E. Página "Media Composer" e roteiro.
+- `ChatComposer::attach_menu(rótulo, itens)`: o mesmo clipe abrindo um `Menu` para cima com as escolhas.
+- `ThumbnailStrip`: `on_remove` (botão X na miniatura escolhida) e `on_add` (botão com + depois da última).
+- `ChatImage::frame` e `ChatVideo::frame` (caixa fixa) e `MediaCorners::Custom`; `MediaViewerHeader::no_avatar`; `drawer::backdrop_color`.
+- `media::edit` (girar, cortar, proporções; sempre compilado) e `media::shell::video_info` (duração e tamanho de um vídeo pelo Shell do Windows).
+- Ícones novos: Crop, RotateCcw, RotateCw, Undo2 e Images (lucide 0.555.0).
+- Roteiros: passo `drop-part SEL A|B` (solta arquivos sobre uma parte).
+- Fixa o GPUI `gpui-anjos` em `872c9db`.
 
 ## v0.9.0 — 2026-12-02
 
