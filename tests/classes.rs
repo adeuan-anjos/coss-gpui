@@ -692,7 +692,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/particles/p-composer-13.tsx", 26),
     ("apps/ui/registry/default/particles/p-composer-3.tsx", 9),
     ("apps/ui/registry/default/particles/p-frame-1.tsx", 0),
-    ("apps/ui/registry/default/particles/p-frame-2.tsx", 7),
+    ("apps/ui/registry/default/particles/p-frame-2.tsx", 2),
     ("apps/ui/registry/default/particles/p-frame-3.tsx", 0),
     ("apps/ui/registry/default/particles/p-frame-4.tsx", 0),
     ("apps/ui/registry/default/particles/p-input-group-6.tsx", 1),

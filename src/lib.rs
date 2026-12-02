@@ -11,6 +11,7 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod chat;
+pub mod chat_attachments;
 pub mod chat_composer;
 pub mod chat_history;
 pub mod chat_media;
@@ -84,11 +85,12 @@ pub use card::{
     CardTitle,
 };
 pub use chat::*;
+pub use chat_attachments::{ChatAttachment, ChatAttachmentLabels, ChatAttachmentTray};
 pub use chat_history::{ChatHistory, ChatHistorySource, ChatHistoryView, ChatRow, ChatSlice};
 pub use chat_media::{
     ChatDocument, ChatImage, ChatLocation, ChatMediaText, ChatSticker, ChatVideo, ChatVoice,
-    MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS, document_tone, format_duration,
-    media_size, next_voice_speed,
+    MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS, document_badge, document_kind,
+    document_tone, format_duration, media_size, next_voice_speed,
 };
 pub use chat_reply::ChatReplyState;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};

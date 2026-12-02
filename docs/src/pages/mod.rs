@@ -3,6 +3,7 @@ pub mod badge;
 pub mod button;
 pub mod card;
 pub mod chat;
+pub mod chat_attachments;
 pub mod chat_composer;
 pub mod chat_demo;
 pub mod chat_drawer;

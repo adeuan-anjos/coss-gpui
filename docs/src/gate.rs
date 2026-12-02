@@ -53,6 +53,17 @@ pub fn scenarios() -> Vec<DocsScenario> {
         scenario("window-controls", "Window Controls", "dark", None, None, "expect window-minimize present; expect window-maximize present; expect window-close present; contracts".into()),
         scenario("conversation-row", "Conversation Row", "dark", None, None, "expect row-count == 3; contracts".into()),
         scenario("chat-composer", "Chat Composer", "dark", None, None, "expect composer-submitted == 0; click-part demo-chat-bar 0.25 0.3; type Hello; key enter; wait 300; expect composer-submitted == 1; contracts".into()),
+        // O campo cresce uma linha por vez até seis e rola depois: a moldura
+        // para de crescer; apagar tudo volta à altura de uma linha.
+        scenario("chat-composer-grow", "Chat Composer", "dark", None, None, "click-part demo-chat-frame 0.5 0.5; expect demo-chat-frame == 11; expect-height demo-chat-frame == 48; type a; key shift-enter; type b; expect demo-chat-frame == 21; expect-height demo-chat-frame == 96; key shift-enter; type c; key shift-enter; type d; key shift-enter; type e; key shift-enter; type f; expect demo-chat-frame == 61; expect-height demo-chat-frame == 176; key shift-enter; type g; key shift-enter; type h; key shift-enter; type i; key shift-enter; type j; expect demo-chat-frame == 101; expect-height demo-chat-frame == 177; key ctrl-a; key backspace; expect demo-chat-frame == 11; expect-height demo-chat-frame == 48".into()),
+        // Os documentos acima do compositor: tirar um, desistir de todos (o
+        // aviso aparece), anexar de novo e enviar sem texto esvazia a bandeja.
+        scenario("chat-composer-files", "Chat Composer", "dark", Some("With attachments"), None, "expect demo-files-tray/tray == 4; click-part demo-files-tray/remove-1; expect demo-files-tray/tray == 3; click-part demo-files-tray/cancel; expect demo-files-tray/tray absent; expect demo-files-notice present; click-part demo-files-attach; expect demo-files-tray/tray == 4; expect demo-files-notice absent; click-part demo-files-frame 0.5 0.5; key enter; expect demo-files-tray/tray absent; contracts".into()),
+        // Tirar um e desistir de todos (o exemplo enche a lista de novo).
+        scenario("chat-attachments", "Chat Attachments", "dark", Some("Default"), Some("Chat Attachments"), "expect attachments-demo/tray == 2; click-part attachments-demo/remove-0; expect attachments-demo/tray == 1; click-part attachments-demo/cancel; expect attachments-demo/tray == 2; contracts".into()),
+// Muitos arquivos: a lista rola dentro da bandeja (o polegar até o
+        // fim e de volta ao alto), a moldura não cresce.
+        scenario("chat-attachments-many", "Chat Attachments", "dark", Some("Many files"), Some("Chat Attachments"), "expect attachments-many/tray == 6; pin attachments-many/tray; drag-thumb attachments-many/tray 1 400; drag-thumb attachments-many/tray 0 400; expect-pinned; contracts".into()),
         // Geometria de tudo o que as páginas desenham, nos dois temas e na
         // coluna estreita dos blocos da página Chat (com a conversa longa).
         scenario(

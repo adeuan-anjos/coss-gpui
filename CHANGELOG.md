@@ -7,6 +7,16 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.9.0 — 2026-12-02
+
+- Quebra de API: `ChatComposer` vira builder (`ChatComposer::new(id).input_label(..).placeholder(..).submit_label(..)`) e `render` passa a receber `(state, surface, window, cx, on_submit)`. Migração: troque o literal da struct pelo builder com os mesmos textos.
+- `ChatComposer`: botão de anexo à esquerda (`attach(rótulo, ação)`, o `startAction` do ChatDemoComposer do coss, com dica), ação inicial própria (`start_action`), conteúdo acima do campo (`above`), aviso embaixo (`notice`), `disabled` e `allow_empty` (enviar só anexos). O campo é o `Composer` adaptativo do coss: 48 px com uma linha, cresce até 6 linhas (176 px) e depois rola.
+- Extensão nova `ChatAttachmentTray` (não existe no coss ui): a bandeja dos documentos a enviar sobre `Frame`, `Item`, `Button`, `Tooltip` e `ScrollArea`, com título, descrição, remover um, cancelar todos e rolagem acima de 3 linhas. Página "Chat Attachments" e roteiro no portão.
+- `chat_media::document_badge` e `document_kind`: o selo do tipo do documento (PDF, XLSX, ARQ...) usado pela bolha e pela bandeja.
+- `FrameHeader::row()`: cabeçalho em linha com ação à direita, como o `p-frame-2` do coss.
+- Roteiros: passo `expect-height SEL OP VALOR` (a altura da caixa de uma parte); o `reply-check` também afasta da borda de cima a mensagem alta cortada (o ponteiro ia ao meio dela, fora da área).
+- Mantém o GPUI `gpui-anjos` em `4d66f2a`.
+
 ## v0.8.0 — 2026-12-02
 
 - Quebra de API: `ViewerContent::Pdf { page }` passa a ser `Option<Arc<RenderImage>>` (`None` mostra o carregando enquanto a página desenha, sem esvaziar o palco). Migração: `page: Some(imagem)`.

@@ -1,25 +1,135 @@
-//! **Não existe no coss ui**. Barra de envio adaptável para uma conversa.
-//! Entrada → ComposerInput; envio → ComposerSubmit em ComposerActions com Tooltip.
+//! **Não existe no coss ui**. Barra de envio adaptável para uma conversa: o
+//! `ChatDemoComposer` da demonstração de chat do coss
+//! (`apps/ui/registry/default/chat-demo/chat-demo-composer.tsx`), sem as
+//! menções e os emojis.
+//!
+//! | Parte do coss | Peça portada usada |
+//! |---|---|
+//! | `Composer layout="adaptive" submitOnEnter="desktop"` | [`crate::Composer`] |
+//! | `ComposerActionGroup align="start" className="in-[[data-layout=adaptive]:not([data-multiline])]:me-0"` (o `startAction`) | [`crate::ComposerActionGroup`] com `margin(0.)` |
+//! | o anexo (`p-composer-4`: `Button size="icon" variant="ghost"` com `PaperclipIcon`) | [`crate::Button`] com [`crate::Tooltip`] |
+//! | `ComposerSubmit` com `Button size="icon" className="rounded-full"` e `Tooltip side="bottom"` | [`crate::ComposerSubmit`], [`crate::Button`], [`crate::Tooltip`] |
+//! | `data-disabled:opacity-50` | `Composer::disabled_opacity(0.5)` |
+//! | o aviso (`flex min-h-4 items-center justify-between px-1 text-muted-foreground text-xs`, `opacity-50` desabilitado) | `notice` |
+//! | a barra (`relative z-20 flex shrink-0 flex-col gap-2.5 px-4 pb-4`) | o `div` da barra |
+//!
+//! A dica do teclado ("Enter to send / Shift + Enter for a new line") não foi
+//! portada: o aviso só aparece com texto. Acima do compositor, dentro da
+//! barra, o app pode pôr a [`crate::ChatAttachmentTray`] (`above`).
+use std::rc::Rc;
+
 use crate::composer::ComposerValue;
 use crate::kit::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, px,
+    Window, div, prelude::FluentBuilder as _, px,
 };
+use crate::theme::ActiveTheme as _;
 use crate::{
-    ActionAlign, Button, ButtonSize, Composer, ComposerActionGroup, ComposerActions, ComposerInput,
-    ComposerLayout, ComposerState, ComposerSubmit, IconName, SubmitOnEnter, Tooltip,
+    ActionAlign, Button, ButtonSize, ButtonVariant, Composer, ComposerActionGroup, ComposerActions,
+    ComposerInput, ComposerLayout, ComposerState, ComposerSubmit, IconName, SubmitOnEnter, Tooltip,
 };
+
+/// `md:[--composer-max-rows:6]`: depois de seis linhas o rascunho rola.
+pub const MAX_ROWS: usize = 6;
+
+type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
+
 pub struct ChatComposer {
-    pub id: SharedString,
-    pub input_label: SharedString,
-    pub placeholder: SharedString,
-    pub submit_label: SharedString,
+    id: SharedString,
+    input_label: SharedString,
+    placeholder: SharedString,
+    submit_label: SharedString,
+    attach: Option<(SharedString, OnClick)>,
+    start_action: Option<AnyElement>,
+    above: Option<AnyElement>,
+    notice: Option<SharedString>,
+    disabled: bool,
+    allow_empty: bool,
 }
+
+impl crate::kit::prelude::FluentBuilder for ChatComposer {}
+
 impl ChatComposer {
+    /// `id` dá nome às partes (`{id}-bar`, `{id}-frame`, `{id}-attach`,
+    /// `{id}-send`); os textos padrão são os do coss, em inglês.
+    pub fn new(id: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            input_label: "Message".into(),
+            placeholder: "Message the group…".into(),
+            submit_label: "Send message".into(),
+            attach: None,
+            start_action: None,
+            above: None,
+            notice: None,
+            disabled: false,
+            allow_empty: false,
+        }
+    }
+
+    /// O `aria-label` do campo.
+    pub fn input_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.input_label = label.into();
+        self
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// O rótulo e a dica do botão de enviar.
+    pub fn submit_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.submit_label = label.into();
+        self
+    }
+
+    /// O botão de anexar no começo (o `ghost` `icon` com o clipe do
+    /// `p-composer-4`), com o rótulo e a dica.
+    pub fn attach(
+        mut self,
+        label: impl Into<SharedString>,
+        on_click: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.attach = Some((label.into(), Rc::new(on_click)));
+        self
+    }
+
+    /// Outra ação no começo (o `startAction` do coss), depois do anexo.
+    pub fn start_action(mut self, action: impl IntoElement) -> Self {
+        self.start_action = Some(action.into_any_element());
+        self
+    }
+
+    /// O que fica acima do compositor, na barra (a bandeja de anexos).
+    pub fn above(mut self, element: impl IntoElement) -> Self {
+        self.above = Some(element.into_any_element());
+        self
+    }
+
+    /// O aviso embaixo (`role="status"`); vazio, a linha some.
+    pub fn notice(mut self, notice: Option<SharedString>) -> Self {
+        self.notice = notice.filter(|notice| !notice.is_empty());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Enviar sem texto (há anexos prontos).
+    pub fn allow_empty(mut self, allow: bool) -> Self {
+        self.allow_empty = allow;
+        self
+    }
+
     pub fn render(
         self,
         state: &Entity<ComposerState>,
         surface: Hsla,
+        window: &mut Window,
+        cx: &mut App,
         on_submit: impl Fn(&ComposerValue, &mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let Self {
@@ -27,6 +137,12 @@ impl ChatComposer {
             input_label,
             placeholder,
             submit_label,
+            attach,
+            start_action,
+            above,
+            notice,
+            disabled,
+            allow_empty,
         } = self;
         let send_button = Tooltip::new(
             ElementId::Name(format!("{id}-send-tooltip").into()),
@@ -43,24 +159,75 @@ impl ChatComposer {
         )
         .side(crate::Side::Bottom)
         .content(submit_label);
+        let attach = attach.map(|(label, on_click)| {
+            let button = Button::new(ElementId::Name(format!("{id}-attach").into()))
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Icon)
+                .icon(IconName::Paperclip)
+                .disabled(disabled)
+                .accessibility_label(label.clone())
+                .on_click(move |_, window, cx| on_click(window, cx));
+            let key = format!("{id}-attach");
+            Tooltip::new(
+                ElementId::Name(format!("{id}-attach-tooltip").into()),
+                crate::probe::wrap(button, || key, "composer-attach", None, !disabled),
+            )
+            .content(label)
+            .into_any_element()
+        });
+        let start: Vec<AnyElement> = attach.into_iter().chain(start_action).collect();
+        let mut actions = ComposerActions::new();
+        if !start.is_empty() {
+            let mut group = ComposerActionGroup::new()
+                .align(ActionAlign::Start)
+                // `in-[[data-layout=adaptive]:not([data-multiline])]:me-0`.
+                .margin(0.);
+            group.extend(start);
+            actions = actions.group(group);
+        }
+        let actions = actions.group(
+            ComposerActionGroup::new()
+                .align(ActionAlign::End)
+                .child(send_button),
+        );
         let composer = Composer::new(state)
             .layout(ComposerLayout::Adaptive)
             .submit_on_enter(SubmitOnEnter::Desktop)
-            .max_rows(6)
+            .max_rows(MAX_ROWS)
             .min_rows(1)
+            .disabled(disabled)
+            .disabled_opacity(0.5)
+            .allow_empty(allow_empty)
             .on_submit(on_submit)
             .input(
                 ComposerInput::new()
                     .accessibility_label(input_label)
                     .placeholder(placeholder),
             )
-            .actions(
-                ComposerActions::new().group(
-                    ComposerActionGroup::new()
-                        .align(ActionAlign::End)
-                        .child(send_button),
-                ),
-            );
+            .actions(actions);
+        let focused = state.read(cx).focus_handle(cx).contains_focused(window, cx);
+        let rows = state.read(cx).text().matches('\n').count() + 1;
+        let theme = cx.theme();
+        // `flex min-h-4 items-center justify-between px-1 text-muted-foreground text-xs`.
+        let notice = notice.map(|notice| {
+            div()
+                .flex()
+                .min_h(px(16.))
+                .items_center()
+                .justify_between()
+                .px(px(4.))
+                .text_color(theme.muted_foreground)
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .when(disabled, |this| this.opacity(0.5))
+                .child(notice)
+                .children(crate::probe::here(
+                    || format!("{id}-notice"),
+                    "composer-notice",
+                    crate::probe::square(),
+                    None,
+                ))
+        });
         // `relative z-20 flex shrink-0 flex-col gap-2.5 px-4 pb-4`
         div()
             .relative()
@@ -76,7 +243,21 @@ impl ChatComposer {
                 crate::probe::square(),
                 None,
             ))
-            .child(composer)
+            .children(above)
+            .child(
+                // A moldura medida: o valor é o foco (1) e as linhas do
+                // rascunho (o resto), para os roteiros.
+                div()
+                    .relative()
+                    .child(composer)
+                    .children(crate::probe::here(
+                        || format!("{id}-frame"),
+                        "composer-frame",
+                        crate::probe::square(),
+                        Some(if focused { 1. } else { 0. } + rows as f32 * 10.),
+                    )),
+            )
+            .children(notice)
             .into_any_element()
     }
 }

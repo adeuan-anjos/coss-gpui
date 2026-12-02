@@ -91,6 +91,8 @@
 //!   reprova a rolagem que volta contra o giro ou salta (página que entra);
 //! - `expect SEL OP [VALOR]`: confere o estado da parte; OP é `==`, `>`, `<`,
 //!   `~` (a 0,06), `present` ou `absent`;
+//! - `expect-height SEL OP VALOR`: a altura da caixa da parte (um campo que
+//!   cresce com o texto e para no limite);
 //! - `expect-any TIPO OP [VALOR]`: alguma parte desse tipo satisfaz (com
 //!   `absent`, nenhuma é desenhada);
 //! - `mark TIPO` e `expect-count TIPO +N|-N|!N|==N|>N|<N`: quantas partes do
@@ -536,6 +538,7 @@ enum Step {
     /// A área, os pixels de cada giro e quantos giros seguidos.
     Fling(String, f32, u32),
     Expect(String, String, f32),
+    ExpectHeight(String, String, f32),
     ExpectAny(String, String, f32),
     Mark(String),
     /// O tipo, a condição e se conta a soma dos valores (`expect-sum`).
@@ -681,6 +684,11 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 opt(2, 1.).max(1.) as u32,
             )),
             "expect" if args.len() >= 2 => steps.push(Step::Expect(
+                args[0].to_string(),
+                args[1].to_string(),
+                num(2),
+            )),
+            "expect-height" if args.len() >= 3 => steps.push(Step::ExpectHeight(
                 args[0].to_string(),
                 args[1].to_string(),
                 num(2),
@@ -1534,14 +1542,30 @@ impl Runner {
             ));
         };
         // Longe da borda de baixo da conversa: lá o botão de ir ao fim fica
-        // por cima da barra de ações e levaria o clique.
+        // por cima da barra de ações e levaria o clique. E inteira abaixo da
+        // borda de cima: o ponteiro vai ao meio da mensagem, que numa
+        // mensagem alta cortada em cima fica fora da área (a de cima ganha).
         let mut message = message;
         if let Some(area) = parts.iter().find(|p| p.kind == "conversation") {
             let seen = crate::probe::visible(area);
             let limit = f32::from(seen.origin.y) + f32::from(seen.size.height) - 140.;
-            let bottom = f32::from(message.bounds.origin.y) + f32::from(message.bounds.size.height);
+            let top_limit = f32::from(seen.origin.y) + 8.;
+            let top = f32::from(message.bounds.origin.y);
+            let bottom = top + f32::from(message.bounds.size.height);
+            let mut shift = 0.;
             if bottom > limit {
-                self.wheel(cx, point(center(&seen).0, center(&seen).1), limit - bottom);
+                shift = limit - bottom;
+            }
+            if top + shift < top_limit {
+                shift = top_limit - top;
+            }
+            // Mais alta que a faixa entre as duas bordas: o meio dela no meio
+            // da faixa (nem o topo cortado nem o fundo sob o botão).
+            if bottom - top > limit - top_limit {
+                shift = (top_limit + limit) / 2. - (top + bottom) / 2.;
+            }
+            if shift.abs() > 0.5 {
+                self.wheel(cx, point(center(&seen).0, center(&seen).1), shift);
                 // O ponteiro sai de novo (a roda o pôs sobre uma mensagem).
                 dispatch(cx, mouse_move(PARKED, None));
                 self.pointer = PARKED;
@@ -2275,6 +2299,31 @@ impl Runner {
                     say_out!("script: ok {selector} {op} {value} ({seen})");
                 } else {
                     say_err!("script: FALHOU expect {selector} {op} {value} (medido: {seen})");
+                }
+            }
+            Step::ExpectHeight(selector, op, value) => {
+                // Como o `expect`, com a altura da caixa no lugar do valor.
+                let start = crate::clock::instant();
+                let (found, ok) = loop {
+                    refresh(cx).await;
+                    let found = self.select(cx, &selector);
+                    let ok = match &found {
+                        None => false,
+                        Some(part) => compare(&op, f32::from(part.bounds.size.height), value)?,
+                    };
+                    if ok || crate::clock::since(start) >= Duration::from_millis(500) {
+                        break (found, ok);
+                    }
+                };
+                let seen = found.map_or("ausente".to_string(), |p| {
+                    format!("{:.1}", f32::from(p.bounds.size.height))
+                });
+                if ok {
+                    say_out!("script: ok altura {selector} {op} {value} ({seen})");
+                } else {
+                    say_err!(
+                        "script: FALHOU expect-height {selector} {op} {value} (medido: {seen})"
+                    );
                 }
             }
             Step::ExpectAny(kind, op, value) => {

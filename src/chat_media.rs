@@ -1245,6 +1245,26 @@ pub fn document_tone(kind: &str) -> BadgeVariant {
     }
 }
 
+/// O quadrado colorido do tipo (o [`Badge`] do [`ChatDocument`], 40 px): a
+/// bandeja de anexos ([`crate::ChatAttachmentTray`]) usa o mesmo. `kind`
+/// vazio mostra o texto de "arquivo" ([`ChatMediaText::file`]).
+pub fn document_badge(id: impl Into<ElementId>, kind: &SharedString, cx: &App) -> Badge {
+    Badge::new(id)
+        .variant(document_tone(kind))
+        .label(if kind.is_empty() {
+            ChatMediaText::current(cx).file.clone()
+        } else {
+            kind.clone()
+        })
+        .w(px(ROW_SIDE))
+        .h(px(ROW_SIDE))
+}
+
+/// O tipo de um arquivo pelo nome, como o [`ChatDocument`] mostra.
+pub fn document_kind(name: &str) -> SharedString {
+    extension(name)
+}
+
 /// A extensão do nome (`relatorio.pdf` → `PDF`), até 4 letras; vazio sem
 /// extensão.
 fn extension(name: &str) -> SharedString {
@@ -1458,15 +1478,7 @@ impl RenderOnce for ChatDocument {
             )
         });
         let corners = lead_corners(preview.is_none());
-        let tile = Badge::new((self.id.clone(), "kind"))
-            .variant(document_tone(&self.kind))
-            .label(if self.kind.is_empty() {
-                text.file.clone()
-            } else {
-                self.kind.clone()
-            })
-            .w(px(ROW_SIDE))
-            .h(px(ROW_SIDE))
+        let tile = document_badge((self.id.clone(), "kind"), &self.kind, cx)
             .rounded_tl(corners.top_left)
             .rounded_tr(corners.top_right)
             .rounded_br(corners.bottom_right)

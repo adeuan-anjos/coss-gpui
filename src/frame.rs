@@ -173,6 +173,7 @@ impl RenderOnce for FramePanel {
 /// text-sm`).
 #[derive(IntoElement, Default)]
 pub struct FrameHeader {
+    row: bool,
     children: Vec<AnyElement>,
 }
 
@@ -198,10 +199,28 @@ impl FrameHeader {
         self.children.push(child.into_any_element());
         self
     }
+
+    /// O cabeçalho em linha do `p-frame-2` (o Frame recolhível):
+    /// `className="flex-row items-center justify-between px-2 py-2"`, com o
+    /// texto no começo e um botão de ícone no fim.
+    pub fn row(mut self) -> Self {
+        self.row = true;
+        self
+    }
 }
 
 impl RenderOnce for FrameHeader {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        if self.row {
+            return div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .px(px(8.))
+                .py(px(8.))
+                .children(self.children);
+        }
         div()
             .flex()
             .flex_col()
