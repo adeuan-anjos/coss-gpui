@@ -841,7 +841,12 @@ impl RenderOnce for ScrollArea {
                     list(variable.state, variable.render)
                         // A roda anima como a da área comum.
                         .smooth_wheel_scroll()
-                        .size_full(),
+                        .size_full()
+                        // O `content_padding` vai no próprio `list` do GPUI,
+                        // que o soma à altura do conteúdo: a primeira e a
+                        // última linha não levam a ponta dentro delas (a
+                        // altura medida delas não fica velha num `splice`).
+                        .p(padding),
                 )
                 .when(keys, |this| {
                     scroll_keys(this, &scroller, &focus, ring.clone(), radius)
@@ -1264,6 +1269,16 @@ impl Element for Overlay {
                 crate::probe::key(id, "scrollbar-track"),
                 "scrollbar-track",
                 track.track,
+                None,
+                false,
+                window,
+            );
+            // A caixa da área: a regra do espaço da barra
+            // (`crate::bar_space`) separa o que foi desenhado dentro dela.
+            crate::probe::record(
+                crate::probe::key(id, "scroll-viewport"),
+                "scroll-viewport",
+                bounds,
                 None,
                 false,
                 window,

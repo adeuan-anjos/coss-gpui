@@ -23,6 +23,7 @@ pub mod input;
 pub mod input_group;
 pub mod introduction;
 pub mod item;
+pub mod item_list;
 pub mod kbd;
 pub mod label;
 pub mod media_composer;

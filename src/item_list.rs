@@ -1,0 +1,170 @@
+//! Item List — **Não existe no coss ui** (extensão do coss-gpui): lista
+//! rolável de linhas ([`crate::Item`]).
+//!
+//! A peça dona de "uma lista de linhas que rola": a lista de conversas e os
+//! resultados de busca do Zapzap ([`crate::SearchResultList`]) usam esta, e
+//! nenhuma tela monta a própria área de rolagem com linhas (a regra anti
+//! duplicação do portão reprova). Assim as duas listas têm as mesmas
+//! margens, o mesmo espaço entre linhas e o mesmo espaço livre para a barra.
+//!
+//! O arranjo segue o Sidebar do coss (`sidebar.tsx`: o `SidebarContent` é um
+//! `ScrollArea`, o `SidebarGroup` tem `p-2` e o `SidebarMenu` `gap-1`),
+//! ainda não portado; os números vêm de lá. Variante documentada: no coss a
+//! barra fica por cima das linhas (o `SidebarGroup` tem só 8 px dos lados e a
+//! trilha ocupa de 4 a 10 px da borda), e o destaque de hover e da seleção
+//! passaria por baixo dela. Aqui os lados têm o espaço da barra mais o
+//! `gap-1` ([`ItemList::SIDE`], 14 px, iguais dos dois lados), sem o
+//! `scrollbar_gutter` (que deixaria só a direita mais larga). A regra do
+//! espaço da barra ([`crate::bar_space`]) confere isso em todo roteiro.
+//!
+//! | Parte | Componente portado |
+//! |---|---|
+//! | rolagem e barra | [`crate::ScrollArea::virtualized`] (linhas da mesma altura) e [`crate::ScrollArea::variable_list`] (alturas diferentes) |
+//! | linha | [`crate::Item`] (ou o que quem usa passar: um título de seção, "carregando") |
+//!
+//! ```ignore
+//! ItemList::uniform("chats", chats.len(), 62., move |range, window, cx| rows(range))
+//!     .track_scroll(&handle);
+//! ItemList::variable("results", &list_state, move |ix, window, cx| row(ix));
+//! ```
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use crate::kit::{
+    AnyElement, App, ElementId, IntoElement, ListState, ParentElement as _, RenderOnce,
+    Styled as _, UniformListScrollHandle, Window, div, px,
+};
+use crate::scroll_area::{SCROLLBAR_MARGIN, SCROLLBAR_SIZE, ScrollArea};
+
+type RenderRange = Rc<dyn Fn(Range<usize>, &mut Window, &mut App) -> Vec<AnyElement>>;
+type RenderRow = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
+
+enum Body {
+    Uniform {
+        count: usize,
+        item_height: f32,
+        render: RenderRange,
+        handle: Option<UniformListScrollHandle>,
+    },
+    Variable {
+        state: ListState,
+        render: RenderRow,
+    },
+}
+
+/// A lista. Quem usa dá as linhas; a lista põe o espaço em volta.
+#[derive(IntoElement)]
+pub struct ItemList {
+    id: ElementId,
+    body: Body,
+}
+
+impl ItemList {
+    /// Em cima da primeira linha e embaixo da última (`p-2` do
+    /// `SidebarGroup`).
+    pub const PADDING: f32 = 8.;
+    /// Entre as linhas (`gap-1` do `SidebarMenu`).
+    pub const GAP: f32 = 4.;
+    /// Dos lados, igual nos dois: o espaço da barra (4 px da borda e 6 da
+    /// trilha) mais o `GAP` até as linhas.
+    pub const SIDE: f32 = SCROLLBAR_MARGIN + SCROLLBAR_SIZE + Self::GAP;
+
+    /// A altura que uma linha de `item_height` ocupa numa lista uniforme
+    /// (com o espaço até a próxima).
+    pub const fn row_height(item_height: f32) -> f32 {
+        item_height + Self::GAP
+    }
+
+    /// Lista virtual de `count` linhas da mesma altura (`item_height`, sem o
+    /// espaço entre elas). `render` recebe o intervalo à vista e devolve uma
+    /// linha por índice.
+    pub fn uniform<R: IntoElement>(
+        id: impl Into<ElementId>,
+        count: usize,
+        item_height: f32,
+        render: impl Fn(Range<usize>, &mut Window, &mut App) -> Vec<R> + 'static,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            body: Body::Uniform {
+                count,
+                item_height,
+                render: Rc::new(move |range, window, cx| {
+                    render(range, window, cx)
+                        .into_iter()
+                        .map(IntoElement::into_any_element)
+                        .collect()
+                }),
+                handle: None,
+            },
+        }
+    }
+
+    /// Lista virtual de linhas de alturas diferentes, guiada pelo
+    /// `ListState` de quem usa (o número de linhas e a rolagem).
+    pub fn variable(
+        id: impl Into<ElementId>,
+        state: &ListState,
+        render: impl FnMut(usize, &mut Window, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            body: Body::Variable {
+                state: state.clone(),
+                render: Box::new(render),
+            },
+        }
+    }
+
+    /// Lista uniforme: o `UniformListScrollHandle` de quem usa (ler a
+    /// posição, levar uma linha à vista).
+    pub fn track_scroll(mut self, handle: &UniformListScrollHandle) -> Self {
+        if let Body::Uniform { handle: slot, .. } = &mut self.body {
+            *slot = Some(handle.clone());
+        }
+        self
+    }
+}
+
+impl RenderOnce for ItemList {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        // O espaço até a próxima linha fica dentro de cada uma (metade em
+        // cima, metade embaixo) e o resto do `PADDING` no `content_padding`,
+        // que também conta dos lados. Nas duas listas: nenhuma linha muda de
+        // altura por ser a primeira ou a última (um `splice` que troca a
+        // última linha não deixa uma altura medida velha).
+        let edge = ItemList::PADDING - ItemList::GAP / 2.;
+        let area = ScrollArea::new(self.id).content_padding(edge);
+        let row = move |child: AnyElement| {
+            div()
+                .py(px(ItemList::GAP / 2.))
+                .px(px(ItemList::SIDE - edge))
+                .child(child)
+        };
+        match self.body {
+            Body::Uniform {
+                count,
+                item_height,
+                render,
+                handle,
+            } => {
+                let height = ItemList::row_height(item_height);
+                let area = match &handle {
+                    Some(handle) => area.track_list_scroll(handle),
+                    None => area,
+                };
+                area.virtualized(count, move |range, window, cx| {
+                    render(range, window, cx)
+                        .into_iter()
+                        .map(|child| row(child).h(px(height)))
+                        .collect::<Vec<_>>()
+                })
+            }
+            Body::Variable { state, mut render } => area
+                .variable_list(&state, move |ix, window, cx| {
+                    row(render(ix, window, cx)).into_any_element()
+                }),
+        }
+    }
+}

@@ -15,24 +15,27 @@ pub const BLOCKS: &[Block] = &[
     Block::Preview(Preview {
         id: "conversation_row-example",
         width: Some(360.),
-        code: "row.item(avatar, cx.theme().muted_foreground)",
+        code: r#"ConversationRow::new("example-row", "Studio")
+    .time("10:42")
+    .preview("Audio export finished")
+    .status("row-count", ConversationStatus { unread: Some(3), ..Default::default() })
+    .item(Avatar::new().size(40.).fallback("ST"), cx.theme().muted_foreground)"#,
         render: |_, _, cx| {
-            ConversationRow {
-                id: "example-row".into(),
-                name: "Studio".into(),
-                preview: "Audio export finished".into(),
-                time: "10:42".into(),
-                badge_id: "row-count".into(),
-                status: ConversationStatus {
-                    unread: Some(3),
-                    ..Default::default()
-                },
-            }
-            .item(
-                Avatar::new().size(40.).fallback("ST"),
-                cx.theme().muted_foreground,
-            )
-            .into_any_element()
+            ConversationRow::new("example-row", "Studio")
+                .time("10:42")
+                .preview("Audio export finished")
+                .status(
+                    "row-count",
+                    ConversationStatus {
+                        unread: Some(3),
+                        ..Default::default()
+                    },
+                )
+                .item(
+                    Avatar::new().size(40.).fallback("ST"),
+                    cx.theme().muted_foreground,
+                )
+                .into_any_element()
         },
     }),
 ];

@@ -62,6 +62,10 @@
 //!   botão esquerdo no ponto da parte; com o botão apertado, o ponteiro
 //!   chega à parte seguinte arrastando (o "apertar no gatilho, arrastar até
 //!   o item e soltar" do Menu);
+//! - `bar-sweep [SEL]`: o ponteiro desce linha a linha por cada área com
+//!   rolagem vertical à vista (ou a que contém SEL); destaque que entra no
+//!   espaço da barra reprova ([`crate::bar_space`], conferida também depois
+//!   de todo passo de todo roteiro, sem janela);
 //! - `hover-all SEL`: passa o ponteiro por toda parte com gesto e toda
 //!   trilha de barra de rolagem dentro da parte SEL, uma por vez, com a
 //!   mesma regra;
@@ -568,6 +572,11 @@ enum Step {
     /// trilha de barra de rolagem) dentro da área, uma por vez; nenhuma
     /// outra parte pode mudar de caixa só com o ponteiro.
     HoverAll(String),
+    /// `bar-sweep [SEL]`: o ponteiro desce por cada linha de cada área com
+    /// rolagem vertical à vista (ou só a que contém SEL); nenhum destaque
+    /// entra no espaço da barra ([`crate::bar_space`]). Imprime a caixa do
+    /// destaque e a folga até a barra (comparação numérica entre listas).
+    BarSweep(Option<String>),
     /// `rigid TIPO,TIPO`: daqui até `end-rigid`, a cada quadro, as partes
     /// desses tipos não andam para o lado nem mudam de tamanho; podem só
     /// andar juntas na vertical (a lista inteira rolando). `end-rigid`:
@@ -783,6 +792,7 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[1].split(',').filter_map(|t| t.parse().ok()).collect(),
             )),
             "hover-all" if !args.is_empty() => steps.push(Step::HoverAll(args[0].to_string())),
+            "bar-sweep" => steps.push(Step::BarSweep(args.first().map(|a| a.to_string()))),
             "rigid" if !args.is_empty() => steps.push(Step::Rigid(
                 args[0].split(',').map(str::to_string).collect(),
             )),
@@ -839,6 +849,17 @@ struct Runner {
     rigid: Option<RigidWatch>,
     /// `pin`: as caixas guardadas, por seletor.
     pinned: Vec<(String, Bounds<Pixels>)>,
+    /// A cena do passo anterior (regra do espaço da barra, sem janela).
+    #[cfg(feature = "headless")]
+    bar_frame: Option<crate::painted::Frame>,
+    /// Os espaços das barras do passo anterior: um espaço que apareceu ou
+    /// mudou de lugar (a lista cresceu e a barra surgiu) confere tudo o que
+    /// está nele, não só o que é novo.
+    #[cfg(feature = "headless")]
+    bar_spaces: Vec<crate::bar_space::Space>,
+    /// As invasões do espaço da barra já relatadas.
+    #[cfg(feature = "headless")]
+    bar_found: BTreeSet<String>,
 }
 
 /// O que uma mensagem tem dentro e a levantada da resposta precisa ter
@@ -918,6 +939,12 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
         skipping: false,
         rigid: None,
         pinned: Vec::new(),
+        #[cfg(feature = "headless")]
+        bar_frame: None,
+        #[cfg(feature = "headless")]
+        bar_spaces: Vec::new(),
+        #[cfg(feature = "headless")]
+        bar_found: BTreeSet::new(),
     };
     window
         .spawn(cx, async move |cx| {
@@ -931,6 +958,8 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                 for error in errors {
                     say_err!("script: FALHOU {error}");
                 }
+                // A tela de abertura também: o que já vem selecionado.
+                runner.bar_check(cx).await;
                 for step in steps {
                     if runner.skipping {
                         break;
@@ -941,6 +970,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                         say_err!("script: FALHOU {error}");
                     }
                     next_frame(cx).await;
+                    runner.bar_check(cx).await;
                 }
                 runner.report_coverage();
             } else {
@@ -971,6 +1001,14 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
             cx.update(|window, _| window.remove_window()).ok();
         })
         .detach();
+}
+
+/// A cena do quadro de agora (só no laço sem janela).
+#[cfg(feature = "headless")]
+fn capture_scene(cx: &mut AsyncWindowContext) -> Option<crate::painted::Frame> {
+    cx.update(|window, _| crate::painted::capture(window))
+        .ok()
+        .flatten()
 }
 
 /// Redesenha a janela inteira e espera as medidas do quadro novo.
@@ -1509,6 +1547,8 @@ impl Runner {
                 continue;
             };
             let before = snapshot(&self.parts());
+            #[cfg(feature = "headless")]
+            let rest = capture_scene(cx);
             self.pointer_to(cx, &now, 0.5, 0.5).await;
             if let Err(problem) = self
                 .hold_still(
@@ -1521,6 +1561,13 @@ impl Runner {
                 .await
             {
                 problems.push(problem);
+            }
+            // O destaque desta parte não entra no espaço da barra.
+            #[cfg(feature = "headless")]
+            if let (Some(rest), Some(lit)) = (rest, capture_scene(cx)) {
+                let spaces = crate::bar_space::spaces(&self.parts());
+                let found = crate::bar_space::invasions(Some(&rest), &lit, &spaces);
+                self.report_bar(found);
             }
         }
         dispatch(cx, mouse_move(PARKED, None));
@@ -2005,6 +2052,174 @@ impl Runner {
             }
         }
         Ok(())
+    }
+
+    /// A regra do espaço da barra ([`crate::bar_space`]) no quadro de agora,
+    /// contra o do passo anterior. Só sem janela (a cena em números).
+    #[cfg(feature = "headless")]
+    async fn bar_check(&mut self, cx: &mut AsyncWindowContext) {
+        let Some(frame) = capture_scene(cx) else {
+            return;
+        };
+        let spaces = crate::bar_space::spaces(&self.parts());
+        let (same, changed): (Vec<_>, Vec<_>) = spaces.iter().cloned().partition(|s| {
+            self.bar_spaces
+                .iter()
+                .any(|b| b.owner == s.owner && b.bar == s.bar)
+        });
+        let mut found = crate::bar_space::invasions(self.bar_frame.as_ref(), &frame, &same);
+        found.extend(crate::bar_space::invasions(None, &frame, &changed));
+        self.bar_frame = Some(frame);
+        self.bar_spaces = spaces;
+        self.report_bar(found);
+    }
+
+    #[cfg(not(feature = "headless"))]
+    async fn bar_check(&mut self, _: &mut AsyncWindowContext) {}
+
+    /// Uma linha `FALHOU barra` por destaque (a mesma forma numa linha mais
+    /// abaixo não repete).
+    #[cfg(feature = "headless")]
+    fn report_bar(&mut self, found: Vec<crate::bar_space::Invasion>) {
+        for invasion in found {
+            let v = invasion.visible;
+            let key = format!(
+                "{} {} {:.0} {:.0} {:.0}",
+                invasion.owner,
+                invasion.what,
+                v.left(),
+                v.right(),
+                v.size.height
+            );
+            if self.bar_found.insert(key) {
+                say_err!("script: FALHOU barra {}", invasion.describe());
+            }
+        }
+    }
+
+    /// `bar-sweep [SEL]`: o ponteiro desce de 10 em 10 px pelo meio e pela
+    /// direita de cada área com rolagem vertical à vista (ou da que contém
+    /// SEL), e cada quadro passa pela regra do espaço da barra contra o
+    /// quadro com o ponteiro fora. Imprime o destaque achado e a folga até
+    /// a barra.
+    #[cfg(feature = "headless")]
+    async fn bar_sweep(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        selector: Option<String>,
+    ) -> Result<(), String> {
+        let target = match &selector {
+            Some(s) => Some(self.part(cx, s).await?),
+            None => None,
+        };
+        let mut spaces = crate::bar_space::spaces(&self.parts());
+        if let Some(t) = &target {
+            let (x, y) = center(&t.bounds);
+            spaces.retain(|s| {
+                let v = s.viewport;
+                x >= v.left() && x <= v.right() && y >= v.top() && y <= v.bottom()
+            });
+        }
+        if spaces.is_empty() {
+            return Err(format!(
+                "FALHOU bar-sweep: nenhuma área com rolagem vertical à vista{}",
+                selector.map(|s| format!(" em {s}")).unwrap_or_default()
+            ));
+        }
+        for space in spaces {
+            dispatch(cx, mouse_move(PARKED, None));
+            self.pointer = PARKED;
+            for _ in 0..3 {
+                next_frame(cx).await;
+            }
+            let rest = capture_scene(cx).ok_or("bar-sweep: sem a cena desenhada")?;
+            let xs = [
+                space.viewport.left() + space.viewport.size.width * 0.5,
+                space.bar.left() - 12.,
+            ];
+            let mut highlight = None;
+            // O alto de cada destaque da mesma forma (o passo entre linhas).
+            let mut tops: Vec<f32> = Vec::new();
+            let mut positions = 0;
+            let mut y = space.bar.top() + 4.;
+            while y < space.bar.bottom() - 4. {
+                for x in xs {
+                    let at = point(x, y);
+                    self.pointer = at;
+                    dispatch(cx, mouse_move(at, None));
+                    next_frame(cx).await;
+                    next_frame(cx).await;
+                    let Some(now) = capture_scene(cx) else {
+                        continue;
+                    };
+                    positions += 1;
+                    let lit = crate::bar_space::highlight_at(&rest, &now, &space, (x, y));
+                    if let Some(h) = lit {
+                        let first = *highlight.get_or_insert(h);
+                        if (h.size.height - first.size.height).abs() < 0.5
+                            && !tops.iter().any(|t| (t - h.top()).abs() < 0.5)
+                        {
+                            tops.push(h.top());
+                        }
+                    }
+                    let found = crate::bar_space::invasions(
+                        Some(&rest),
+                        &now,
+                        std::slice::from_ref(&space),
+                    );
+                    self.report_bar(found);
+                }
+                y += 10.;
+            }
+            let v = space.viewport;
+            let seen = match highlight {
+                Some(h) => format!(
+                    "destaque x {:.1}–{:.1} (largura {:.1}, altura {:.1}), {:.1} px da borda esquerda, {:.1} px até o espaço da barra",
+                    h.left(),
+                    h.right(),
+                    h.size.width,
+                    h.size.height,
+                    h.left() - v.left(),
+                    space.bar.left() - h.right()
+                ),
+                None => "sem destaque de hover".into(),
+            };
+            tops.sort_by(f32::total_cmp);
+            let pitch = tops
+                .windows(2)
+                .map(|w| w[1] - w[0])
+                .fold(f32::INFINITY, f32::min);
+            let seen = if pitch.is_finite() {
+                let height = highlight.map_or(0., |h| h.size.height);
+                format!(
+                    "{seen}; passo entre linhas {pitch:.1} px ({:.1} de espaço)",
+                    pitch - height
+                )
+            } else {
+                seen
+            };
+            say_out!(
+                "script: bar-sweep {}: área x {:.1}–{:.1}, espaço da barra x {:.1}–{:.1} (trilha {:.1} px da borda); {positions} posições; {seen}",
+                space.owner,
+                v.left(),
+                v.right(),
+                space.bar.left(),
+                space.bar.right(),
+                v.right() - space.bar.left()
+            );
+        }
+        dispatch(cx, mouse_move(PARKED, None));
+        self.pointer = PARKED;
+        Ok(())
+    }
+
+    #[cfg(not(feature = "headless"))]
+    async fn bar_sweep(
+        &mut self,
+        _: &mut AsyncWindowContext,
+        _: Option<String>,
+    ) -> Result<(), String> {
+        Err("bar-sweep: só no laço sem janela (recurso `headless`)".into())
     }
 
     fn report_coverage(&self) {
@@ -2553,6 +2768,7 @@ impl Runner {
                 }
             }
             Step::HoverAll(scope) => self.hover_all(cx, &scope).await?,
+            Step::BarSweep(selector) => self.bar_sweep(cx, selector).await?,
             Step::Rigid(kinds) => {
                 // O começo com tudo parado (uma rolagem animada terminando
                 // não conta como deslocamento).

@@ -23,8 +23,8 @@ use coss_gpui::kit::{
 };
 use coss_gpui::search_results::{empty_results, reveal};
 use coss_gpui::{
-    ActiveTheme as _, Avatar, ChatHistory, HighlightedText, Item, ItemContent, ItemMedia,
-    SearchResultItem, SearchResultList, SearchResultRow, Separator,
+    ActiveTheme as _, Avatar, ChatHistory, ConversationRow, HighlightedText, SearchResultList,
+    SearchResultRow, Separator,
 };
 
 use crate::mock_chat::{self, MockBody, MockSource, PEOPLE};
@@ -310,6 +310,8 @@ impl Demo {
                 .ok();
         };
         let id = SharedString::from(format!("team-result-{ix}"));
+        let muted = cx.theme().muted_foreground;
+        let avatar = |name: &str| Avatar::new().size(40.).fallback(Avatar::initials(name));
         let item = match row {
             SearchRow::Header(section) => {
                 return SearchResultRow::Header(
@@ -325,14 +327,12 @@ impl Demo {
             SearchRow::Loading => return SearchResultRow::Loading("Searching messages…".into()),
             SearchRow::Chat(i) => {
                 let hit = &self.results.chats()[i];
-                SearchResultItem::new(
+                ConversationRow::new(
                     id,
-                    Avatar::new()
-                        .size(40.)
-                        .fallback(Avatar::initials(&hit.chat.title)),
                     HighlightedText::new(hit.title.text.clone(), hit.title.ranges.clone()).title(),
                 )
-                .description(hit.chat.subtitle.clone().unwrap_or_default())
+                .preview(hit.chat.subtitle.clone().unwrap_or_default())
+                .item(avatar(&hit.chat.title), muted)
             }
             SearchRow::Contact(i) | SearchRow::User(i) => {
                 let hit = if matches!(row, SearchRow::User(_)) {
@@ -340,14 +340,12 @@ impl Demo {
                 } else {
                     &self.results.contacts()[i]
                 };
-                SearchResultItem::new(
+                ConversationRow::new(
                     id,
-                    Avatar::new()
-                        .size(40.)
-                        .fallback(Avatar::initials(&hit.contact.name)),
                     HighlightedText::new(hit.name.text.clone(), hit.name.ranges.clone()).title(),
                 )
-                .description(hit.contact.detail.clone())
+                .preview(hit.contact.detail.clone())
+                .item(avatar(&hit.contact.name), muted)
             }
             SearchRow::Message(i) => {
                 let hit = &self.results.messages()[i];
@@ -356,18 +354,13 @@ impl Demo {
                 if let Some(author) = &hit.author {
                     snippet = snippet.prefix(format!("{author}: "));
                 }
-                SearchResultItem::new(
-                    id,
-                    Avatar::new()
-                        .size(40.)
-                        .fallback(Avatar::initials(&hit.chat_title)),
-                    hit.chat_title.clone(),
-                )
-                .title_end(when(hit.timestamp, hit.chat))
-                .description(snippet)
+                ConversationRow::new(id, hit.chat_title.clone())
+                    .time(when(hit.timestamp, hit.chat))
+                    .preview(snippet)
+                    .item(avatar(&hit.chat_title), muted)
             }
         };
-        SearchResultRow::result(item.selected(selected).on_click(click), cx)
+        SearchResultRow::result(item.on_click(click), selected)
     }
 }
 
@@ -398,11 +391,12 @@ impl Render for Demo {
                 .gap(px(4.))
                 .children(CHANNELS.iter().enumerate().map(|(c, (name, server, ..))| {
                     let entity = entity.clone();
-                    Item::new(SharedString::from(format!("team-channel-{c}")))
-                        .media(ItemMedia::new(
+                    ConversationRow::new(SharedString::from(format!("team-channel-{c}")), *name)
+                        .preview(*server)
+                        .item(
                             Avatar::new().size(40.).fallback(Avatar::initials(name)),
-                        ))
-                        .content(ItemContent::new().title(*name).description(*server))
+                            theme.muted_foreground,
+                        )
                         .selected(
                             self.open
                                 .as_ref()

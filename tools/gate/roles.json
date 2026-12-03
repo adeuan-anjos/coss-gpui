@@ -1,0 +1,126 @@
+{
+  "_comment": "Regra anti duplicação de componente (decisão do usuário de 02/12/2026, depois de a lista da busca do Zapzap recriar a área de rolagem e a linha de conversa). Cada papel tem um componente dono; montar o papel à mão, fora do dono, reprova (tools/gate/roles.mjs, no quick e no full do coss-gpui e do Zapzap). Duplicação de propósito vira exceção aqui (coss-gpui) ou em frontend/design/roles-exceptions.json (Zapzap), sempre com o motivo. Antes de criar uma peça, procure o dono do papel nesta lista.",
+  "roles": [
+    {
+      "role": "lista-rolavel",
+      "owner": "ItemList (linhas) ou ScrollArea (qualquer conteúdo que rola)",
+      "files": [
+        "src/item_list.rs",
+        "src/scroll_area.rs"
+      ],
+      "detect": [
+        "gpui-list",
+        "own-scroll",
+        "row-list"
+      ]
+    },
+    {
+      "role": "linha-de-conversa",
+      "owner": "ConversationRow (foto, título, horário e descrição num Item)",
+      "files": [
+        "src/conversation_row.rs"
+      ],
+      "detect": [
+        "avatar-row"
+      ]
+    },
+    {
+      "role": "botao",
+      "owner": "Button, Toggle, Item, MenuItem, SidebarMenuAction ou o componente que já tem o gesto",
+      "files": [
+        "src/button.rs",
+        "src/toggle.rs",
+        "src/item.rs",
+        "src/menu.rs",
+        "src/sidebar.rs",
+        "src/tabs.rs",
+        "src/segmented_control.rs",
+        "src/switch.rs",
+        "src/slider.rs",
+        "src/badge.rs"
+      ],
+      "detect": [
+        "clickable-div"
+      ]
+    },
+    {
+      "role": "menu-e-popup",
+      "owner": "Menu, Popover, Tooltip, Drawer ou Toast (camada por cima: deferred/anchored)",
+      "files": [
+        "src/popup.rs",
+        "src/menu.rs",
+        "src/popover.rs",
+        "src/tooltip.rs",
+        "src/drawer.rs",
+        "src/toast.rs"
+      ],
+      "detect": [
+        "own-overlay"
+      ]
+    },
+    {
+      "role": "campo",
+      "owner": "Input, Textarea ou Composer",
+      "files": [
+        "src/input.rs",
+        "src/textarea.rs",
+        "src/composer.rs"
+      ],
+      "detect": [
+        "own-input"
+      ]
+    },
+    {
+      "role": "badge",
+      "owner": "Badge",
+      "files": [
+        "src/badge.rs"
+      ],
+      "detect": [
+        "pill"
+      ]
+    }
+  ],
+  "exceptions": [
+    {
+      "file": "src/chat/chat_conversation.rs",
+      "role": "lista-rolavel",
+      "reason": "a conversa é dona da própria lista (ChatConversation): mensagens de alturas diferentes ancoradas no fim, com o salto ao fim e a barra do chat do coss; não são linhas de Item"
+    },
+    {
+      "file": "src/chat/chat_date_pill.rs",
+      "role": "badge",
+      "reason": "porte do chat-date-pill.tsx do coss: o original desenha a pílula da data com um div (rounded-full, borda, bg-popover/90, text-xs), não com o Badge"
+    },
+    {
+      "file": "src/thumbnail_strip.rs",
+      "role": "botao",
+      "reason": "a miniatura da faixa é a peça dona do gesto de escolher a mídia (ThumbnailStrip): a própria imagem é o alvo, sem a aparência de um Button"
+    },
+    {
+      "file": "docs/src/app.rs",
+      "role": "lista-rolavel",
+      "reason": "casca da documentação: imita o site coss.com (barra lateral, sumário e a rolagem nativa da página no navegador), que não é componente do coss ui; trocar mexe na régua congelada das comparações"
+    },
+    {
+      "file": "docs/src/app.rs",
+      "role": "botao",
+      "reason": "casca da documentação: links da navegação, do sumário e as abas Preview/Code imitam o site coss.com (SidebarMenuButton do site, não portado), não componentes do coss ui"
+    },
+    {
+      "file": "docs/src/pages/chat_drawer.rs",
+      "role": "botao",
+      "reason": "porte do chat-demo do coss: o gatilho dos membros é um <button> sem estilo de botão (block max-w-full truncate text-start hover:text-foreground), não o Button"
+    },
+    {
+      "file": "docs/src/pages/item.rs",
+      "role": "linha-de-conversa",
+      "reason": "página do próprio Item: os exemplos mostram a anatomia do Item (foto, título, descrição), de que a ConversationRow é feita"
+    },
+    {
+      "file": "docs/src/pages/scroll_area.rs",
+      "role": "lista-rolavel",
+      "reason": "página do próprio ScrollArea: o exemplo mostra o modo virtual dele"
+    }
+  ]
+}

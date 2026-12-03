@@ -70,6 +70,21 @@ Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
   em `cosscom/ui`, medir no Chrome com `tools/parity/chrome-probe.js`, conferir
   as capturas (`tools/dev.ps1 shot`, `pixels`) e registrar diferenças entre
   navegador e GPUI na página "Browser vs GPUI" (`docs/src/pages/rendering.rs`).
+- **Reaproveitar antes de criar** (decisão do usuário de 02/12/2026, depois de
+  a lista da busca recriar a rolagem e a linha de conversa): antes de criar
+  qualquer peça, procure se já existe uma que sirva, começando pelo dono do
+  papel em `tools/gate/roles.json`. **Regra anti duplicação**: cada papel
+  (lista rolável → `ItemList`/`ScrollArea`; linha com foto, título e descrição
+  → `ConversationRow`; botão; menu/popup; campo; badge) tem um componente dono,
+  e montá-lo à mão fora do dono reprova (`tools/gate/roles.mjs`, no `quick` e
+  no `full`, aqui e no Zapzap). Duplicação de propósito vira exceção, com o
+  motivo, na própria lista; exceção que deixa de aparecer também reprova.
+- **Regra do espaço da barra** (02/12/2026): em toda área com rolagem, o
+  destaque de hover, a seleção e o foco de uma linha não entram no espaço da
+  barra (da trilha até a borda, 10 px). `coss_gpui::bar_space` confere a cena
+  depois de todo passo de todo roteiro sem janela, e o passo `bar-sweep` passa
+  o ponteiro por cada linha (roteiros `bar-*` em `docs/src/gate.rs`). Lista
+  nova de linhas usa o `ItemList`, que já deixa o espaço livre.
 - **Porte é conversão do código-fonte** (regras na seção "Regras do porte"
   da skill `coss-parity`): converter o `.tsx` e o particle classe por classe, com
   estados, transições e o comportamento do Base UI; exemplos montados só com

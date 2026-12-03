@@ -15,28 +15,28 @@
 //! | Parte | Componente portado |
 //! |---|---|
 //! | título da seção | [`crate::SidebarGroupLabel`] |
-//! | linha | [`crate::Item`] (o mesmo da lista de conversas), foto [`crate::Avatar`] |
+//! | linha (conversa, contato, mensagem) | [`crate::ConversationRow`], a mesma da lista de conversas (foto, título, data e descrição num [`crate::Item`]) |
 //! | linha selecionada (teclado) | `Item::selected` (o destaque do item de menu) |
-//! | trecho destacado | [`HighlightedText`]: as cores do `ItemContent` (`foreground` e `muted-foreground`) e o `font-medium` do título |
+//! | trecho destacado | [`HighlightedText`] no título ou na descrição da linha: as cores do `ItemContent` (`foreground` e `muted-foreground`) e o `font-medium` do título |
 //! | carregando | [`crate::Spinner`] com o texto em `muted-foreground` |
 //! | sem resultado | [`crate::Empty`] |
-//! | rolagem | [`crate::ScrollArea::variable_list`] |
+//! | lista, rolagem e espaço da barra | [`crate::ItemList::variable`], a mesma lista das conversas |
+//!
+//! A linha de mensagem é a única variação: a mesma `ConversationRow`, com o
+//! nome da conversa no título, a data e o trecho destacado (com o autor) na
+//! descrição.
 //!
 //! Partes medidas pelo portão: `search-result` (valor 1 na selecionada),
 //! `search-header`, `search-loading`, `search-empty`.
 
 use std::ops::Range;
-use std::rc::Rc;
 
 use crate::kit::{
-    AnyElement, App, ClickEvent, ElementId, HighlightStyle, InteractiveElement as _, IntoElement,
-    ListState, ParentElement, RenderOnce, SharedString, Styled, StyledText, Window, div, px,
+    AnyElement, App, ElementId, HighlightStyle, InteractiveElement as _, IntoElement, ListState,
+    ParentElement, RenderOnce, SharedString, Styled, StyledText, Window, div, px,
 };
 use crate::theme::ActiveTheme;
-use crate::{
-    Empty, EmptyHeader, EmptyMedia, IconName, Item, ItemContent, ItemMedia, ScrollArea,
-    SidebarGroupLabel, Spinner,
-};
+use crate::{Empty, EmptyHeader, EmptyMedia, IconName, Item, ItemList, SidebarGroupLabel, Spinner};
 
 /// Um texto numa linha com faixas (em bytes) destacadas: o trecho encontrado.
 /// O resto fica na cor de descrição; as faixas, na cor e no peso do título.
@@ -130,112 +130,24 @@ impl RenderOnce for HighlightedText {
     }
 }
 
-type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
-
-/// Uma linha de resultado: foto, título, um texto à direita do título (a
-/// data) e a descrição (um [`HighlightedText`] ou texto simples). Vira um
-/// [`Item`], como as linhas da lista de conversas.
-pub struct SearchResultItem {
-    id: ElementId,
-    media: AnyElement,
-    title: AnyElement,
-    title_end: Option<SharedString>,
-    description: Option<AnyElement>,
-    selected: bool,
-    label: Option<SharedString>,
-    on_click: Option<ClickHandler>,
-}
-
-impl SearchResultItem {
-    pub fn new(id: impl Into<ElementId>, media: impl IntoElement, title: impl IntoElement) -> Self {
-        Self {
-            id: id.into(),
-            media: media.into_any_element(),
-            title: title.into_any_element(),
-            title_end: None,
-            description: None,
-            selected: false,
-            label: None,
-            on_click: None,
-        }
-    }
-
-    /// O texto pequeno à direita do título (a data).
-    pub fn title_end(mut self, text: impl Into<SharedString>) -> Self {
-        self.title_end = Some(text.into());
-        self
-    }
-
-    pub fn description(mut self, description: impl IntoElement) -> Self {
-        self.description = Some(description.into_any_element());
-        self
-    }
-
-    /// A linha da seleção do teclado.
-    pub fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
-        self
-    }
-
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Rc::new(handler));
-        self
-    }
-
-    /// O `Item` da linha (a cor da data vem do tema de quem chama).
-    pub fn item(self, cx: &App) -> Item {
-        let muted = cx.theme().muted_foreground;
-        let mut content = ItemContent::new().title(self.title);
-        if let Some(end) = self.title_end {
-            content = content.title_end(
-                div()
-                    .flex_shrink_0()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
-                    .text_color(muted)
-                    .child(end),
-            );
-        }
-        if let Some(description) = self.description {
-            content = content.description(description);
-        }
-        let mut item = Item::new(self.id)
-            .media(ItemMedia::new(self.media))
-            .content(content)
-            .selected(self.selected);
-        if let Some(label) = self.label {
-            item = item.accessibility_label(label);
-        }
-        if let Some(handler) = self.on_click {
-            item = item.on_click(move |event, window, cx| handler(event, window, cx));
-        }
-        item
-    }
-}
-
 /// O que a lista desenha numa posição.
 pub enum SearchResultRow {
     /// Título de seção.
     Header(SharedString),
-    /// Um resultado (`selected` marca a medida do portão).
+    /// Um resultado: a linha de uma conversa, de um contato ou de uma
+    /// mensagem, montada com [`crate::ConversationRow`] (`selected` marca a
+    /// medida do portão; a linha já vem com o `Item::selected`).
     Result { item: Box<Item>, selected: bool },
     /// A busca ainda roda.
     Loading(SharedString),
 }
 
 impl SearchResultRow {
-    pub fn result(item: SearchResultItem, cx: &App) -> Self {
-        let selected = item.selected;
+    /// Um resultado. `selected` é a linha da seleção do teclado: vai para o
+    /// [`Item::selected`] e para a medida do portão.
+    pub fn result(item: Item, selected: bool) -> Self {
         Self::Result {
-            item: Box::new(item.item(cx)),
+            item: Box::new(item.selected(selected)),
             selected,
         }
     }
@@ -253,8 +165,6 @@ pub struct SearchResultList {
     render: Option<RenderRow>,
     empty: Option<Empty>,
     busy: bool,
-    padding: f32,
-    gap: f32,
 }
 
 impl SearchResultList {
@@ -269,8 +179,6 @@ impl SearchResultList {
             render: Some(Box::new(render)),
             empty: None,
             busy: false,
-            padding: 8.,
-            gap: 4.,
         }
     }
 
@@ -286,18 +194,6 @@ impl SearchResultList {
     /// fora da vista.
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
-        self
-    }
-
-    /// Espaço em volta da lista (padrão 8 px, o `p-2` da lista do Command).
-    pub fn padding(mut self, padding: f32) -> Self {
-        self.padding = padding;
-        self
-    }
-
-    /// Espaço entre as linhas (padrão 4 px, o `gap-1` do SidebarMenu).
-    pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
         self
     }
 }
@@ -346,7 +242,7 @@ impl RenderOnce for SearchResultList {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .p(px(self.padding))
+                    .p(px(ItemList::PADDING))
                     .children(self.empty.take().map(|empty| {
                         div()
                             .relative()
@@ -363,14 +259,13 @@ impl RenderOnce for SearchResultList {
             );
         }
         let mut render = self.render.take().expect("render");
-        let (padding, gap) = (self.padding, self.gap);
-        let rows = self.state.item_count();
-        let list = ScrollArea::new(ElementId::Name(format!("{id}-scroll").into()))
-            .variable_list(&self.state, move |ix, window, cx| {
+        // A mesma lista da lista de conversas: margens, espaço entre linhas
+        // e o espaço livre da barra vêm do ItemList.
+        let list = ItemList::variable(
+            ElementId::Name(format!("{id}-scroll").into()),
+            &self.state,
+            move |ix, window, cx| {
                 let row = render(ix, window, cx);
-                // O espaço de fora fica dentro da primeira e da última linha.
-                let top = if ix == 0 { padding } else { gap / 2. };
-                let bottom = if ix + 1 == rows { padding } else { gap / 2. };
                 let (kind, value, interactive, body): (
                     &'static str,
                     Option<f32>,
@@ -400,13 +295,13 @@ impl RenderOnce for SearchResultList {
                     crate::probe::here(key, kind, crate::probe::square(), value)
                 };
                 div()
-                    .pt(px(top))
-                    .pb(px(bottom))
-                    .px(px(padding))
-                    .child(div().relative().children(probe).child(body))
+                    .relative()
+                    .children(probe)
+                    .child(body)
                     .into_any_element()
-            })
-            .into_any_element();
+            },
+        )
+        .into_any_element();
         frame(list)
     }
 }

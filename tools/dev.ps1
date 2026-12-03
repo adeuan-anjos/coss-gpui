@@ -103,12 +103,14 @@ try {
             Step 'cargo fmt' { cargo fmt --all } 'Erro de sintaxe: corrija e rode de novo.'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
             Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
+            Step 'papéis (anti duplicação)' { node (Join-Path $root 'tools/gate/roles.mjs') } 'Monte o papel com o componente dono (tools/gate/roles.json); duplicação de propósito vira exceção lá, com o motivo.'
             Step 'portão rápido' { Gate -Changed } 'Leia o FALHOU de cada roteiro; a saída completa está no caminho impresso.'
         }
         'full' {
             Step 'cargo fmt --check' { cargo fmt --all --check } 'Rode tools/dev.ps1 quick (aplica o fmt).'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima.'
             Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima.'
+            Step 'papéis (anti duplicação)' { node (Join-Path $root 'tools/gate/roles.mjs') } 'Monte o papel com o componente dono (tools/gate/roles.json); duplicação de propósito vira exceção lá, com o motivo.'
             Step 'pdfium (DLL fixada dos testes)' { & (Join-Path $root 'tools/media/fetch-pdfium.ps1') } 'Sem rede: copie a pdfium.dll fixada para target/pdfium ou defina COSS_PDFIUM.'
             Step 'cargo test' { cargo test --workspace -q --features $engines 2>&1 | Where-Object { "$_" -cmatch 'FAILED|panicked|^error|^failures:|^---- ' } } 'Corrija o teste; as travas (tests/classes.rs, tests/origin.rs) dizem o que mover para onde.'
             Step 'portão completo' { Gate -Full } 'Corrija e rode tools/dev.ps1 full de novo.'

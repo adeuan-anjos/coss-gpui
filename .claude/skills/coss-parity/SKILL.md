@@ -131,6 +131,8 @@ recriar componentes olhando o site em vez de converter o código:
     | uma classe do original não virou código | `cargo test --test classes` |
     | estilo que o original não tem | `cargo test --test classes` (`extra_styles_are_declared`) |
     | medir só o que se escolheu | `tools/parity/regions.mjs` lista sozinho todos os alvos de interação |
+    | hover, seleção ou foco de uma linha entra no espaço da barra de rolagem | `coss_gpui::bar_space` depois de todo passo de todo roteiro sem janela, e `bar-sweep` (roteiros `bar-*`) |
+    | papel montado à mão fora do componente dono (lista, linha de conversa, botão, menu, campo, badge) | `node tools/gate/roles.mjs` (registro e exceções com motivo em `tools/gate/roles.json`; no `quick`, no `full` e no Zapzap) |
 
     Como cada um funciona e o que já pegou: [references/gates.md](references/gates.md).
 
@@ -159,6 +161,10 @@ contexto é o que o agente escreve e relê, não a saída dos comandos.
 
 ## Fluxo
 
+0. **Antes de criar qualquer peça, procure se já existe uma que sirva**
+   (02/12/2026): o dono do papel em `tools/gate/roles.json`, depois `rg` em
+   `src/`. Peça nova só quando nada serve, com o motivo; lista de linhas usa o
+   `ItemList`, linha com foto e título usa a `ConversationRow`.
 1. **Ler a fonte original** (nunca de memória): `tools/dev.ps1 coss NOME`
    (componente, dependências do registro portadas ou não, exemplos do `.mdx` na
    ordem) e `--source` para o código. Dependência não portada: porte antes

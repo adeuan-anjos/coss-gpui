@@ -79,6 +79,8 @@ const COSS_UI: &[&str] = &[
 
 /// Infraestrutura compartilhada (não é componente).
 const SHARED: &[&str] = &[
+    // A regra do espaço da barra de rolagem (portão).
+    "bar_space",
     "clock",
     "composite",
     // As regras de geometria das extensões, sobre as medidas das partes.

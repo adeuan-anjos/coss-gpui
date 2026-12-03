@@ -8,6 +8,8 @@ pub use gpui_kit as kit;
 
 pub mod avatar;
 pub mod badge;
+#[cfg(feature = "headless")]
+pub mod bar_space;
 pub mod button;
 pub mod card;
 pub mod chat;
@@ -38,6 +40,7 @@ pub mod icon;
 pub mod input;
 pub mod input_group;
 pub mod item;
+pub mod item_list;
 pub mod kbd;
 pub mod label;
 pub mod media;
@@ -107,6 +110,7 @@ pub use composer::{
     ComposerTokenVariant, ComposerTrigger, ComposerValue, SubmitOnEnter, TriggerStatus,
     composer_text,
 };
+pub use conversation_row::{ConversationRow, ConversationStatus};
 pub use drawer::{
     Drawer, DrawerBar, DrawerChangeReason, DrawerClose, DrawerDescription, DrawerFooter,
     DrawerFooterVariant, DrawerHandle, DrawerHeader, DrawerOpenChange, DrawerPanel, DrawerPopup,
@@ -120,6 +124,7 @@ pub use icon::{Icon, IconName};
 pub use input::{Input, InputSize};
 pub use input_group::{AddonAlign, InputGroup, InputGroupAddon, InputGroupText};
 pub use item::{Item, ItemContent, ItemGroup, ItemMedia, ItemSize, ItemVariant};
+pub use item_list::ItemList;
 pub use kbd::{Kbd, KbdGroup};
 /// Estados de texto do `gpui-base` usados pelo [`Input`] e pelo [`Textarea`].
 pub use kit::base::input::{InputState, TextareaState};
@@ -141,7 +146,7 @@ pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
 pub use scroll_area::ScrollArea;
-pub use search_results::{HighlightedText, SearchResultItem, SearchResultList, SearchResultRow};
+pub use search_results::{HighlightedText, SearchResultList, SearchResultRow};
 pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
 };

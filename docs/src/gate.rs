@@ -319,6 +319,50 @@ pub fn scenarios() -> Vec<DocsScenario> {
             script: format!("wheel 700 200 -300; wait 300; suite {name}"),
         });
     }
+    // Regra do espaço da barra (`coss_gpui::bar_space`): o ponteiro passa
+    // por cada linha de cada lista rolável e nenhum destaque (hover, seleção,
+    // foco) entra no espaço da barra. A regra também roda depois de todo
+    // passo de todo roteiro; estes garantem o hover em cada linha.
+    for (name, page, anchor, script) in [
+        (
+            "bar-item-list",
+            "Item List",
+            None,
+            "bar-sweep item-list-uniform/scroll-viewport",
+        ),
+        (
+            "bar-item-list-variable",
+            "Item List",
+            Some("Rows of different heights"),
+            "bar-sweep item-list-sections/scroll-viewport",
+        ),
+        (
+            "bar-search-results",
+            "Search Results",
+            None,
+            "click-part team-search-toggle; wait 300; type lunch; wait 900; expect team-results == 0; bar-sweep kind:search-list; key down; key down; wait 200",
+        ),
+        (
+            "bar-chat-attachments",
+            "Chat Attachments",
+            Some("Many files"),
+            "bar-sweep attachments-many-scroll/scroll-viewport",
+        ),
+        (
+            "bar-scroll-area",
+            "Scroll Area",
+            None,
+            "bar-sweep scroll-hero-area/scroll-viewport",
+        ),
+        (
+            "bar-chat-history",
+            "Chat History",
+            None,
+            "wheel 700 200 -300; wait 300; bar-sweep kind:conversation",
+        ),
+    ] {
+        list.push(scenario(name, page, "dark", anchor, None, script.into()));
+    }
     list
 }
 

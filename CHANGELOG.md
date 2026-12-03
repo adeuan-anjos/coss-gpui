@@ -5,6 +5,17 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.12.0 — 2026-12-02
+
+- Extensão nova `ItemList` (não existe no coss ui; no coss a barra de rolagem fica por cima das linhas): a lista de linhas de um app de conversas numa `ScrollArea` virtual, com o espaçamento do `Sidebar` do coss (`p-2`, `gap-1`) e os lados deixando livre o espaço da barra (14 px = margem 4 + barra 6 + 4). `ItemList::uniform` (linhas da mesma altura, `track_scroll`) e `ItemList::variable` (`ListState`, alturas diferentes). Página "Item List".
+- Quebra de API: `ConversationRow` vira builder (`ConversationRow::new(id, título).time(..).preview(..).status(..).item(avatar, muted)`), com título e descrição como qualquer elemento (texto destacado, por exemplo). Migração: troque a chamada antiga pelo builder.
+- Quebra de API: `SearchResultList` usa o `ItemList` (o hover não entra mais 2 px na barra) e a `ConversationRow`; saem `SearchResultItem`, `.padding()` e `.gap()`; `SearchResultRow::result(item, selected)` recebe o `Item` da `ConversationRow`. Migração: monte a linha com `ConversationRow::new(id, HighlightedText::new(..))`.
+- Regra do espaço da barra (`bar_space`, com `headless`): o executor de roteiros reprova, depois de todo passo, destaque, seleção ou foco que entre no espaço da barra de qualquer `ScrollArea` (o `ScrollArea` grava o probe `scroll-viewport`). Passo novo `bar-sweep [SEL]` (o ponteiro em cada linha, com as medidas). Roteiros `bar-*`.
+- Regra anti duplicação de componente (`tools/gate/roles.mjs`, `tools/gate/roles.json`): cada papel tem um componente dono; montar à mão fora dele reprova, aqui e nos apps (`--app DIR --exceptions ARQ`). No `quick` e no `full`.
+- A lista de canais da página "Search Results" usa a `ConversationRow`.
+- `ScrollArea::variable_list` respeita o `content_padding` (no próprio `list` do GPUI, que o soma à altura do conteúdo).
+- Mantém o GPUI `gpui-anjos` em `872c9db`.
+
 ## v0.11.0 — 2026-12-02
 
 - Crate novo `chat-search` (no mesmo repositório e tag, sem GPUI): a busca de um app de conversas. Consulta por palavras com começo de palavra, sem acento e sem maiúsculas; filtros `Filter::Chats` (marcas, como não lidas), `Filter::Messages` (tipos: foto, vídeo, link, GIF, áudio, documento, figurinha, enquete, evento) e `Filter::Users` (nome de usuário exato, numa thread própria); seções Conversas, Contatos, Usuários e Mensagens; mensagens da mais nova para a mais antiga com teto (top-K) e poda por conversa; destaque e trecho; cancelamento por geração e lotes a cada 16 ms (`Searcher`, numa thread). `SearchResults` guarda o estado da tela sem interface: linhas achatadas para a lista virtual, seleção por alvo (um lote novo não troca o que Enter abre), ↑ ↓ Enter e tempos medidos. `SearchResults::apply` devolve o trecho de linhas que mudou (`RowsChange`, para `ListState::splice` sem a lista pular para o topo) e `select_target` seleciona pelo alvo (o clique). Os dados vêm pelo trait `SearchSource`: o padrão varre; uma fonte com índice responde `scan_matching` direto e confere o cancelamento enquanto varre; `username` diz a regra do nome de usuário (padrão: a do WhatsApp). Palavras sem acento casam também com acentos decompostos (letra + marca combinante); palavra da consulta que é começo de outra não pede nada a mais ("joão j" ainda acha "João Silva").

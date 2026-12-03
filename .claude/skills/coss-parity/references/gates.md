@@ -287,3 +287,32 @@ diverge. A comparação agora é por números, item contra item:
   Linha do tempo: o valor nosso em t fica entre os do site em t ± 16 ms.
 - Diferença que fica: `tools/gate/numbers-baseline.json`, **com o motivo**;
   o `compare` avisa a entrada que não aparece mais.
+
+## Espaço da barra e anti duplicação (decisão do usuário de 02/12/2026)
+
+O que motivou: no Zapzap, o hover da lista de resultados da busca entrava 2 px
+na barra de rolagem. O `SearchResultList` recriava a área de rolagem (padding
+8) e a linha de conversa (`SearchResultItem`), em vez de usar as peças da lista
+normal; nenhum gate comparava o destaque com a barra.
+
+- **Espaço da barra** (`src/bar_space.rs`, só com `headless`): o `ScrollArea`
+  grava os probes `scroll-viewport` e `scrollbar-track`; o espaço da barra vai
+  da trilha até a borda direita da área. Depois da abertura e de todo passo de
+  todo roteiro, o executor compara a cena com a anterior e reprova (`FALHOU
+  barra …`) todo quad ou sombra *novo*, visível, com fundo ou borda, que cruze a
+  borda esquerda desse espaço. Fica de fora o que é fundo da área inteira
+  (altura da área) e o que está fora do recorte dela (popups). `bar-sweep [SEL]`
+  passa o ponteiro por cada linha, no meio e junto da barra, e imprime as
+  medidas do destaque (borda, folga até a barra, passo entre linhas).
+  Controle positivo: `SIDE = 8` no `ItemList` reprova `bar-chat-list`.
+- **Anti duplicação** (`tools/gate/roles.mjs` + `roles.json`): cada papel tem
+  um dono e uma assinatura de montagem que só o dono deveria ter, lida no código
+  sem comentários e textos, em cadeias de chamadas: lista virtual do GPUI,
+  `overflow_*_scroll`, `ScrollArea` virtual; `Item` com `Avatar` (ou mídia
+  repassada) e `content`; `div` com clique e hover; `deferred`/`anchored`;
+  `InputHandler`; `div` `rounded_full` + `bg` + texto pequeno. Por que assim:
+  comparar a cena desenhada não distingue um componente de uma cópia idêntica,
+  e o nome do tipo muda à toa; a assinatura de montagem é o que a cópia
+  precisa repetir. Exceções com motivo na lista; exceção que deixa de aparecer
+  reprova. Controle positivo: as versões antigas de `chats.rs` e
+  `search_results.rs` do Zapzap são pegas (lista-rolavel e linha-de-conversa).
