@@ -13,6 +13,16 @@
 //! Extensão (não existe no coss ui): [`Button::corners`], um raio por canto,
 //! para o botão de tocar encostado no balão de um áudio do chat (cantos
 //! concêntricos com o balão, `crate::chat_media`).
+//!
+//! O `className` que os portes passam ao botão vira opção, como no
+//! `tailwind-merge` (a classe troca a do componente do mesmo grupo):
+//! [`Button::h_auto`] (`h-auto`), [`Button::padding_x`] (`px-5`),
+//! [`Button::padding_y`] (`py-2.5`), [`Button::border_x_0`] (`border-x-0`),
+//! [`Button::border_color`] (`border-border/60`), [`Button::bg`]
+//! (`bg-muted/72`), [`Button::icon_color`] (`text-muted-foreground` nos
+//! ícones), [`Button::radius`] (`rounded-none`), [`Button::gap`] (`gap-3`) e
+//! [`Button::justify_start`] (`justify-start`), usadas pela barra da mensagem
+//! fixada do chat-demo ([`crate::ChatPinnedMessage`]).
 
 use std::rc::Rc;
 
@@ -462,6 +472,13 @@ pub struct Button {
     in_input_group: bool,
     justify_start: bool,
     min_width: Option<f32>,
+    auto_height: bool,
+    padding_x: Option<f32>,
+    padding_y: Option<f32>,
+    no_border_x: bool,
+    border_color: Option<Hsla>,
+    background: Option<Hsla>,
+    icon_color: Option<Hsla>,
 }
 
 impl Button {
@@ -485,6 +502,13 @@ impl Button {
             in_input_group: false,
             justify_start: false,
             min_width: None,
+            auto_height: false,
+            padding_x: None,
+            padding_y: None,
+            no_border_x: false,
+            border_color: None,
+            background: None,
+            icon_color: None,
         }
     }
 
@@ -499,6 +523,56 @@ impl Button {
     /// centro (os links de menu do `p-drawer-11`, num botão esticado).
     pub fn justify_start(mut self) -> Self {
         self.justify_start = true;
+        self
+    }
+
+    /// `className="h-auto"`: a altura sai do conteúdo e do
+    /// [`Button::padding_y`] (a barra da mensagem fixada do chat-demo,
+    /// [`crate::ChatPinnedMessage`]).
+    pub fn h_auto(mut self) -> Self {
+        self.auto_height = true;
+        self
+    }
+
+    /// `className="px-5"`: o espaço dos lados no lugar do padrão do tamanho
+    /// (que desconta a borda: `px-[calc(--spacing(3)-1px)]`).
+    pub fn padding_x(mut self, padding: f32) -> Self {
+        self.padding_x = Some(padding);
+        self
+    }
+
+    /// `className="py-2.5"`: o espaço de cima e de baixo (com
+    /// [`Button::h_auto`]).
+    pub fn padding_y(mut self, padding: f32) -> Self {
+        self.padding_y = Some(padding);
+        self
+    }
+
+    /// `className="border-x-0"`: sem a borda da esquerda e da direita.
+    pub fn border_x_0(mut self) -> Self {
+        self.no_border_x = true;
+        self
+    }
+
+    /// `className="border-border/60"`: a cor da borda no lugar da da variante
+    /// (o hover da variante continua).
+    pub fn border_color(mut self, color: Hsla) -> Self {
+        self.border_color = Some(color);
+        self
+    }
+
+    /// `className="bg-muted/72"`: o fundo em repouso no lugar do da variante
+    /// (o `hover:` e o `data-pressed:` da variante continuam).
+    pub fn bg(mut self, color: Hsla) -> Self {
+        self.background = Some(color);
+        self
+    }
+
+    /// `text-muted-foreground` no `className` dos ícones: a cor deles no
+    /// lugar da do texto, ainda com os 80% de opacidade
+    /// (`[&_svg:not([class*='opacity-'])]:opacity-80`).
+    pub fn icon_color(mut self, color: Hsla) -> Self {
+        self.icon_color = Some(color);
         self
     }
 
@@ -783,7 +857,13 @@ impl RenderOnce for Button {
             metrics.icon_size = 16.;
         }
         let gap = self.gap.unwrap_or(metrics.gap);
-        let style = self.variant.style(&theme);
+        let mut style = self.variant.style(&theme);
+        if let Some(color) = self.border_color {
+            style.border = color;
+        }
+        if let Some(color) = self.background {
+            style.bg = Some(color);
+        }
         let disabled = self.disabled || self.loading;
         let loading = self.loading;
         let pressed = self.pressed || take_trigger_pressed();
@@ -868,6 +948,7 @@ impl RenderOnce for Button {
         // `disabled:opacity-64` é opacidade de grupo; o GPUI aplicaria 64% a
         // cada camada e a borda e o texto ficariam claros demais. Por isso as
         // cores finais são calculadas aqui, já opacas, sem `opacity`.
+        let icon_fg = self.icon_color.unwrap_or(style.fg);
         let has_bg = style.bg.is_some_and(|c| c.a > 0.);
         let (bg, border, content_color, icon_color) = if disabled && !has_bg {
             // Sem fundo (ghost, link), as camadas não se sobrepõem: a
@@ -878,7 +959,7 @@ impl RenderOnce for Button {
                 None,
                 scale_alpha(style.border, DISABLED_OPACITY),
                 scale_alpha(style.fg, DISABLED_OPACITY),
-                scale_alpha(style.fg, ICON_OPACITY * DISABLED_OPACITY),
+                scale_alpha(icon_fg, ICON_OPACITY * DISABLED_OPACITY),
             )
         } else if disabled {
             let surface = over(self.surface.unwrap_or(theme.background), theme.background);
@@ -892,14 +973,14 @@ impl RenderOnce for Button {
                     .map(|_| paint(hsla(0., 0., 0., 0.))),
                 paint(style.border),
                 paint(style.fg),
-                paint(scale_alpha(style.fg, ICON_OPACITY)),
+                paint(scale_alpha(icon_fg, ICON_OPACITY)),
             )
         } else {
             (
                 style.bg,
                 style.border,
                 style.fg,
-                scale_alpha(style.fg, ICON_OPACITY),
+                scale_alpha(icon_fg, ICON_OPACITY),
             )
         };
         let parts: Vec<AnyElement> = self
@@ -942,11 +1023,12 @@ impl RenderOnce for Button {
             })
             .relative()
             .flex_shrink_0()
-            .h(px(metrics.height))
-            .map(|this| match metrics.padding_x {
+            .when(!self.auto_height, |this| this.h(px(metrics.height)))
+            .map(|this| match self.padding_x.or(metrics.padding_x) {
                 Some(padding) => this.px(px(padding)),
                 None => this.w(px(metrics.height)),
             })
+            .when_some(self.padding_y, |this, padding| this.py(px(padding)))
             .when_some(self.min_width, |this, width| this.min_w(px(width)))
             .gap(px(gap))
             .rounded(px(self
@@ -961,6 +1043,7 @@ impl RenderOnce for Button {
             })
             .border_1()
             .when_some(self.segment, |this, segment| segment.apply(this))
+            .when(self.no_border_x, |this| this.border_l_0().border_r_0())
             .border_color(border)
             .when_some(bg, |this, bg| this.bg(bg))
             .text_color(content_color)
@@ -1019,7 +1102,13 @@ impl RenderOnce for Button {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .when(justify_start, |this| this.justify_start())
+                    // gpui: com `justify-start`, os filhos do `<button>` vão do
+                    // começo até o fim do botão (um filho `flex-1 min-w-0`
+                    // ocupa o que sobra e trunca); aqui eles vivem neste
+                    // invólucro, que então ocupa a largura do botão.
+                    .when(justify_start, |this| {
+                        this.justify_start().flex_grow(1.).min_w_0()
+                    })
                     .gap(px(gap))
                     .when(loading, |this| this.invisible())
                     .children(parts),

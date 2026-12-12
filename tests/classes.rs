@@ -701,7 +701,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/particles/p-textarea-6.tsx", 3),
     ("apps/ui/registry/default/ui/avatar.tsx", 32),
     ("apps/ui/registry/default/ui/badge.tsx", 19),
-    ("apps/ui/registry/default/ui/button.tsx", 65),
+    ("apps/ui/registry/default/ui/button.tsx", 64),
     ("apps/ui/registry/default/ui/card.tsx", 16),
     ("apps/ui/registry/default/ui/frame.tsx", 8),
     ("apps/ui/registry/default/ui/group.tsx", 32),
