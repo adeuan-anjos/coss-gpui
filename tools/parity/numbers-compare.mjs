@@ -67,7 +67,13 @@ export function anchorFixed(n, shift, size) {
   if (!shift || !n.boxes.concat(n.texts, n.icons, n.images ?? []).some((i) => i.fixed)) return n;
   const M = 96;
   const move = (r) => { const q = rectOf(r); return { x: q.x + shift.x, y: q.y + shift.y, w: q.w, h: q.h }; };
-  const keep = (r) => !!inter(r, { x: -M, y: -M, w: size.w + 2 * M, h: size.h + 2 * M });
+  // Entra na margem pelo menos meio pixel: o GPUI arredonda cada origem ao
+  // pixel, e o que no site passa a borda por uma fração (−115,9 + 20) aqui
+  // fica rente a ela, fora da captura.
+  const keep = (r) => {
+    const i = inter(r, { x: -M, y: -M, w: size.w + 2 * M, h: size.h + 2 * M });
+    return !!i && i.w >= 0.5 && i.h >= 0.5;
+  };
   return {
     ...n,
     boxes: n.boxes.map((b) => (b.fixed ? { ...b, rect: move(b.rect) } : b)).filter((b) => !b.fixed || keep(b.rect)),
