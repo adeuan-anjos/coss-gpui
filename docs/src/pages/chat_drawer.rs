@@ -34,9 +34,9 @@
 //! | `pt-3`, `pt-1`, `pt-5` (entre mensagens) | `entry_padding` |
 //! | `ps-9` (digitando) | `pl(36)` com `pt(20)` |
 //! | `items-center sm:justify-center` (rodapé de quem não entrou), `gap-1.5`, `mt-0.5`, `size-3.5` | `join_footer` |
-//! | `h-auto shrink-0 justify-start gap-3 rounded-none border-border/60 border-x-0 border-y bg-muted/72 px-5 py-2.5 sm:h-auto`, `size-3.5 text-muted-foreground`, `gap-0.5`, `font-medium text-[.625rem]`, `font-normal text-xs`, `size-3` | Not ported: a barra da mensagem fixada (o Button portado não tem altura livre nem bordas só em cima e embaixo) |
+//! | `h-auto shrink-0 justify-start gap-3 rounded-none border-border/60 border-x-0 border-y bg-muted/72 px-5 py-2.5 sm:h-auto`, `size-3.5 text-muted-foreground`, `gap-0.5`, `font-medium text-[.625rem]`, `font-normal text-xs`, `size-3` | [`ChatPinnedMessage`] (registro de conversão em `src/chat/chat_pinned_message.rs`) |
 //! | `size-7 text-[.625rem]` (`ChatMemberAvatar`) | `member_avatar(…, 28., 10., …)` |
-//! | `text-xs italic opacity-65` ("Forwarded") | `forwarded` |
+//! | `text-xs italic opacity-65` ("Forwarded") | [`ChatForwardedLabel`] |
 //! | `flex max-h-48 flex-col overflow-y-auto overscroll-contain`, `items-center gap-2 px-1.5 py-1 leading-5`, `size-5 text-[.5625rem]`, `min-w-0 flex-1 truncate` | [`crate::pages::chat_demo::reactors`] |
 //! | `size-2.5` (alfinete do rodapé) | `pin_icon` |
 //! | `gap-1 px-1 py-2 text-muted-foreground`, `size-3 opacity-80` | Not ported: a mensagem apagada (apagar pede o AlertDialog) |
@@ -45,8 +45,8 @@
 //! Not ported (peças que esses arquivos importam ou usam): AlertDialog
 //! (`alert-dialog.tsx`: confirmar apagar mensagem, remover, banir e sair do
 //! chat; sem ele, esses itens não aparecem), o menu de moderação dos membros
-//! (Mute pede o ícone `mic-off`, que ainda não está no conjunto), a barra da
-//! mensagem fixada, `use-media-query.ts` (a janela é de desktop: gaveta à
+//! (Mute pede o ícone `mic-off`, que ainda não está no conjunto),
+//! `use-media-query.ts` (a janela é de desktop: gaveta à
 //! direita), a animação de entrada das mensagens (`animateEntrance`, mola com
 //! escala), a rolagem até a mensagem citada (`scrollIntoView`) e o `:emoji:`
 //! do compositor (`chat-demo-emoji.ts`).
@@ -65,14 +65,14 @@ use coss_gpui::kit::{
 };
 use coss_gpui::{
     ActiveTheme as _, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant,
-    ChatCollapsibleMessage, ChatConversation, ChatDatePill, ChatDeliveryIndicator, ChatMemberEntry,
-    ChatMemberSection, ChatMessage, ChatMessageActionToolbar, ChatMessageBubble, ChatMessageInfo,
-    ChatMessageInfoGroup, ChatMessageText, ChatReactionChip, ChatReactionPicker,
-    ChatReplyDismissal, ChatReplyPreview, ChatReplyReference, ChatReplyTarget, ChatScroll,
-    ChatSide, ChatStatusBar, ChatTypingIndicator, ChatUnreadDivider, DeliveryStatus, Drawer,
-    DrawerChangeReason, DrawerClose, DrawerDescription, DrawerFooter, DrawerFooterVariant,
-    DrawerHandle, DrawerHeader, DrawerPanel, DrawerPopup, DrawerPosition, DrawerTitle,
-    DrawerTrigger, DrawerVariant, Icon, IconName, MenuItem,
+    ChatCollapsibleMessage, ChatConversation, ChatDatePill, ChatDeliveryIndicator,
+    ChatForwardedLabel, ChatMemberEntry, ChatMemberSection, ChatMessage, ChatMessageActionToolbar,
+    ChatMessageBubble, ChatMessageInfo, ChatMessageInfoGroup, ChatMessageText, ChatPinnedMessage,
+    ChatReactionChip, ChatReactionPicker, ChatReplyDismissal, ChatReplyPreview, ChatReplyReference,
+    ChatReplyTarget, ChatScroll, ChatSide, ChatStatusBar, ChatTypingIndicator, ChatUnreadDivider,
+    DeliveryStatus, Drawer, DrawerChangeReason, DrawerClose, DrawerDescription, DrawerFooter,
+    DrawerFooterVariant, DrawerHandle, DrawerHeader, DrawerPanel, DrawerPopup, DrawerPosition,
+    DrawerTitle, DrawerTrigger, DrawerVariant, Icon, IconName, MenuItem,
 };
 
 use crate::app::DocsApp;
@@ -600,6 +600,13 @@ fn demo(window: &mut Window, cx: &mut Context<DocsApp>) -> Demo {
         ),
     };
     DEMO.with(|d| *d.borrow_mut() = Some(demo.clone()));
+    // `COSS_DOCS_OPEN=chat-demo-pinned`: a gaveta já aberta no cenário da
+    // mensagem fixada (os roteiros do portão clicam a barra).
+    if crate::pages::util::opened("chat-demo-pinned") {
+        select(&demo.state, &demo.scroll, Scenario::Pinned, cx);
+        let open = demo.drawer.clone();
+        window.defer(cx, move |window, cx| open.open(window, cx));
+    }
     demo
 }
 
@@ -741,6 +748,10 @@ fn popup(
         .reply_to
         .and_then(|r| s.messages.iter().find(|m| m.id == r))
         .map(|m| m.author);
+    let pinned = s
+        .pinned
+        .and_then(|id| s.messages.iter().find(|m| m.id == id))
+        .map(|m| (m.id, m.text.clone()));
 
     let description: AnyElement = match scenario {
         Scenario::Removed => "You were removed from this chat".into_any_element(),
@@ -756,6 +767,14 @@ fn popup(
                 .child(DrawerTitle::new("The studio"))
                 .child(DrawerDescription::new(description)),
         );
+    // `pinnedMessage && !pinnedMessage.deletedReason` (apagar: Not ported).
+    if let Some((target, text)) = pinned {
+        let jump = jump_handler(state);
+        popup = popup.child(
+            ChatPinnedMessage::new("chat-demo-pinned", text)
+                .on_click(move |window, cx| jump(target, window, cx)),
+        );
+    }
     if matches!(scenario, Scenario::Offline | Scenario::Reconnecting) {
         let reconnect = state.clone();
         let reconnecting = scenario == Scenario::Reconnecting;
@@ -1243,15 +1262,7 @@ fn message_body(
     };
     let mut out = Vec::new();
     if message.forwarded {
-        out.push(
-            div()
-                .text_size(px(12.)) // text-xs
-                .line_height(px(16.))
-                .italic()
-                .opacity(0.65) // opacity-65
-                .child("Forwarded")
-                .into_any_element(),
-        );
+        out.push(ChatForwardedLabel::new("Forwarded").into_any_element());
     }
     if let Some(reply_to) = message.reply_to {
         let disabled = quoted.is_none() || on_jump.is_none();
@@ -1288,6 +1299,24 @@ fn message_body(
     };
     out.push(text.into_any_element());
     out
+}
+
+/// `onJump`: destaca a mensagem citada (ou a fixada) por 420 ms.
+fn jump_handler(state: &Entity<DemoState>) -> JumpHandler {
+    let state = state.clone();
+    Rc::new(move |target, window, cx| {
+        let generation = state.update(cx, |s, cx| {
+            s.highlighted = Some(target);
+            s.highlight_generation += 1;
+            cx.notify();
+            s.highlight_generation
+        });
+        after(&state, 420, window, cx, move |s| {
+            if s.highlight_generation == generation {
+                s.highlighted = None;
+            }
+        });
+    })
 }
 
 /// A conversa: estados, dias, mensagens e o "digitando".
@@ -1340,23 +1369,7 @@ fn conversation(
         })
         .collect();
 
-    // `onJump`: destaca a mensagem citada por 420 ms.
-    let jump: JumpHandler = {
-        let state = state.clone();
-        Rc::new(move |target, window, cx| {
-            let generation = state.update(cx, |s, cx| {
-                s.highlighted = Some(target);
-                s.highlight_generation += 1;
-                cx.notify();
-                s.highlight_generation
-            });
-            after(&state, 420, window, cx, move |s| {
-                if s.highlight_generation == generation {
-                    s.highlighted = None;
-                }
-            });
-        })
-    };
+    let jump = jump_handler(state);
 
     // Os dias (`dateGroups`).
     let mut days: Vec<(&'static str, Vec<usize>)> = Vec::new();

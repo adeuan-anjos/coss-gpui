@@ -305,6 +305,21 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "wait 300; expect-focus Input".into(),
         )
     });
+    // A barra da mensagem fixada (`ChatPinnedMessage`) na gaveta do demo do
+    // chat, aberta de início no cenário "Pinned message": o clique destaca a
+    // mensagem fixada (o `onJump`, 420 ms) e o destaque sai sozinho; o
+    // "Forwarded" (`ChatForwardedLabel`) é desenhado na mesma conversa.
+    list.push(DocsScenario {
+        open: Some("chat-demo-pinned"),
+        ..scenario(
+            "chat-demo-pinned-jump",
+            "Chat",
+            "dark",
+            None,
+            None,
+            "wait 900; expect chat-demo-pinned present; park; wait 300; expect kind:message:=1 absent; click-part chat-demo-pinned; expect-any message == 1; wait 1200; expect kind:message:=1 absent".into(),
+        )
+    });
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.
     for (name, _) in CONVERSATION_SUITE {

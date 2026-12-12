@@ -10,12 +10,15 @@
 //! | Conversa | [`ChatConversation`], [`ChatScroll`] |
 //! | Mensagem | [`ChatMessage`] |
 //! | Superfícies | [`ChatMessageBubble`], [`ChatBubble`], [`ChatMessageLayout`] |
-//! | Conteúdo | [`ChatMessageText`], [`ChatCollapsibleMessage`], [`ChatReplyReference`], [`ChatReplyPreview`] |
+//! | Conteúdo | [`ChatMessageText`], [`ChatCollapsibleMessage`], [`ChatForwardedLabel`], [`ChatReplyReference`], [`ChatReplyPreview`] |
 //! | Ações | [`ChatMessageActionToolbar`], [`ChatReactionPicker`], [`ChatReactionChip`] |
 //! | Linha do tempo | [`ChatDatePill`], [`ChatUnreadDivider`], [`ChatJumpToLatestButton`] |
 //! | Atividade | [`ChatTypingIndicator`], [`ChatDeliveryIndicator`] |
 //! | Pessoas | [`ChatMemberList`], [`ChatMemberSection`], [`ChatMessageInfo`] |
-//! | Estados | [`ChatEmptyState`], [`ChatLoadingState`], [`ChatStatusBar`] |
+//! | Estados | [`ChatEmptyState`], [`ChatLoadingState`], [`ChatStatusBar`], [`ChatPinnedMessage`] |
+//!
+//! [`ChatPinnedMessage`] e [`ChatForwardedLabel`] são peças do demo do chat
+//! (`registry/default/chat-demo/`), não do registro `chat/`.
 //!
 //! O compositor é o [`crate::Composer`], compartilhado com o resto do coss.
 
@@ -24,6 +27,7 @@ mod chat_collapsible_message;
 mod chat_conversation;
 mod chat_date_pill;
 mod chat_delivery_indicator;
+mod chat_forwarded_label;
 mod chat_jump_to_latest_button;
 mod chat_members;
 mod chat_message;
@@ -32,6 +36,7 @@ mod chat_message_bubble;
 mod chat_message_info;
 mod chat_message_layout;
 mod chat_message_text;
+mod chat_pinned_message;
 mod chat_reaction_chip;
 mod chat_reaction_picker;
 mod chat_reply_preview;
@@ -47,6 +52,7 @@ pub use chat_collapsible_message::{ChatCollapsibleMessage, split_chat_message_pr
 pub use chat_conversation::{ChatConversation, ChatScroll, LIST_OVERDRAW};
 pub use chat_date_pill::ChatDatePill;
 pub use chat_delivery_indicator::{ChatDeliveryIndicator, DeliveryStatus};
+pub use chat_forwarded_label::ChatForwardedLabel;
 pub use chat_jump_to_latest_button::ChatJumpToLatestButton;
 pub use chat_members::{ChatMemberEntry, ChatMemberList, ChatMemberSection};
 pub use chat_message::{ATTACHMENT_INSET, AttachmentInset, ChatMessage};
@@ -59,6 +65,7 @@ pub use chat_message_layout::{
     ChatMessageLayout,
 };
 pub use chat_message_text::ChatMessageText;
+pub use chat_pinned_message::ChatPinnedMessage;
 pub use chat_reaction_chip::ChatReactionChip;
 pub use chat_reaction_picker::{ChatReactionPicker, ReactionOption};
 pub use chat_reply_preview::{ChatReplyDismissal, ChatReplyPreview, ChatReplyTarget};

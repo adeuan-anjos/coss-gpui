@@ -180,7 +180,17 @@ fn every_module_declares_its_origin() {
         }
     }
     // A família do chat: um módulo por arquivo de `registry/default/chat/`,
-    // cada um citando o seu `.tsx`.
+    // cada um citando o seu `.tsx`. Uma peça que o coss só desenha no demo
+    // do chat (a barra da mensagem fixada, o "Forwarded") é porte do arquivo
+    // de `registry/default/chat-demo/` que a desenha: o módulo cita esse
+    // arquivo, que precisa existir no manifesto do coss.
+    let manifest = fs::read_to_string(root.join("tools/parity/coss-manifest.txt"))
+        .expect("tools/parity/coss-manifest.txt: rode tools/parity/fetch-coss.ps1");
+    let demo_files: Vec<&str> = manifest
+        .lines()
+        .filter_map(|line| line.strip_prefix("file "))
+        .filter(|file| file.starts_with("apps/ui/registry/default/chat-demo/"))
+        .collect();
     for entry in fs::read_dir(root.join("src/chat")).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_stem().unwrap().to_string_lossy().to_string();
@@ -189,9 +199,11 @@ fn every_module_declares_its_origin() {
         }
         let doc = module_doc(&fs::read_to_string(&path).unwrap());
         let file = name.replace('_', "-");
-        if !doc.contains(&format!("apps/ui/registry/default/chat/{file}.tsx")) {
+        let demo_piece = doc.contains("chat-demo") && demo_files.iter().any(|f| doc.contains(f));
+        if !doc.contains(&format!("apps/ui/registry/default/chat/{file}.tsx")) && !demo_piece {
             problems.push(format!(
-                "src/chat/{name}.rs não cita `apps/ui/registry/default/chat/{file}.tsx`"
+                "src/chat/{name}.rs não cita `apps/ui/registry/default/chat/{file}.tsx` \
+                 (nem o arquivo de `registry/default/chat-demo/` que porta)"
             ));
         }
     }

@@ -136,8 +136,8 @@ pub const BLOCKS: &[Block] = &[
             ],
             &[
                 "Content",
-                "ChatMessageText, ChatCollapsibleMessage, ChatReplyReference",
-                "Mention emphasis, long text, quoted message navigation",
+                "ChatMessageText, ChatCollapsibleMessage, ChatReplyReference, ChatForwardedLabel",
+                "Mention emphasis, long text, quoted message navigation, forwarded label",
             ],
             &[
                 "Composer",
@@ -151,8 +151,8 @@ pub const BLOCKS: &[Block] = &[
             ],
             &[
                 "Timeline",
-                "ChatDatePill, ChatUnreadDivider, ChatJumpToLatestButton",
-                "Date markers, unread boundary, latest navigation",
+                "ChatDatePill, ChatUnreadDivider, ChatJumpToLatestButton, ChatPinnedMessage",
+                "Date markers, unread boundary, latest navigation, pinned message",
             ],
             &[
                 "Activity",
@@ -219,6 +219,20 @@ pub const BLOCKS: &[Block] = &[
     ),
     Block::Text(
         "`ChatReplyReference::on_click` delegates quote navigation to the caller: locate the source, bring it into view, focus it, then set `highlighted` on its message for 420 ms.",
+    ),
+    Block::H3("Pinned and forwarded messages"),
+    Block::Text(
+        "Two pieces come from the coss chat demo (`registry/default/chat-demo/`). `ChatPinnedMessage` is the bar between the drawer header and the conversation: a full-width ghost Button with the pin, the label, the truncated text and a chevron. Its `on_click` navigates like a quote. `ChatForwardedLabel` goes first in the bubble content, above the quote. Open the Pinned scenario of the drawer demo under States to see both.",
+    ),
+    Block::Code(
+        r#"ChatPinnedMessage::new("pinned", pinned.text.clone())
+    .label("Pinned message")
+    .accessibility_label("Jump to pinned message")
+    .on_click(move |window, cx| jump(pinned_id, window, cx))
+
+ChatMessage::new(("message", id), side)
+    .child(ChatForwardedLabel::new("Forwarded"))
+    .child(ChatReplyReference::new(("quote", id), author, preview))"#,
     ),
     Block::H2("State and moderation examples"),
     Block::Table {
@@ -441,7 +455,7 @@ DrawerTrigger::new(&drawer, Button::new(\"open\").variant(ButtonVariant::Outline
     }),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "In the drawer demo: the confirmations (delete message, remove, ban, leave chat) and the member moderation menu need AlertDialog and the `mic-off` icon, which are not ported yet; the pinned-message bar (the ported Button has no free height or top/bottom-only border); the message entrance animation; scrolling to a quoted message.",
+        "In the drawer demo: the confirmations (delete message, remove, ban, leave chat) and the member moderation menu need AlertDialog and the `mic-off` icon, which are not ported yet; the message entrance animation; scrolling to a quoted message.",
         "`:emoji:` suggestions in the composer (`chat-demo-emoji.ts`): only `@` mentions are wired.",
         "The scripted playback of the hero (the typing demo that runs while the preview is in view).",
         "The section headings and the landing layout around the showcase tiles; the layouts frame is as wide as this column (the site uses the full container).",
