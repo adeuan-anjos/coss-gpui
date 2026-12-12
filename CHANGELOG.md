@@ -5,13 +5,15 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.13.4 — 2026-12-12
 
 - Autocomplete (novo): porte do `apps/ui/registry/default/ui/autocomplete.tsx` com o comportamento do `Autocomplete` do Base UI 1.9 (filtro sem caixa e sem acentos, `autoHighlight`, `mode="both"`, `limit`, grupos, gatilho e limpar, busca assíncrona); página com os exemplos `p-autocomplete-1` a `p-autocomplete-14` (menos o formulário `p-autocomplete-13`).
 - Command (novo): porte do `apps/ui/registry/default/ui/command.tsx`: a paleta de comandos (`CommandDialog`, `CommandDialogPopup` no alto da janela, `Command` com o campo, o painel com a lista e o `CommandFooter`, `CommandShortcut`); página com o `p-command-1` (⌘J/Ctrl+J).
 - Ícone `ChevronsUpDown` (lucide 0.555).
 - Peças internas para os dois: `Input` sem moldura, `SidePopup` na largura do campo, `DialogPopup` no alto (viewport do Command), `ScrollArea` com o espaço e a margem de cima da barra ajustáveis. Sem mudança de desenho nas peças existentes.
 - Portão: a comparação numérica só conta o item preso à janela que entra pelo menos meio pixel na margem da captura (o GPUI arredonda a origem ao pixel).
+- GPUI `gpui-anjos` em `01dac43` (sem mudança). Sem quebra de API.
+
 ## v0.13.3 — 2026-12-12
 
 - `ItemList`: o foco que chega pelo Tab a uma linha fora da vista rola a lista até ela (`ScrollStrategy::Nearest` na uniforme, `scroll_to_reveal_item` na variável), como o navegador faz com o elemento focado. A lista uniforme sem `track_scroll` guarda a própria alça de rolagem (chave do `id`). Sem mudança de desenho nem de API.
