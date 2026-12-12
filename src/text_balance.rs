@@ -12,11 +12,12 @@
 //! [`TOL`] px. Ícones (`Svg`), imagens e emoji colorido não contam; só a tinta do
 //! texto.
 //!
-//! Dentro de um modal, só conta o texto do próprio modal: o recorte do glifo
-//! cabe no popup da camada da linha ([`Part::layer`], como na regra do
+//! Dentro de um modal, só conta o texto do próprio modal: o desenhado depois
+//! do fundo do popup da camada da linha ([`Part::layer`], como na regra do
 //! espaço da barra). O texto da tela de trás (a conversa sob um Dialog que
-//! ainda está aparecendo, meio transparente) tem o recorte da tela, maior
-//! que o popup, e não é da linha.
+//! ainda está aparecendo, meio transparente) foi desenhado antes do fundo
+//! que o cobre e não é da linha; o do modal, com ou sem área rolável, vem
+//! depois.
 //!
 //! Folga: com uma linha, o espaço do acento em cima e o da perna (g, j, p)
 //! embaixo deixam até ~3 px de diferença; com duas linhas (título e
@@ -30,25 +31,46 @@ use crate::probe::Part;
 /// Diferença máxima entre o espaço acima e abaixo da tinta (px).
 pub const TOL: f32 = 6.;
 
+/// A menor ordem de desenho dos fundos do popup (a caixa dele, ou a de
+/// dentro da borda com `bg-clip-padding`).
+fn popup_order(popup: &Bounds<gpui::Pixels>, frame: &Frame) -> Option<u32> {
+    let (x, y) = (f32::from(popup.origin.x), f32::from(popup.origin.y));
+    let (w, h) = (f32::from(popup.size.width), f32::from(popup.size.height));
+    frame
+        .prims
+        .iter()
+        .filter_map(|prim| match prim {
+            Prim::Quad {
+                bounds,
+                background: Some(_),
+                order,
+                ..
+            } if (bounds.origin.x - x).abs() <= 1.5
+                && (bounds.origin.y - y).abs() <= 1.5
+                && (bounds.size.width - w).abs() <= 3.
+                && (bounds.size.height - h).abs() <= 3. =>
+            {
+                Some(*order)
+            }
+            _ => None,
+        })
+        .min()
+}
+
 /// As colunas de texto desequilibradas, com a medida.
 pub fn unbalanced(parts: &[Part], frame: &Frame) -> Vec<String> {
     let mut out = Vec::new();
     for part in parts.iter().filter(|p| p.kind == "item-text") {
-        // O popup da camada da linha (fora de modal, nenhum).
-        let popup: Option<Bounds<f32>> = (part.layer > 0)
+        // A ordem do fundo do popup da camada da linha (fora de modal, ou
+        // sem fundo achado, nenhuma: todo texto conta).
+        let floor: Option<u32> = (part.layer > 0)
             .then(|| {
                 parts
                     .iter()
                     .find(|p| p.kind == "modal-popup" && p.layer == part.layer)
             })
             .flatten()
-            .map(|p| Bounds {
-                origin: gpui::point(f32::from(p.bounds.origin.x), f32::from(p.bounds.origin.y)),
-                size: gpui::size(
-                    f32::from(p.bounds.size.width),
-                    f32::from(p.bounds.size.height),
-                ),
-            });
+            .and_then(|p| popup_order(&p.bounds, frame));
         let b = &part.bounds;
         let (left, top) = (f32::from(b.origin.x), f32::from(b.origin.y));
         let (right, bottom) = (
@@ -70,7 +92,7 @@ pub fn unbalanced(parts: &[Part], frame: &Frame) -> Vec<String> {
                 kind: SpriteKind::Glyph { .. },
                 clip: glyph_clip,
                 color: Some(_),
-                ..
+                order,
             } = prim
             else {
                 continue;
@@ -93,12 +115,8 @@ pub fn unbalanced(parts: &[Part], frame: &Frame) -> Vec<String> {
             if cx < left || cx > right || cy < top || cy > bottom {
                 continue;
             }
-            if let Some(p) = popup {
-                let (px0, py0) = (p.origin.x, p.origin.y);
-                let (px1, py1) = (px0 + p.size.width, py0 + p.size.height);
-                if cl < px0 - 0.5 || ct < py0 - 0.5 || cr > px1 + 0.5 || cb > py1 + 0.5 {
-                    continue;
-                }
+            if floor.is_some_and(|floor| *order <= floor) {
+                continue;
             }
             let (t, btm) = (bounds.origin.y, bounds.origin.y + bounds.size.height);
             ink = Some(match ink {
@@ -136,7 +154,7 @@ mod tests {
         }
     }
 
-    fn glyph(y: f32, clip: Bounds<f32>) -> Prim {
+    fn glyph(y: f32, clip: Bounds<f32>, order: u32) -> Prim {
         Prim::Sprite {
             bounds: b(120., y, 10., 20.),
             clip,
@@ -145,7 +163,20 @@ mod tests {
                 font: gpui::FontId(0),
                 size: 14.,
             },
-            order: 1,
+            order,
+        }
+    }
+
+    /// O fundo do popup (ordem 2).
+    fn popup() -> Prim {
+        Prim::Quad {
+            bounds: b(50., 50., 600., 600.),
+            clip: b(0., 0., 1280., 820.),
+            background: Some([0.1, 0.1, 0.1, 0.5]),
+            border_widths: [0.; 4],
+            border_color: [0.; 4],
+            radii: [0.; 4],
+            order: 2,
         }
     }
 
@@ -188,20 +219,33 @@ mod tests {
 
     #[test]
     fn text_behind_a_modal_does_not_count() {
-        // A conversa de trás (recorte da tela, maior que o popup) tem texto
-        // na coluna; a linha do Dialog (recorte da lista dele) está centrada.
-        let behind = glyph(125., b(0., 0., 1280., 820.));
-        let own = glyph(110., b(60., 60., 580., 580.));
-        let found = unbalanced(&modal(), &frame(vec![behind, own]));
+        // A conversa de trás (antes do fundo do popup, meio transparente)
+        // tem texto na coluna; a linha do Dialog está centrada.
+        let window = b(0., 0., 1280., 820.);
+        let behind = glyph(125., window, 1);
+        let own = glyph(110., window, 3);
+        let found = unbalanced(&modal(), &frame(vec![behind, popup(), own]));
         assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn stray_text_of_the_modal_itself_still_unbalances() {
-        // O mesmo texto desalinhado, mas do próprio Dialog, reprova.
-        let stray = glyph(125., b(60., 60., 580., 580.));
-        let own = glyph(110., b(60., 60., 580., 580.));
-        let found = unbalanced(&modal(), &frame(vec![stray, own]));
+        // O mesmo texto desalinhado, mas do próprio Dialog (depois do fundo,
+        // sem área rolável: recorte da janela), reprova.
+        let window = b(0., 0., 1280., 820.);
+        let stray = glyph(125., window, 3);
+        let own = glyph(110., window, 3);
+        let found = unbalanced(&modal(), &frame(vec![popup(), stray, own]));
         assert_eq!(found.len(), 1, "{found:?}");
+    }
+
+    #[test]
+    fn small_clipped_text_behind_a_modal_does_not_count() {
+        // Texto de trás com recorte pequeno sob o popup (uma bolha) também
+        // não é da linha.
+        let behind = glyph(125., b(100., 100., 300., 60.), 1);
+        let own = glyph(110., b(0., 0., 1280., 820.), 3);
+        let found = unbalanced(&modal(), &frame(vec![behind, popup(), own]));
+        assert!(found.is_empty(), "{found:?}");
     }
 }
