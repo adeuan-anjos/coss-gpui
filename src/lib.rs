@@ -7,6 +7,7 @@
 pub use gpui_kit as kit;
 
 pub mod alert_dialog;
+pub mod autocomplete;
 pub mod avatar;
 pub mod badge;
 #[cfg(feature = "headless")]
@@ -22,6 +23,7 @@ pub mod chat_media;
 pub mod chat_reply;
 pub mod clock;
 pub mod collapsible;
+pub mod command;
 pub mod composer;
 mod composite;
 mod context;
@@ -94,6 +96,10 @@ pub use alert_dialog::{
     AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHandle,
     AlertDialogHeader, AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,
 };
+pub use autocomplete::{
+    AutoHighlight, Autocomplete, AutocompleteEmpty, AutocompleteFilter, AutocompleteGroup,
+    AutocompleteItem, AutocompleteMode, AutocompleteState, AutocompleteStatus,
+};
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -113,6 +119,10 @@ pub use chat_media::{
 };
 pub use chat_reply::ChatReplyState;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
+pub use command::{
+    Command, CommandDialog, CommandDialogHandle, CommandDialogPopup, CommandDialogTrigger,
+    CommandFooter, CommandGroup, CommandItem, CommandShortcut, CommandState,
+};
 pub use composer::{
     ActionAlign, Composer, ComposerActionGroup, ComposerActions, ComposerChangeReason,
     ComposerFilter, ComposerInput, ComposerItem, ComposerItemType, ComposerItemValue,

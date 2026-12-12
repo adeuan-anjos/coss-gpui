@@ -263,6 +263,7 @@ fn layer(
         spacer
     };
     let dismissible = popup.dismissible;
+    let top = popup.top;
     // `opacity-[calc(1-var(--nested-dialogs))]` com a transição do popup.
     let nested = eased(nested, nested > 0., ease_in_out);
     let surface = popup.render(
@@ -270,17 +271,36 @@ fn layer(
         handle,
         cx,
     );
-    let view = div()
-        .absolute()
-        .inset_0()
-        .flex()
-        .flex_col()
-        .items_center()
-        .p(px(16.))
-        // gpui: o meio pixel físico vai para baixo, como no Chrome ([`TIE_BREAK`]).
-        .child(grow(1. + TIE_BREAK))
-        .child(surface)
-        .child(grow(3.));
+    let view = if top {
+        // `CommandDialogViewport`: `fixed inset-0 flex flex-col items-center
+        // px-4 py-[max(--spacing(4),4vh)] sm:py-[10vh]`.
+        let padding_y = if viewport.width >= px(640.) {
+            viewport.height * 0.1
+        } else {
+            (viewport.height * 0.04).max(px(16.))
+        };
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .px(px(16.))
+            .py(padding_y)
+            .child(surface)
+    } else {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .p(px(16.))
+            // gpui: o meio pixel físico vai para baixo, como no Chrome ([`TIE_BREAK`]).
+            .child(grow(1. + TIE_BREAK))
+            .child(surface)
+            .child(grow(3.))
+    };
     let id = handle.entity_id();
     let layer = div()
         .id(("coss-dialog-layer", id))
@@ -321,6 +341,8 @@ pub struct DialogPopup {
     parts: Vec<Part>,
     escape: Option<EscapeHook>,
     dismissible: bool,
+    /// A viewport do `CommandDialogPopup` (no alto, não centrada).
+    top: bool,
     style: StyleRefinement,
 }
 
@@ -338,6 +360,7 @@ impl DialogPopup {
             parts: Vec::new(),
             escape: None,
             dismissible: true,
+            top: false,
             style: StyleRefinement::default(),
         }
     }
@@ -378,6 +401,13 @@ impl DialogPopup {
     /// Clique fora fecha (padrão); o [`crate::AlertDialog`] não fecha.
     pub(crate) fn dismissible(mut self, dismissible: bool) -> Self {
         self.dismissible = dismissible;
+        self
+    }
+
+    /// A viewport do [`crate::CommandDialogPopup`]: o popup no alto da
+    /// janela (`py-[max(16px,4vh)] sm:py-[10vh]`), sem os espaços `1fr`/`3fr`.
+    pub(crate) fn top(mut self) -> Self {
+        self.top = true;
         self
     }
 

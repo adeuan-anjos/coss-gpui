@@ -10,7 +10,8 @@ use std::rc::Rc;
 
 use crate::kit::{
     Anchor, AnyElement, App, Bounds, Context, ElementId, Entity, IntoElement, ParentElement,
-    Pixels, RenderOnce, Styled, Task, Window, base, canvas, deferred, div, point, px,
+    Pixels, RenderOnce, Styled, Task, Window, base, canvas, deferred, div, point,
+    prelude::FluentBuilder as _, px,
 };
 
 /// Lado do gatilho onde o popup aparece.
@@ -449,6 +450,7 @@ pub(crate) struct SidePopup {
     align: Align,
     align_offset: f32,
     side_offset: f32,
+    full_width: bool,
 }
 
 impl SidePopup {
@@ -461,7 +463,15 @@ impl SidePopup {
             align: Align::Center,
             align_offset: 0.,
             side_offset: 0.,
+            full_width: false,
         }
+    }
+
+    /// O gatilho ocupa a largura do pai (o grupo do campo do Autocomplete,
+    /// `w-full`, que no original não tem invólucro).
+    pub(crate) fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
     }
 
     pub(crate) fn side(mut self, side: Side) -> Self {
@@ -504,27 +514,31 @@ impl RenderOnce for SidePopup {
             .read(cx)
             .clone();
         let open = self.content.is_some();
-        let root = div().relative().child(self.trigger).child(
-            canvas(
-                {
-                    let measured = measured.clone();
-                    move |bounds, window, _| {
-                        // O submenu se posiciona com a medida do quadro
-                        // anterior; se o gatilho andou (a lista do menu rolou),
-                        // mais um quadro o leva junto.
-                        let changed = measured.replace(Some(bounds)) != Some(bounds);
-                        if changed && open {
-                            window.request_animation_frame();
+        let root = div()
+            .relative()
+            .when(self.full_width, |this| this.w_full())
+            .child(self.trigger)
+            .child(
+                canvas(
+                    {
+                        let measured = measured.clone();
+                        move |bounds, window, _| {
+                            // O submenu se posiciona com a medida do quadro
+                            // anterior; se o gatilho andou (a lista do menu rolou),
+                            // mais um quadro o leva junto.
+                            let changed = measured.replace(Some(bounds)) != Some(bounds);
+                            if changed && open {
+                                window.request_animation_frame();
+                            }
                         }
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-        );
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            );
         let (Some(content), Some(trigger)) = (self.content, measured.get()) else {
             return root;
         };

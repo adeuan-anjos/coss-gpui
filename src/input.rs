@@ -96,6 +96,9 @@ pub struct Input {
     segment: Option<crate::group::Segment>,
     pub(crate) fit_content: bool,
     sensitive: bool,
+    /// `border-transparent! bg-transparent! shadow-none before:hidden
+    /// has-focus-visible:ring-0` (o `CommandInput`): a moldura sem desenho.
+    bare: bool,
 }
 
 impl Input {
@@ -114,6 +117,7 @@ impl Input {
             segment: None,
             fit_content: false,
             sensitive: false,
+            bare: false,
         }
     }
 
@@ -170,6 +174,13 @@ impl Input {
     /// Nome lido por leitores de tela. Sem ele, vale o placeholder.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// A moldura sem borda, fundo, sombra, reflexo nem anel (o `className`
+    /// do `CommandInput`).
+    pub(crate) fn bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
         self
     }
 
@@ -258,6 +269,34 @@ impl RenderOnce for Input {
         }
 
         let state = self.state.clone();
+        if self.bare {
+            // Sem `:focus-visible` desenhado e sem reflexo (só existe em
+            // repouso): a moldura do foco, com borda, fundo e sombra
+            // trocados por nada.
+            return frame(
+                &theme,
+                FrameState {
+                    focused: true,
+                    invalid: false,
+                    disabled: self.disabled,
+                    ring: 0.,
+                },
+                None,
+            )
+            .border_color(crate::kit::transparent_black())
+            .bg(crate::kit::transparent_black())
+            .shadow(Vec::new())
+            .map(|this| crate::field::blur_on_outside_click(this, focus))
+            .when(!self.disabled, |this| {
+                this.cursor_text()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        state.update(cx, |state, cx| state.focus(window, cx));
+                        window.prevent_default();
+                    })
+            })
+            .child(control)
+            .into_any_element();
+        }
         frame(
             &theme,
             FrameState {

@@ -880,7 +880,7 @@ fn icon_part(icon: IconName, color: Hsla) -> AnyElement {
 /// vira uma margem depois de cada caractere. `font-sans`: os símbolos de
 /// tecla (⌘, ⇧, ⌫) caem na mesma fonte que o Chrome usa, como no Kbd
 /// (`style::symbol_fallbacks`).
-fn shortcut(text: &SharedString, theme: &Theme) -> AnyElement {
+pub(crate) fn shortcut(text: &SharedString, theme: &Theme) -> AnyElement {
     let mut root = div();
     root.text_style().font_fallbacks = Some(crate::style::symbol_fallbacks());
     root.ml_auto()

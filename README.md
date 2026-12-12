@@ -121,6 +121,7 @@ componentes compartilham a mesma versão do GPUI.
 
 | Componente | Origem no coss | Estado |
 |---|---|---|
+| Autocomplete | `ui/autocomplete.tsx` | feito: filtro do Base UI (sem caixa e sem acentos), `autoHighlight`, `mode="both"`, `limit` com aviso, grupos com separadores, gatilho e limpar, tamanhos, ícone no início, busca assíncrona; falta o exemplo com formulário |
 | Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback, grupo com `topmost` (folga como anel da superfície) |
 | Badge | `ui/badge.tsx` | feito: 8 variantes, 3 tamanhos, ícone, link |
 | Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
@@ -130,6 +131,7 @@ componentes compartilham a mesma versão do GPUI.
 | ChatHistory, ChatSlice, ChatHistorySource | não existe no coss (extensão) | feito: conversa em lista virtual de alturas variáveis (`ChatConversation::rows`, `ScrollArea::variable_list`), páginas antigas e novas sem a tela pular, salto à citação com janela em volta dela, teto de 1500 mensagens carregadas; medido com 100 000 mensagens (`tools/parity/chat-bench.ps1`) |
 | ChatImage, ChatVideo, ChatSticker, ChatVoice, ChatDocument, ChatLocation, MediaImageCache, `ChatMessage::attachment` | não existe no coss (extensão) | feito: anexo encostado no balão (`p-1`, cantos concêntricos, legenda com o recuo do texto), tamanho final antes de carregar, download (botão, Spinner, Progress), áudio com forma de onda (o Slider com `waveform`) e velocidade 1×/1,5×/2×, documento com quadrado colorido do tipo, páginas, tamanho e prévia da primeira página, cache de fotos com teto e decodificação no tamanho de exibição, textos fixos traduzíveis (`ChatMediaText`); sem álbuns |
 | Collapsible | `ui/collapsible.tsx` | feito: gatilho, painel com altura animada (200 ms), controlado ou não |
+| Command | `ui/command.tsx` | feito: paleta no alto da janela (Dialog), campo de busca, painel com grupos e atalhos, rodapé com dicas, ⌘J/Ctrl+J no exemplo; a escala de abrir não (só a opacidade, como no Dialog) |
 | Composer | `ui/composer.tsx` | feito: layouts empilhado e adaptativo, linhas mín./máx., envio por Enter, `ComposerSubmit`, desabilitado/somente leitura, menções e ações (tokens, chips), filtro, emoji, resultados assíncronos; falta o exemplo de pessoas e tags e o do Drawer |
 | Dialog | `ui/dialog.tsx` | em porte |
 | Drawer | `ui/drawer.tsx` | feito: quatro lados, variantes default/straight/inset, cabeçalho, painel rolável, rodapé, alça, botão de fechar, modal com foco preso, Escape e clique fora, entrada e saída animadas, gavetas aninhadas (altura, deslocamento e escurecimento); gesto de arrastar, pontos de parada, escala das de trás e DrawerMenu pendentes |

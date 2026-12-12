@@ -1,3 +1,4 @@
+pub mod autocomplete;
 pub mod avatar;
 pub mod badge;
 pub mod button;
@@ -12,6 +13,7 @@ pub mod chat_history;
 pub mod chat_media;
 pub mod chat_reply;
 pub mod collapsible;
+pub mod command;
 pub mod composer;
 pub mod conversation_row;
 pub mod dialog;

@@ -1,6 +1,6 @@
 {
   "notPortedExamples": {
-    "composer": ["p-composer-13", "p-composer-3"], "drawer": ["p-drawer-12"], "group": ["p-group-14"],
+    "autocomplete": ["p-autocomplete-13"], "composer": ["p-composer-13", "p-composer-3"], "drawer": ["p-drawer-12"], "group": ["p-group-14"],
     "input": ["p-input-5", "p-form-1"], "input-group": ["p-input-group-6"], "label": ["checkbox-demo"],
     "menu": ["p-dialog-2"], "popover": ["p-popover-3"], "segmented-control": ["p-tabs-1"],
     "switch": ["p-switch-5"], "textarea": ["p-textarea-6"], "tooltip": ["p-tooltip-3"]

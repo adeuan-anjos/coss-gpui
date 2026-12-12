@@ -517,6 +517,8 @@ pub struct ScrollArea {
     content_padding: f32,
     focus_ring: Option<Vec<BoxShadow>>,
     follows_content: bool,
+    gutter_size: f32,
+    bar_top: f32,
 }
 
 impl ScrollArea {
@@ -540,7 +542,23 @@ impl ScrollArea {
             content_padding: 0.,
             focus_ring: None,
             follows_content: false,
+            gutter_size: GUTTER,
+            bar_top: SCROLLBAR_MARGIN,
         }
+    }
+
+    /// O espaço da barra com rolagem: `pe-2.5` ([`GUTTER`]) por padrão; o
+    /// popup do Command troca por `pe-1`.
+    pub(crate) fn gutter_size(mut self, size: f32) -> Self {
+        self.gutter_size = size;
+        self
+    }
+
+    /// A margem de cima da barra vertical: `m-1` por padrão; o painel do
+    /// Command troca por `mt-2`.
+    pub(crate) fn scrollbar_top(mut self, top: f32) -> Self {
+        self.bar_top = top;
+        self
     }
 
     /// A área acompanha o conteúdo sozinha: o fim de uma conversa (a lista
@@ -819,6 +837,7 @@ impl RenderOnce for ScrollArea {
         let overflow_x = max.x > px(0.5);
         let overflow_y = max.y > px(0.5);
         let gutter = self.scrollbar_gutter;
+        let gutter_size = px(self.gutter_size);
         let radius = self
             .style
             .corner_radii
@@ -863,7 +882,7 @@ impl RenderOnce for ScrollArea {
                     Some(max) => this.w_full().max_h(px(max)),
                     None => this.size_full(),
                 })
-                .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
+                .when(gutter && overflow_y, |this| this.pr(gutter_size))
                 .child(
                     list(variable.state, variable.render)
                         // A roda anima como a da área comum.
@@ -910,7 +929,7 @@ impl RenderOnce for ScrollArea {
             // embrulho só expõe os traços de estilo e interação.
             .test_support()
             .p(padding)
-            .when(gutter && overflow_y, |this| this.pr(padding + px(GUTTER)));
+            .when(gutter && overflow_y, |this| this.pr(padding + gutter_size));
             // A roda anima como a da área comum (o `smooth_wheel_scroll` do
             // div, que a lista não expõe como método).
             viewport.style().smooth_wheel_scroll = Some(true);
@@ -941,8 +960,8 @@ impl RenderOnce for ScrollArea {
             // A roda anima como a rolagem suave do Chrome (100 px por clique,
             // ease-in-out de 100–200 ms, cliques seguidos emendados).
             .smooth_wheel_scroll()
-            .when(gutter && overflow_y, |this| this.pr(px(GUTTER)))
-            .when(gutter && overflow_x, |this| this.pb(px(GUTTER)))
+            .when(gutter && overflow_y, |this| this.pr(gutter_size))
+            .when(gutter && overflow_x, |this| this.pb(gutter_size))
             .when(keys, |this| {
                 scroll_keys(this, &scroller, &focus, ring.clone(), radius)
             });
@@ -955,8 +974,8 @@ impl RenderOnce for ScrollArea {
                 .p(padding)
                 // O gutter soma ao padding, como na área comum (lá o padding
                 // fica no conteúdo e o gutter na viewport).
-                .when(gutter && overflow_y, |this| this.pr(padding + px(GUTTER)))
-                .when(gutter && overflow_x, |this| this.pb(padding + px(GUTTER)))
+                .when(gutter && overflow_y, |this| this.pr(padding + gutter_size))
+                .when(gutter && overflow_x, |this| this.pb(padding + gutter_size))
                 .children(children)
                 .into_any_element()
         } else {
@@ -1023,6 +1042,7 @@ impl ScrollArea {
                 handle,
                 bars,
                 thumb: with_alpha(theme.foreground, 0.2),
+                bar_top: self.bar_top,
                 fade: self
                     .scroll_fade
                     .then(|| self.surface.unwrap_or(theme.background)),
@@ -1053,6 +1073,8 @@ struct Overlay {
     fade: Option<Hsla>,
     /// Os cantos de dentro da área (o raio menos a borda), por canto.
     corners: crate::kit::Corners<Pixels>,
+    /// A margem de cima da barra vertical ([`ScrollArea::scrollbar_top`]).
+    bar_top: f32,
 }
 
 /// Trilha e polegar de um eixo, em coordenadas da janela.
@@ -1065,7 +1087,7 @@ struct Track {
 
 /// Geometria do Base UI: trilha com `m-1`, encurtada pelo canto quando há as
 /// duas barras; polegar proporcional à fração visível.
-fn tracks(bounds: Bounds<Pixels>, handle: &Scroller) -> Vec<Track> {
+fn tracks(bounds: Bounds<Pixels>, handle: &Scroller, bar_top: f32) -> Vec<Track> {
     let max = handle.max_offset();
     let offset = handle.offset();
     let view = handle.view();
@@ -1079,10 +1101,11 @@ fn tracks(bounds: Bounds<Pixels>, handle: &Scroller) -> Vec<Track> {
         let ratio = view / (view + max);
         (track * ratio).max(px(MIN_THUMB_SIZE)).min(track)
     };
-    if overflow_y && bounds.size.height - margin * 2. - corner(overflow_x) > px(0.) {
-        let height = bounds.size.height - margin * 2. - corner(overflow_x);
+    let top = px(bar_top);
+    if overflow_y && bounds.size.height - margin - top - corner(overflow_x) > px(0.) {
+        let height = bounds.size.height - margin - top - corner(overflow_x);
         let track = Bounds::new(
-            point(bounds.right() - margin - bar, bounds.top() + margin),
+            point(bounds.right() - margin - bar, bounds.top() + top),
             size(bar, height),
         );
         let len = thumb_len(height, view.height, max.y);
@@ -1180,7 +1203,7 @@ impl Element for Overlay {
         // Por onde o ponteiro passa de fato: um popup por cima ou um pai que
         // recorta a área tiram a área do teste, como no navegador.
         let area = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        let tracks = tracks(bounds, &self.handle);
+        let tracks = tracks(bounds, &self.handle, self.bar_top);
         let track_hitboxes = tracks
             .iter()
             .map(|track| window.insert_hitbox(track.track, HitboxBehavior::Normal))
