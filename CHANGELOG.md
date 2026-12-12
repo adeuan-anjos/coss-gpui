@@ -5,6 +5,16 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.0 — 2026-12-12
+
+- Componente novo `ChatPinnedMessage` (porte da barra da mensagem fixada de `chat-demo/chat-demo.tsx` do coss ui): `Button variant="ghost"` largo com o alfinete, o rótulo "Pinned message", o texto truncado e a seta (`h-auto gap-3 rounded-none border-border/60 border-x-0 border-y bg-muted/72 px-5 py-2.5`). API: `ChatPinnedMessage::new(id, texto)`, `.label(..)` (padrão "Pinned message"), `.accessibility_label(..)` (padrão "Jump to pinned message"), `.on_click(|window, cx| ..)`. Mede-se na sonda como parte interativa com a chave do `id` (tipo `pinned-message`), para `click-part <id>`. Na gaveta do demo do chat (cenário "Pinned message"), o clique destaca a mensagem fixada; roteiro `chat-demo-pinned-jump` (`COSS_DOCS_OPEN=chat-demo-pinned`).
+- Componente novo `ChatForwardedLabel` (porte do "Forwarded" de `chat-demo/chat-demo-message.tsx`): `text-xs italic opacity-65`, no conteúdo do balão acima da citação. API: `ChatForwardedLabel::new(texto)` (o do coss é "Forwarded"; `Default` usa ele).
+- `Button`: opções novas para o `className` dos portes, sem mudar o desenho padrão: `h_auto()`, `padding_x(..)`, `padding_y(..)`, `border_x_0()`, `border_color(..)`, `bg(..)` e `icon_color(..)`. Com `justify_start()`, o conteúdo ocupa a largura do botão (um filho `flex-1 min-w-0` trunca).
+- `Drawer`: `not-dark:bg-clip-padding` portado como no Dialog (no claro, o fundo num filho dentro da borda, com o raio de dentro de cada canto; no escuro, no próprio popup). A borda translúcida mostra o véu por baixo, não o fundo da gaveta.
+- Trava de origem (`tests/origin.rs`): um módulo de `src/chat/` pode portar uma peça de `registry/default/chat-demo/` citando o arquivo dela (que precisa existir no manifesto do coss).
+- Página Chat: seção "Pinned and forwarded messages" e as duas peças no mapa de componentes; a barra fixada saiu do "Not ported".
+- GPUI `gpui-anjos` em `01dac43` (sem mudança).
+
 ## v0.12.0 — 2026-12-12
 
 A v0.12.0 preparada em 02/12 não chegou a ganhar tag; esta versão a inclui (as linhas depois da primeira lista).
