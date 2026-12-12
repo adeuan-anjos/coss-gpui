@@ -5,7 +5,24 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## v0.12.0 — 2026-12-02
+## v0.12.0 — 2026-12-12
+
+A v0.12.0 preparada em 02/12 não chegou a ganhar tag; esta versão a inclui (as linhas depois da primeira lista).
+
+- Componente novo `Dialog` (porte do `dialog.tsx` do coss ui): `DialogTrigger`, `DialogPopup`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogPanel` (rolagem com o degradê do `scrollFade`, cantos de baixo do popup quando é a última parte), `DialogFooter` (`default` e `bare`), `DialogClose`, `DialogHandle` (abrir e fechar por código, `DialogOpenChange` com o motivo), Dialogs aninhados. Estado e tempos compartilhados com o `Drawer`. `not-dark:bg-clip-padding` portado (no claro, o fundo num filho dentro da borda). Página "Dialog" com os exemplos do coss; números e pixels conferidos contra o site (a escala `scale-98` e a cor do botão durante a abertura ficam na base como `gpui`: o GPUI não escala elementos e esmaece por camada).
+- Componente novo `AlertDialog` (porte do `alert-dialog.tsx`): as classes do Dialog; o clique fora não fecha e não há o X.
+- Componente novo `Field` com `FieldLabel`, `FieldDescription` e `FieldError` (porte do `field.tsx`; módulo `form_field`).
+- Extensão nova `DialogNavigation` com `DialogPage` (não existe no coss ui): páginas com voltar dentro do mesmo popup (dados da conversa → mídia; nova conversa → novo grupo), feita das peças do Dialog; o foco volta depois de a página nova ser desenhada. O botão de voltar (`icon-sm`, 28 px) alinhado ao título.
+- Quebra de API: `probe::Part` ganha `layer` (a camada modal em que a parte foi desenhada: quantos popups modais vieram antes no quadro). Migração: em literais de `Part`, acrescente `layer: 0`.
+- Regra do espaço da barra (`bar_space`): um quad desenhado em pedaços (miolo e tiras, com cantos ou borda) conta pela união dos recortes dos pedaços (a tira do popup de um Dialog sobre uma lista não é destaque de linha); com um modal aberto, só contam as áreas da camada do modal de cima ou acima dela (um menu aberto do Dialog continua conferido, mesmo fora do popup). O probe novo `modal-popup` marca o popup do Dialog e do Drawer.
+- Regra nova do começo (`scroll_start`, com `script`): uma área com rolagem descansa no começo; conteúdo que chega não a leva para baixo sem um gesto. `ScrollArea::follows_content` marca as que acompanham o conteúdo (fim de conversa, cursor de campo).
+- Regra nova do texto equilibrado (`text_balance`, com `headless`): reprova a coluna de texto cuja tinta fica colada em cima com um vazio embaixo (linha vazia ocupando lugar).
+- Lei do design (`tools/parity/design-rules.mjs`): o contêiner de um item é o da mesma camada (não abriga o que foi pintado antes dele nem o que está numa superfície pintada depois, como um modal ou um menu); a caixa de layout (`painted::layout_box`) grava a camada modal (`m`).
+- Comparador numérico: borda sem fundo com o fundo exatamente dentro dela (`bg-clip-padding`) conta como um elemento; glifo fora da margem da amostra entra se está numa linha que toca a amostra (resolveu achados antigos do Group e do Chat).
+- Pixels: `inkdiff` espera a posição do exemplo no site antes de reposicionar a documentação e grava também o x (`COSS_DOCS_PLACE`); capturas em escala 2 fixa pelo `GPUI_WINDOWS_SCALE_FACTOR` (correção 36 do `gpui-anjos`), com qualquer escala de tela.
+- `ScrollArea`: o degradê da rolagem segue o raio de cada canto.
+- `ExpandableSearch` e `chat-search`: "Procurar em" com várias escolhas (`Filter::combine`, `Filter::Where`: tipos de mensagem somam entre si, marcas de conversa também, e os dois grupos se cruzam).
+- GPUI `gpui-anjos` em `01dac43` (correção 36: escala fixa das janelas por `GPUI_WINDOWS_SCALE_FACTOR`).
 
 - Extensão nova `ItemList` (não existe no coss ui; no coss a barra de rolagem fica por cima das linhas): a lista de linhas de um app de conversas numa `ScrollArea` virtual, com o espaçamento do `Sidebar` do coss (`p-2`, `gap-1`) e os lados deixando livre o espaço da barra (14 px = margem 4 + barra 6 + 4). `ItemList::uniform` (linhas da mesma altura, `track_scroll`) e `ItemList::variable` (`ListState`, alturas diferentes). Página "Item List".
 - Quebra de API: `ConversationRow` vira builder (`ConversationRow::new(id, título).time(..).preview(..).status(..).item(avatar, muted)`), com título e descrição como qualquer elemento (texto destacado, por exemplo). Migração: troque a chamada antiga pelo builder.
@@ -14,7 +31,6 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - Regra anti duplicação de componente (`tools/gate/roles.mjs`, `tools/gate/roles.json`): cada papel tem um componente dono; montar à mão fora dele reprova, aqui e nos apps (`--app DIR --exceptions ARQ`). No `quick` e no `full`.
 - A lista de canais da página "Search Results" usa a `ConversationRow`.
 - `ScrollArea::variable_list` respeita o `content_padding` (no próprio `list` do GPUI, que o soma à altura do conteúdo).
-- Mantém o GPUI `gpui-anjos` em `872c9db`.
 
 ## v0.11.0 — 2026-12-02
 
