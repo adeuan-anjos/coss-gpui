@@ -32,8 +32,9 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::kit::{
-    AnyElement, App, ElementId, IntoElement, ListOffset, ListState, ParentElement as _, RenderOnce,
-    Styled as _, UniformListScrollHandle, Window, div, px,
+    AnyElement, App, ElementId, InteractiveElement as _, IntoElement, KeyUpEvent, ListOffset,
+    ListState, ParentElement as _, RenderOnce, ScrollStrategy, Styled as _,
+    UniformListScrollHandle, Window, div, px,
 };
 use crate::scroll_area::{SCROLLBAR_MARGIN, SCROLLBAR_SIZE, ScrollArea};
 
@@ -145,18 +146,27 @@ impl ItemList {
 }
 
 impl RenderOnce for ItemList {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // O espaço até a próxima linha fica dentro de cada uma (metade em
         // cima, metade embaixo) e o resto do `PADDING` no `content_padding`,
         // que também conta dos lados. Nas duas listas: nenhuma linha muda de
         // altura por ser a primeira ou a última (um `splice` que troca a
         // última linha não deixa uma altura medida velha).
         let edge = ItemList::PADDING - ItemList::GAP / 2.;
+        let id = self.id.clone();
         let area = ScrollArea::new(self.id).content_padding(edge);
-        let row = move |child: AnyElement| {
+        // O foco que chega pelo Tab a uma linha fora da vista a traz à vista,
+        // como o navegador faz com o foco (`focus()` rola até o elemento). A
+        // tecla solta já chega pelo caminho do foco novo.
+        let row = move |child: AnyElement, reveal: Rc<dyn Fn()>| {
             div()
                 .py(px(ItemList::GAP / 2.))
                 .px(px(ItemList::SIDE - edge))
+                .on_key_up(move |event: &KeyUpEvent, _, _| {
+                    if event.keystroke.key == "tab" {
+                        reveal();
+                    }
+                })
                 .child(child)
         };
         match self.body {
@@ -167,21 +177,40 @@ impl RenderOnce for ItemList {
                 handle,
             } => {
                 let height = ItemList::row_height(item_height);
-                let area = match &handle {
-                    Some(handle) => area.track_list_scroll(handle),
-                    None => area,
-                };
+                // Sem a alça de quem usa, uma guardada pela lista (para levar
+                // a linha focada à vista).
+                let handle = handle.unwrap_or_else(|| {
+                    window
+                        .use_keyed_state(ElementId::from((id.clone(), "scroll")), cx, |_, _| {
+                            UniformListScrollHandle::new()
+                        })
+                        .read(cx)
+                        .clone()
+                });
+                let area = area.track_list_scroll(&handle);
                 area.virtualized(count, move |range, window, cx| {
+                    let start = range.start;
                     render(range, window, cx)
                         .into_iter()
-                        .map(|child| row(child).h(px(height)))
+                        .enumerate()
+                        .map(|(i, child)| {
+                            let handle = handle.clone();
+                            let reveal: Rc<dyn Fn()> = Rc::new(move || {
+                                handle.scroll_to_item(start + i, ScrollStrategy::Nearest)
+                            });
+                            row(child, reveal).h(px(height))
+                        })
                         .collect::<Vec<_>>()
                 })
             }
-            Body::Variable { state, mut render } => area
-                .variable_list(&state, move |ix, window, cx| {
-                    row(render(ix, window, cx)).into_any_element()
-                }),
+            Body::Variable { state, mut render } => {
+                let list = state.clone();
+                area.variable_list(&state, move |ix, window, cx| {
+                    let list = list.clone();
+                    let reveal: Rc<dyn Fn()> = Rc::new(move || list.scroll_to_reveal_item(ix));
+                    row(render(ix, window, cx), reveal).into_any_element()
+                })
+            }
         }
     }
 }
