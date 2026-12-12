@@ -5,6 +5,11 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.1 — 2026-12-12
+
+- Portão sem janela, regra do texto equilibrado (`text_balance`): numa linha dentro de um modal, só conta o texto do próprio modal (o recorte do glifo cabe no popup da camada da linha, `Part::layer`, como na regra do espaço da barra). Antes, com um Dialog ainda aparecendo (meio transparente), o texto da tela de trás que caía atrás de uma linha entrava na tinta dela e a regra reprovava uma linha centrada. Texto desalinhado do próprio modal continua reprovando (testes `text_balance::tests`).
+- GPUI `gpui-anjos` em `01dac43` (sem mudança).
+
 ## v0.13.0 — 2026-12-12
 
 - Componente novo `ChatPinnedMessage` (porte da barra da mensagem fixada de `chat-demo/chat-demo.tsx` do coss ui): `Button variant="ghost"` largo com o alfinete, o rótulo "Pinned message", o texto truncado e a seta (`h-auto gap-3 rounded-none border-border/60 border-x-0 border-y bg-muted/72 px-5 py-2.5`). API: `ChatPinnedMessage::new(id, texto)`, `.label(..)` (padrão "Pinned message"), `.accessibility_label(..)` (padrão "Jump to pinned message"), `.on_click(|window, cx| ..)`. Mede-se na sonda como parte interativa com a chave do `id` (tipo `pinned-message`), para `click-part <id>`. Na gaveta do demo do chat (cenário "Pinned message"), o clique destaca a mensagem fixada; roteiro `chat-demo-pinned-jump` (`COSS_DOCS_OPEN=chat-demo-pinned`).
