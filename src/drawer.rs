@@ -42,7 +42,7 @@
 //! | | `after:pointer-events-none after:fixed after:inset-x-0 after:bottom-0 after:h-(--bleed) after:bg-popover data-closed:after:opacity-0 has-[[data-swiping]]:after:opacity-0` (bottom) | faixa `bg-popover` de 48 px no pé da janela enquanto aberto |
 //! | | `grid-rows-[auto_1fr] pb-12` (top), `flex justify-start` (left), `flex justify-end` (right) | coluna/linha com o popup no lado certo |
 //! | | `px-(--inset) sm:[--inset:--spacing(4)]`, `pt-(--inset)`, `pb-(--inset)`, `sm:after:hidden` (inset) | `--inset` = 16 px nos lados indicados; sem a faixa |
-//! | `DrawerPopup` | `relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 outline-none` | a superfície |
+//! | `DrawerPopup` | `relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 outline-none` | a superfície (no claro, o fundo dentro da borda) |
 //! | | `transition-[transform,box-shadow,height,background-color] duration-450 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform` | deslocamento, sombra, altura e fundo animados juntos |
 //! | | `data-ending-style:shadow-transparent data-starting-style:shadow-transparent` | a sombra entra e sai com o progresso |
 //! | | `before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]` | [`edge`] (o reflexo com os cantos de cada lado) |
@@ -76,8 +76,12 @@
 //! | | `inset-x-0 before:h-1 before:w-12` com `top-0` (bottom) ou `bottom-0` (top); `inset-y-0 before:h-12 before:w-1` com `right-0` (left) ou `left-0` (right) | traço de 48 × 4 (4 × 48 nos lados) |
 //!
 //! `touch-none`, `touch-auto`, `select-none`, `cursor-default`,
-//! `outline-none`, `will-change-transform` e `not-dark:bg-clip-padding`: sem
-//! efeito no GPUI.
+//! `outline-none` e `will-change-transform`: sem efeito no GPUI.
+//!
+//! `not-dark:bg-clip-padding`: no claro, o fundo num filho absoluto dentro
+//! da borda, com o raio de dentro de cada canto (canto − 1 px; num canto com
+//! borda só de um lado o navegador faz uma elipse de 16 × 15, aqui 15), como
+//! no [`crate::Dialog`]; no escuro, o fundo no próprio popup.
 //!
 //! Not ported (registrado também na página Drawer):
 //!
@@ -1086,12 +1090,29 @@ impl DrawerPopup {
             .occlude()
             .relative()
             .children(probe)
+            // `not-dark:bg-clip-padding`: no claro, o fundo fica dentro da
+            // borda (translúcida), que mostra o véu por baixo e não o fundo.
+            .when(!theme.is_dark, |this| {
+                let inner = |r: f32| px((r - 1.).max(0.));
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .rounded_tl(inner(corners[0])) // gpui: bg-clip-padding, raio de dentro (canto − borda 1)
+                        .rounded_tr(inner(corners[1])) // gpui: bg-clip-padding, raio de dentro (canto − borda 1)
+                        .rounded_br(inner(corners[2])) // gpui: bg-clip-padding, raio de dentro (canto − borda 1)
+                        .rounded_bl(inner(corners[3])) // gpui: bg-clip-padding, raio de dentro (canto − borda 1)
+                        .bg(background),
+                )
+            })
             .flex()
             .flex_col()
             .max_h_full()
             .min_h_0()
             .min_w_0()
-            .bg(background)
+            .when(theme.is_dark, |this| this.bg(background))
             .text_color(theme.popover_foreground)
             .border_color(theme.border)
             .shadow(shadow_lg(0.05 * progress))
