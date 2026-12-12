@@ -5,6 +5,11 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.3 — 2026-12-12
+
+- `ItemList`: o foco que chega pelo Tab a uma linha fora da vista rola a lista até ela (`ScrollStrategy::Nearest` na uniforme, `scroll_to_reveal_item` na variável), como o navegador faz com o elemento focado. A lista uniforme sem `track_scroll` guarda a própria alça de rolagem (chave do `id`). Sem mudança de desenho nem de API.
+- GPUI `gpui-anjos` em `01dac43` (sem mudança).
+
 ## v0.13.2 — 2026-12-12
 
 - Portão sem janela, regra do texto equilibrado: o texto do modal é reconhecido pela ordem de desenho (depois do fundo do popup da camada da linha), não pelo recorte. A v0.13.1 descartava também o texto do próprio modal fora de área rolável (recorte da janela) e podia contar texto de trás com recorte pequeno sob o popup; os dois casos ganharam testes em `text_balance::tests`.

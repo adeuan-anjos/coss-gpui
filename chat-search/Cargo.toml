@@ -1,6 +1,6 @@
 [package]
 name = "chat-search"
-version = "0.13.2"
+version = "0.13.3"
 edition = "2024"
 description = "Busca de conversas, contatos e mensagens para apps de chat, sem interface"
 license = "MIT"
