@@ -298,19 +298,24 @@ impl Worker {
                     failed.send_blocking(u).ok();
                 }
             }
-            Filter::Chats(tags) => {
+            Filter::Chats(_) | Filter::Where { messages: 0, .. } => {
+                let keep = |chat: &ChatInfo| match query.filter {
+                    Filter::Chats(tags) => chat.has(tags),
+                    Filter::Where { chats, .. } => chat.has_any(chats),
+                    _ => true,
+                };
                 let chats = self
                     .source
                     .chats()
                     .into_iter()
-                    .filter(|chat| chat.has(tags) && in_scope(chat))
+                    .filter(|chat| keep(chat) && in_scope(chat))
                     .filter_map(|chat| chat_hit(&matcher, chat))
                     .collect();
                 let mut u = update(true);
                 u.chats = Some(chats);
                 tx.send_blocking(u).ok();
             }
-            Filter::All | Filter::Messages(_) => {
+            Filter::All | Filter::Messages(_) | Filter::Where { .. } => {
                 let chats = self.source.chats();
                 let mut first = update(false);
                 if !scoped && query.filter == Filter::All {
@@ -331,11 +336,15 @@ impl Worker {
                     first.chats = Some(hits);
                     tx.send_blocking(first).ok();
                 }
-                let kinds = match query.filter {
-                    Filter::Messages(kinds) => Some(kinds),
-                    _ => None,
+                let (kinds, tags) = match query.filter {
+                    Filter::Messages(kinds) => (Some(kinds), 0),
+                    Filter::Where { chats, messages } => (Some(messages), chats),
+                    _ => (None, 0),
                 };
-                let mut chats: Vec<ChatInfo> = chats.into_iter().filter(in_scope).collect();
+                let mut chats: Vec<ChatInfo> = chats
+                    .into_iter()
+                    .filter(|chat| in_scope(chat) && chat.has_any(tags))
+                    .collect();
                 let scanned = self.scan_messages(
                     &mut chats,
                     &matcher,

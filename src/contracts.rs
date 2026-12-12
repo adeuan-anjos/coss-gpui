@@ -398,6 +398,7 @@ mod tests {
                 bottom_right: px(r[2]),
                 bottom_left: px(r[3]),
             },
+            layer: 0,
             value: None,
         }
     }

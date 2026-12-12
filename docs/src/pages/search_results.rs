@@ -206,6 +206,7 @@ impl Demo {
                 close: "Close search".into(),
                 filter: "Filter".into(),
                 options: "Search in".into(),
+                clear: "Clear filters".into(),
             },
             FILTERS.iter().map(|(label, _)| (*label).into()).collect(),
             320.,
@@ -213,6 +214,9 @@ impl Demo {
             window,
             cx,
         );
+        // "Users" is another search (the server): it only applies alone.
+        let mut search = search;
+        search.set_exclusive(vec![FILTERS.len() - 1]);
         cx.observe(search.query(), |demo: &mut Demo, _, cx| demo.run(cx))
             .detach();
         Self {
@@ -227,8 +231,15 @@ impl Demo {
 
     /// A consulta do campo e do filtro; uma nova cancela a anterior.
     fn run(&mut self, cx: &mut Context<Self>) {
-        let query = Query::text(self.search.query().read(cx).value().to_string())
-            .filter(self.search.filter().map_or(Filter::All, |ix| FILTERS[ix].1));
+        let query =
+            Query::text(self.search.query().read(cx).value().to_string()).filter(Filter::combine(
+                &self
+                    .search
+                    .filters()
+                    .iter()
+                    .map(|&ix| FILTERS[ix].1)
+                    .collect::<Vec<_>>(),
+            ));
         if !self.search.is_open() || query.is_empty() {
             self.searcher.cancel();
             self.task = None;

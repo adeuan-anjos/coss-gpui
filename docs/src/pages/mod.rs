@@ -14,6 +14,8 @@ pub mod chat_reply;
 pub mod collapsible;
 pub mod composer;
 pub mod conversation_row;
+pub mod dialog;
+pub mod dialog_navigation;
 pub mod drawer;
 pub mod empty;
 pub mod expandable_search;

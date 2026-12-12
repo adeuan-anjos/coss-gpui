@@ -116,13 +116,55 @@ pub enum Filter {
     /// Só mensagens com **algum** destes tipos ([`kind`]), combinadas com o
     /// texto.
     Messages(u32),
+    /// Vários filtros escolhidos juntos ([`Filter::combine`]): conversas com
+    /// **alguma** destas marcas (`chats`, 0 = todas) e, com `messages`
+    /// diferente de 0, só as mensagens de **algum** destes tipos nelas.
+    Where { chats: u64, messages: u32 },
 }
 
 impl Filter {
     /// O filtro pede uma busca mesmo com o texto vazio (lista tudo daquele
     /// tipo).
     pub fn lists_without_text(self) -> bool {
-        matches!(self, Self::Chats(_) | Self::Messages(_))
+        matches!(
+            self,
+            Self::Chats(_) | Self::Messages(_) | Self::Where { .. }
+        )
+    }
+
+    /// Junta os filtros escolhidos (seleção múltipla): tipos de mensagem
+    /// somam entre si ("fotos ou vídeos"), marcas de conversa também ("não
+    /// lidas ou fora dos contatos"), e os dois grupos se cruzam ("fotos nas
+    /// conversas não lidas"). Um só filtro volta como ele mesmo; nenhum é
+    /// [`Filter::All`]. [`Filter::Users`] é outra busca (o servidor): com
+    /// ele na lista, vale só ele.
+    pub fn combine(filters: &[Filter]) -> Filter {
+        if filters.contains(&Filter::Users) {
+            return Filter::Users;
+        }
+        let mut chats = 0;
+        let mut messages = 0;
+        for filter in filters {
+            match *filter {
+                Filter::Chats(tags) => chats |= tags,
+                Filter::Messages(kinds) => messages |= kinds,
+                Filter::Where {
+                    chats: c,
+                    messages: m,
+                } => {
+                    chats |= c;
+                    messages |= m;
+                }
+                Filter::All | Filter::Users => {}
+            }
+        }
+        match filters {
+            [] => Filter::All,
+            [one] => *one,
+            _ if chats == 0 && messages == 0 => Filter::All,
+            _ if chats == 0 => Filter::Messages(messages),
+            _ => Filter::Where { chats, messages },
+        }
     }
 }
 
@@ -209,6 +251,11 @@ impl ChatInfo {
 
     pub fn has(&self, tags: u64) -> bool {
         self.tags & tags == tags
+    }
+
+    /// Tem alguma das marcas (`0`: qualquer conversa).
+    pub fn has_any(&self, tags: u64) -> bool {
+        tags == 0 || self.tags & tags != 0
     }
 }
 

@@ -28,6 +28,7 @@ $env:COSS_DOCS_PAGE = $Page
 $env:COSS_DOCS_THEME = $Theme
 $env:COSS_DOCS_SCRIPT = $Script
 $env:COSS_DOCS_OFFSCREEN = "1"
+$env:GPUI_WINDOWS_SCALE_FACTOR = "2"
 if ($Anchor) { $env:COSS_DOCS_ANCHOR = $Anchor } else { Remove-Item Env:COSS_DOCS_ANCHOR -ErrorAction SilentlyContinue }
 try {
     $log = Join-Path $out 'script-stdout.txt'
@@ -47,7 +48,7 @@ try {
     $err = Get-Content (Join-Path $out 'script-stderr.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'panicked|script:' }
     if ($err) { $err }
 } finally {
-    Remove-Item Env:COSS_DOCS_PAGE, Env:COSS_DOCS_THEME, Env:COSS_DOCS_SCRIPT, Env:COSS_DOCS_ANCHOR, Env:COSS_DOCS_OFFSCREEN -ErrorAction SilentlyContinue
+    Remove-Item Env:COSS_DOCS_PAGE, Env:COSS_DOCS_THEME, Env:COSS_DOCS_SCRIPT, Env:COSS_DOCS_ANCHOR, Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_SCALE_FACTOR -ErrorAction SilentlyContinue
 }
 # Código de saída para quem chama (a mensagem pode chegar com outra codificação).
 if ($timedOut) { exit 3 }

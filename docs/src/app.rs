@@ -53,6 +53,13 @@ pub struct DocsApp {
     /// `COSS_DOCS_PLACE`: o trecho (id medido) que tem de ficar no y da janela
     /// em que o site o mede, e quantas vezes a rolagem já foi corrigida.
     place: Option<(String, f32, u8)>,
+    /// O x do site para o trecho de `COSS_DOCS_PLACE` (5º campo, só o
+    /// `inkdiff.mjs` grava) e o deslocamento já aplicado ao bloco sozinho: um
+    /// popup preso à janela (Dialog, Drawer) abre no mesmo x da janela nos
+    /// dois lados, e o exemplo tem de estar no mesmo x também (a coluna da
+    /// documentação punha o gatilho do Dialog 8 px à esquerda do site).
+    place_x: Option<f32>,
+    shift_x: f32,
     /// Com `COSS_DOCS_PLACE`, o bloco do exemplo do `reset`: o resto da
     /// página (cabeçalho, navegação, sumário, outros blocos) ocupa o mesmo
     /// lugar sem pintar. O site só mede o exemplo; o que a documentação pinta
@@ -67,13 +74,16 @@ pub struct DocsApp {
 /// janela do site (o extrator centra o trecho na tela, limitado pelas pontas
 /// da página). Sem isso o `reset` põe o exemplo no topo e os popups abrem com
 /// outro espaço até a borda (pendência (a) das ferramentas, 01/12/2026).
-fn place_of(page: &str, reveal: &str) -> Option<(String, f32)> {
+fn place_of(page: &str, reveal: &str) -> Option<(String, f32, Option<f32>)> {
     let file = coss_gpui::script::var("COSS_DOCS_PLACE")?;
     let text = std::fs::read_to_string(file).ok()?;
     text.lines().find_map(|line| {
         let f: Vec<&str> = line.split('\t').collect();
-        (f.len() == 4 && f[0].eq_ignore_ascii_case(page) && f[1] == reveal)
-            .then(|| f[3].trim().parse().ok().map(|y| (f[2].to_string(), y)))
+        ((f.len() == 4 || f.len() == 5) && f[0].eq_ignore_ascii_case(page) && f[1] == reveal)
+            .then(|| {
+                let x = f.get(4).and_then(|x| x.trim().parse().ok());
+                f[3].trim().parse().ok().map(|y| (f[2].to_string(), y, x))
+            })
             .flatten()
     })
 }
@@ -99,6 +109,8 @@ impl DocsApp {
             submitting: false,
             follow_system: true,
             place: None,
+            place_x: None,
+            shift_x: 0.,
             alone: None,
             _appearance: appearance,
         };
@@ -144,7 +156,10 @@ impl DocsApp {
             )
         {
             self.scroll.scroll_to_top_of_item(ix + LEADING_ROWS);
-            self.place = place_of(self.page.name(), &id).map(|(region, y)| (region, y, 0));
+            let found = place_of(self.page.name(), &id);
+            self.place_x = found.as_ref().and_then(|(_, _, x)| *x);
+            self.shift_x = 0.;
+            self.place = found.map(|(region, y, _)| (region, y, 0));
             self.alone = self.place.is_some().then_some(ix);
         }
     }
@@ -169,9 +184,29 @@ impl DocsApp {
         let offset = self.scroll.offset();
         let max = f32::from(self.scroll.max_offset().y);
         let wanted = (f32::from(offset.y) - delta).clamp(-max, 0.);
-        if (wanted - f32::from(offset.y)).abs() < 0.25 {
+        // Só a diferença de coluna (o Dialog estava 8 px à esquerda), em
+        // pixels inteiros: meio pixel de arredondamento do site não move o
+        // exemplo, e um trecho numa grade (os blocos do Chat, centenas de px
+        // à direita no site) não se move: sairia da coluna e seria cortado.
+        let dx = self
+            .place_x
+            .map_or(0., |x| (x - f32::from(bounds.origin.x)).round());
+        if dx.abs() > 32. {
+            // Outra coluna (um bloco de grade): o trecho fica como sem o
+            // `COSS_DOCS_PLACE` (no topo, com a página), como antes.
+            self.place = None;
+            self.alone = None;
+            self.place_x = None;
+            cx.notify();
+            return;
+        }
+        let move_x = self.alone.is_some() && dx.abs() >= 1.;
+        if (wanted - f32::from(offset.y)).abs() < 0.25 && !move_x {
             self.place = None;
             return;
+        }
+        if move_x {
+            self.shift_x += dx;
         }
         self.scroll
             .set_offset(coss_gpui::kit::point(offset.x, px(wanted)));
@@ -845,6 +880,7 @@ impl Render for DocsApp {
         );
         let alone = self.alone;
         let hidden = |ix: usize| alone.is_some_and(|a| a != ix);
+        let shift_x = self.shift_x;
         for (ix, item) in blocks.iter().enumerate() {
             let content = block(self, *item, &theme, window, cx);
             rows.push(
@@ -854,6 +890,9 @@ impl Render for DocsApp {
                             .w_full()
                             .max_w(px(layout::CONTENT_MAX))
                             .when(hidden(ix), |this| this.invisible())
+                            .when(alone == Some(ix) && shift_x != 0., |this| {
+                                this.relative().left(px(shift_x))
+                            })
                             .child(content),
                     )
                     .into_any_element(),

@@ -366,6 +366,27 @@ function keepDocs(result, shots) {
   }
 }
 
+// O exemplo na mesma altura da janela que no site (como em `numbers.mjs`):
+// o site o põe no meio da tela (`chromeRect`) e a documentação o punha no
+// topo; um popup preso à janela (Dialog, Drawer) abria noutro lugar do
+// recorte. A documentação relê `COSS_DOCS_PLACE` a cada `reset`.
+const placeFile = join(parity, `place-${pageKey}-${theme}.tsv`);
+const placed = new Map();
+writeFileSync(placeFile, '');
+// Só os trechos que abrem algo preso à janela (`fixed` nos números do site:
+// Dialog, Drawer, Toast): é onde o lugar do exemplo na janela muda o recorte.
+// Os outros ficam como antes (no topo), com a página em volta.
+const opensFixed = (regionId) => (numbersData?.regions.find((r) => r.id === regionId)?.states ?? [])
+  .some((s) => s.name !== 'rest' && s.numbers?.boxes?.some((b) => b.fixed));
+function place(region, rect) {
+  if (!opensFixed(region.id)) return;
+  const reveal = region.reveal ?? region.id;
+  const key = `${config.page}\t${reveal}`;
+  if (placed.has(key)) return;
+  placed.set(key, `${key}\t${region.id}\t${rect.y + (region.inflate ?? 0)}\t${rect.x + (region.inflate ?? 0)}`);
+  writeFileSync(placeFile, [...placed.values()].join('\n'));
+}
+
 async function runUnit(worker, unit) {
   const result = results.get(unit.region.id);
   const { region, tag } = result;
@@ -374,12 +395,20 @@ async function runUnit(worker, unit) {
   const { browser, docs } = worker;
 
   if (unit.kind === 'base') {
+    // O `reset` da documentação lê o `COSS_DOCS_PLACE`: só depois de o site
+    // dizer onde o exemplo está. Antes, o repouso saía no topo da coluna
+    // (o Dialog do herói em y 320, não 434) e o recorte dos estados abertos
+    // herdava essa caixa: o popup preso à janela ficava ~110 px fora.
+    let placedNow;
+    const placedReady = new Promise((resolve) => { placedNow = resolve; });
     const chrome = stored ? (async () => {
       // A captura guardada no lugar do Edge.
       const saved = index.regions[region.id];
       if (!saved) throw new Error(`o trecho ${region.id} não tem imagem guardada: rode inkdiff.mjs ${pageKey} --store --theme ${theme}`);
       copyFileSync(join(STORE, `${slug(region.id)}-rest.png`), join(outDir, `${slug(region.id)}-rest-chrome.png`));
       result.rect = { ...saved.rect };
+      place(region, saved.rect);
+      placedNow();
       result.targets = [];
       result.shots.set('rest', { rect: { ...saved.rect }, m: saved.m });
       // Imagens guardadas antes das zonas de `backdrop-filter`: o desfoque
@@ -391,6 +420,8 @@ async function runUnit(worker, unit) {
       const rect = await chromeFresh(worker, region);
       const targets = restOnly ? [] : await browser.eval(TARGETS(region));
       result.rect = { ...rect };
+      place(region, rect);
+      placedNow();
       result.targets = targets;
       const rest = { name: 'rest', steps: [], order: 0 };
       await sleep(300);
@@ -409,7 +440,7 @@ async function runUnit(worker, unit) {
     // em 0, o mesmo instante da conferência do `reset` (`clock 0; reset`),
     // senão o ângulo do repouso depende de quando a captura saiu.
     const loops = stored && (index.regions[region.id]?.loop ?? 0) > 0;
-    const ours = docs.run(`${loops ? 'clock 0; ' : ''}${RESET(region, reveal)}; origin ${id}; shot ${tag}-rest${loops ? '; clock off' : ''}`);
+    const ours = placedReady.then(() => docs.run(`${loops ? 'clock 0; ' : ''}${RESET(region, reveal)}; origin ${id}; shot ${tag}-rest${loops ? '; clock off' : ''}`));
     const [{ rest, targets, loop }, shots] = await Promise.all([chrome, ours]);
     result.loop = loop;
     keepDocs(result, shots);
@@ -586,7 +617,7 @@ try {
   await Promise.all(Array.from({ length: JOBS }, async () => {
     const opened = await Promise.allSettled([
       stored ? Promise.resolve(null) : launch({ theme, width: VIEW.width, height: VIEW.height }),
-      openDocs({ root, page: config.page, theme, outDir: parity }),
+      openDocs({ root, page: config.page, theme, outDir: parity, place: placeFile }),
     ]);
     const [browser, docs] = opened.map((o) => (o.status === 'fulfilled' ? o.value : null));
     const worker = { browser, docs, loaded: false };

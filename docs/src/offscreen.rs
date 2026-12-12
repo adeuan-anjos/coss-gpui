@@ -80,7 +80,13 @@ pub fn park(title: &str, width: f32, height: f32) {
         let x = GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 64;
         let y = GetSystemMetrics(SM_YVIRTUALSCREEN);
         // O tamanho da área cliente pedido, mais a moldura, na escala da janela.
-        let scale = GetDpiForWindow(hwnd) as f32 / 96.;
+        // `GPUI_WINDOWS_SCALE_FACTOR` (o GPUI do fork): a escala fixa das
+        // capturas, que a janela usa no lugar da do monitor.
+        let scale = std::env::var("GPUI_WINDOWS_SCALE_FACTOR")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.)
+            .unwrap_or(GetDpiForWindow(hwnd) as f32 / 96.);
         let (mut outer, mut inner) = (Rect::default(), Rect::default());
         GetWindowRect(hwnd, &mut outer);
         GetClientRect(hwnd, &mut inner);

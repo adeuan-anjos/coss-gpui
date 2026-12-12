@@ -32,7 +32,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::kit::{
-    AnyElement, App, ElementId, IntoElement, ListState, ParentElement as _, RenderOnce,
+    AnyElement, App, ElementId, IntoElement, ListOffset, ListState, ParentElement as _, RenderOnce,
     Styled as _, UniformListScrollHandle, Window, div, px,
 };
 use crate::scroll_area::{SCROLLBAR_MARGIN, SCROLLBAR_SIZE, ScrollArea};
@@ -114,6 +114,23 @@ impl ItemList {
                 state: state.clone(),
                 render: Box::new(render),
             },
+        }
+    }
+
+    /// Lista variável: troca as linhas `range` por `count` novas (os
+    /// resultados de uma busca chegando em lotes), mantendo a rolagem do
+    /// usuário. A lista no começo continua no começo: o `ListState` do GPUI
+    /// guarda a linha do topo e, com linhas entrando acima dela, iria junto
+    /// com ela para baixo (a busca abria rolada até "carregando", no fim). É
+    /// o que o navegador faz: o *scroll anchoring* do Chrome não ancora com
+    /// `scrollTop` 0. Não serve para um histórico que carrega páginas
+    /// antigas acima (a `ChatHistory`): lá a linha à vista tem de ficar
+    /// parada, e o topo pediria a página seguinte sem parar.
+    pub fn splice(state: &ListState, range: Range<usize>, count: usize) {
+        let at_start = state.logical_scroll_top() == ListOffset::default();
+        state.splice(range, count);
+        if at_start {
+            state.scroll_to(ListOffset::default());
         }
     }
 

@@ -338,7 +338,15 @@ fn content_row(text: AnyElement, end: Vec<AnyElement>) -> AnyElement {
         .into_any_element()
 }
 
-fn render_content(content: ItemContent, first: bool, action: Option<AnyElement>) -> AnyElement {
+/// `probe`: a chave da medida `item-text` (a coluna de texto de uma linha
+/// com mídia, para a regra do texto equilibrado do portão,
+/// [`crate::text_balance`]).
+fn render_content(
+    content: ItemContent,
+    first: bool,
+    action: Option<AnyElement>,
+    probe: Option<String>,
+) -> AnyElement {
     let title_end: Vec<AnyElement> = content.title_end.into_iter().chain(action).collect();
     let description_end: Vec<AnyElement> = content.description_end.into_iter().collect();
     div()
@@ -353,6 +361,14 @@ fn render_content(content: ItemContent, first: bool, action: Option<AnyElement>)
             }
         })
         .when(content.end, |this| this.items_end())
+        .when_some(probe, |this, key| {
+            this.relative().children(crate::probe::here(
+                || key,
+                "item-text",
+                crate::probe::square(),
+                None,
+            ))
+        })
         .when_some(content.title, |this, title| {
             // `line-clamp-1`: o FrameTitle numa linha cortada.
             let title = div()
@@ -447,12 +463,15 @@ impl RenderOnce for Item {
         if let Some(header) = self.header {
             children.push(full_row(header));
         }
+        let has_media = self.media.is_some();
         if let Some(media) = self.media {
             children.push(render_media(media, self.size, &theme));
         }
         let mut action = action;
         for (index, content) in self.contents.into_iter().enumerate() {
-            children.push(render_content(content, index == 0, action.take()));
+            let probe = (has_media && index == 0 && crate::probe::enabled())
+                .then(|| crate::probe::key(&self.id, "item-text"));
+            children.push(render_content(content, index == 0, action.take(), probe));
         }
         if !self.actions.is_empty() {
             children.push(

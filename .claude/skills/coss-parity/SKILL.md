@@ -25,7 +25,7 @@ Tudo por `tools/dev.ps1` (sem argumentos mostra a ajuda):
 | Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` (definição e usos no coss-gpui) |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
 | A cada mudança num componente (< 1 min) | `tools/dev.ps1 component NOME [-Region ID] [-Theme T] [-Known]`: só a página dele contra o coss (um tipo: só os trechos em que a peça aparece), os roteiros e testes dele; extensão roda os contratos. Cada diferença sai com a peça, o valor do coss, o nosso, a diferença, a causa candidata (`arquivo:linha`; a linha que você mudou vem primeiro) e o comando que repete só aquele exemplo; a caixa que cresceu vem antes das peças que ela empurra. Peça compartilhada mudada (tema, estilo, Scroll Area): o aviso diz quais componentes conferir no `full`. Relatório em `target/component/NOME.md` |
-| Fechar cada componente, antes do próximo | `cargo test --test classes --test origin`, `tools/dev.ps1 pixels PÁGINA` (com jogo aberto: pendente), `crop` dos estados que mudaram |
+| Fechar cada componente, antes do próximo | `cargo test --test classes --test origin`, `tools/dev.ps1 pixels PÁGINA` (roda também com jogo aberto), `crop` dos estados que mudaram |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo e pixels das páginas que mudaram contra o site) |
 | Entregar a documentação ao usuário | `tools/dev.ps1 deliver` (troca o `Desktop\coss-gpui-docs.exe`) |
 | Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
@@ -179,8 +179,7 @@ contexto é o que o agente escreve e relê, não a saída dos comandos.
    ported". `cargo test --test classes` lista as classes que faltam.
 4. **Fechar o componente antes do próximo** (as correções depois da entrega
    custaram mais que o porte): travas de classes e origem, `tools/dev.ps1
-   pixels PÁGINA` nos dois temas (com jogo aberto fica pendente; o `full` cobra
-   sem o jogo), recortes dos estados e gestos, critérios de aceite de
+   pixels PÁGINA` nos dois temas (roda também com jogo aberto, só mais devagar), recortes dos estados e gestos, critérios de aceite de
    [references/measuring.md](references/measuring.md).
 5. **Diferenças entre navegador e GPUI**: compense no componente e registre na
    página "Browser vs GPUI" (`docs/src/pages/rendering.rs`). Armadilhas já vistas:

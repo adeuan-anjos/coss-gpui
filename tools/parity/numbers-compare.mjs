@@ -493,7 +493,23 @@ function mergeQuads(prims) {
     fill.set(key, p);
     merged.push(p);
   }
-  return merged;
+  // `bg-clip-padding` (o popup do Dialog no claro): o elemento pinta só a
+  // borda e um filho pinta o fundo exatamente dentro dela, com o raio de
+  // dentro. No site é um elemento só (caixa de fora, fundo e borda).
+  const inside = (b, bw) => [b[0] + bw[3], b[1] + bw[0], b[2] - bw[1] - bw[3], b[3] - bw[0] - bw[2]];
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.01);
+  const gone = new Set();
+  for (const b of merged) {
+    if (b.k !== 'q' || hasBg(b) || !hasBorder(b)) continue;
+    const want = inside(b.b, b.bw);
+    const f = merged.find((q) => q.k === 'q' && q !== b && !gone.has(q) && hasBg(q) && !hasBorder(q)
+      && q.o < b.o && near(q.b, want)
+      && q.r.every((r, i) => Math.abs(r - Math.max(0, b.r[i] - Math.max(...b.bw))) < 0.51));
+    if (!f) continue;
+    b.bg = f.bg;
+    gone.add(f);
+  }
+  return merged.filter((q) => !gone.has(q));
 }
 
 /// Caminhos (`paint_path`, o cartão girado do Empty): no site, um elemento
@@ -1012,5 +1028,5 @@ export function compareTimeline(timeline, scenes, page) {
 export function ourFrames(scene) {
   const painted = scene.prims.filter((p) => p.k === 'q');
   return scene.prims.filter((p) => p.k === 'l' && !painted.some((q) => q.b.every((v, i) => Math.abs(v - p.b[i]) < 0.01)))
-    .map((p, i) => ({ type: 'frame', id: `l${i}`, slot: 'layout', rect: rectOf(p.b), bw: [0, 0, 0, 0], layoutBw: p.bw, radius: [0, 0, 0, 0], bga: 0 }));
+    .map((p, i) => ({ type: 'frame', id: `l${i}`, slot: 'layout', rect: rectOf(p.b), layer: p.m, bw: [0, 0, 0, 0], layoutBw: p.bw, radius: [0, 0, 0, 0], bga: 0 }));
 }

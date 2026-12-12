@@ -32,6 +32,11 @@ pub struct Part {
     pub corners: Corners<Pixels>,
     /// Estado que os roteiros conferem (`None` sem estado).
     pub value: Option<f32>,
+    /// A camada modal em que a parte foi desenhada: quantos popups modais
+    /// (`modal-popup`, o próprio incluído) vieram antes dela no quadro
+    /// ([`layer`]). 0 é a janela; o que um modal abre por cima dele (um menu)
+    /// fica na camada dele ou acima.
+    pub layer: u32,
 }
 
 thread_local! {
@@ -42,6 +47,29 @@ thread_local! {
     /// Quantos quadros mediram tudo de novo ([`clear`]): os roteiros esperam
     /// o próximo quadro em vez de um tempo fixo.
     static FRAME: Cell<u64> = const { Cell::new(0) };
+    /// A camada modal corrente do quadro ([`layer`]) e se o quadro já
+    /// pintou (o `prepaint` seguinte começa outro e volta à camada 0).
+    static LAYER: Cell<(u32, bool)> = const { Cell::new((0, false)) };
+}
+
+/// A camada modal corrente, lida no `prepaint` (que segue a ordem da árvore,
+/// com as camadas por cima depois): quantos popups modais já se mediram
+/// neste quadro. O primeiro `prepaint` depois de uma pintura começa do 0.
+pub(crate) fn layer() -> u32 {
+    LAYER.with(|l| {
+        let (n, painted) = l.get();
+        if painted {
+            l.set((0, false));
+            0
+        } else {
+            n
+        }
+    })
+}
+
+/// Marca que o quadro pintou (o `paint` das medidas).
+pub(crate) fn painted() {
+    LAYER.with(|l| l.set((l.get().0, true)));
 }
 
 /// Liga as medidas (a documentação, nos portões).
@@ -104,6 +132,11 @@ pub fn here(
                 // A área à vista: a caixa recortada pelas rolagens em volta.
                 let clip = window.content_mask().bounds.intersect(&bounds);
                 CLIPS.with(|clips| clips.borrow_mut().insert(key.clone(), clip));
+                let mut layer = layer();
+                if kind == "modal-popup" {
+                    layer += 1;
+                    LAYER.with(|l| l.set((layer, false)));
+                }
                 PARTS.with(|parts| {
                     parts.borrow_mut().insert(
                         key.clone(),
@@ -113,11 +146,12 @@ pub fn here(
                             bounds,
                             corners,
                             value,
+                            layer,
                         },
                     )
                 });
             },
-            |_, _, _, _| {},
+            |_, _, _, _| painted(),
         )
         .absolute()
         .top_0()
@@ -233,6 +267,7 @@ pub fn record(
                 bounds,
                 corners: square(),
                 value,
+                layer: layer(),
             },
         )
     });

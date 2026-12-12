@@ -84,6 +84,8 @@ pub enum Prim {
 pub struct LayoutBox {
     pub bounds: Bounds<f32>,
     pub border: [f32; 4],
+    /// A camada modal da caixa ([`crate::probe::layer`]).
+    pub layer: u32,
 }
 
 /// Um quadro copiado.
@@ -128,6 +130,7 @@ pub fn layout_box(border: [f32; 4]) -> crate::kit::AnyElement {
             let y = f32::from(bounds.origin.y) - border[0];
             let w = f32::from(bounds.size.width) + border[1] + border[3];
             let h = f32::from(bounds.size.height) + border[0] + border[2];
+            let layer = crate::probe::layer();
             LAYOUT.with(|l| {
                 let mut l = l.borrow_mut();
                 if l.0 {
@@ -139,10 +142,14 @@ pub fn layout_box(border: [f32; 4]) -> crate::kit::AnyElement {
                         size: gpui::size(w, h),
                     },
                     border,
+                    layer,
                 });
             });
         },
-        |_, _, _, _| LAYOUT.with(|l| l.borrow_mut().0 = true),
+        |_, _, _, _| {
+            LAYOUT.with(|l| l.borrow_mut().0 = true);
+            crate::probe::painted();
+        },
     )
     .absolute()
     .top_0()
@@ -242,6 +249,74 @@ fn intersect(a: Bounds<f32>, b: Bounds<f32>) -> Option<Bounds<f32>> {
     })
 }
 
+/// Os glifos fora de `area` que estão numa linha de texto com algum glifo
+/// dentro dela. Linha: glifos da mesma fonte e tamanho que se sobrepõem na
+/// vertical (metade da altura do menor) e ficam a menos de um tamanho de
+/// fonte um do outro na horizontal, encadeados.
+fn glyph_lines_touching(prims: &[Prim], area: Bounds<f32>) -> std::collections::HashSet<usize> {
+    let mut glyphs: Vec<(usize, Bounds<f32>, FontId, f32)> = prims
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| match p {
+            Prim::Sprite {
+                bounds,
+                clip,
+                kind: SpriteKind::Glyph { font, size },
+                ..
+            } => intersect(*bounds, *clip).map(|v| (i, v, *font, *size)),
+            _ => None,
+        })
+        .collect();
+    let mut out = std::collections::HashSet::new();
+    if glyphs.iter().all(|g| intersect(g.1, area).is_some()) {
+        return out;
+    }
+    glyphs.sort_by(|a, b| a.1.origin.y.total_cmp(&b.1.origin.y));
+    let mut parent: Vec<usize> = (0..glyphs.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    for i in 0..glyphs.len() {
+        let (_, a, font, size) = glyphs[i];
+        let bottom = a.origin.y + a.size.height;
+        for (j, &(_, b, other, other_size)) in glyphs.iter().enumerate().skip(i + 1) {
+            if b.origin.y >= bottom {
+                break;
+            }
+            if other != font || other_size != size {
+                continue;
+            }
+            let overlap = bottom.min(b.origin.y + b.size.height) - b.origin.y;
+            if overlap < 0.5 * a.size.height.min(b.size.height) {
+                continue;
+            }
+            let gap = (b.origin.x - (a.origin.x + a.size.width))
+                .max(a.origin.x - (b.origin.x + b.size.width));
+            if gap > size {
+                continue;
+            }
+            let (ra, rb) = (root(&mut parent, i), root(&mut parent, j));
+            parent[ra] = rb;
+        }
+    }
+    let mut touching = std::collections::HashSet::new();
+    for (i, g) in glyphs.iter().enumerate() {
+        if intersect(g.1, area).is_some() {
+            touching.insert(root(&mut parent, i));
+        }
+    }
+    for (i, g) in glyphs.iter().enumerate() {
+        if intersect(g.1, area).is_none() && touching.contains(&root(&mut parent, i)) {
+            out.insert(g.0);
+        }
+    }
+    out
+}
+
 fn num(v: f32) -> String {
     let r = (v * 100.).round() / 100.;
     if r == r.trunc() {
@@ -300,9 +375,10 @@ pub fn to_json(
             b.size.height,
         ])
     };
+    let lines = glyph_lines_touching(&frame.prims, area);
     let mut prims = Vec::new();
     let mut paths = 0;
-    for prim in &frame.prims {
+    for (index, prim) in frame.prims.iter().enumerate() {
         let item = match prim {
             Prim::Quad {
                 bounds,
@@ -374,7 +450,12 @@ pub fn to_json(
                 let Some(visible) = intersect(*bounds, *clip) else {
                     continue;
                 };
-                if intersect(visible, area).is_none() {
+                // Um glifo todo fora da margem entra se a linha dele toca a
+                // amostra: o site guarda a tinta da linha inteira (a linha
+                // longa do "Dialog with scroll inside" saía cortada em 341 px
+                // só do nosso lado, e o "Cancel" que passa da margem virava
+                // só o "C").
+                if intersect(visible, area).is_none() && !lines.contains(&index) {
                     continue;
                 }
                 let (k, extra) = match kind {
@@ -442,9 +523,10 @@ pub fn to_json(
             continue;
         }
         prims.push(format!(
-            "{{\"k\":\"l\",\"b\":{},\"bw\":{}}}",
+            "{{\"k\":\"l\",\"b\":{},\"bw\":{},\"m\":{}}}",
             rect(lb.bounds),
-            list(&lb.border)
+            list(&lb.border),
+            lb.layer
         ));
     }
     let container = container

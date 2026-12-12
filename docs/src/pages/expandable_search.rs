@@ -24,17 +24,17 @@ impl Render for Example {
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Expandable Search",
-        description: "Not part of coss ui. A small Input Group and a radio Menu share the title bar with a fixed toggle. The chosen filter shows as a Badge in the field.",
+        description: "Not part of coss ui. A small Input Group and a Menu of checkbox items share the title bar with a fixed toggle. The chosen filters show as Badges in the field.",
     },
     Block::H2("Layout rules"),
     Block::Text(
         "The toggle is 28 px wide. The field expands in 200 ms and Escape clears the query and filters.",
     ),
     Block::Bullets(&[
-        "One filter at a time (MenuRadioGroup, closes on choice), shown as a secondary Badge with an X before the text; clicking the X or Backspace in the empty field removes it.",
+        "Several filters at once (MenuCheckboxItem: the menu stays open to check more, as in Base UI); with any checked, a separator and \"Clear filters\" (MenuItem). Each filter shows as a secondary Badge with an X up to two, then a \"+N\" Badge; clicking an X removes that filter and Backspace in the empty field removes the last one. Closing the menu returns focus to the field.",
         "Up, Down and Enter in the field go to the host (`SearchHost::search_key`), to move through results.",
         "Closing (Escape or the X) clears the query and the filter and returns focus to where it was before opening.",
-        "Controlled: the host observes `query()`, reads `filter()` and runs the search (see Search Results).",
+        "Controlled: the host observes `query()`, reads `filters()` and runs the search (see Search Results).",
     ]),
     Block::Preview(Preview {
         id: "expandable_search-example",
@@ -50,6 +50,7 @@ pub const BLOCKS: &[Block] = &[
                             close: "Close".into(),
                             filter: "Filter".into(),
                             options: "Search in".into(),
+                            clear: "Clear filters".into(),
                         },
                         vec!["People".into(), "Files".into()],
                         320.,

@@ -516,6 +516,7 @@ pub struct ScrollArea {
     vertical: bool,
     content_padding: f32,
     focus_ring: Option<Vec<BoxShadow>>,
+    follows_content: bool,
 }
 
 impl ScrollArea {
@@ -538,7 +539,18 @@ impl ScrollArea {
             vertical: false,
             content_padding: 0.,
             focus_ring: None,
+            follows_content: false,
         }
+    }
+
+    /// A área acompanha o conteúdo sozinha: o fim de uma conversa (a lista
+    /// alinhada pelo fim, `ListAlignment::Bottom`) ou o cursor de um campo
+    /// de texto. Não muda o desenho: diz ao portão que essa área pode rolar
+    /// sem gesto. Nas outras, a regra do começo ([`crate::scroll_start`])
+    /// reprova a área que estava no começo e rolou sozinha.
+    pub fn follows_content(mut self) -> Self {
+        self.follows_content = true;
+        self
     }
 
     /// O `focus-visible:ring-*` da viewport, quando quem usa a área escreve
@@ -813,6 +825,21 @@ impl RenderOnce for ScrollArea {
             .top_left
             .map(|r| r.to_pixels(window.rem_size()))
             .unwrap_or(px(0.));
+        // Cada canto (`rounded-[inherit]`): o desbotado segue os cantos da
+        // área (o painel de um Dialog arredonda só os de baixo).
+        let corners = {
+            let c = &self.style.corner_radii;
+            let rem = window.rem_size();
+            let at = |r: Option<crate::kit::AbsoluteLength>| {
+                r.map(|r| r.to_pixels(rem)).unwrap_or(px(0.))
+            };
+            crate::kit::Corners {
+                top_left: at(c.top_left),
+                top_right: at(c.top_right),
+                bottom_right: at(c.bottom_right),
+                bottom_left: at(c.bottom_left),
+            }
+        };
         let border = self
             .style
             .border_widths
@@ -856,7 +883,7 @@ impl RenderOnce for ScrollArea {
                 scroller,
                 bars,
                 &theme,
-                radius,
+                corners,
                 border,
             );
         }
@@ -895,7 +922,7 @@ impl RenderOnce for ScrollArea {
                 scroller,
                 bars,
                 &theme,
-                radius,
+                corners,
                 border,
             );
         }
@@ -956,7 +983,7 @@ impl RenderOnce for ScrollArea {
                 .child(content)
                 .into_any_element()
         };
-        self.root(viewport, scroller, bars, &theme, radius, border)
+        self.root(viewport, scroller, bars, &theme, corners, border)
     }
 }
 
@@ -968,7 +995,7 @@ impl ScrollArea {
         handle: Scroller,
         bars: Rc<RefCell<BarState>>,
         theme: &crate::theme::Theme,
-        radius: Pixels,
+        corners: crate::kit::Corners<Pixels>,
         border: Pixels,
     ) -> AnyElement {
         // Os eixos com rolagem deste quadro (gutter, Tab e teclado).
@@ -991,6 +1018,7 @@ impl ScrollArea {
             .child(viewport)
             .child(Overlay {
                 probe_id,
+                follows_content: self.follows_content,
                 overflow: (max.x > px(0.5), max.y > px(0.5)),
                 handle,
                 bars,
@@ -998,7 +1026,12 @@ impl ScrollArea {
                 fade: self
                     .scroll_fade
                     .then(|| self.surface.unwrap_or(theme.background)),
-                radius: (radius - border).max(px(0.)),
+                corners: crate::kit::Corners {
+                    top_left: (corners.top_left - border).max(px(0.)),
+                    top_right: (corners.top_right - border).max(px(0.)),
+                    bottom_right: (corners.bottom_right - border).max(px(0.)),
+                    bottom_left: (corners.bottom_left - border).max(px(0.)),
+                },
             })
             .into_any_element()
     }
@@ -1009,6 +1042,8 @@ struct Overlay {
     /// Com as medidas ligadas ([`crate::probe`]): a chave do polegar e da
     /// trilha (`id/scrollbar`, valor = fração rolada, 0 no alto e 1 no fim).
     probe_id: Option<ElementId>,
+    /// [`ScrollArea::follows_content`]: a medida `scroll-viewport` vale 1.
+    follows_content: bool,
     handle: Scroller,
     /// Os eixos com rolagem usados no layout deste quadro (gutter, Tab e
     /// teclado dependem deles).
@@ -1016,7 +1051,8 @@ struct Overlay {
     bars: Rc<RefCell<BarState>>,
     thumb: Hsla,
     fade: Option<Hsla>,
-    radius: Pixels,
+    /// Os cantos de dentro da área (o raio menos a borda), por canto.
+    corners: crate::kit::Corners<Pixels>,
 }
 
 /// Trilha e polegar de um eixo, em coordenadas da janela.
@@ -1213,26 +1249,26 @@ impl Element for Overlay {
                         linear_color_stop(with_alpha(surface, 0.), 1.),
                     ),
                 );
-                let r = self.radius;
+                let r = self.corners;
                 quad.corner_radii = match side {
                     0 => crate::kit::Corners {
-                        top_left: r,
-                        top_right: r,
+                        top_left: r.top_left,
+                        top_right: r.top_right,
                         ..Default::default()
                     },
                     1 => crate::kit::Corners {
-                        bottom_left: r,
-                        bottom_right: r,
+                        bottom_left: r.bottom_left,
+                        bottom_right: r.bottom_right,
                         ..Default::default()
                     },
                     2 => crate::kit::Corners {
-                        top_left: r,
-                        bottom_left: r,
+                        top_left: r.top_left,
+                        bottom_left: r.bottom_left,
                         ..Default::default()
                     },
                     _ => crate::kit::Corners {
-                        top_right: r,
-                        bottom_right: r,
+                        top_right: r.top_right,
+                        bottom_right: r.bottom_right,
                         ..Default::default()
                     },
                 };
@@ -1279,7 +1315,7 @@ impl Element for Overlay {
                 crate::probe::key(id, "scroll-viewport"),
                 "scroll-viewport",
                 bounds,
-                None,
+                self.follows_content.then_some(1.),
                 false,
                 window,
             );

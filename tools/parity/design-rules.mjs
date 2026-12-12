@@ -133,6 +133,23 @@ export function designRules(scene, page, palette) {
   // contêineres, e o próprio coss reprovava; só conta o que o componente
   // declara, então gap, cor e alinhamento continuam iguais).
   const frames = ourFrames(scene);
+  // A caixa de layout não é pintada e não tem ordem própria: fica na da
+  // superfície pintada mais de cima que a contém, dentro da camada modal
+  // em que foi desenhada (`m`, de `probe::layer`: a caixa atrás de um
+  // modal fica atrás dele mesmo cabendo no popup). As camadas se separam
+  // pelos véus (quad translúcido da tela inteira), que não são superfície
+  // de caixa; o anel (só borda) também não.
+  const region = scene.region ?? [0, 0, 0, 0];
+  const isVeil = (q) => region[2] > 0 && q.type === 'quad' && q.bga > 0.004 && q.bga < 0.99 && !q.bw?.some((w) => w > 0)
+    && q.rect.w >= region[2] - 1 && q.rect.h >= region[3] - 1;
+  const veils = items.filter((q) => isVeil(q) && q.order !== undefined).map((q) => q.order).sort((a, b) => a - b);
+  for (const f of frames) {
+    const low = f.layer > 0 ? veils[f.layer - 1] ?? -Infinity : -Infinity;
+    const high = f.layer !== undefined ? veils[f.layer] ?? Infinity : Infinity;
+    const under = items.filter((q) => q.type === 'quad' && !q.line && q.bga >= 0.3 && !isVeil(q)
+      && q.order !== undefined && q.order > low && q.order < high && contains(q.rect, f.rect));
+    f.order = under.length ? Math.max(...under.map((q) => q.order)) : (low > -Infinity ? low : undefined);
+  }
 
   // Cor: toda cor crua pintada.
   for (const i of items) {
@@ -160,6 +177,8 @@ export function designRules(scene, page, palette) {
   }
   const rings = new Set(ringOf.keys());
 
+  // Superfícies que escondem o que está embaixo (o fundo de um modal, o popup).
+  const covers = quads.filter((q) => q.order !== undefined && q.bga >= 0.3);
   // Contêiner: o menor quad com fundo ou borda que contém o item.
   const containerOf = (it) => {
     let best = null;
@@ -167,6 +186,15 @@ export function designRules(scene, page, palette) {
       // Pela área visível do contêiner (uma caixa recortada não contém o que
       // fica fora do recorte).
       if (c === it || rings.has(c) || !contains(c.visible ?? c.rect, it.rect) || area(c.rect) <= area(it.rect) + 0.01) continue;
+      // Desenhado por baixo do contêiner não está nele (o conteúdo atrás de
+      // um modal, coberto pela linha do popup): no GPUI, o que se sobrepõe
+      // e vem depois tem ordem maior.
+      if (it.order !== undefined && c.order !== undefined && it.order < c.order) continue;
+      // E o contrário: o item que está numa superfície pintada depois do
+      // contêiner, e que não é parte dele (o véu e o popup de um modal, um
+      // menu por cima da linha), não está no contêiner.
+      if (it.order !== undefined && c.order !== undefined
+        && covers.some((m) => m.order > c.order && m.order <= it.order && contains(m.rect, it.rect) && !contains(c.rect, m.rect))) continue;
       if (!best || area(c.rect) < area(best.rect)) best = c;
     }
     return best;

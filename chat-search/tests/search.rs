@@ -570,3 +570,36 @@ fn a_source_with_its_own_index_is_used() {
     run(&searcher, &mut results, Query::text("inde"));
     assert_eq!(results.messages().len(), 1);
 }
+
+#[test]
+fn several_filters_combine() {
+    // Um só volta como ele mesmo; nenhum é tudo; Usuários vale sozinho.
+    assert_eq!(Filter::combine(&[]), Filter::All);
+    let photo = Filter::Messages(kind::PHOTO);
+    assert_eq!(Filter::combine(&[photo]), photo);
+    assert_eq!(Filter::combine(&[photo, Filter::Users]), Filter::Users);
+    let searcher = Searcher::new(Arc::new(team()));
+    let mut results = SearchResults::new();
+    // Fotos ou vídeos: tipos somam.
+    let either = Filter::combine(&[photo, Filter::Messages(kind::VIDEO)]);
+    run(&searcher, &mut results, Query::default().filter(either));
+    let mut got: Vec<_> = results.messages().iter().map(|m| (m.chat, m.id)).collect();
+    got.sort();
+    assert_eq!(got, [(1, 2), (2, 3)]);
+    // Fotos nas não lidas: os dois grupos se cruzam.
+    let unread_photos = Filter::combine(&[photo, Filter::Chats(tag::UNREAD)]);
+    run(
+        &searcher,
+        &mut results,
+        Query::default().filter(unread_photos),
+    );
+    let got: Vec<_> = results.messages().iter().map(|m| (m.chat, m.id)).collect();
+    assert_eq!(got, [(1, 2)]);
+    assert!(results.chats().is_empty());
+    // Não lidas ou fora dos contatos: marcas somam.
+    let any = Filter::combine(&[Filter::Chats(tag::UNREAD), Filter::Chats(tag::NOT_CONTACT)]);
+    run(&searcher, &mut results, Query::default().filter(any));
+    let mut ids: Vec<_> = results.chats().iter().map(|hit| hit.chat.id).collect();
+    ids.sort();
+    assert_eq!(ids, [1, 3]);
+}

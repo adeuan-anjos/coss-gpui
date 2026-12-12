@@ -6,6 +6,7 @@
 
 pub use gpui_kit as kit;
 
+pub mod alert_dialog;
 pub mod avatar;
 pub mod badge;
 #[cfg(feature = "headless")]
@@ -27,10 +28,13 @@ mod context;
 #[cfg(feature = "script")]
 pub mod contracts;
 pub mod conversation_row;
+pub mod dialog;
+pub mod dialog_navigation;
 pub mod drawer;
 pub mod empty;
 pub mod expandable_search;
 mod field;
+pub mod form_field;
 pub mod frame;
 pub mod group;
 #[cfg(feature = "headless")]
@@ -61,6 +65,7 @@ pub mod progress;
 #[cfg(feature = "script")]
 pub mod script;
 pub mod scroll_area;
+pub mod scroll_start;
 pub mod search_results;
 pub mod segmented_control;
 pub mod separator;
@@ -72,6 +77,8 @@ pub mod sticky;
 pub mod style;
 pub mod switch;
 pub mod tabs;
+#[cfg(feature = "headless")]
+pub mod text_balance;
 pub mod textarea;
 pub mod theme;
 pub mod thumbnail_strip;
@@ -83,6 +90,10 @@ pub mod tooltip;
 pub mod window_controls;
 pub mod zoom_controls;
 
+pub use alert_dialog::{
+    AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHandle,
+    AlertDialogHeader, AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,
+};
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -111,12 +122,19 @@ pub use composer::{
     composer_text,
 };
 pub use conversation_row::{ConversationRow, ConversationStatus};
+pub use dialog::{
+    Dialog, DialogChangeReason, DialogClose, DialogDescription, DialogFooter, DialogFooterVariant,
+    DialogHandle, DialogHeader, DialogOpenChange, DialogPanel, DialogPopup, DialogTitle,
+    DialogTrigger,
+};
+pub use dialog_navigation::{DialogNavigation, DialogPage};
 pub use drawer::{
     Drawer, DrawerBar, DrawerChangeReason, DrawerClose, DrawerDescription, DrawerFooter,
     DrawerFooterVariant, DrawerHandle, DrawerHeader, DrawerOpenChange, DrawerPanel, DrawerPopup,
     DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
+pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};
 pub use frame::{Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle};
 pub use group::{Group, GroupText, Segment};
 pub use hover_group::HoverGroup;
@@ -211,6 +229,7 @@ pub fn init(cx: &mut kit::App) {
     Theme::apply(appearance, cx);
     menu::init(cx);
     drawer::init(cx);
+    dialog::init(cx);
     scroll_area::init(cx);
     composite::init(cx);
     media_viewer::init(cx);

@@ -1,4 +1,6 @@
-//! Label — `apps/ui/registry/default/ui/label.tsx` do coss ui.
+//! Label — `apps/ui/registry/default/ui/label.tsx` do coss ui; também o
+//! `FieldLabel` de `apps/ui/registry/default/ui/field.tsx` (mesmas classes,
+//! ver [`crate::FieldLabel`]).
 //!
 //! `inline-flex items-center gap-2 font-medium text-sm/4 text-foreground`.
 //! Aceita filhos (por exemplo, um checkbox antes do texto). Os métodos de

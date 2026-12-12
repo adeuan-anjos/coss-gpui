@@ -513,6 +513,31 @@ pub fn trace_ms() -> u128 {
         .unwrap_or(0)
 }
 
+impl Step {
+    /// Passo sem gesto de rolagem: não pode tirar uma área do começo
+    /// ([`crate::scroll_start`]). Roda, arrasto, teclado, cliques e
+    /// `reveal` podem.
+    fn quiet(&self) -> bool {
+        matches!(
+            self,
+            Step::Move(_)
+                | Step::Type(_)
+                | Step::Wait(_)
+                | Step::Shot(_)
+                | Step::HoverPart(..)
+                | Step::Expect(..)
+                | Step::ExpectHeight(..)
+                | Step::ExpectAny(..)
+                | Step::Mark(_)
+                | Step::ExpectCount(..)
+                | Step::Dwell(..)
+                | Step::Parts(_)
+                | Step::Pin(_)
+                | Step::ExpectPinned
+        )
+    }
+}
+
 enum Step {
     Move(Point<f32>),
     Down(Point<f32>),
@@ -860,6 +885,11 @@ struct Runner {
     /// As invasões do espaço da barra já relatadas.
     #[cfg(feature = "headless")]
     bar_found: BTreeSet<String>,
+    /// Regra do começo ([`crate::scroll_start`]): as áreas que descansam no
+    /// começo e a fração rolada de cada uma no passo anterior, e se ele foi
+    /// um passo sem gesto de rolagem.
+    start_areas: BTreeMap<String, f32>,
+    start_quiet: bool,
 }
 
 /// O que uma mensagem tem dentro e a levantada da resposta precisa ter
@@ -945,6 +975,8 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
         bar_spaces: Vec::new(),
         #[cfg(feature = "headless")]
         bar_found: BTreeSet::new(),
+        start_areas: BTreeMap::new(),
+        start_quiet: true,
     };
     window
         .spawn(cx, async move |cx| {
@@ -960,10 +992,12 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                 }
                 // A tela de abertura também: o que já vem selecionado.
                 runner.bar_check(cx).await;
+                runner.start_check(false);
                 for step in steps {
                     if runner.skipping {
                         break;
                     }
+                    let quiet = step.quiet();
                     // Um passo que não fez o que pedia reprova o roteiro (antes
                     // só era impresso e o roteiro seguia como aprovado).
                     if let Err(error) = runner.step(cx, step).await {
@@ -971,6 +1005,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                     }
                     next_frame(cx).await;
                     runner.bar_check(cx).await;
+                    runner.start_check(quiet);
                 }
                 runner.report_coverage();
             } else {
@@ -2069,6 +2104,13 @@ impl Runner {
         });
         let mut found = crate::bar_space::invasions(self.bar_frame.as_ref(), &frame, &same);
         found.extend(crate::bar_space::invasions(None, &frame, &changed));
+        // A regra do texto equilibrado ([`crate::text_balance`]), no mesmo
+        // quadro: cada linha relatada uma vez.
+        for problem in crate::text_balance::unbalanced(&self.parts(), &frame) {
+            if self.bar_found.insert(problem.clone()) {
+                say_err!("script: FALHOU texto {problem}");
+            }
+        }
         self.bar_frame = Some(frame);
         self.bar_spaces = spaces;
         self.report_bar(found);
@@ -2076,6 +2118,19 @@ impl Runner {
 
     #[cfg(not(feature = "headless"))]
     async fn bar_check(&mut self, _: &mut AsyncWindowContext) {}
+
+    /// A regra do começo ([`crate::scroll_start`]) depois de um passo: só
+    /// quando este e o anterior foram sem gesto de rolagem (`quiet`).
+    fn start_check(&mut self, quiet: bool) {
+        let areas = crate::scroll_start::areas(&self.parts());
+        if quiet && self.start_quiet {
+            for problem in crate::scroll_start::moved(&self.start_areas, &areas) {
+                say_err!("script: FALHOU começo {problem}");
+            }
+        }
+        self.start_areas = areas;
+        self.start_quiet = quiet;
+    }
 
     /// Uma linha `FALHOU barra` por destaque (a mesma forma numa linha mais
     /// abaixo não repete).

@@ -2191,6 +2191,8 @@ impl RenderOnce for Composer {
             entity,
         ))
         .track_scroll(&scroll)
+        // O campo rola até o cursor enquanto se digita.
+        .follows_content()
         .vertical(true)
         .scroll_fade(true)
         .surface(surface)

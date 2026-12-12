@@ -719,6 +719,7 @@ impl RenderOnce for ChatConversation {
                         let total = list.item_count();
                         this.child(
                             ScrollArea::new((self.id.clone(), "viewport"))
+                                .follows_content()
                                 // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
                                 .focus_ring(crate::style::ring_2_inset(ring))
                                 .scroll_fade(scroll_fade)
@@ -740,6 +741,7 @@ impl RenderOnce for ChatConversation {
                     .when(list.is_none(), |this| {
                         this.child(
                             ScrollArea::new((self.id.clone(), "viewport"))
+                                .follows_content()
                                 // focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset
                                 .focus_ring(crate::style::ring_2_inset(ring))
                                 .scroll_fade(scroll_fade)

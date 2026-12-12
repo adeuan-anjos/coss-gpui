@@ -135,7 +135,7 @@ if ($full -or $Window) {
     $t0 = Get-Date
     $runs = foreach ($s in ($scenarios | Where-Object { $_.Window -eq 'window' })) {
         $envs = @{
-            GPUI_WINDOWS_CLOAKED = '1'; COSS_DOCS_PROBE = '1'; COSS_DOCS_OFFSCREEN = '1'
+            GPUI_WINDOWS_CLOAKED = '1'; GPUI_WINDOWS_SCALE_FACTOR = '2'; COSS_DOCS_PROBE = '1'; COSS_DOCS_OFFSCREEN = '1'
             COSS_DOCS_PAGE = $s.Page; COSS_DOCS_THEME = $s.Theme; COSS_DOCS_SCRIPT = $s.Script
         }
         if ($s.Anchor) { $envs.COSS_DOCS_ANCHOR = $s.Anchor }

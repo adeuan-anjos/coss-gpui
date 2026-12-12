@@ -174,7 +174,9 @@ function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, 
     }
     $results = @{}
     $summary = Join-Path $Dir 'summary.tsv'
-    if ($code -ne 0 -or -not (Test-Path $summary)) {
+    # O teste reprova (código diferente de 0) quando um roteiro falha; o
+    # resumo gravado é o que conta. Sem resumo, ele não rodou (compilação).
+    if (-not (Test-Path $summary)) {
         $out | Where-Object { $_ -match '^error|panicked|could not compile' } | Select-Object -First 20 | ForEach-Object { Write-Output "      $_" }
         throw 'o portão sem janela não rodou (veja a compilação acima)'
     }

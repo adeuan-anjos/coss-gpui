@@ -19,11 +19,12 @@ o que fazer):
 | Fechar cada componente | `cargo test --test classes --test origin`, `tools/dev.ps1 numbers extract PÁGINA` (uma vez, lê o site local) e `numbers compare PÁGINA` |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo, pixels das páginas que mudaram contra o site) |
 | Entregar a documentação | `tools/dev.ps1 deliver` |
-| Lançar uma versão | `tools/dev.ps1 mode` (com jogo aberto não dá), depois `tools/dev.ps1 release` (skill `coss-release`) |
+| Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
 
 As janelas de teste abrem fora da tela e camufladas: rode mesmo com o usuário
-no PC. Com jogo aberto a CPU fica limitada e o `full` deixa os pixels pendentes
-(aprova o resto, sem carimbo); o `release` exige os pixels, sem o jogo.
+no PC. Com jogo aberto a CPU fica limitada, mas tudo roda igual, inclusive a
+comparação de pixels e o `release` (decisão do usuário de 03/12/2026: o desenho
+é o mesmo com outros programas abertos, só demora mais).
 Página sem base em `tools/gate/pixels-baseline.json` reprova no `full` com o
 relatório em `target/gate/pixels-<página>.txt`.
 **Comparação numérica** (decisão do usuário de 01/12/2026): o `quick` e o

@@ -34,9 +34,9 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
 
 ## Lançar
 
-0. **Dá para lançar agora?** `tools/dev.ps1 mode`. Com jogo aberto (CPU
-   limitada) a comparação de pixels não roda e o lançamento não sai: prepare a
-   versão e o commit (o `full` ainda valida o resto), pare e avise o usuário.
+0. **Jogo aberto não impede o lançamento** (decisão do usuário de
+   03/12/2026): a comparação de pixels roda sempre, só mais devagar com a CPU
+   limitada. Não pare para esperar o PC ficar ocioso.
 1. **Fork do GPUI primeiro**, se a mudança tocar o GPUI: siga a skill
    `gpui-anjos` até o fim (commits, `git push`, `[patch]` de volta para
    `git = ...` e `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base`).

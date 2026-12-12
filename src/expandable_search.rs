@@ -1,7 +1,9 @@
 //! **Não existe no coss ui**. Busca expansível para barras de título.
-//! Campo → InputGroup pequeno; gatilho → Button e Tooltip; filtros →
-//! MenuRadioGroup (uma escolha, fecha ao escolher); filtro ativo → Badge com
-//! X dentro do campo (InputGroupAddon `badge`).
+//! Campo → InputGroup pequeno; gatilho → Button e Tooltip; filtros → Menu
+//! com MenuCheckboxItem (vários ao mesmo tempo; o menu fica aberto, como no
+//! Base UI) e, com algum marcado, MenuSeparator e "Limpar filtros"
+//! (MenuItem); filtros ativos → Badge com X dentro do campo (InputGroupAddon
+//! `badge`), um por filtro até [`CHIPS`] e um Badge "+N" com os outros.
 //!
 //! Controlada: não procura nada. Quem usa ([`SearchHost`]) observa o texto
 //! ([`ExpandableSearch::query`]), recebe a mudança de abertura e de filtro
@@ -9,7 +11,7 @@
 //! ([`SearchHost::search_key`]).
 //!
 //! Teclado no campo: Esc fecha e limpa (como o X); ↑ ↓ Enter vão para o
-//! host; Backspace com o campo vazio tira o filtro. Ao fechar, o foco volta
+//! host; Backspace com o campo vazio tira o último filtro. Ao fechar, o foco volta
 //! para onde estava antes de abrir.
 use crate::kit::{
     App, AppContext as _, Context, Div, Entity, FocusHandle, InteractiveElement, KeyDownEvent,
@@ -18,7 +20,7 @@ use crate::kit::{
 use crate::style::ease;
 use crate::{
     Align, Badge, Button, ButtonSize, ButtonVariant, IconName, Input, InputGroup, InputGroupAddon,
-    InputSize, InputState, Menu, MenuRadioGroup, MenuRadioItem, Side, Tooltip,
+    InputSize, InputState, Menu, MenuCheckboxItem, MenuItem, Side, Tooltip,
 };
 use std::time::{Duration, Instant};
 /// Duração de expandir e recolher o campo (`duration-200`, como o indicador
@@ -28,6 +30,10 @@ const EXPAND_DURATION: Duration = Duration::from_millis(200);
 /// Folga do corte em volta do campo, para o anel de foco (`ring-[3px]`) não
 /// ser cortado.
 const RING: f32 = 3.;
+
+/// Quantos filtros aparecem como Badge com X no campo; os outros viram um
+/// Badge "+N" (a lista inteira fica marcada no menu).
+pub const CHIPS: usize = 2;
 
 /// Quanto a busca está aberta, de 0 (fechada) a 1 (aberta), animado.
 #[derive(Clone, Copy)]
@@ -81,6 +87,8 @@ pub struct SearchLabels {
     pub close: SharedString,
     pub filter: SharedString,
     pub options: SharedString,
+    /// O item do menu que desmarca todos os filtros.
+    pub clear: SharedString,
 }
 /// Tecla de navegação nos resultados, digitada no campo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,8 +127,11 @@ pub struct ExpandableSearch {
     expand: Expand,
     query: Entity<InputState>,
     options: Vec<SharedString>,
-    /// O filtro escolhido (posição em `options`).
-    filter: Option<usize>,
+    /// Os filtros marcados (posições em `options`, em ordem crescente).
+    filters: Vec<usize>,
+    /// Opções que só valem sozinhas: marcar uma desmarca as outras (uma
+    /// busca de outro tipo, como "Usuários").
+    exclusive: Vec<usize>,
     filter_open_at_start: bool,
     /// Onde o foco estava ao abrir (volta para lá ao fechar).
     return_focus: Option<FocusHandle>,
@@ -145,7 +156,8 @@ impl ExpandableSearch {
             expand: Expand::fixed(0.),
             query,
             options,
-            filter: None,
+            filters: Vec::new(),
+            exclusive: Vec::new(),
             filter_open_at_start: false,
             return_focus: None,
         }
@@ -162,19 +174,45 @@ impl ExpandableSearch {
     pub fn query(&self) -> &Entity<InputState> {
         &self.query
     }
-    /// O filtro escolhido (posição na lista de opções).
-    pub fn filter(&self) -> Option<usize> {
-        self.filter
+    /// Os filtros marcados (posições na lista de opções, em ordem).
+    pub fn filters(&self) -> &[usize] {
+        &self.filters
+    }
+
+    /// Opções que só valem sozinhas (marcar uma desmarca as outras).
+    pub fn set_exclusive(&mut self, exclusive: Vec<usize>) {
+        self.exclusive = exclusive;
+    }
+
+    /// Marca ou desmarca um filtro, respeitando as opções exclusivas.
+    pub fn toggle_filter(&mut self, ix: usize, on: bool) {
+        if ix >= self.options.len() {
+            return;
+        }
+        self.filters.retain(|&f| f != ix);
+        if on {
+            if self.exclusive.contains(&ix) {
+                self.filters.clear();
+            } else {
+                let exclusive = &self.exclusive;
+                self.filters.retain(|f| !exclusive.contains(f));
+            }
+            self.filters.push(ix);
+            self.filters.sort_unstable();
+        }
     }
 
     pub fn options(&self) -> &[SharedString] {
         &self.options
     }
 
-    /// Escolhe o filtro (`None` tira); abre a busca se estava fechada.
-    pub fn set_filter(&mut self, filter: Option<usize>, window: &mut Window, cx: &mut App) {
-        self.filter = filter.filter(|&ix| ix < self.options.len());
-        if !self.open && self.filter.is_some() {
+    /// Troca os filtros marcados; abre a busca se estava fechada.
+    pub fn set_filters(&mut self, filters: Vec<usize>, window: &mut Window, cx: &mut App) {
+        self.filters.clear();
+        for ix in filters {
+            self.toggle_filter(ix, true);
+        }
+        if !self.open && !self.filters.is_empty() {
             self.open(window, cx);
         }
     }
@@ -197,7 +235,7 @@ impl ExpandableSearch {
     pub fn close(&mut self, window: &mut Window, cx: &mut App) {
         self.open = false;
         self.expand.set(0.);
-        self.filter = None;
+        self.filters.clear();
         self.query
             .update(cx, |query, cx| query.set_value("", window, cx));
         match self.return_focus.take() {
@@ -305,15 +343,16 @@ pub fn search_field<H: SearchHost>(search: &ExpandableSearch, t: f32, cx: &mut C
                             return;
                         }
                         "backspace" => {
-                            // Campo vazio: tira o filtro.
+                            // Campo vazio: tira o último filtro.
                             let Some(host) = shell.upgrade() else { return };
                             let clear = host.update(cx, |host, cx| {
                                 let search = host.search_mut();
-                                search.filter.is_some() && search.query.read(cx).value().is_empty()
+                                !search.filters.is_empty()
+                                    && search.query.read(cx).value().is_empty()
                             });
                             if clear {
                                 update_search(&shell, window, cx, |search, _, _| {
-                                    search.filter = None
+                                    search.filters.pop();
                                 });
                                 cx.stop_propagation();
                             }
@@ -339,22 +378,28 @@ pub fn search_field<H: SearchHost>(search: &ExpandableSearch, t: f32, cx: &mut C
                                 .accessibility_label(search.labels.search.clone()),
                         )
                         .addon(InputGroupAddon::new().icon(IconName::Search))
-                        .when_some(filter_chip(search, cx), |group, chip| group.addon(chip))
+                        .when_some(filter_chips(search, cx), |group, chips| group.addon(chips))
                         .addon(InputGroupAddon::inline_end().trigger(filter_menu(search, cx))),
                 ),
         )
 }
 
-/// O filtro escolhido, como um Badge com X antes do texto: clicar tira.
-fn filter_chip<H: SearchHost>(
+/// Os filtros marcados, como Badges com X (clicar tira aquele): um por
+/// filtro até [`CHIPS`], e um "+N" com quantos mais estão marcados.
+fn filter_chips<H: SearchHost>(
     search: &ExpandableSearch,
     cx: &mut Context<H>,
 ) -> Option<InputGroupAddon> {
-    let label = search.options.get(search.filter?)?.clone();
+    if search.filters.is_empty() {
+        return None;
+    }
     let shell = cx.entity().downgrade();
-    let key = search.part("-chip");
-    Some(
-        InputGroupAddon::new().child(
+    let mut row = div().flex().items_center().gap(px(4.));
+    for (n, &ix) in search.filters.iter().take(CHIPS).enumerate() {
+        let label = search.options.get(ix)?.clone();
+        let key = search.part(&format!("-chip-{n}"));
+        let shell = shell.clone();
+        row = row.child(
             div()
                 .relative()
                 .flex()
@@ -365,26 +410,50 @@ fn filter_chip<H: SearchHost>(
                     None,
                 ))
                 .child(
-                    Badge::new(search.part("-chip-badge"))
+                    Badge::new(search.part(&format!("-chip-badge-{n}")))
                         .variant(crate::BadgeVariant::Secondary)
                         .label(label)
                         .icon(IconName::X)
                         .on_click(move |_, window, cx| {
                             update_search(&shell, window, cx, |search, window, cx| {
-                                search.filter = None;
+                                search.toggle_filter(ix, false);
                                 search.query.update(cx, |query, cx| query.focus(window, cx));
                             })
                         }),
                 ),
-        ),
-    )
+        );
+    }
+    let more = search.filters.len().saturating_sub(CHIPS);
+    if more > 0 {
+        let key = search.part("-chip-more");
+        row = row.child(
+            div()
+                .relative()
+                .flex()
+                .children(crate::probe::here(
+                    || key.to_string(),
+                    "search-filter-more",
+                    crate::probe::square(),
+                    Some(more as f32),
+                ))
+                .child(
+                    Badge::new(search.part("-chip-more-badge"))
+                        .variant(crate::BadgeVariant::Secondary)
+                        .label(format!("+{more}")),
+                ),
+        );
+    }
+    Some(InputGroupAddon::new().child(row))
 }
 
-/// Botão de filtro e o menu com uma opção por tipo: uma escolha só, que
-/// fecha o menu. O botão fica pressionado enquanto houver filtro.
+/// Botão de filtro e o menu com uma caixa por tipo: vários ao mesmo tempo,
+/// e o menu fica aberto para marcar mais (o `MenuCheckboxItem` do Base UI);
+/// com algum marcado, "Limpar filtros" no fim. O botão fica pressionado
+/// enquanto houver filtro; ao fechar o menu, o foco volta ao campo.
 fn filter_menu<H: SearchHost>(search: &ExpandableSearch, cx: &mut Context<H>) -> Menu {
-    let active = search.filter.is_some();
-    let menu = Menu::new(
+    let active = !search.filters.is_empty();
+    let refocus = cx.entity().downgrade();
+    let mut menu = Menu::new(
         search.part("-filter"),
         Button::new(search.part("-filter-button"))
             .variant(ButtonVariant::Ghost)
@@ -395,25 +464,38 @@ fn filter_menu<H: SearchHost>(search: &ExpandableSearch, cx: &mut Context<H>) ->
     )
     .align(Align::End)
     .default_open(search.filter_open_at_start)
-    .label(search.labels.options.clone());
-    let shell = cx.entity().downgrade();
-    let mut group = MenuRadioGroup::new()
-        .value(search.filter.map(|ix| ix.to_string()).unwrap_or_default())
-        .close_on_click(true)
-        .on_change(move |value, window, cx| {
-            let Ok(index) = value.parse::<usize>() else {
-                return;
-            };
-            update_search(&shell, window, cx, |search, window, cx| {
-                search.filter = Some(index);
-                // O texto continua; o campo volta a ter o foco.
+    .on_open_change(move |open, window, cx| {
+        if !open {
+            // O texto continua; o campo volta a ter o foco.
+            update_search(&refocus, window, cx, |search, window, cx| {
                 search.query.update(cx, |query, cx| query.focus(window, cx));
-            })
-        });
+            });
+        }
+    })
+    .label(search.labels.options.clone());
     for (index, label) in search.options.iter().cloned().enumerate() {
-        group = group.item(MenuRadioItem::new(index.to_string(), label));
+        let shell = cx.entity().downgrade();
+        menu = menu.checkbox(
+            MenuCheckboxItem::new(label)
+                .checked(search.filters.contains(&index))
+                .on_change(move |on, window, cx| {
+                    update_search(&shell, window, cx, |search, _, _| {
+                        search.toggle_filter(index, on)
+                    })
+                }),
+        );
     }
-    menu.radio_group(group)
+    if active {
+        let shell = cx.entity().downgrade();
+        menu = menu
+            .separator()
+            .item(
+                MenuItem::new(search.labels.clear.clone()).on_click(move |window, cx| {
+                    update_search(&shell, window, cx, |search, _, _| search.filters.clear())
+                }),
+            );
+    }
+    menu
 }
 
 #[cfg(test)]

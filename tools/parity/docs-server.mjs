@@ -66,7 +66,7 @@ function responder(child, name) {
   };
 }
 
-export async function openDocs({ root, page, theme, outDir, exe }) {
+export async function openDocs({ root, page, theme, outDir, exe, place }) {
   exe ??= join(process.env.CARGO_TARGET_DIR || join(root, 'target'), 'debug', 'coss-gpui-docs.exe');
   if (!existsSync(exe)) throw new Error(`Compile antes: cargo build -p coss-gpui-docs (${exe})`);
 
@@ -75,8 +75,10 @@ export async function openDocs({ root, page, theme, outDir, exe }) {
   // (`Window::render_to_image`), sem captura de fora.
   const env = { ...process.env, COSS_DOCS_PAGE: page, COSS_DOCS_THEME: theme, COSS_DOCS_OFFSCREEN: '1',
     COSS_DOCS_BOUNDS: '1', COSS_DOCS_REDUCE_MOTION: '1', COSS_DOCS_SERVE: '1', COSS_DOCS_SHOT_DIR: outDir,
-    GPUI_WINDOWS_CLOAKED: '1' };
-  for (const key of ['COSS_DOCS_SCRIPT', 'COSS_DOCS_ANCHOR', 'COSS_DOCS_REVEAL']) delete env[key];
+    GPUI_WINDOWS_CLOAKED: '1', GPUI_WINDOWS_SCALE_FACTOR: '2' };
+  for (const key of ['COSS_DOCS_SCRIPT', 'COSS_DOCS_ANCHOR', 'COSS_DOCS_REVEAL', 'COSS_DOCS_PLACE']) delete env[key];
+  // `place`: o arquivo do `COSS_DOCS_PLACE` (o `reset` relê a cada vez).
+  if (place) env.COSS_DOCS_PLACE = place;
   const child = spawn(exe, [], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   // Escrever para uma janela que já fechou não pode derrubar o Node.
   child.stdin.on('error', () => {});

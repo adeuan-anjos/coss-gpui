@@ -45,13 +45,15 @@
     },
     {
       "role": "menu-e-popup",
-      "owner": "Menu, Popover, Tooltip, Drawer ou Toast (camada por cima: deferred/anchored)",
+      "owner": "Menu, Popover, Tooltip, Drawer, Dialog ou Toast (camada por cima: deferred/anchored)",
       "files": [
         "src/popup.rs",
         "src/menu.rs",
         "src/popover.rs",
         "src/tooltip.rs",
         "src/drawer.rs",
+        "src/dialog.rs",
+        "src/dialog_navigation.rs",
         "src/toast.rs"
       ],
       "detect": [

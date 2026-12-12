@@ -17,6 +17,13 @@
 //! dela) e o degradê do `scrollFade` não são destaque; o polegar e a trilha
 //! ficam dentro do espaço e não cruzam a borda.
 //!
+//! Duas coisas do desenho que não são destaque (12/12/2026, quando o
+//! Dialog chegou): o GPUI desenha um quad com cantos ou borda em pedaços
+//! (miolo e tiras), e a tira de um popup sobre uma lista tem o recorte
+//! dentro dela — o lugar do quad é a união dos recortes dos pedaços; e,
+//! com um modal aberto, só contam as áreas da camada do modal de cima ou
+//! acima dela, pela ordem de desenho (a camada cobre o resto com `occlude`).
+//!
 //! Os roteiros conferem a regra depois de cada passo (o quadro do passo
 //! contra o do anterior), no `hover-all` (cada parte contra o ponteiro fora)
 //! e no `bar-sweep`, que passa o ponteiro por cada linha de cada área.
@@ -56,10 +63,31 @@ fn f(b: &Bounds<gpui::Pixels>) -> Bounds<f32> {
 
 /// Os espaços das barras verticais à vista (as áreas com rolagem medidas
 /// pelo `ScrollArea`: `scrollbar-track` e `scroll-viewport`).
+///
+/// Com um modal aberto (Drawer, Dialog, AlertDialog: a camada dele cobre a
+/// janela com `occlude`), só contam as áreas da camada do modal de cima ou
+/// acima dela (a lista do popup, um menu aberto dele): as de baixo não
+/// recebem o ponteiro nem o teclado, e o popup que as cobre não é destaque
+/// de linha delas. A camada é a ordem de desenho ([`Part::layer`]), não o
+/// lugar: um menu que passa da borda do popup continua conferido.
 pub fn spaces(parts: &[Part]) -> Vec<Space> {
+    let top = parts
+        .iter()
+        .filter(|p| p.kind == "modal-popup")
+        .map(|p| p.layer)
+        .max()
+        .unwrap_or(0);
     parts
         .iter()
         .filter(|p| p.kind == "scrollbar-track")
+        .filter(|track| {
+            parts.iter().any(|p| {
+                p.kind == "scroll-viewport"
+                    && track.key.strip_suffix("/scrollbar-track")
+                        == p.key.strip_suffix("/scroll-viewport")
+                    && p.layer >= top
+            })
+        })
         .filter_map(|track| {
             let owner = track.key.strip_suffix("/scrollbar-track")?;
             let viewport = parts.iter().find(|p| {
@@ -187,6 +215,54 @@ impl Invasion {
     }
 }
 
+/// A chave dos pedaços de um mesmo quad: a caixa inteira e o fundo.
+///
+/// O GPUI (`Window::insert_quad`) desenha um quad com cantos ou borda em
+/// pedaços: o miolo (sem raios nem borda) e quatro tiras (o quad inteiro, ou
+/// a cor da borda), cada um com o recorte original cortado ao pedaço. Todos
+/// guardam a caixa inteira; o fundo é o do quad, ou a cor da borda nas
+/// tiras de uma borda lisa (que juntam entre si).
+fn piece_key(prim: &Prim) -> Vec<i32> {
+    let q = |v: f32| (v * 4.).round() as i32;
+    match prim {
+        Prim::Quad {
+            bounds, background, ..
+        } => {
+            let mut k = vec![
+                q(bounds.left()),
+                q(bounds.top()),
+                q(bounds.size.width),
+                q(bounds.size.height),
+            ];
+            k.extend(
+                background
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|v| (v * 1000.).round() as i32),
+            );
+            k
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Para cada quad, a união dos recortes dos pedaços dele: o recorte com que
+/// foi desenhado (o pedaço sozinho só mostra o recorte cortado à tira). Sem
+/// isso, a tira esquerda de um popup que passa sobre uma lista tem o recorte
+/// dentro da lista e parece desenhada nela. A união nunca passa do recorte
+/// original: um destaque de linha continua preso à área dele.
+fn drawn_in(frame: &Frame) -> HashMap<Vec<i32>, Bounds<f32>> {
+    let mut out: HashMap<Vec<i32>, Bounds<f32>> = HashMap::new();
+    for prim in &frame.prims {
+        if let Prim::Quad { clip, .. } = prim {
+            out.entry(piece_key(prim))
+                .and_modify(|u| *u = u.union(clip))
+                .or_insert(*clip);
+        }
+    }
+    out
+}
+
 /// O que há de novo em `now` (contra `before`; `None`: tudo é novo) e
 /// invade o espaço de alguma barra.
 pub fn invasions(before: Option<&Frame>, now: &Frame, spaces: &[Space]) -> Vec<Invasion> {
@@ -199,6 +275,7 @@ pub fn invasions(before: Option<&Frame>, now: &Frame, spaces: &[Space]) -> Vec<I
             *seen.entry(s).or_default() += 1;
         }
     }
+    let origins = drawn_in(now);
     let mut out: Vec<Invasion> = Vec::new();
     for prim in &now.prims {
         let Some(sig) = signature(prim) else { continue };
@@ -265,9 +342,15 @@ pub fn invasions(before: Option<&Frame>, now: &Frame, spaces: &[Space]) -> Vec<I
         let Some(visible) = intersect(shape, clip) else {
             continue;
         };
+        // Onde o quad foi desenhado: a união dos recortes dos pedaços dele
+        // (ver [`drawn_in`]); a sombra não é dividida.
+        let drawn = match prim {
+            Prim::Quad { .. } => origins.get(&piece_key(prim)).copied().unwrap_or(clip),
+            _ => clip,
+        };
         for space in spaces {
             // Desenhada dentro da área (o recorte dela), não um popup por cima.
-            if !within(clip, space.viewport) {
+            if !within(drawn, space.viewport) {
                 continue;
             }
             // O fundo da área inteira (da altura e da largura dela, mesmo
@@ -366,7 +449,8 @@ pub fn highlight_at(
 mod tests {
     use super::{Space, invasions};
     use crate::painted::{Frame, Prim};
-    use gpui::{Bounds, point, size};
+    use crate::probe::Part;
+    use gpui::{Bounds, point, px, size};
 
     fn b(x: f32, y: f32, w: f32, h: f32) -> Bounds<f32> {
         Bounds {
@@ -414,6 +498,221 @@ mod tests {
         // A lista de conversas: 14 px da borda, fora do espaço.
         let ok = frame(vec![quad(b(14., 100., 332., 62.), area, 1.)]);
         assert!(invasions(Some(&before), &ok, &[space()]).is_empty());
+    }
+
+    /// Os pedaços em que o GPUI (`insert_quad`) desenha um quad com cantos:
+    /// o miolo (sem raios) e as quatro tiras, cada um com o recorte cortado.
+    fn pieces(bounds: Bounds<f32>, clip: Bounds<f32>, edge: f32) -> Vec<Prim> {
+        let inner = b(
+            bounds.left() + edge,
+            bounds.top() + edge,
+            bounds.size.width - 2. * edge,
+            bounds.size.height - 2. * edge,
+        );
+        let strips = [
+            b(bounds.left(), bounds.top(), bounds.size.width, edge),
+            b(bounds.left(), inner.bottom(), bounds.size.width, edge),
+            b(bounds.left(), inner.top(), edge, inner.size.height),
+            b(inner.right(), inner.top(), edge, inner.size.height),
+        ];
+        let cut = |piece: Bounds<f32>| super::intersect(clip, piece);
+        let mut out = Vec::new();
+        if let Some(c) = cut(inner) {
+            out.push(Prim::Quad {
+                bounds,
+                clip: c,
+                background: Some([0.5, 0.5, 0.5, 1.]),
+                border_widths: [0.; 4],
+                border_color: [0.; 4],
+                radii: [0.; 4],
+                order: 0,
+            });
+        }
+        out.extend(
+            strips
+                .into_iter()
+                .filter_map(cut)
+                .map(|c| quad(bounds, c, 1.)),
+        );
+        out
+    }
+
+    #[test]
+    fn popup_strips_over_a_list_are_not_highlights() {
+        // Um Dialog de 512 de largura cuja tira esquerda (10 px) cai sobre o
+        // espaço da barra da lista: o recorte da tira fica dentro da lista,
+        // mas o popup foi desenhado com o recorte da janela.
+        let window = b(0., 0., 1280., 820.);
+        let popup = pieces(b(345., 150., 512., 227.), window, 10.);
+        assert!(
+            popup.iter().any(
+                |p| matches!(p, Prim::Quad { clip, .. } if super::within(*clip, space().viewport))
+            ),
+            "uma tira tem o recorte dentro da lista"
+        );
+        let found = invasions(Some(&frame(vec![])), &frame(popup), &[space()]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn sliced_row_highlight_into_bar_is_caught() {
+        // O destaque de linha com cantos também chega em pedaços; recortado
+        // pela área, continua dela e continua pego ao entrar na barra.
+        let area = b(0., 0., 360., 600.);
+        let row = pieces(b(8., 100., 344., 62.), area, 8.);
+        let found = invasions(Some(&frame(vec![])), &frame(row), &[space()]);
+        assert!(!found.is_empty());
+        // Um destaque maior que a área (passa da borda) também.
+        let wide = pieces(b(8., 100., 420., 62.), area, 8.);
+        let found = invasions(Some(&frame(vec![])), &frame(wide), &[space()]);
+        assert!(!found.is_empty());
+    }
+
+    fn part(key: &str, kind: &'static str, x: f32, y: f32, w: f32, h: f32, v: Option<f32>) -> Part {
+        let layer = key
+            .strip_prefix("coss-modal-")
+            .and_then(|k| k.split('/').next()?.parse().ok())
+            .unwrap_or(0);
+        Part {
+            layer,
+            key: key.into(),
+            kind,
+            bounds: Bounds {
+                origin: point(px(x), px(y)),
+                size: size(px(w), px(h)),
+            },
+            corners: crate::probe::square(),
+            value: v,
+        }
+    }
+
+    #[test]
+    fn under_a_modal_only_the_top_layer_areas_count() {
+        let on = |mut p: Part, layer: u32| {
+            p.layer = layer;
+            p
+        };
+        // A lista da janela, a lista do Dialog e, por cima, um AlertDialog.
+        let list = [
+            part(
+                "lista/scrollbar-track",
+                "scrollbar-track",
+                350.,
+                4.,
+                6.,
+                592.,
+                None,
+            ),
+            part(
+                "lista/scroll-viewport",
+                "scroll-viewport",
+                0.,
+                0.,
+                360.,
+                600.,
+                None,
+            ),
+        ];
+        let inner = [
+            on(
+                part(
+                    "dados/scrollbar-track",
+                    "scrollbar-track",
+                    880.,
+                    104.,
+                    6.,
+                    500.,
+                    None,
+                ),
+                1,
+            ),
+            on(
+                part(
+                    "dados/scroll-viewport",
+                    "scroll-viewport",
+                    384.,
+                    100.,
+                    512.,
+                    508.,
+                    None,
+                ),
+                1,
+            ),
+        ];
+        // Um menu aberto de dentro do Dialog, passando da borda do popup.
+        let menu = [
+            on(
+                part(
+                    "menu/scrollbar-track",
+                    "scrollbar-track",
+                    1000.,
+                    304.,
+                    6.,
+                    192.,
+                    None,
+                ),
+                1,
+            ),
+            on(
+                part(
+                    "menu/scroll-viewport",
+                    "scroll-viewport",
+                    850.,
+                    300.,
+                    160.,
+                    200.,
+                    None,
+                ),
+                1,
+            ),
+        ];
+        let dialog = part(
+            "coss-modal-1/modal-popup",
+            "modal-popup",
+            384.,
+            40.,
+            512.,
+            600.,
+            Some(0.),
+        );
+        let alert = part(
+            "coss-modal-2/modal-popup",
+            "modal-popup",
+            384.,
+            200.,
+            512.,
+            200.,
+            Some(1.),
+        );
+        let owners = |parts: &[Part]| {
+            super::spaces(parts)
+                .into_iter()
+                .map(|s| s.owner)
+                .collect::<Vec<_>>()
+        };
+        let mut parts: Vec<Part> = list.iter().chain(&inner).cloned().collect();
+        assert_eq!(owners(&parts), ["lista", "dados"]);
+        parts.push(dialog.clone());
+        assert_eq!(
+            owners(&parts),
+            ["dados"],
+            "o hover dentro do Dialog continua conferido"
+        );
+        parts.extend(menu.iter().cloned());
+        assert_eq!(
+            owners(&parts),
+            ["dados", "menu"],
+            "o menu aberto do Dialog continua conferido, mesmo fora do popup"
+        );
+        parts.push(alert);
+        assert!(owners(&parts).is_empty());
+        // O hover que entra na barra da lista do Dialog continua pego.
+        let mut with_dialog: Vec<Part> = list.iter().chain(&inner).cloned().collect();
+        with_dialog.push(dialog);
+        let spaces = super::spaces(&with_dialog);
+        let area = b(384., 100., 512., 508.);
+        let row = frame(vec![quad(b(392., 200., 496., 62.), area, 1.)]);
+        assert_eq!(invasions(Some(&frame(vec![])), &row, &spaces).len(), 1);
     }
 
     #[test]

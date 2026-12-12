@@ -1,5 +1,10 @@
 //! Drawer — `apps/ui/registry/default/ui/drawer.tsx` do coss ui.
 //!
+//! O cabeçalho, o rodapé, o painel, o título e a descrição daqui são também
+//! os do [`crate::Dialog`] (`apps/ui/registry/default/ui/dialog.tsx`) e do
+//! [`crate::AlertDialog`] (`apps/ui/registry/default/ui/alert-dialog.tsx`):
+//! as classes são as mesmas, e o estado modal ([`DrawerHandle`]) também.
+//!
 //! Painel que entra por uma borda da janela, sobre um fundo escurecido. O
 //! comportamento é o do `Drawer` do Base UI (o mesmo do Dialog): modal (nada
 //! por baixo reage), foco preso dentro dele (`focus_trap` do `gpui-base`),
@@ -124,7 +129,7 @@ const BLEED: f32 = 48.;
 const PEEK: f32 = 23.;
 /// Abaixo dos popups (`base::POPUP_PRIORITY`, 100): menus, seletores e dicas
 /// abertos de dentro da gaveta ficam por cima dela.
-const PRIORITY: usize = 50;
+pub(crate) const PRIORITY: usize = 50;
 
 /// `ease-[cubic-bezier(0.32,0.72,0,1)]`.
 fn curve(t: f32) -> f32 {
@@ -191,11 +196,27 @@ impl DrawerOpenChange {
     }
 }
 
-type OpenChange = Rc<dyn Fn(bool, &DrawerOpenChange, &mut Window, &mut App)>;
-type OpenChangeComplete = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub(crate) type OpenChange = Rc<dyn Fn(bool, &DrawerOpenChange, &mut Window, &mut App)>;
+pub(crate) type OpenChangeComplete = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 /// O `onClick` do gatilho.
-type ClickExtra = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(crate) type ClickExtra = Rc<dyn Fn(&mut Window, &mut App)>;
 type PopupBuilder = Rc<dyn Fn(&DrawerHandle, &mut Window, &mut App) -> DrawerPopup>;
+
+/// Durações e curva de abrir e fechar: a gaveta e o [`crate::Dialog`]
+/// dividem o mesmo estado modal (foco, aninhamento, `onOpenChange`) e
+/// mudam só isto e a superfície.
+#[derive(Clone, Copy)]
+pub(crate) struct Timing {
+    pub open: Duration,
+    pub close: Duration,
+    pub curve: fn(f32) -> f32,
+}
+
+const DRAWER_TIMING: Timing = Timing {
+    open: OPEN_DURATION,
+    close: CLOSE_DURATION,
+    curve,
+};
 
 thread_local! {
     /// Prioridade de desenho da camada que está sendo preparada.
@@ -211,9 +232,9 @@ pub fn layer_priority() -> usize {
 }
 
 /// Prepara o conteúdo da camada com [`layer_priority`] valendo.
-struct LayerScope {
-    priority: usize,
-    child: AnyElement,
+pub(crate) struct LayerScope {
+    pub priority: usize,
+    pub child: AnyElement,
 }
 
 impl crate::kit::Element for LayerScope {
@@ -269,12 +290,13 @@ impl crate::kit::Element for LayerScope {
 thread_local! {
     /// A gaveta cujo conteúdo está sendo montado: uma gaveta criada ali
     /// dentro é aninhada nela (o contexto do Base UI).
-    static BUILDING: RefCell<Vec<DrawerHandle>> = const { RefCell::new(Vec::new()) };
+    pub(crate) static BUILDING: RefCell<Vec<DrawerHandle>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Estado de uma gaveta (aberta, progresso da animação, foco).
 pub struct DrawerState {
     open: bool,
+    timing: Timing,
     progress: Transition,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
@@ -294,6 +316,7 @@ impl DrawerState {
     fn new(cx: &mut App) -> Self {
         Self {
             open: false,
+            timing: DRAWER_TIMING,
             progress: Transition::at(0., OPEN_DURATION, Duration::ZERO, curve),
             focus: cx.focus_handle(),
             restore: None,
@@ -313,7 +336,7 @@ impl DrawerState {
 /// (gatilhos fora do `Drawer`, como os da vitrine do chat).
 #[derive(Clone)]
 pub struct DrawerHandle {
-    state: Entity<DrawerState>,
+    pub(crate) state: Entity<DrawerState>,
 }
 
 impl DrawerHandle {
@@ -378,7 +401,7 @@ impl DrawerHandle {
         self.set_open(open, window, cx);
     }
 
-    fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
+    pub(crate) fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
         let reduce = cx.reduce_motion();
         let now = crate::clock::instant();
         let parent = self.state.read(cx).parent.clone();
@@ -390,12 +413,13 @@ impl DrawerHandle {
             }
             state.open = open;
             let value = state.progress.value(now);
+            let timing = state.timing;
             let duration = match (reduce, open) {
                 (true, _) => Duration::ZERO,
-                (false, true) => OPEN_DURATION,
-                (false, false) => CLOSE_DURATION,
+                (false, true) => timing.open,
+                (false, false) => timing.close,
             };
-            state.progress = Transition::at(value, duration, Duration::ZERO, curve);
+            state.progress = Transition::at(value, duration, Duration::ZERO, timing.curve);
             state.progress.set(if open { 1. } else { 0. }, now);
             if open {
                 state.restore = focused;
@@ -419,7 +443,7 @@ impl DrawerHandle {
         let duration = if reduce {
             Duration::ZERO
         } else {
-            CLOSE_DURATION
+            self.state.read(cx).timing.close
         };
         let task = window.spawn(cx, async move |cx| {
             cx.background_executor().timer(duration).await;
@@ -457,7 +481,7 @@ impl DrawerHandle {
             .update(cx, |state, _| state.complete = Some(task));
     }
 
-    fn depth(&self, cx: &App) -> usize {
+    pub(crate) fn depth(&self, cx: &App) -> usize {
         let mut depth = 0;
         let mut parent = self.state.read(cx).parent.clone();
         while let Some(p) = parent.and_then(|p| p.upgrade()) {
@@ -541,21 +565,108 @@ impl ParentElement for Drawer {
     }
 }
 
+impl DrawerHandle {
+    /// O que o `Drawer` e o [`crate::Dialog`] fazem a cada quadro: guardam
+    /// os ouvintes e o `open` controlado e seguem o valor controlado.
+    pub(crate) fn sync(
+        &self,
+        timing: Option<Timing>,
+        open: Option<bool>,
+        on_open_change: Vec<OpenChange>,
+        on_open_change_complete: Vec<OpenChangeComplete>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.state.update(cx, |state, _| {
+            if let Some(timing) = timing {
+                state.timing = timing;
+            }
+            state.controlled = open.is_some();
+            state.on_open_change = on_open_change;
+            state.on_open_change_complete = on_open_change_complete;
+        });
+        if let Some(open) = open
+            && open != self.is_open(cx)
+        {
+            let sync = self.clone();
+            window.defer(cx, move |window, cx| sync.set_open(open, window, cx));
+        }
+    }
+
+    /// Progresso da animação (0 fechado, 1 aberto) e se ainda corre.
+    pub(crate) fn progress(&self, cx: &App) -> (f32, bool) {
+        let now = crate::clock::instant();
+        let state = self.state.read(cx);
+        (state.progress.value(now), state.progress.running(now))
+    }
+
+    /// Foco inicial do popup (o primeiro focável, ou o próprio popup) na
+    /// primeira vez que aparece depois de abrir; devolve o foco do popup.
+    pub(crate) fn take_initial_focus(&self, window: &mut Window, cx: &mut App) -> FocusHandle {
+        let (focus, pending) = {
+            let state = self.state.read(cx);
+            (state.focus.clone(), state.pending_focus)
+        };
+        if pending {
+            self.state
+                .update(cx, |state, _| state.pending_focus = false);
+            let focus = focus.clone();
+            window.defer(cx, move |window, cx| {
+                window.focus(&focus, cx);
+                window.focus_next(cx);
+                if !focus.contains_focused(window, cx) {
+                    window.focus(&focus, cx);
+                }
+            });
+        }
+        focus
+    }
+
+    /// O progresso do aninhado aberto por cima (0 sem nenhum).
+    pub(crate) fn nested_progress(&self, cx: &App) -> f32 {
+        let now = crate::clock::instant();
+        self.state
+            .read(cx)
+            .nested
+            .clone()
+            .and_then(|n| n.upgrade())
+            .map_or(0., |n| n.read(cx).progress.value(now))
+    }
+
+    /// Devolve o foco ao popup (o primeiro focável, ou o próprio popup):
+    /// a navegação interna do Dialog troca de página e o botão clicado some.
+    pub(crate) fn refocus(&self, window: &mut Window, cx: &mut App) {
+        let focus = self.state.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        window.focus_next(cx);
+        if !focus.contains_focused(window, cx) {
+            window.focus(&focus, cx);
+        }
+    }
+
+    /// Põe o foco no próprio popup (a camada), sem procurar o primeiro
+    /// focável: a página nova ainda não foi desenhada.
+    pub(crate) fn focus_popup(&self, window: &mut Window, cx: &mut App) {
+        let focus = self.state.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    }
+
+    pub(crate) fn entity_id(&self) -> u64 {
+        self.state.entity_id().as_u64()
+    }
+}
+
 impl RenderOnce for Drawer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let handle = self.handle.clone();
-        let controlled = self.open.is_some();
-        handle.state.update(cx, |state, _| {
-            state.controlled = controlled;
-            state.on_open_change = self.on_open_change.clone();
-            state.on_open_change_complete = self.on_open_change_complete.clone();
-        });
-        if let Some(open) = self.open
-            && open != handle.is_open(cx)
-        {
-            let sync = handle.clone();
-            window.defer(cx, move |window, cx| sync.set_open(open, window, cx));
-        }
+        handle.sync(
+            None,
+            self.open,
+            self.on_open_change.clone(),
+            self.on_open_change_complete.clone(),
+            window,
+            cx,
+        );
         let root = if self.children.is_empty() {
             div().absolute().size_0()
         } else {
@@ -696,6 +807,8 @@ fn layer(
             .bg(theme.popover)
     });
 
+    let mut popup = popup;
+    popup.probe = modal_probe(handle, cx);
     let surface = popup.render(
         position, &theme, progress, distance, peek, stack, front_size, side_width, own, &size,
         handle,
@@ -727,10 +840,28 @@ fn layer(
         .into_any_element()
 }
 
+/// A medida do popup de um modal (Drawer, Dialog, AlertDialog), com a
+/// profundidade no valor: a camada dele (`occlude`) cobre a janela, e a
+/// regra do espaço da barra ([`crate::bar_space`]) só confere as áreas
+/// dentro do popup de cima (as de baixo não recebem o ponteiro).
+pub(crate) fn modal_probe(handle: &DrawerHandle, cx: &App) -> Option<AnyElement> {
+    if !crate::probe::enabled() {
+        return None;
+    }
+    let depth = handle.depth(cx);
+    let id = handle.state.entity_id().as_u64();
+    crate::probe::here(
+        move || format!("coss-modal-{id}/modal-popup"),
+        "modal-popup",
+        crate::probe::square(),
+        Some(depth as f32),
+    )
+}
+
 /// O reflexo de 1 px (`before:shadow-[0_1px_…]` /
 /// `dark:before:shadow-[0_-1px_…]`) com o raio de cada canto, como
 /// [`crate::style::edge_highlight`] faz com um raio só.
-fn edge(theme: &Theme, corners: [f32; 4]) -> Div {
+pub(crate) fn edge(theme: &Theme, corners: [f32; 4]) -> Div {
     let inner = |r: f32| px((r - 1.).max(0.));
     crate::style::edge_highlight(theme, 0., 0.04)
         .rounded_tl(inner(corners[0]))
@@ -755,6 +886,8 @@ pub struct DrawerPopup {
     label: Option<SharedString>,
     parts: Vec<Part>,
     style: StyleRefinement,
+    /// A medida do popup ([`modal_probe`]), posta pela camada.
+    probe: Option<AnyElement>,
 }
 
 impl Default for DrawerPopup {
@@ -773,6 +906,7 @@ impl DrawerPopup {
             label: None,
             parts: Vec::new(),
             style: StyleRefinement::default(),
+            probe: None,
         }
     }
 
@@ -835,7 +969,7 @@ impl DrawerPopup {
 
     #[allow(clippy::too_many_arguments)]
     fn render(
-        self,
+        mut self,
         position: DrawerPosition,
         theme: &Theme,
         progress: f32,
@@ -848,6 +982,7 @@ impl DrawerPopup {
         size: &Rc<Cell<Option<f32>>>,
         handle: &DrawerHandle,
     ) -> AnyElement {
+        let probe = self.probe.take();
         let variant = self.variant;
         let has_header = self.parts.iter().any(|p| matches!(p, Part::Header(_)));
         let has_panel = self.parts.iter().any(|p| matches!(p, Part::Panel(..)));
@@ -875,7 +1010,7 @@ impl DrawerPopup {
         let parts = self.parts.into_iter().map(|part| match part {
             Part::Header(header) => header.into_element(has_panel).into_any_element(),
             Part::Panel(panel, wrapper) => {
-                let panel = panel.into_element(has_header, has_bare_footer);
+                let panel = panel.into_element(has_header, has_bare_footer, 0.);
                 match wrapper {
                     Some(wrapper) => wrapper.child(panel).into_any_element(),
                     None => panel,
@@ -950,6 +1085,7 @@ impl DrawerPopup {
             .id(("coss-drawer-popup", handle.state.entity_id().as_u64()))
             .occlude()
             .relative()
+            .children(probe)
             .flex()
             .flex_col()
             .max_h_full()
@@ -1027,7 +1163,7 @@ impl DrawerHeader {
         Self::default()
     }
 
-    fn into_element(self, has_panel: bool) -> Div {
+    pub(crate) fn into_element(self, has_panel: bool) -> Div {
         div()
             .flex()
             .flex_col()
@@ -1056,7 +1192,7 @@ impl Styled for DrawerHeader {
 /// DrawerFooter: os botões de ação, alinhados ao fim.
 #[derive(Default)]
 pub struct DrawerFooter {
-    variant: DrawerFooterVariant,
+    pub(crate) variant: DrawerFooterVariant,
     children: Vec<AnyElement>,
     style: StyleRefinement,
 }
@@ -1071,7 +1207,7 @@ impl DrawerFooter {
         self
     }
 
-    fn into_element(self, has_panel: bool, corners: [f32; 2], theme: &Theme) -> Div {
+    pub(crate) fn into_element(self, has_panel: bool, corners: [f32; 2], theme: &Theme) -> Div {
         let footer = div()
             .flex()
             .flex_shrink_0()
@@ -1142,7 +1278,15 @@ impl DrawerPanel {
         self
     }
 
-    fn into_element(self, has_header: bool, has_bare_footer: bool) -> AnyElement {
+    /// `bottom`: o raio dos cantos de baixo quando o painel é a última parte
+    /// do popup (o desbotado de baixo segue os cantos dele; no coss a
+    /// máscara não pinta, aqui o degradê pinta).
+    pub(crate) fn into_element(
+        self,
+        has_header: bool,
+        has_bare_footer: bool,
+        bottom: f32,
+    ) -> AnyElement {
         let content = div()
             .p(px(24.)) // p-6
             // `in-[…:has([data-slot=drawer-header])]:pt-1`.
@@ -1157,6 +1301,9 @@ impl DrawerPanel {
         ScrollArea::new(self.id)
             .vertical(true)
             .scroll_fade(self.scroll_fade)
+            .when(bottom > 0., |this| {
+                this.rounded_bl(px(bottom)).rounded_br(px(bottom))
+            })
             .min_h_0()
             .flex_shrink(1.)
             .child(content)

@@ -41,8 +41,8 @@
 #   measure  medidas numa captura                    bench   bancada da conversa
 #   pdfium   baixa o PDFium fixado (SHA-256 conferido) para target/pdfium: a DLL
 #            do recurso `pdfium` nos testes, exemplos e no app (-Into PASTA)
-#   mode     modo de CPU agora (com jogo aberto: CPU limitada, pixels pendentes,
-#            sem lançamento)
+#   mode     modo de CPU agora (com jogo aberto: CPU limitada; tudo roda igual,
+#            inclusive os pixels e o lançamento, só mais devagar)
 #
 # Tudo roda sem tocar no desktop: janelas de teste ficam fora da tela.
 $ErrorActionPreference = 'Stop'
@@ -134,10 +134,6 @@ try {
             $dirty = @(git status --porcelain | Where-Object { $_ -notmatch '^\?\? \.(agents|claude)/' })
             if ($dirty.Count) { $problems += "há mudanças sem commit (commite antes de lançar):`n$($dirty -join "`n")" }
             if ($problems.Count) { $problems | ForEach-Object { Write-Output "FALHA $_" }; Write-Output 'Siga a skill coss-release (.claude/skills/coss-release/SKILL.md).'; exit 1 }
-            if ($global:ZapzapCpuMode -and $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted') {
-                Write-Output 'FALHA jogo aberto: o lançamento exige a comparação de pixels com a CPU livre. O commit está pronto; feche o jogo e rode tools/dev.ps1 release de novo (não force ZAPZAP_CPU_MODE).'
-                exit 1
-            }
             Step 'portão (reaproveita o full aprovado)' { Gate -Release } 'Leia o FALHA acima; corrija, commite e rode tools/dev.ps1 release de novo.'
             Write-Output "pronto para lançar $tag. Publicar só com o pedido do usuário:"
             Write-Output "  git tag -a $tag -m `"coss-gpui $tag`""
@@ -146,7 +142,7 @@ try {
         'mode' {
             if (-not $global:ZapzapCpuMode) { Write-Output 'modo: sem regra de CPU (scripts do Zapzap não estão ao lado)'; exit 0 }
             $limited = $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted'
-            Write-Output ("modo: {0}{1}" -f $global:ZapzapCpuMode, $(if ($limited) { " ($global:ZapzapGameReason): CPU limitada; o full deixa os pixels pendentes e o release não sai" } else { ': CPU livre' }))
+            Write-Output ("modo: {0}{1}" -f $global:ZapzapCpuMode, $(if ($limited) { " ($global:ZapzapGameReason): CPU limitada; tudo roda igual (pixels e release inclusive), só mais devagar" } else { ': CPU livre' }))
             exit 0
         }
         'gate' { Gate @rest; exit $LASTEXITCODE }
@@ -183,6 +179,4 @@ try {
         }
     }
 } finally { Pop-Location }
-$pending = $command -in 'full', 'deliver' -and $global:ZapzapCpuMode -and $global:ZapzapCpuMode -notin 'full', 'auto-full', 'hosted'
-if ($pending) { Write-Output ("tools/dev.ps1 {0}: aprovado em {1:N0} s, com os pixels pendentes (jogo aberto); o release exige rodar sem o jogo" -f $command, $clock.Elapsed.TotalSeconds) }
-else { Write-Output ("tools/dev.ps1 {0}: tudo certo em {1:N0} s" -f $command, $clock.Elapsed.TotalSeconds) }
+Write-Output ("tools/dev.ps1 {0}: tudo certo em {1:N0} s" -f $command, $clock.Elapsed.TotalSeconds)
