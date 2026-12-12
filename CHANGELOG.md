@@ -5,6 +5,11 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.2 — 2026-12-12
+
+- Portão sem janela, regra do texto equilibrado: o texto do modal é reconhecido pela ordem de desenho (depois do fundo do popup da camada da linha), não pelo recorte. A v0.13.1 descartava também o texto do próprio modal fora de área rolável (recorte da janela) e podia contar texto de trás com recorte pequeno sob o popup; os dois casos ganharam testes em `text_balance::tests`.
+- GPUI `gpui-anjos` em `01dac43` (sem mudança).
+
 ## v0.13.1 — 2026-12-12
 
 - Portão sem janela, regra do texto equilibrado (`text_balance`): numa linha dentro de um modal, só conta o texto do próprio modal (o recorte do glifo cabe no popup da camada da linha, `Part::layer`, como na regra do espaço da barra). Antes, com um Dialog ainda aparecendo (meio transparente), o texto da tela de trás que caía atrás de uma linha entrava na tinta dela e a regra reprovava uma linha centrada. Texto desalinhado do próprio modal continua reprovando (testes `text_balance::tests`).
