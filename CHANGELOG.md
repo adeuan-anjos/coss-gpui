@@ -5,6 +5,11 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.6 — 2026-12-12
+
+- `DialogPopup::sidebar_width`: a largura da coluna do `DialogPopup::sidebar` (o `--sidebar-width` do coss; padrão 256 px). O padrão não muda.
+- GPUI `gpui-anjos` em `01dac43` (sem mudança). Sem quebra de API.
+
 ## v0.13.5 — 2026-12-12
 
 - Sidebar: porte do `SidebarGroup`, `SidebarMenu` e `SidebarMenuButton` (variante `default`, tamanhos `default`/`lg`/`sm`, `isActive`) de `apps/ui/registry/default/ui/sidebar.tsx`; exemplo "Menu" na página.
