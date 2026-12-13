@@ -250,7 +250,7 @@ SidebarMenuAction::new("action")
     }),
     Block::H3("In a Dialog"),
     Block::Text(
-        "Not part of coss ui: a coss-gpui extension. `DialogPopup::sidebar` puts a Sidebar column (`bg-sidebar`, 256 px, `border-r`) on the left of the popup, the header and panel on the right, over the popup background, and the footer below both columns. Made of the ported Dialog and Sidebar pieces.",
+        "Not part of coss ui: a coss-gpui extension. `DialogPopup::sidebar` puts a Sidebar column (`bg-sidebar`, 256 px, `border-r`) on the left of the popup, the header and panel on the right, over the popup background, and the footer below both columns; `sidebar_width` sets the column width (the `--sidebar-width` of coss, 256 px by default). Made of the ported Dialog and Sidebar pieces.",
     ),
     Block::Preview(Preview {
         id: "sidebar-dialog",

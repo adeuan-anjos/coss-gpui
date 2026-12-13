@@ -345,6 +345,8 @@ pub struct DialogPopup {
     top: bool,
     /// Extensão [`Self::sidebar`]: a coluna da Sidebar à esquerda.
     sidebar: Option<AnyElement>,
+    /// `--sidebar-width` da coluna (padrão 16rem).
+    sidebar_width: f32,
     style: StyleRefinement,
 }
 
@@ -364,6 +366,7 @@ impl DialogPopup {
             dismissible: true,
             top: false,
             sidebar: None,
+            sidebar_width: crate::sidebar::SIDEBAR_WIDTH,
             style: StyleRefinement::default(),
         }
     }
@@ -381,6 +384,13 @@ impl DialogPopup {
     /// é o próprio `DialogHeader` em linha (`.flex_row().items_center()`).
     pub fn sidebar(mut self, sidebar: impl IntoElement) -> Self {
         self.sidebar = Some(sidebar.into_any_element());
+        self
+    }
+
+    /// A largura da coluna do [`Self::sidebar`]: o `--sidebar-width` que o
+    /// `SidebarProvider` do coss recebe no `style` (padrão 16rem = 256 px).
+    pub fn sidebar_width(mut self, width: f32) -> Self {
+        self.sidebar_width = width;
         self
     }
 
@@ -510,7 +520,7 @@ impl DialogPopup {
                 let corner = px(RADIUS - 1.);
                 let column = crate::sidebar::surface(div(), cx)
                     .flex_none()
-                    .w(px(crate::sidebar::SIDEBAR_WIDTH))
+                    .w(px(self.sidebar_width))
                     .min_h_0()
                     .rounded_tl(corner)
                     .when(bottom.is_empty(), |this| this.rounded_bl(corner))
