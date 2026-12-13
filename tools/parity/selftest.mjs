@@ -6,6 +6,13 @@
 //
 //   node tools/parity/selftest.mjs
 import { compareTimeline } from './numbers-compare.mjs';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { frameReader } from './docs-server.mjs';
+import { inspectPixels, differenceSheet } from './pixel-diff.mjs';
+import { compareState, cropAround } from './compare-state.mjs';
+import { readPng } from './png.mjs';
+import { rustCode } from '../gate/graph.mjs';
 import { Occurrences, numericOccurrence, pixelOccurrence } from '../gate/occurrences.mjs';
 
 const page = [255, 255, 255, 1];
@@ -56,6 +63,91 @@ const check = (name, findings, expectFail) => cases.push({ name, ok: expectFail 
   const observed = (ours) => numericOccurrence(context, {part:'popup',rule:'caixa',what:'x',coss:'0',ours});
   const ledger = new Occurrences([{...observed('.5'), reason:'controle'}]);
   if (ledger.take(observed('5')).status !== 'piorou') throw Error('Limite decimal incorreto');
+}
+
+// Palavras em exemplos e comentários não invalidam páginas independentes.
+// Uma URL ou aspas no texto não podem esconder o uso real logo depois.
+{
+  const rust = [
+    'fn exemplo<\'a>() { let a = "https://example.com/Space"; Switch::new();',
+    'let b = r##"Item "Dialog" Space"##; /* Space /* Dialog */ Item */',
+    'let c = \'"\'; Popover::new(); // Space',
+    'Button::new(); }',
+  ].join('\n');
+  const code = rustCode(rust);
+  if (/Space|Dialog|Item/.test(code) || !['Switch', 'Button', 'Popover'].every(name => code.includes(name + '::new'))) {
+    throw Error('Dependência real perdida ou texto contado como código Rust');
+  }
+  console.log('ok    seletor distingue texto de referências Rust');
+}
+
+// O corpo binário pode conter quebras de linha ou sequências UTF-8 inválidas.
+{
+  const events = [];
+  const receive = frameReader(event => events.push(event));
+  const raw = Buffer.from([0, 10, 13, 255, 240, 1, 2, 3]);
+  const packet = Buffer.concat([Buffer.from('ready\nrgba 2880 1800 2 4 2 1 botão\n'), raw, Buffer.from('done\n')]);
+  for (const byte of packet) receive(Buffer.of(byte));
+  assert.equal(events[0], 'ready');
+  assert.equal(events[1].name, 'botão');
+  assert.deepEqual(events[1].data, raw);
+  assert.equal(events[2], 'done');
+  assert.throws(() => receive(Buffer.from('rgba 2880 1800 0 0 0 2 erro\n')));
+  const none = { left: 0, top: 0, right: 0, bottom: 0 };
+  const box = { x: 1, y: 2, width: 1, height: 0.5 };
+  assert.deepEqual([...cropAround(events[1], box, none).data], [...raw]);
+  assert.throws(() => cropAround(events[1], { ...box, x: 0 }, none));
+  console.log('ok    RGBA em fragmentos, canal alfa, origem física e dimensões');
+}
+
+// A referência permanece intacta. O segundo lado é alterado só na memória.
+{
+  const chromePath = fileURLToPath(new URL('./pixels/button-dark/hero-rest.png', import.meta.url));
+  const web = readPng(chromePath);
+  const data = web.data.slice();
+  const image = { ...web, data };
+  assert.equal(inspectPixels(web, image).changed, 0);
+  for (const channel of [0, 1, 2, 3]) {
+    data[channel] ^= 1;
+    const diff = inspectPixels(web, image);
+    assert.equal(diff.changed, 1);
+    assert.equal(diff.maxDelta, 1);
+    assert.equal(diff.first.x, 0);
+    assert.equal(diff.first.y, 0);
+    const panel = differenceSheet(web, image);
+    assert.ok(panel.data[3 * (web.width + 8) * 4 + channel % 3] > 0);
+    data[channel] ^= 1;
+  }
+  const probe = { x: 96, y: 96, width: 70, height: 32 };
+  const margin = { left: 96, top: 96, right: 96, bottom: 96 };
+  const job = { chromePath, image, probe, rect: probe, docsWidth: web.width / 2,
+    docsMargins: margin, shotM: margin, only: ['diferente', 'a mais', 'superfície', 'detalhe fraco'] };
+  assert.equal(compareState(job).findings.length, 0);
+  // O mesmo fundo nos dois lados, mas apenas o GPUI mudou desde o repouso.
+  const previous = { ...web, data: web.data.slice() };
+  previous.data[0] ^= 255;
+  const popup = { ...job, rest: { chromePath, image: previous, shotM: margin } };
+  assert.equal(compareState(popup).pixels.changed, 0);
+  data[0] ^= 1;
+  assert.equal(compareState(popup).pixels.changed, 1);
+  data[0] ^= 1;
+  console.log('ok    popup detectado de um só lado compara a cor real dos dois fundos');
+  for (let y = 205; y < 217; y++) for (let x = 202; x < 212; x++) {
+    data.set([0, 0, 0, 255], (y * web.width + x) * 4);
+  }
+  const result = compareState(job);
+  assert.equal(result.pixels.changed, 120);
+  assert.deepEqual(result.pixels.block?.box, { x0: 202, y0: 205, x1: 211, y1: 216 });
+  assert.ok(result.findings.length, 'Bloco preto de 10 × 12 px não detectado no botão');
+  assert.equal(inspectPixels(image, web).block?.error, result.pixels.block.error);
+  const maskOnly = inspectPixels(web, image, web, web);
+  assert.equal(maskOnly.block, null);
+  assert.equal(maskOnly.changed, 120);
+  data[(205 * web.width + 202) * 4] = 1;
+  const irregular = inspectPixels(web, image);
+  assert.equal(irregular.block, null);
+  assert.equal(irregular.changed, 120);
+  console.log('ok    RGBA igual, um nível por canal e bloco de 10 × 12 px no botão');
 }
 
 let failed = 0;

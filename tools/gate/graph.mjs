@@ -6,6 +6,39 @@ import { join, relative, basename, sep } from 'node:path';
 
 export const norm = (p) => p.split(sep).join('/').replace(/^\.\//, '');
 
+// Remove texto, preservando quebras de linha e posições das definições.
+// Nomes como "Space" nas legendas não são usos de tipos Rust. Não tratar
+// URLs dentro de strings como comentários nem lifetimes como caracteres.
+export function rustCode(source, onString) {
+  const token = /\/\/[^\n]*|\/\*|\b(?:br|cr|r)(#*)"|'(?:\\(?:x[\da-fA-F]{2}|u\{[\da-fA-F_]+\}|.)|[^'\\\n])'|"(?:\\[\s\S]|[^"\\])*"/gu;
+  let code = '', pos = 0, m;
+  while ((m = token.exec(source))) {
+    code += source.slice(pos, m.index);
+    if (m[0] === '/*') {
+      let depth = 1;
+      const comment = /\/\*|\*\//g;
+      comment.lastIndex = token.lastIndex;
+      while (depth) {
+        const next = comment.exec(source);
+        if (!next) throw Error('Comentário Rust incompleto');
+        depth += next[0] === '/*' ? 1 : -1;
+      }
+      token.lastIndex = comment.lastIndex;
+    } else if (m[1] !== undefined) {
+      const end = '"' + m[1];
+      const at = source.indexOf(end, token.lastIndex);
+      if (at < 0) throw Error('String Rust incompleta');
+      token.lastIndex = at + end.length;
+    }
+    pos = token.lastIndex;
+    if (typeof onString === 'function' && m[0].includes('"') && !m[0].startsWith('/') && !m[0].startsWith("'")) {
+      onString(m.index, source.slice(m.index, pos));
+    }
+    code += source.slice(m.index, pos).replace(/[^\n]/g, ' ');
+  }
+  return code + source.slice(pos);
+}
+
 export function dependencyGraph(root, map) {
   // Os arquivos Rust da biblioteca e da documentação.
   function walk(dir, out = []) {
@@ -20,9 +53,7 @@ export function dependencyGraph(root, map) {
   const text = new Map(
     files.map((f) => [
       f,
-      readFileSync(join(root, f), 'utf8')
-        // Comentários não criam dependência.
-        .replace(/\/\/.*$/gm, '')
+      rustCode(readFileSync(join(root, f), 'utf8'))
         // Nem `use`/`mod` (o `mod.rs` reexporta tudo): conta o nome usado no
         // código.
         .replace(/^\s*(?:pub(?:\([a-z]+\))?\s+)?(?:use|mod)\s[^;]*;/gms, ''),
@@ -56,6 +87,8 @@ export function dependencyGraph(root, map) {
     // A biblioteca (`src/`) não usa a documentação (`docs/`).
     const allowed = (def) => def !== file && (file.startsWith('docs/') || def.startsWith('src/'));
     for (const m of src.matchAll(/\b[A-Za-z_]\w*\b/g)) {
+      // O tipo associado de Iterator não é o componente Item.
+      if (m[0] === 'Item' && /^\s*=/.test(src.slice(m.index + 4))) continue;
       for (const def of defines.get(m[0]) ?? []) if (allowed(def)) deps.add(def);
     }
     for (const m of src.matchAll(/\b([a-z_]\w*)::/g)) {

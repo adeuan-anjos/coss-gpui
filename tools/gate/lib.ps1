@@ -159,15 +159,21 @@ function Get-GateScenarioList([string]$Exe, [string]$ListVar, [string[]]$Fields)
 # ou só `$Names`), que grava um registro por roteiro em `$Dir` e o resumo
 # `summary.tsv`. Devolve, por nome, as linhas, se estourou o prazo e os
 # segundos de verdade, como `Invoke-GateRuns`.
-function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, [string[]]$Names = @(), [int]$Jobs = 6) {
+function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, [string[]]$Names = @(), [int]$Jobs = 6, [string]$TestExe = '') {
     if (Test-Path $Dir) { Remove-Item (Join-Path $Dir '*') -Force -ErrorAction SilentlyContinue }
     $env:GATE_SCENARIOS = ($Names -join ',')
     $env:GATE_JOBS = "$Jobs"
     try {
-        $args2 = @('test', '--manifest-path', $Manifest)
-        if ($Package) { $args2 += @('-p', $Package) }
-        $args2 += @('headless_gate', '--', '--ignored', '--nocapture')
-        $out = & cargo @args2 2>&1 | ForEach-Object { "$_" }
+        if ($TestExe) {
+            Push-Location (Join-Path (Split-Path $Manifest) 'docs')
+            try { $out = & $TestExe headless::headless_gate --exact --ignored --nocapture 2>&1 | ForEach-Object { "$_" } }
+            finally { Pop-Location }
+        } else {
+            $args2 = @('test', '--manifest-path', $Manifest)
+            if ($Package) { $args2 += @('-p', $Package) }
+            $args2 += @('headless_gate', '--', '--ignored', '--nocapture')
+            $out = & cargo @args2 2>&1 | ForEach-Object { "$_" }
+        }
         $code = $LASTEXITCODE
     } finally {
         Remove-Item Env:GATE_SCENARIOS, Env:GATE_JOBS -ErrorAction SilentlyContinue

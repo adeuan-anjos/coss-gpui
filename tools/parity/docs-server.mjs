@@ -13,19 +13,40 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 
-/// Lê linha a linha a saída de um processo.
-function lines(stream, onLine) {
-  let buffer = '';
-  stream.setEncoding('utf8');
-  stream.on('data', (chunk) => {
-    buffer += chunk;
-    let ix;
-    while ((ix = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, ix).replace(/\r$/, '');
-      buffer = buffer.slice(ix + 1);
-      onLine(line);
+// Apenas o cabeçalho é UTF-8. O corpo RGBA pode conter qualquer byte, inclusive
+// quebras de linha. Um pacote do pipe pode terminar no meio de qualquer campo.
+export function frameReader(emit) {
+  let prefix = Buffer.alloc(0), frame = null, offset = 0;
+  return function receive(chunk) {
+    while (chunk.length) {
+      if (frame) {
+        const n = Math.min(chunk.length, frame.data.length - offset);
+        chunk.copy(frame.data, offset, 0, n);
+        offset += n;
+        chunk = chunk.subarray(n);
+        if (offset === frame.data.length) {
+          emit(frame);
+          frame = null;
+        }
+        continue;
+      }
+      const end = chunk.indexOf(10);
+      if (prefix.length + (end < 0 ? chunk.length : end) > 65536) throw Error('Linha do GPUI grande demais');
+      if (end < 0) { prefix = Buffer.concat([prefix, chunk]); return; }
+      const line = Buffer.concat([prefix, chunk.subarray(0, end)]).toString('utf8').replace(/\r$/, '');
+      prefix = Buffer.alloc(0);
+      chunk = chunk.subarray(end + 1);
+      if (!line.startsWith('rgba ')) { emit(line); continue; }
+      const fields = line.split(' ');
+      const [fullWidth, fullHeight, x, y, width, height] = fields.slice(1, 7).map(Number);
+      const name = fields.slice(7).join(' ');
+      if (!name || ![fullWidth, fullHeight, x, y, width, height].every(Number.isSafeInteger)
+          || fullWidth !== 2880 || fullHeight !== 1800 || x < 0 || y < 0 || width < 1 || height < 1
+          || x + width > fullWidth || y + height > fullHeight) throw Error('Cabeçalho RGBA inválido: ' + line);
+      frame = { name, fullWidth, fullHeight, x, y, width, height, data: Buffer.allocUnsafe(width * height * 4) };
+      offset = 0;
     }
-  });
+  };
 }
 
 /// Fila de respostas de um processo que responde linha a linha. Linhas que
@@ -39,10 +60,13 @@ function responder(child, name) {
     failure ??= error;
     while (waiting.length) waiting.shift().reject(failure);
   };
-  lines(child.stdout, (line) => {
+  const receive = frameReader((line) => {
     const next = waiting.shift();
     if (next) next.resolve(line);
     else ready.push(line);
+  });
+  child.stdout.on('data', chunk => {
+    try { receive(chunk); } catch (error) { fail(error); child.kill(); }
   });
   let stderr = '';
   child.stderr.setEncoding('utf8');
@@ -71,8 +95,8 @@ export async function openDocs({ root, page, theme, outDir, exe, place }) {
   if (!existsSync(exe)) throw new Error(`Compile antes: cargo build -p coss-gpui-docs (${exe})`);
 
   // `GPUI_WINDOWS_CLOAKED`: a janela nasce camuflada pelo DWM e nunca aparece
-  // na tela; `COSS_DOCS_SHOT_DIR`: cada `shot` é gravado pela própria janela
-  // (`Window::render_to_image`), sem captura de fora.
+  // na tela. A janela usa Window::render_to_image e envia os bytes no
+  // pedido @rgba. Os roteiros de captura manual continuam gravando em disco.
   const env = { ...process.env, COSS_DOCS_PAGE: page, COSS_DOCS_THEME: theme, COSS_DOCS_OFFSCREEN: '1',
     COSS_DOCS_BOUNDS: '1', COSS_DOCS_REDUCE_MOTION: '1', COSS_DOCS_SERVE: '1', COSS_DOCS_SHOT_DIR: outDir,
     GPUI_WINDOWS_CLOAKED: '1', GPUI_WINDOWS_SCALE_FACTOR: '2' };
@@ -106,6 +130,11 @@ export async function openDocs({ root, page, theme, outDir, exe, place }) {
           let bounds = new Map();
           for (;;) {
             const line = await replies.next(left());
+            if (typeof line !== 'string') {
+              shots.push({ name: line.name, image: line, bounds });
+              bounds = new Map();
+              continue;
+            }
             if (line === 'done') return shots;
             if (line.startsWith('error ')) throw new Error(`roteiro da documentação: ${line.slice(6)} (em: ${script.slice(0, 200)})`);
             if (line.startsWith('bounds ')) {
@@ -131,8 +160,8 @@ export async function openDocs({ root, page, theme, outDir, exe, place }) {
     async close() {
       try { child.stdin.write('quit\n'); } catch {}
       const exited = new Promise((resolve) => (child.exitCode !== null ? resolve() : child.once('exit', resolve)));
-      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 5000))]);
-      if (child.exitCode === null) child.kill();
+      const timeout = setTimeout(() => child.kill(), 5000);
+      try { await exited; } finally { clearTimeout(timeout); }
     },
     kill: () => child.kill(),
   };

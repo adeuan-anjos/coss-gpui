@@ -17,6 +17,7 @@
 // papel). Exceção que não aparece mais também reprova (sai da lista).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { rustModule } from './rust-composition.mjs';
 
 const here = new URL('.', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const cossRoot = join(here, '..', '..');
@@ -209,15 +210,18 @@ const DETECT = {
           ) && has(c, 'content'),
       )
       .map((c) => ({ line: lineOf(code, c.index), what: 'linha com foto, título e descrição montada num Item à mão' })),
-  'clickable-div': (code) =>
-    chains(code, /(?<![\w.])(?:(?:\w+::)+)?(?:div|h_flex|v_flex)\s*\(/g)
-      .filter(
-        (c) =>
-          has(c, 'on_click', 'on_mouse_up', 'on_mouse_down') &&
-          (has(c, 'hover', 'cursor_pointer', 'active') ||
-            c.methods.some((m) => m.name === 'cursor' && /PointingHand/.test(m.args))),
-      )
-      .map((c) => ({ line: lineOf(code, c.index), what: 'elemento clicável com aparência de botão feito com div' })),
+  'clickable-div': (code, source) => {
+    // Preserva a regra original para cadeias diretas (inclusive turbofish).
+    const hits = rustModule(source).buttons();
+    for (const c of chains(code, /(?<![\w.])(?:(?:\w+::)+)?(?:div|h_flex|v_flex)\s*\(/g)) {
+      if (!has(c, 'on_click', 'on_mouse_up', 'on_mouse_down') ||
+          !(has(c, 'hover', 'cursor_pointer', 'active') ||
+          c.methods.some(m => m.name === 'cursor' && /PointingHand/.test(m.args)))) continue;
+      const line = lineOf(code, c.index);
+      if (!hits.some(h => h.line === line)) hits.push({ line, what: 'elemento clicável com aparência de botão feito com div' });
+    }
+    return hits;
+  },
   'own-overlay': (code) =>
     [...code.matchAll(/(?<![\w.:])(deferred|anchored)\s*\(/g)].map((m) => ({
       line: lineOf(code, m.index),
@@ -250,10 +254,11 @@ const findings = [];
 const used = new Set();
 for (const file of files) {
   const name = rel(file);
-  const code = blank(readFileSync(file, 'utf8'));
+  const source = readFileSync(file, 'utf8');
+  const code = blank(source);
   for (const role of registry.roles) {
     if (!appDir && role.files.includes(name)) continue;
-    const hits = role.detect.flatMap((id) => DETECT[id](code));
+    const hits = role.detect.flatMap((id) => DETECT[id](code, source));
     if (!hits.length) continue;
     const ex = exceptions.find((e) => e.file === name && e.role === role.role);
     if (ex) {

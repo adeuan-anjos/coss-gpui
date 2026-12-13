@@ -6,6 +6,7 @@
 //
 // Uso: node pixel-pages.mjs RAIZ_DO_COSS   (JSON na saída)
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { dependencyGraph } from './graph.mjs';
@@ -39,7 +40,23 @@ function expand(path, out = []) {
   } else out.push(path);
   return out;
 }
-const engine = map.pixelEngine.flatMap((p) => expand(p)).sort();
+const engine = [...new Set([...map.engine, ...map.pixelEngine,
+  'tools/parity/numbers-store.mjs', 'target/coss-src/bun.lock', 'src/icons',
+  'chat-search/src', 'chat-search/Cargo.toml', 'docs/src/pages/util.rs',
+])].sort();
+const common = createHash('sha256');
+common.update(execFileSync('git', ['-C', join(root, 'target/coss-src'), 'rev-parse', 'HEAD']));
+common.update(process.version);
+function append(hash, f) {
+  const path = join(root, f);
+  const data = existsSync(path) ? readFileSync(path) : null;
+  hash.update(JSON.stringify([f, data?.length ?? -1]));
+  if (data) hash.update(data);
+}
+for (const f of engine) {
+  const paths = expand(f);
+  for (const path of paths.length ? paths : [f]) append(common, path);
+}
 
 const out = [];
 for (const [key, config] of Object.entries(PAGES)) {
@@ -52,16 +69,15 @@ for (const [key, config] of Object.entries(PAGES)) {
     if (!allowed.includes(id)) throw Error(key + ': particle obrigatório sem par: ' + id);
   }
   const files = [...closure([config.module])].sort();
-  const hash = createHash('sha256');
+  const hash = common.copy();
   // A própria referência do site: os números guardados ou o índice das imagens guardadas.
   // As imagens guardadas inteiras (índice e PNGs): trocar ou apagar um PNG
   // muda a impressão (Astra, 01/12/2026).
   const own = ['dark', 'light'].flatMap((t) => (numbers ? [`tools/parity/numbers/${key}-${t}.json.gz`]
     : expand(`tools/parity/pixels/${key}-${t}`).concat(existsSync(join(root, `tools/parity/pixels/${key}-${t}`)) ? [] : [`tools/parity/pixels/${key}-${t}/index.json`])));
-  for (const f of [...files, ...engine, ...own, ...(config.mdx ? [config.mdx] : [])]) {
-    hash.update(f);
-    hash.update(existsSync(join(root, f)) ? readFileSync(join(root, f)) : 'ausente');
-  }
+  // A pista de pixels também usa os números para abrir estados e medir halos.
+  if (!numbers) for (const t of ['dark', 'light']) own.push('tools/parity/numbers/' + key + '-' + t + '.json.gz');
+  for (const f of [...files, ...own, ...(config.mdx ? [config.mdx] : [])]) append(hash, f);
   hash.update(JSON.stringify(baseline.filter((entry) => entry.page === key)));
   out.push({
     page: key,

@@ -120,6 +120,13 @@ debug = 0
 [profile.dev.package."*"]
 opt-level = 2
 
+# Otimiza as cenas executadas milhares de vezes sem mudar os builds dev.
+[profile.test.package.coss-gpui]
+opt-level = 1
+
+[profile.test.package.coss-gpui-docs]
+opt-level = 1
+
 # GPUI modificado (eixos de fonte variável etc.): ver README, "GPUI modificado".
 [patch.crates-io]
 gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }

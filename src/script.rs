@@ -1014,7 +1014,41 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                     if line.trim() == "quit" {
                         break;
                     }
-                    let (steps, errors) = parse(&line);
+                    // O lote reutiliza a janela. Cada pedido começa com reset e
+                    // recebe seu próprio contexto, sem mudar o ambiente global.
+                    let script = if let Some(request) = line.strip_prefix("@rgba\t") {
+                        let fields: Vec<_> = request.splitn(7, '\t').collect();
+                        let [page, theme, place, elapsed, padding, region, script] =
+                            fields.as_slice()
+                        else {
+                            say("error pedido de captura incompleto");
+                            continue;
+                        };
+                        if !matches!(*theme, "light" | "dark")
+                            || elapsed.parse::<u32>().is_err()
+                            || padding.parse::<u16>().is_err()
+                            || region.is_empty()
+                            || !script.trim_start_matches("clock 0; ").starts_with("reset ")
+                        {
+                            say("error captura sem tema ou reset");
+                            continue;
+                        }
+                        crate::clock::freeze(None);
+                        runner.clock = None;
+                        set_vars(&[
+                            ("COSS_DOCS_PAGE", page),
+                            ("COSS_DOCS_THEME", theme),
+                            ("COSS_DOCS_PLACE", place),
+                            ("COSS_DOCS_ELAPSED", elapsed),
+                            ("COSS_DOCS_REGION", region),
+                            ("COSS_DOCS_PADDING", padding),
+                        ]);
+                        *script
+                    } else {
+                        set_vars(&[]);
+                        &line
+                    };
+                    let (steps, errors) = parse(script);
                     if !errors.is_empty() {
                         say(&format!("error {}", errors.join("; ")));
                         continue;
@@ -3373,8 +3407,11 @@ impl Runner {
     }
 
     async fn shot(&mut self, cx: &mut AsyncWindowContext, name: &str) -> Result<(), String> {
-        // Deixa a interação assentar (animações de 150 ms).
-        wait(cx, 400).await;
+        if self.input.is_some() && has_var("COSS_DOCS_ELAPSED") {
+            capture_frame(cx).await?;
+        } else {
+            wait(cx, 400).await;
+        }
         let capture = |cx: &mut AsyncWindowContext, path: &Path, capture: &Capture| {
             cx.update(|window, _| capture(window, path))
                 .map_err(|e| format!("captura: {e}"))?
@@ -3383,7 +3420,21 @@ impl Runner {
             for line in bounds_text().lines() {
                 say(&format!("bounds {line}"));
             }
-            if let (Some(dir), Some(cap)) = (&self.config.shot_dir, &self.config.capture) {
+            if let Some(id) = var("COSS_DOCS_REGION") {
+                let grab = self
+                    .config
+                    .grab
+                    .as_ref()
+                    .ok_or("captura RGBA indisponível")?;
+                let bounds = bounds_of(&id).ok_or_else(|| format!("sem caixa: {id}"))?;
+                let padding = var("COSS_DOCS_PADDING")
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .ok_or("margem RGBA inválida")?;
+                let frame = cx
+                    .update(|window, _| grab(window))
+                    .map_err(|e| e.to_string())??;
+                send_pixels(name, frame, bounds, padding)?;
+            } else if let (Some(dir), Some(cap)) = (&self.config.shot_dir, &self.config.capture) {
                 let path = dir.join(format!("{name}.png"));
                 capture(cx, &path, cap)?;
                 say(&format!("saved {name}"));
@@ -3567,7 +3618,23 @@ impl Runner {
             return Err("reset: a página vazia não foi desenhada em 5 s".into());
         }
         // Mais um quadro: o estado dos elementos some na troca de quadros.
-        wait(cx, 34).await;
+        let batch = self.input.is_some() && has_var("COSS_DOCS_ELAPSED");
+        if batch {
+            BLANK_DRAWN.with(|d| d.set(false));
+            cx.update(|window, _| window.refresh())
+                .map_err(|e| e.to_string())?;
+            for _ in 0..500 {
+                wait(cx, 4).await;
+                if BLANK_DRAWN.with(|d| d.get()) {
+                    break;
+                }
+            }
+            if !BLANK_DRAWN.with(|d| d.get()) {
+                return Err("reset: segundo quadro vazio ausente".into());
+            }
+        } else {
+            wait(cx, 34).await;
+        }
         BOUNDS.with(|map| map.borrow_mut().clear());
         let wanted = reveal.clone();
         cx.update(move |window, cx| {
@@ -3575,6 +3642,25 @@ impl Runner {
             window.replace_root(cx, |window, cx| Root::new(view, window, cx));
         })
         .map_err(|e| format!("reset: {e}"))?;
+        if batch && let Some(id) = &reveal {
+            let mut last = None;
+            let mut same = 0;
+            for _ in 0..90 {
+                capture_frame(cx).await?;
+                let now = bounds_of(id);
+                if now.is_some() && now == last {
+                    same += 1;
+                    if same == 3 {
+                        dispatch(cx, mouse_move(PARKED, None));
+                        return capture_frame(cx).await;
+                    }
+                } else {
+                    same = 0;
+                }
+                last = now;
+            }
+            return Err(format!("reset: caixa instável ou ausente: {id}"));
+        }
         wait(cx, 300).await;
         match reveal {
             Some(id) => {
@@ -3663,6 +3749,51 @@ fn dispatch(cx: &mut AsyncWindowContext, input: PlatformInput) {
         window.dispatch_event(input, cx);
     })
     .ok();
+}
+
+// A janela de paridade usa escala 2. Só o trecho com margem atravessa o
+// pipe. A origem física permite refazer exatamente o recorte do comparador.
+fn send_pixels(
+    name: &str,
+    (width, height, rgba): (u32, u32, Vec<u8>),
+    bounds: Bounds<Pixels>,
+    padding: u16,
+) -> Result<(), String> {
+    use std::io::Write as _;
+    let axis = |origin: Pixels, size: Pixels, limit: u32| {
+        let (a, b, pad) = (f32::from(origin), f32::from(size), f32::from(padding));
+        let lo = ((a - pad) * 2.).floor() as u32;
+        let hi = ((a + b + pad) * 2.).ceil() as u32;
+        (lo.min(limit), hi.min(limit))
+    };
+    let (x, right) = axis(bounds.origin.x, bounds.size.width, width);
+    let (y, bottom) = axis(bounds.origin.y, bounds.size.height, height);
+    if right <= x || bottom <= y || rgba.len() != width as usize * height as usize * 4 {
+        return Err("recorte RGBA inválido".into());
+    }
+    let mut out = std::io::BufWriter::with_capacity(128 * 1024, std::io::stdout().lock());
+    writeln!(
+        out,
+        "rgba {width} {height} {x} {y} {} {} {name}",
+        right - x,
+        bottom - y
+    )
+    .map_err(|e| e.to_string())?;
+    for row in y..bottom {
+        let offset = row as usize * width as usize;
+        out.write_all(&rgba[(offset + x as usize) * 4..(offset + right as usize) * 4])
+            .map_err(|e| e.to_string())?;
+    }
+    out.flush().map_err(|e| e.to_string())
+}
+
+async fn capture_frame(cx: &mut AsyncWindowContext) -> Result<(), String> {
+    let before = crate::probe::frame();
+    next_frame(cx).await;
+    if crate::probe::frame() == before {
+        return Err("captura: a janela não desenhou o quadro solicitado".into());
+    }
+    Ok(())
 }
 
 async fn wait(cx: &mut AsyncWindowContext, ms: u64) {

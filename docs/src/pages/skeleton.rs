@@ -86,8 +86,11 @@ fn user_card(
             },
         )
         .read(cx);
-    let loaded = coss_gpui::clock::instant().saturating_duration_since(start)
-        >= Duration::from_millis(delay);
+    let elapsed = coss_gpui::script::var("COSS_DOCS_ELAPSED")
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(Duration::from_millis)
+        .unwrap_or_else(|| coss_gpui::clock::instant().saturating_duration_since(start));
+    let loaded = elapsed >= Duration::from_millis(delay);
     let row = div().flex().items_center().gap(px(16.));
     if !loaded {
         return row.children(user_card_skeleton()).into_any_element();

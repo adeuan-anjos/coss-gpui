@@ -7,9 +7,12 @@
 #                           página dele contra o coss (ou os contratos, numa extensão),
 #                           os roteiros e testes dele; relatório com a causa candidata
 #                           de cada diferença (-Region ID, -Theme, -Known)
-#   tools/dev.ps1 full      antes de entregar ou commitar (~5 min): fmt --check, clippy,
+#   tools/dev.ps1 full      antes de entregar ou commitar: fmt --check, clippy,
 #                           cargo test e o portão completo (sem janela, janela real e
-#                           números contra o coss e pixels contra o site local das páginas que mudaram)
+#                           números e pixels das páginas que mudaram; -Recheck refaz todas)
+#   tools/dev.ps1 reuse     confere a composição Web e GPUI e os papéis, sem compilar
+#   tools/dev.ps1 exact [PÁGINA]   compara RGBA nos dois temas, sem cache de
+#                           aprovação. Código 4 se só a igualdade exata falhou.
 #   tools/dev.ps1 deliver   entregar a documentação ao usuário: reaproveita o `full`
 #                           aprovado (ou roda), build release e troca o
 #                           Desktop\coss-gpui-docs.exe aberto
@@ -46,6 +49,10 @@
 #
 # Tudo roda sem tocar no desktop: janelas de teste ficam fora da tela.
 $ErrorActionPreference = 'Stop'
+# A saída do node (UTF-8) lida como UTF-8 também quando o console herdado
+# tem outra página de código (chamado por bash ou redirecionado): sem isto,
+# "números" chega com o acento trocado e o portão reprova páginas aprovadas.
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = Split-Path $PSScriptRoot -Parent
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $command = if ($args.Count) { "$($args[0])" } else { 'help' }
@@ -70,6 +77,16 @@ function Tool([string]$Path) {
     exit $LASTEXITCODE
 }
 function Gate { & (Join-Path $root 'tools/gate/gate.ps1') @args }
+function Test-CossReuse {
+    Write-Output '== composição Web e GPUI e papéis (anti duplicação)'
+    node tools/gate/check-reuse.mjs
+    $composition = $LASTEXITCODE
+    node tools/gate/roles.mjs
+    if ($composition -ne 0 -or $LASTEXITCODE -ne 0) {
+        Write-Output 'FALHOU reutilização. Confira a ação no TSX e use o componente compartilhado. Repita com tools/dev.ps1 reuse.'
+        exit 1
+    }
+}
 # Troca o executável da Área de Trabalho como num hot reload: fecha só ele,
 # copia, confere o hash e abre (decisão do usuário de 28/11/2026).
 function Publish-Desktop([string]$Exe) {
@@ -84,11 +101,11 @@ function Publish-Desktop([string]$Exe) {
     Write-Output "SHA-256: $want"
 }
 
-# Nesta máquina, a regra de CPU do Zapzap (com jogo aberto, metade do CCD sem
+# Nesta máquina, a regra de CPU do Zapzap (com jogo aberto, o CCD sem
 # V-Cache) vale também aqui: usa o script dele se estiver ao lado. Só nos
 # comandos pesados (os de leitura não compilam nem abrem janela).
 $affinity = Join-Path (Split-Path $root -Parent) 'zapzap/scripts/compute-affinity.ps1'
-if ($command -notin 'help', '-h', '--help', '-?', '/?', 'coss', 'new', 'kit', 'crop', 'measure' -and (Test-Path $affinity)) {
+if ($command -notin 'help', '-h', '--help', '-?', '/?', 'coss', 'new', 'kit', 'crop', 'measure', 'reuse' -and (Test-Path $affinity)) {
     . $affinity
     $null = Set-ZapzapComputeAffinity
     Set-ZapzapBuildTools
@@ -99,21 +116,39 @@ Push-Location $root
 try {
     switch ($command) {
         { $_ -in 'help', '-h', '--help', '-?', '/?' } { Show-Help; exit 0 }
+        'reuse' { Test-CossReuse; exit 0 }
         'quick' {
+            Test-CossReuse
             Step 'cargo fmt' { cargo fmt --all } 'Erro de sintaxe: corrija e rode de novo.'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
             Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima (sem #[allow] para calar).'
-            Step 'papéis (anti duplicação)' { node (Join-Path $root 'tools/gate/roles.mjs') } 'Monte o papel com o componente dono (tools/gate/roles.json); duplicação de propósito vira exceção lá, com o motivo.'
             Step 'portão rápido' { Gate -Changed } 'Leia o FALHOU de cada roteiro; a saída completa está no caminho impresso.'
         }
         'full' {
+            Test-CossReuse
             Step 'cargo fmt --check' { cargo fmt --all --check } 'Rode tools/dev.ps1 quick (aplica o fmt).'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima.'
             Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima.'
-            Step 'papéis (anti duplicação)' { node (Join-Path $root 'tools/gate/roles.mjs') } 'Monte o papel com o componente dono (tools/gate/roles.json); duplicação de propósito vira exceção lá, com o motivo.'
             Step 'pdfium (DLL fixada dos testes)' { & (Join-Path $root 'tools/media/fetch-pdfium.ps1') } 'Sem rede: copie a pdfium.dll fixada para target/pdfium ou defina COSS_PDFIUM.'
-            Step 'cargo test' { cargo test --workspace -q --features $engines 2>&1 | Where-Object { "$_" -cmatch 'FAILED|panicked|^error|^failures:|^---- ' } } 'Corrija o teste; as travas (tests/classes.rs, tests/origin.rs) dizem o que mover para onde.'
-            Step 'portão completo' { Gate -Full } 'Corrija e rode tools/dev.ps1 full de novo.'
+            # O Cargo informa o caminho exato do teste desta compilação. O
+            # portão não procura um binário por data nem recompila sem motores.
+            $artifacts = [Collections.Generic.List[string]]::new()
+            Step 'cargo test' {
+                cargo test --workspace -q --features $engines --message-format=json-render-diagnostics 2>&1 | ForEach-Object {
+                    $line = "$_"
+                    if ($line.StartsWith('{"reason":"compiler-artifact"') -and $line.Contains('coss-gpui-docs')) {
+                        $item = $line | ConvertFrom-Json
+                        if ($item.target.name -eq 'coss-gpui-docs' -and $item.profile.test -and $item.executable) {
+                            $artifacts.Add($item.executable)
+                        }
+                    } elseif ($line -cmatch 'FAILED|panicked|^error|^failures:|^---- ') { Write-Output $line }
+                }
+            } 'Corrija o teste e rode tools/dev.ps1 full.'
+            if ($artifacts.Count -ne 1) { throw 'Cargo não informou um único executável de testes da documentação.' }
+            $recheck = $rest -contains '-Recheck'
+            Step 'portão completo' {
+                & (Join-Path $root 'tools/gate/gate.ps1') -Full -TestExe $artifacts[0] -NumbersAll:$recheck -PixelsAll:$recheck
+            } 'Corrija e rode tools/dev.ps1 full de novo.'
         }
         'deliver' {
             Step 'portão (reaproveita o full aprovado)' { Gate -Release -AllowPending } 'Corrija e rode tools/dev.ps1 full.'
@@ -146,6 +181,22 @@ try {
             exit 0
         }
         'gate' { Gate @rest; exit $LASTEXITCODE }
+        'exact' {
+            Step 'documentação para a auditoria RGBA' { cargo build --locked -q -p coss-gpui-docs } 'Confira a compilação da documentação.'
+            $pages = @(& node tools/gate/pixel-pages.mjs $root | ConvertFrom-Json | ForEach-Object page)
+            if ($LASTEXITCODE -ne 0 -or !$pages.Count) { throw 'Inventário de pixels incompleto' }
+            if ($rest.Count) {
+                foreach ($page in $rest) {
+                    if ($page -cnotin $pages) { throw "Página desconhecida: $page" }
+                }
+                $pages = @($rest)
+            }
+            $jobs = if ($env:CARGO_BUILD_JOBS -match '^[1-9]\d*$') { [int]$env:CARGO_BUILD_JOBS } else { [Environment]::ProcessorCount }
+            node tools/parity/pixel-batch.mjs (Join-Path $targetDir 'debug/coss-gpui-docs.exe') $jobs --exact @pages
+            $status = $LASTEXITCODE
+            if ($status -eq 4) { Write-Output 'Diferenças RGBA encontradas. Abra target/parity/exact/index.html.' }
+            exit $status
+        }
         'pixels' {
             if ($rest.Count -eq 0) {
                 Write-Output 'Uso: tools/dev.ps1 pixels PÁGINA [--theme dark|light] [--region ID] [--state REGEX] [--rest-only] [--jobs N]'

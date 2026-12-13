@@ -23,6 +23,18 @@ fn random(seed: &Cell<u64>) -> f32 {
 /// O valor do `p-progress-1`: começa em 20 e, a cada segundo, sobe
 /// `Math.round(atual + Math.random() * 25)`, até 100.
 fn hero_value(window: &mut Window, cx: &mut App) -> f32 {
+    // A referência do site já aguardou esses ticks. Reproduz a mesma
+    // evolução com semente fixa, sem depender do relógio da máquina.
+    if let Some(ms) =
+        coss_gpui::script::var("COSS_DOCS_ELAPSED").and_then(|s| s.parse::<u64>().ok())
+    {
+        let seed = Cell::new(0x9e37_79b9);
+        let mut value = 20.0_f32;
+        for _ in 0..ms / 1000 {
+            value = (value + random(&seed) * 25. + 0.5).floor().min(100.);
+        }
+        return value;
+    }
     *window
         .use_keyed_state(
             ElementId::Name("progress-hero-value".into()),

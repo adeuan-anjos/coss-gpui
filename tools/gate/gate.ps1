@@ -17,7 +17,7 @@
 #   -Only NOME um roteiro (curinga) sem janela; -Window também na janela
 #   -Script    troca os passos do roteiro de -Only (investigar sem janela)
 # Saída por roteiro: target/gate/headless-docs/NOME.out.txt.
-param([string]$Only = '', [switch]$Changed, [switch]$Full, [string[]]$ChangedFiles = @(), [switch]$Window, [switch]$Release, [string]$Script = '', [switch]$AllowPending, [switch]$PixelsAll, [int]$Jobs = 6, [string]$Exe = '')
+param([string]$Only = '', [switch]$Changed, [switch]$Full, [string[]]$ChangedFiles = @(), [switch]$Window, [switch]$Release, [string]$Script = '', [switch]$AllowPending, [switch]$PixelsAll, [switch]$NumbersAll, [int]$Jobs = 0, [string]$Exe = '', [string]$TestExe = '')
 if (-not ($Only -or $Changed -or $Full -or $Release)) {
     foreach ($l in Get-Content $PSCommandPath) { if ($l -notmatch '^#') { break }; $l -replace '^# ?', '' }
     exit 2
@@ -29,6 +29,10 @@ $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Pa
 . (Join-Path $PSScriptRoot 'lib.ps1')
 . (Join-Path $PSScriptRoot 'compare-result.ps1')
 $started = Get-Date
+if ($Jobs -le 0) {
+    $Jobs = if ($env:CARGO_BUILD_JOBS -match '^[1-9]\d*$') { [int]$env:CARGO_BUILD_JOBS } else { [Environment]::ProcessorCount }
+    $Jobs = [Math]::Clamp([int]$Jobs, 1, 16)
+}
 $stampFile = Join-Path $root 'target\gate\extension-pass.json'
 $hashArgs = @{ Root = $root; Exclude = @('\.md$', '^\.agents/', '^\.claude/') }
 if ($Release) {
@@ -62,8 +66,8 @@ if ($Only) {
 }
 # Comparação numérica com o site do coss (`tools/parity/numbers.mjs`, sem
 # navegador: os números do coss estão guardados em tools/parity/numbers). No
-# rápido, só as páginas cuja impressão mudou desde a última aprovação
-# (`pixel-pages.mjs numbers`); no completo, todas.
+# rápido e no completo, só as páginas cuja impressão mudou desde a última
+# aprovação. -NumbersAll ignora o cache para uma auditoria integral.
 $numbersFailures = 0
 $numbersSeconds = 0
 if (-not $Only) {
@@ -71,16 +75,21 @@ if (-not $Only) {
     if ($LASTEXITCODE -ne 0) { throw 'Falha nos controles positivos do comparador' }
     $numPages = @(& node (Join-Path $PSScriptRoot 'pixel-pages.mjs') $root numbers | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0 -or !$numPages.Count) { throw 'Inventário numérico incompleto' }
-    $numPassFile = Join-Path $root 'target\gate\numbers-pass.json'
+    $numPassFile = if ($TestExe) { Join-Path $root 'target\gate\numbers-engines-pass.json' }
+                   else { Join-Path $root 'target\gate\numbers-pass.json' }
     $numPass = @{}
     if (Test-Path $numPassFile) { (Get-Content $numPassFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $numPass[$_.Name] = $_.Value } }
-    $numTodo = if ($full) { $numPages } else { @($numPages | Where-Object { $numPass[$_.page] -ne $_.hash }) }
+    $numTodo = @($numPages | Where-Object { $NumbersAll -or $numPass[$_.page] -ne $_.hash })
     Write-Output ("números: {0} página(s) com original, {1} a comparar: {2}" -f $numPages.Count, @($numTodo).Count, ((@($numTodo) | ForEach-Object page) -join ', '))
     if (@($numTodo).Count) {
         $t0 = Get-Date
         foreach ($p in @($numTodo)) { $numPass.Remove($p.page) }
-        $numOut = @(& node (Join-Path $root 'tools/parity/numbers.mjs') compare @(@($numTodo) | ForEach-Object page) 2>&1 | ForEach-Object { "$_" })
-        $numExit = $LASTEXITCODE
+        $oldExe = $env:NUMBERS_TEST_EXE
+        try {
+            $env:NUMBERS_TEST_EXE = $TestExe
+            $numOut = @(& node (Join-Path $root 'tools/parity/numbers.mjs') compare @($numTodo | ForEach-Object page) --jobs $Jobs 2>&1 | ForEach-Object { "$_" })
+            $numExit = $LASTEXITCODE
+        } finally { $env:NUMBERS_TEST_EXE = $oldExe }
         $numbersSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
         $numOut | Where-Object { $_ -match '^(FALHA|aviso|resolvida:|números:)' } | ForEach-Object { Write-Output $_ }
         foreach ($p in @($numTodo)) {
@@ -124,7 +133,7 @@ $t0 = Get-Date
 $names = if ($full) { @() } else { @($scenarios | ForEach-Object Name) }
 if ($Script) { $env:GATE_SCRIPT = $Script }
 try {
-    $headless = Invoke-GateHeadless (Join-Path $root 'Cargo.toml') 'coss-gpui-docs' (Join-Path $root 'target\gate\headless-docs') $names $Jobs
+    $headless = Invoke-GateHeadless (Join-Path $root 'Cargo.toml') 'coss-gpui-docs' (Join-Path $root 'target\gate\headless-docs') $names $Jobs $TestExe
 } finally { Remove-Item Env:GATE_SCRIPT -ErrorAction SilentlyContinue }
 $headlessSeconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 0)
 
@@ -207,7 +216,7 @@ if ($full) {
     # base da página. Com a CPU limitada (jogo aberto, regra do Zapzap), estados
     # com tempo atrasam e a contagem não vale: fica pendente, sem carimbo.
     $pixelPages = @(& node (Join-Path $PSScriptRoot 'pixel-pages.mjs') $root | ConvertFrom-Json)
-    if ($LASTEXITCODE -ne 0) { $failures++; Write-Output 'FALHA páginas de pixels: rode tools/dev.ps1 coss -Fetch (a fonte do coss em target/coss-src) e o full de novo' }
+    if ($LASTEXITCODE -ne 0 -or !$pixelPages.Count) { throw 'Inventário de pixels incompleto' }
     $passFile = Join-Path $root 'target\gate\pixels-pass.json'
     $pass = @{}
     if ((Test-Path $passFile) -and -not $PixelsAll) { (Get-Content $passFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $pass[$_.Name] = $_.Value } }
@@ -222,21 +231,17 @@ if ($full) {
     # dois temas. Sem estados com tempo: vale também com o jogo aberto.
     if ($todo.Count) {
         $t0 = Get-Date
+        $batch = @(& node (Join-Path $root 'tools/parity/pixel-batch.mjs') $copy.Path $Jobs @($todo | ForEach-Object page) 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -ne 0) { $failures++ }
+        $batch | Where-Object { $_ -notmatch '^pixels concluídos ' } | Write-Output
         foreach ($p in $todo) {
             $pass.Remove($p.page)
             $ok = $true
-            $logs = @()
             foreach ($theme in 'dark', 'light') {
-                $ink = & node (Join-Path $root 'tools/parity/inkdiff.mjs') $p.page --stored --theme $theme --jobs 6 2>&1 | ForEach-Object { "$_" }
-                $inkExit = $LASTEXITCODE
-                $inkLog = Join-Path $root "target\gate\pixels-$($p.page)-$theme.txt"
-                $ink | Set-Content $inkLog -Encoding utf8
-                $logs += "target/gate/pixels-$($p.page)-$theme.txt"
                 $pattern = '^pixels concluídos ' + [regex]::Escape($p.page) + ' ' + $theme + ' [1-9]\d*$'
-
-                if ($inkExit -ne 0 -or @($ink | Where-Object { $_ -match $pattern }).Count -ne 1) {
+                if (@($batch | Where-Object { $_ -match $pattern }).Count -ne 1) {
                     $ok = $false
-                    Write-Output "FALHA pixels $($p.page) ($theme), código $inkExit. Confira $inkLog"
+                    Write-Output "FALHA pixels $($p.page) ($theme). Confira target/gate/pixels-$($p.page)-$theme.txt"
                 }
             }
             if ($ok) { $pass[$p.page] = $p.hash } else { $failures++ }

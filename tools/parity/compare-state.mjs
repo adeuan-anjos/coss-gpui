@@ -5,10 +5,18 @@
 
 import { readPng, writePng, crop } from './png.mjs';
 import { compare, sheet, summarize } from './inkdiff-core.mjs';
+import { differenceSheet, inspectPixels } from './pixel-diff.mjs';
 
 /// Recorte com margem `m` em volta de `rect` (px lógicos), a 2x.
-export const cropAround = (img, rect, m) => crop(img, (rect.x - m.left) * 2, (rect.y - m.top) * 2,
-  (rect.width + m.left + m.right) * 2, (rect.height + m.top + m.bottom) * 2);
+export function cropAround(img, rect, m) {
+  const x = Math.round((rect.x - m.left) * 2) - (img.x ?? 0);
+  const y = Math.round((rect.y - m.top) * 2) - (img.y ?? 0);
+  const w = Math.round((rect.width + m.left + m.right) * 2);
+  const h = Math.round((rect.height + m.top + m.bottom) * 2);
+  if (img.fullWidth && (x < 0 || y < 0 || x + w > img.width || y + h > img.height ||
+      img.data.length !== img.width * img.height * 4)) throw Error('Recorte fora do quadro RGBA: ' + img.name);
+  return crop(img, x, y, w, h);
+}
 
 /// Fora do trecho, apaga o que é igual ao repouso (ou tudo, no repouso).
 ///
@@ -68,9 +76,25 @@ export function maskOutside(img, rest, m, inner, halos = []) {
       if (inside(x, y) || keep[y * w + x]) continue;
       const i = (y * w + x) * 4;
       out.data[i] = 0; out.data[i + 1] = 0; out.data[i + 2] = 0;
+      out.data[i + 3] = 255;
     }
   }
+  out.keep = keep;
   return out;
+}
+
+// As regras visuais históricas usam a máscara individual de cada lado.
+// Para o RGBA, use a união: se um popup só foi reconhecido de um lado,
+// compare-o com a cor original do outro, nunca com o preto da máscara.
+function sharePopupArea(chrome, ours, state) {
+  const asPixels = img => new Uint32Array(img.data.buffer, img.data.byteOffset, img.width * img.height);
+  const a = asPixels(chrome), b = asPixels(ours);
+  const rawA = asPixels(state.chrome), rawB = asPixels(state.ours);
+  for (let i = 0; i < a.length; i++) {
+    if (chrome.keep[i] === ours.keep[i]) continue;
+    a[i] = rawA[i];
+    b[i] = rawB[i];
+  }
 }
 
 // As capturas do repouso de cada trecho, lidas uma vez por thread.
@@ -86,8 +110,8 @@ function read(path) {
 /// Os dois recortes de um estado, do mesmo tamanho, com a margem comum.
 function cuts(job, side) {
   const { rect, probe, docsMargins, docsWidth } = job;
-  const oursFull = side.cache ? read(side.oursPath) : readPng(side.oursPath);
-  if (oursFull.width !== docsWidth * 2) {
+  const oursFull = side.image ?? (side.cache ? read(side.oursPath) : readPng(side.oursPath));
+  if ((oursFull.fullWidth ?? oursFull.width) !== docsWidth * 2) {
     throw new Error(`a captura da documentação tem ${oursFull.width} px de largura: a comparação supõe a janela de ${docsWidth} px a 200%`);
   }
   const m = {};
@@ -95,7 +119,7 @@ function cuts(job, side) {
   // O mesmo tamanho nos dois lados (a diferença de tamanho do trecho é
   // relatada à parte, com o aceite de meio pixel).
   const inner = { width: Math.min(rect.width, probe.width), height: Math.min(rect.height, probe.height) };
-  const chromeFull = side.cache ? read(side.chromePath) : readPng(side.chromePath);
+  const chromeFull = side.cache || side.image ? read(side.chromePath) : readPng(side.chromePath);
   const chrome = crop(chromeFull, (side.shotM.left - m.left) * 2, (side.shotM.top - m.top) * 2,
     (inner.width + m.left + m.right) * 2, (inner.height + m.top + m.bottom) * 2);
   const ours = cropAround(oursFull, { ...probe, ...inner }, m);
@@ -123,6 +147,14 @@ export function compareState(job) {
     ours = maskOutside(state.ours, sameMargins ? rest.ours : null, state.m, state.inner, keep);
   }
   let findings = compare(chrome, ours);
+  if (job.image && job.rest) sharePopupArea(chrome, ours, state);
+  const pixels = inspectPixels(chrome, ours, state.chrome, state.ours);
+  pixels.sizeMismatch = ['width', 'height'].some(k => Math.round(job.rect[k] * 2) !== Math.round(job.probe[k] * 2));
+  // Verificar antes de descontar o repouso. Uma mancha já explicada no
+  // repouso não deve ressurgir como um achado novo em cada hover.
+  if (job.image && pixels.block) {
+    findings.push({ kind: 'diferente', ...pixels.block });
+  }
   if (job.restFindings) findings = findings.filter((f) => !job.restFindings.some((r) => same(f, r)));
   // Pista restrita (`--stored`): só o que os números não pegam. `only`: os
   // tipos de achado; `blind`: as zonas (px lógicos relativos ao trecho) onde
@@ -138,16 +170,19 @@ export function compareState(job) {
       || !job.blind.interiors.some((r) => r.x * 2 + ox <= f.box.x0 && r.y * 2 + oy <= f.box.y0
         && (r.x + r.w) * 2 + ox >= f.box.x1 && (r.y + r.h) * 2 + oy >= f.box.y1));
   }
-  writePng(job.sheetPath, sheet(chrome, ours, findings));
-  return { findings, lines: summarize(findings) };
+  if (job.sheetPath && (job.exact ? pixels.changed || pixels.sizeMismatch : findings.length)) {
+    writePng(job.sheetPath, job.image ? differenceSheet(chrome, ours) : sheet(chrome, ours, findings));
+    pixels.diagnostic = true;
+  }
+  return { findings, pixels, lines: summarize(findings) };
 }
 
 /// Pixels do trecho `probe` que mudaram entre o repouso e a captura feita
 /// logo depois de um `reset` da documentação (tem de dar zero).
-export function resetDrift({ restPath, checkPath, probe }) {
+export function resetDrift({ restPath, checkPath, probe, restImage, checkImage }) {
   const none = { left: 0, top: 0, right: 0, bottom: 0 };
-  const rest = cropAround(read(restPath), probe, none);
-  const img = cropAround(readPng(checkPath), probe, none);
+  const rest = cropAround(restImage ?? read(restPath), probe, none);
+  const img = cropAround(checkImage ?? readPng(checkPath), probe, none);
   let off = 0;
   for (let i = 0; i < img.data.length; i += 4) {
     if (Math.max(Math.abs(img.data[i] - rest.data[i]), Math.abs(img.data[i + 1] - rest.data[i + 1]),

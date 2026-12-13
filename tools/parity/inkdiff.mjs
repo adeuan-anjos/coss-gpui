@@ -19,10 +19,10 @@
 // 3. faz o mesmo na documentação (`docs-server.mjs`: uma janela fora da tela
 //    por trabalhador, que volta ao estado de abertura com `reset` a cada
 //    estado), nas mesmas coordenadas relativas ao exemplo;
-// 4. compara cada par (`inkdiff-core.mjs`) e grava em
-//    `target/parity/inkdiff/<página>-<tema>/` as folhas (original | nosso |
-//    marcado) e `report.md`. Sai com código 1 se houver achado, 2 se nada
-//    foi comparado; um roteiro que falha interrompe tudo (sem capturas velhas).
+// 4. compara cada par e grava report.md e pixels.json. Com --stored, recebe
+//    RGBA em memória e gera PNG de diagnóstico apenas nas divergências da
+//    regra escolhida. --exact reprova também por um único nível de um canal
+//    e separa os resultados em target/parity/exact. Uma captura ausente falha.
 //
 // Cada estado roda num estado limpo dos dois lados (página recarregada no
 // Edge, `reset` na documentação), então os estados são independentes e
@@ -59,6 +59,33 @@ const onlyRegion = option('--region', null);
 // chave muda). `--stored`: compara a documentação com elas, sem navegador.
 const store = args.includes('--store');
 const stored = args.includes('--stored');
+const exact = args.includes('--exact');
+if (exact && !stored) throw Error('Use --exact com --stored para verificar a referência congelada');
+const batch = stored && args.includes('--batch') && !!process.send;
+const replies = new Map();
+let sequence = 0;
+if (batch) {
+  process.on('message', ({ id, error, shots }) => {
+    const reply = replies.get(id);
+    replies.delete(id);
+    if (error) reply.reject(Error(error));
+    else reply.resolve(shots);
+  });
+  process.on('disconnect', () => process.exit(1));
+}
+function batchDocs() {
+  return {
+    run(script) {
+      return new Promise((resolve, reject) => {
+        const id = ++sequence;
+        replies.set(id, { resolve, reject });
+        process.send({ id, script });
+      });
+    },
+    // O processo pai encerra as janelas depois do último comparador.
+    close() { return Promise.resolve(); },
+  };
+}
 const restOnly = args.includes('--rest-only') || store || stored;
 // `--state REGEX`: só os estados cujo nome casa (o repouso sempre entra; os
 // hovers revelados por um clique entram com o clique).
@@ -72,7 +99,8 @@ if (!config) {
 
 const root = new URL('../..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const parity = join(root, 'target', 'parity');
-const outDir = join(parity, 'inkdiff', `${pageKey}-${theme}`);
+if (!['dark', 'light'].includes(theme)) throw Error('Tema inválido');
+const outDir = join(parity, exact ? 'exact' : 'inkdiff', `${pageKey}-${theme}`);
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -173,7 +201,7 @@ const PRESS_WAIT = 600;
 
 /// `reset` da documentação, com a espera `settle` do trecho (o mesmo estado
 /// final dos dois lados para um exemplo que muda sozinho).
-const RESET = (region, reveal) => `reset ${reveal}${region.settle ? `; wait ${region.settle}` : ''}`;
+const RESET = (region, reveal) => `reset ${reveal}${region.settle && !stored ? `; wait ${region.settle}` : ''}`;
 
 const report = [`# Comparação de pixels: ${pageKey} (${theme})`, ''];
 let total = 0;
@@ -252,7 +280,7 @@ function docsSteps(state, id, inflate = 0) {
   const at = (t) => `${t.x - inflate} ${t.y - inflate}`;
   return state.steps.map(([kind, t]) => {
     if (kind === 'move') return `move ${at(t)}`;
-    if (kind === 'click') return `click ${at(t)}; wait ${PRESS_WAIT}`;
+    if (kind === 'click') return stored ? `click ${at(t)}` : `click ${at(t)}; wait ${PRESS_WAIT}`;
     if (kind === 'down') return `move ${at(t)}; down ${at(t)}`;
     // Foco do teclado: uma tecla põe a janela no modo teclado
     // (`focus-visible`) e `focus X Y` foca o elemento sem clicar, como o
@@ -286,10 +314,10 @@ const schedule = (unit) => { queue.push(unit); scheduled++; };
 for (const region of regions) {
   const tag = `ink-${pageKey}-${slug(region.id)}-${theme}`;
   // Capturas antigas deste trecho não podem ser comparadas por engano.
-  for (const name of readdirSync(parity)) {
+  if (!stored) for (const name of readdirSync(parity)) {
     if (name.startsWith(`${tag}-`)) rmSync(join(parity, name), { force: true });
   }
-  results.set(region.id, { region, tag, states: [], shots: new Map(), docsBounds: new Map(), warnings: [] });
+  results.set(region.id, { region, tag, states: [], frames: new Map(), shots: new Map(), docsBounds: new Map(), warnings: [] });
   schedule({ kind: 'base', region });
 }
 
@@ -357,7 +385,17 @@ async function chromeShot(worker, result, state, rect) {
 function keepDocs(result, shots) {
   for (const shot of shots) {
     const name = shot.name.slice(result.tag.length + 1);
-    if (name.startsWith('check-')) { (result.checks ??= []).push(shot.path); continue; }
+    if (stored) {
+      if (!shot.image || !shot.name.startsWith(result.tag + '-') || result.frames.has(name)) {
+        throw Error('Quadro RGBA inválido ou duplicado: ' + shot.name);
+      }
+      // O repouso é consultado por várias threads. Compartilhar os bytes
+      // evita uma cópia da mesma imagem em cada estado e a cada reset.
+      const data = new Uint8Array(new SharedArrayBuffer(shot.image.data.length));
+      data.set(shot.image.data);
+      result.frames.set(name, { ...shot.image, data });
+    }
+    if (name.startsWith('check-')) { (result.checks ??= []).push(shot.path ?? shot.name + '.png'); continue; }
     const drawn = shot.bounds.get(result.region.id);
     if (!drawn) throw new Error(`a documentação não desenhou o trecho ${result.region.id} (${name})`);
     const i = result.region.inflate ?? 0;
@@ -392,7 +430,13 @@ async function runUnit(worker, unit) {
   const { region, tag } = result;
   const id = region.id;
   const reveal = region.reveal ?? region.id;
-  const { browser, docs } = worker;
+  const { browser } = worker;
+  const docs = !stored ? worker.docs : {
+    run(script) {
+      const pad = Math.ceil(MARGIN + (region.inflate ?? 0)) + 2;
+      return worker.docs.run(['@rgba', config.page, theme, placeFile, region.settle ?? 0, pad, id, script].join('\t'));
+    },
+  };
 
   if (unit.kind === 'base') {
     // O `reset` da documentação lê o `COSS_DOCS_PLACE`: só depois de o site
@@ -405,7 +449,6 @@ async function runUnit(worker, unit) {
       // A captura guardada no lugar do Edge.
       const saved = index.regions[region.id];
       if (!saved) throw new Error(`o trecho ${region.id} não tem imagem guardada: rode inkdiff.mjs ${pageKey} --store --theme ${theme}`);
-      copyFileSync(join(STORE, `${slug(region.id)}-rest.png`), join(outDir, `${slug(region.id)}-rest-chrome.png`));
       result.rect = { ...saved.rect };
       place(region, saved.rect);
       placedNow();
@@ -489,7 +532,6 @@ async function runUnit(worker, unit) {
     const chrome = stored ? (async () => {
       const saved = index.regions[region.id]?.open?.[state.name];
       if (!saved) throw new Error(`o estado aberto ${region.id} ${state.name} não tem imagem guardada: rode inkdiff.mjs ${pageKey} --store --theme ${theme} (site local)`);
-      copyFileSync(join(STORE, `${slug(region.id)}-${state.name}.png`), join(outDir, `${slug(region.id)}-${state.name}-chrome.png`));
       result.shots.set(state.name, { rect: { ...index.regions[region.id].rect }, m: saved.m });
     })() : (async () => {
       await chromeFresh(worker, region);
@@ -500,7 +542,9 @@ async function runUnit(worker, unit) {
       result.backdrop[state.name] = await browser.eval(BACKDROP(rect));
       await browser.mouse(1, 1);
     })();
-    const ours = docs.run(`${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${state.name}; ${docsSteps(state, id, region.inflate)}; wait ${HOVER_WAIT}; shot ${tag}-${state.name}`);
+    // O hover de Tooltip tem atraso real. Para clique basta a transição do popup.
+    const settle = stored && state.name.startsWith('click-') ? 200 : HOVER_WAIT;
+    const ours = docs.run(`${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${state.name}; ${docsSteps(state, id, region.inflate)}; wait ${settle}; shot ${tag}-${state.name}`);
     const [, shots] = await Promise.all([chrome, ours]);
     keepDocs(result, shots);
     return;
@@ -513,7 +557,6 @@ async function runUnit(worker, unit) {
         const frame = saved.frames?.[state.name];
         // Quadro que o Edge não deixou congelar não foi guardado.
         if (!frame) throw Error('Quadro obrigatório ausente: ' + region.id + ' ' + state.name);
-        copyFileSync(join(STORE, `${slug(region.id)}-${state.name}.png`), join(outDir, `${slug(region.id)}-${state.name}-chrome.png`));
         result.shots.set(state.name, { rect: { ...saved.rect }, m: frame.m });
       }
     })() : (async () => {
@@ -617,7 +660,7 @@ try {
   await Promise.all(Array.from({ length: JOBS }, async () => {
     const opened = await Promise.allSettled([
       stored ? Promise.resolve(null) : launch({ theme, width: VIEW.width, height: VIEW.height }),
-      openDocs({ root, page: config.page, theme, outDir: parity, place: placeFile }),
+      batch ? batchDocs() : openDocs({ root, page: config.page, theme, outDir: parity, place: placeFile }),
     ]);
     const [browser, docs] = opened.map((o) => (o.status === 'fulfilled' ? o.value : null));
     const worker = { browser, docs, loaded: false };
@@ -686,11 +729,20 @@ if (store) {
 // Comparação: o repouso de cada trecho primeiro (os estados descontam os
 // achados dele), depois todos os estados de todos os trechos juntos, num
 // `worker_thread` por núcleo.
-const pool = comparePool();
+const pool = comparePool(batch ? Number(option('--batch')) : undefined);
 const docsMarginsOf = (probe) => margins(probe, DOCS);
+function images(result, name) {
+  const base = slug(result.region.id) + '-' + name;
+  if (stored) {
+    const image = result.frames.get(name);
+    if (!image) throw Error('Quadro obrigatório ausente: ' + base);
+    return { image, chromePath: join(STORE, base + '.png') };
+  }
+  return { oursPath: join(parity, result.tag + '-' + name + '.png'), chromePath: join(outDir, base + '-chrome.png') };
+}
 const jobOf = (result, state, extra) => ({
-  oursPath: join(parity, `${result.tag}-${state.name}.png`),
-  chromePath: join(outDir, `${slug(result.region.id)}-${state.name}-chrome.png`),
+  ...images(result, state.name),
+  exact,
   shotM: result.shots.get(state.name)?.m,
   docsMargins: docsMarginsOf(result.probe),
   docsWidth: DOCS.width,
@@ -710,8 +762,11 @@ const ledger = stored ? new Occurrences(JSON.parse(readFileSync(join(root, 'tool
 if (!regions.length) throw Error('Nenhuma região de pixels selecionada');
 const blindFor = (result, state) => blindOf(result.region.id, state.open ? state.name : 'rest',
   result.backdrop?.[state.open ? state.name : 'rest'] ?? []);
-const captured = (result, state) => result.docsBounds.has(state.name) && existsSync(join(parity, `${result.tag}-${state.name}.png`))
-  && existsSync(join(outDir, `${slug(result.region.id)}-${state.name}-chrome.png`)) && result.shots.has(state.name);
+const captured = (result, state) => {
+  if (!result.docsBounds.has(state.name) || !result.shots.has(state.name)) return false;
+  const side = images(result, state.name);
+  return (stored || existsSync(side.oursPath)) && existsSync(side.chromePath);
+};
 const ordered = regions.map((r) => results.get(r.id));
 for (const result of ordered) result.states.sort((a, b) => a.order - b.order);
 const outcomes = new Map();
@@ -725,21 +780,26 @@ try {
     const rest = result.states.find((st) => st.name === 'rest');
     return result.states.filter((st) => st.name !== 'rest' && captured(result, st)).map(async (state) => {
       outcomes.set(`${result.region.id}\u0000${state.name}`, await pool.run(jobOf(result, state, {
-        rest: rest && { oursPath: join(parity, `${result.tag}-rest.png`),
-          chromePath: join(outDir, `${slug(result.region.id)}-rest-chrome.png`), shotM: result.shots.get('rest').m },
+        rest: rest && { ...images(result, 'rest'), shotM: result.shots.get('rest').m },
         restFindings: restOutcome?.findings ?? [],
       })));
     });
   }));
   // As conferências do `reset`.
   await Promise.all(ordered.flatMap((result) => (result.checks ?? []).map(async (checkPath) => {
-    const off = await pool.run({ restPath: join(parity, `${result.tag}-rest.png`), checkPath, probe: result.probe });
+    const memory = stored ? {
+      restImage: images(result, 'rest').image,
+      checkImage: images(result, checkPath.slice(result.tag.length + 1, -4)).image,
+    } : {};
+    const off = await pool.run({ ...memory, restPath: join(parity, `${result.tag}-rest.png`), checkPath, probe: result.probe });
     if (off) (result.drift ??= []).push({ checkPath, off, state: checkPath.match(/-check-(.+)\.png$/)?.[1] });
   })));
 } finally {
   await pool.close();
 }
 
+const measurements = [];
+let exactFailures = 0;
 for (const { region, states, docsBounds, warnings, rect, probe, drift } of ordered) {
   const orderOf = new Map(states.map((st) => [st.name, st.order]));
   const byState = (a, b) => (orderOf.get(a.state) ?? 0) - (orderOf.get(b.state) ?? 0) || a.text.localeCompare(b.text);
@@ -769,8 +829,17 @@ for (const { region, states, docsBounds, warnings, rect, probe, drift } of order
       continue;
     }
     const what = state.target ? ` — ${state.target.slot} "${state.target.label}" (${state.target.x}, ${state.target.y})` : '';
-    const empty = state.name === 'rest' ? '- igual' : '- nada além do repouso';
+    const empty = state.name === 'rest' ? '- sem achado pelas regras visuais' : '- nada além do repouso';
     report.push(`### ${state.name}${what}`, '', ...(outcome.lines.length ? outcome.lines : [empty]), '');
+    const pixels = outcome.pixels;
+    const diagnostic = pixels.diagnostic ? slug(region.id) + '-' + state.name + '.png' : null;
+    const identical = pixels.changed === 0 && !pixels.sizeMismatch;
+    measurements.push({ region: region.id, state: state.name, identical, ...pixels, diagnostic,
+      web: [rect.width, rect.height], gpui: [probe.width, probe.height] });
+    report.push('- ' + pixels.changed + ' pixels RGBA diferentes no recorte comum. Diferença máxima por canal de ' + pixels.maxDelta + '.',
+      ...(pixels.sizeMismatch ? ['- Dimensões físicas diferentes.'] : []),
+      ...(diagnostic ? ['- [Diagnóstico](' + diagnostic + ')'] : []), '');
+    if (exact && !identical) exactFailures++;
     if (ledger) {
       const reference = digest(readFileSync(join(STORE, slug(region.id) + '-' + state.name + '.png')));
       const context = { page: pageKey, theme, region: region.id, state: state.name, reference };
@@ -787,9 +856,13 @@ for (const { region, states, docsBounds, warnings, rect, probe, drift } of order
 }
 total += uncontrolled;
 if (ledger && !uncontrolled && ordered.every((r) => r.states.every((st) => captured(r, st)))) for (const f of ledger.pending.values()) report.push('- resolvida: ' + JSON.stringify(f));
+const different = measurements.filter(m => !m.identical).length;
+writeFileSync(join(outDir, 'pixels.json'), JSON.stringify({ page: pageKey, theme, exact, different,
+  states: measurements, failures: total }, null, 2));
+console.log('RGBA ' + pageKey + ' ' + theme + ': ' + different + ' de ' + measurements.length + ' recortes diferentes');
 if (stored) console.log('pixels concluídos ' + pageKey + ' ' + theme + ' ' + outcomes.size);
 console.error(`capturas e comparação em ${elapsed()} com ${JOBS} trabalhador(es) e ${pool.threads} threads de comparação`);
 writeFileSync(join(outDir, 'report.md'), report.join('\n'));
 console.log(report.join('\n'));
-console.log(`\n${total} achado(s). Folhas em ${outDir}`);
-process.exit(total ? 1 : 0);
+console.log(`\n${total} achado(s) pelas regras visuais. Relatório em ${outDir}`);
+process.exit(total ? 1 : exactFailures ? 4 : 0);

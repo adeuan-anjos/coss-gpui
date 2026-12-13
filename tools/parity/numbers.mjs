@@ -214,7 +214,7 @@ const sceneStart = Date.now();
 if (scenarios.length && !reuse) {
   // `NUMBERS_TEST_EXE`: o binário de teste já compilado (o teste de um
   // componente, `tools/gate/component.mjs`, compila tudo de uma vez antes).
-  const exe = process.env.NUMBERS_TEST_EXE;
+  const exe = process.env.NUMBERS_TEST_EXE || null;
   const cargo = spawnSync(exe ?? 'cargo', exe ? ['headless::numbers_scenes', '--exact', '--ignored', '--nocapture'] : ['test', '-p', 'coss-gpui-docs', 'numbers_scenes', '--', '--ignored', '--nocapture'], {
     cwd: exe ? join(root, 'docs') : root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28,
     env: { ...process.env, NUMBERS_SCENARIOS: listFile, NUMBERS_OUT: runDir, GATE_JOBS: option('--jobs', '8'), COSS_DOCS_PLACE: placeFile },

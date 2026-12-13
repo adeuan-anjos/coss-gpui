@@ -15,9 +15,11 @@ o que fazer):
 | Começar um componente | `tools/dev.ps1 new NOME` (esqueleto e registros) |
 | Achar uma API do GPUI/Kit | `tools/dev.ps1 kit NOME` |
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
+| Verificar reutilização sem compilar | `tools/dev.ps1 reuse` (também no início de quick e full) |
 | Testar um componente (< 1 min, compilação aquecida) | `tools/dev.ps1 component NOME` (página do coss, tipo ou módulo: `menu`, `ChatVoice`; só a página dele contra o coss, ou os contratos numa extensão, os roteiros e testes dele; cada diferença com a causa candidata e o comando que a repete; avisa se uma peça compartilhada mudou) |
 | Fechar cada componente | `cargo test --test classes --test origin`, `tools/dev.ps1 numbers extract PÁGINA` (uma vez, lê o site local) e `numbers compare PÁGINA` |
 | Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo, pixels das páginas que mudaram contra o site) |
+| Auditar igualdade exata, sem reutilizar aprovações | `tools/dev.ps1 exact` (todas as páginas) ou `tools/dev.ps1 exact button` (uma página), nos dois temas |
 | Entregar a documentação | `tools/dev.ps1 deliver` |
 | Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
 
@@ -29,8 +31,10 @@ Página sem base em `tools/gate/pixels-baseline.json` reprova no `full` com o
 relatório em `target/gate/pixels-<página>.txt`.
 **Comparação numérica** (decisão do usuário de 01/12/2026): o `quick` e o
 `full` comparam, sem navegador, a cena do GPUI com os números do coss
-guardados em `tools/parity/numbers/` (só as páginas cuja impressão mudou, no
-`quick`); relatório em `target/parity/numbers/<página>-<tema>.md`. Diferença
+guardados em `tools/parity/numbers/`. O `quick` e o `full` reaproveitam páginas
+aprovadas com a mesma impressão, com caches separados por configuração. Para
+refazer todas as páginas de números e pixels use `tools/dev.ps1 full -Recheck`.
+Relatório em `target/parity/numbers/<página>-<tema>.md`. Diferença
 que fica vai para `tools/gate/numbers-baseline.json` **com o motivo**. Página
 nova portada com `.mdx` entra sozinha: rode `tools/dev.ps1 numbers extract
 PÁGINA` (o site do coss roda localmente, `tools/dev.ps1 site`; nunca o
@@ -42,6 +46,51 @@ A base só guarda dois tipos (decisão do usuário de 01/12/2026), marcados em
 sombra e desfoque), contra imagens guardadas do site
 (`tools/parity/inkdiff.mjs PÁGINA --stored`; regravar: `--store` com o site
 local, quando o commit do coss muda); base em `tools/gate/pixels-baseline.json`.
+**Reutilização de componentes**. `tools/dev.ps1 reuse` usa os exemplos de
+`tools/parity/pages.mjs`, o fonte local fixado pelo manifesto e o parser do
+TypeScript 5.9.3 do próprio Coss. Em um checkout novo, rode
+`tools/dev.ps1 coss -Fetch` e, em `target/coss-src`, `bun install --frozen-lockfile`.
+O teste não instala nada, não abre janelas e não depende da aprovação de pixels.
+Se a montagem de um exemplo falhar, confira a linha do TSX e siga o render
+Rust até a ação. O diagnóstico aponta para o construtor identificado ou,
+quando ele falta, para o início do exemplo. Use o componente compartilhado.
+
+`tools/gate/composition.mjs` conta raízes e partes com construtor próprio
+e confere dependências internas por módulo, inclusive as partes do chat.
+O teste segue a ligação dos botões ao ComposerSubmit e aos grupos de ações,
+a origem dos tipos e a entrega de Input e Textarea ao InputGroup. Os dois
+gatilhos de anexo do ChatComposer têm contrato local. O teste também exige
+que os fontes Web do registro e da documentação estejam limpos no Git.
+Os controles de `tools/gate/reuse-test.mjs` exercitam o analisador a cada rodada.
+O exemplo inicial de Card usa o Usage do MDX. A Toolbar não porta o Select de
+fonte e o Drawer responsivo usa a versão desktop. Wrappers do DOM sem equivalente
+próprio e exemplos sem par não entram na contagem. A análise é estática e
+segue auxiliares locais, variáveis e repetições simples. Não resolve macros,
+dispatch dinâmico ou todas as combinações de caminhos em execução. Ao portar
+um novo slot com construtor próprio, inclua-o no contrato e teste a remoção.
+O verificador de papéis também procura botões manuais montados em etapas.
+
+**Auditoria RGBA**. As capturas de `--stored` chegam recortadas por um pipe,
+sem PNG intermediário do GPUI. A comparação roda na CPU sobre os buffers
+RGBA e as referências Web locais. Em `full` a contagem exata é informativa e
+continuam valendo as regras visuais e a base. O relatório localiza também
+uma área de alto contraste (8 × 8 pixels físicos com diferença de pelo menos
+128 em algum canal RGB em cada pixel). O portão verifica inserção ou remoção
+de retângulo uniforme desse porte sobre fundo liso com borda de fundo de
+um pixel, mesmo se a busca de manchas o fundir com uma letra próxima.
+Na contagem RGBA, a área de popup detectada de qualquer lado entra nos dois,
+com a cor original, para não contar como diferença o preto da máscara.
+Em `exact` qualquer canal divergente no recorte comum ou diferença de tamanho
+físico reprova. Código 4 indica divergência exata sem outra falha, e 1 indica
+falha do portão ou execução. A aprovação de `full` fica independente.
+Abra `target/parity/exact/index.html` (ou `target/parity/inkdiff/index.html`
+para o último lote do portão). Cada pasta de página e tema tem `pixels.json`
+e `report.md`. Os PNGs de diagnóstico mostram Web, GPUI, diferença absoluta
+e diferença ampliada. O fundo ao redor do exemplo é mascarado, preservando
+halos e popups selecionados dentro da margem. Os tamanhos são comparados a
+200% e a contagem cobre a área em comum. A auditoria não atesta a janela
+inteira, outros DPIs ou estados sem referência. Uma diferença de suavização
+também conta. Não aprovar desvios automaticamente a partir desse relatório.
 **Telas sem original** (extensões, apps): lei do design do coss em
 `tools/parity/design-rules.mjs` (`node tools/parity/design.mjs pages` calibra
 nas páginas do coss; o Zapzap usa o mesmo motor).

@@ -95,13 +95,10 @@ export function writePng(path, { width, height, data }) {
 export function crop(img, x, y, w, h) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
   const data = new Uint8Array(w * h * 4);
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const sx = x + i, sy = y + j;
-      if (sx < 0 || sy < 0 || sx >= img.width || sy >= img.height) continue;
-      const s = (sy * img.width + sx) * 4, d = (j * w + i) * 4;
-      data[d] = img.data[s]; data[d + 1] = img.data[s + 1]; data[d + 2] = img.data[s + 2]; data[d + 3] = 255;
-    }
+  const start = Math.max(0, x), end = Math.min(img.width, x + w);
+  for (let j = Math.max(0, -y); end > start && j < h && j + y < img.height; j++) {
+    const offset = ((y + j) * img.width + start) * 4;
+    data.set(img.data.subarray(offset, offset + (end - start) * 4), (j * w + start - x) * 4);
   }
   return { width: w, height: h, data };
 }
