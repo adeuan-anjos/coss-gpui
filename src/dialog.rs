@@ -343,6 +343,8 @@ pub struct DialogPopup {
     dismissible: bool,
     /// A viewport do `CommandDialogPopup` (no alto, não centrada).
     top: bool,
+    /// Extensão [`Self::sidebar`]: a coluna da Sidebar à esquerda.
+    sidebar: Option<AnyElement>,
     style: StyleRefinement,
 }
 
@@ -361,8 +363,25 @@ impl DialogPopup {
             escape: None,
             dismissible: true,
             top: false,
+            sidebar: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    /// **Extensão** (não existe no coss ui; pedido do usuário de 12/12/2026
+    /// para o modal de configurações do Zapzap): uma coluna de Sidebar à
+    /// esquerda do popup, com o fundo da Sidebar portada (`bg-sidebar
+    /// text-sidebar-foreground`, `w-(--sidebar-width)` = 256 px, `border-r`),
+    /// o cabeçalho e o painel na coluna da direita, sobre o fundo do popup, e
+    /// o rodapé embaixo das duas colunas, de ponta a ponta. O conteúdo da
+    /// coluna são peças da Sidebar ([`crate::SidebarGroup`],
+    /// [`crate::SidebarMenu`], [`crate::SidebarMenuButton`]). A largura e a
+    /// altura do popup vêm do chamador (`.max_w(..)`, `.h(..)`), como o
+    /// `className` do original; um cabeçalho com uma ação ao lado do título
+    /// é o próprio `DialogHeader` em linha (`.flex_row().items_center()`).
+    pub fn sidebar(mut self, sidebar: impl IntoElement) -> Self {
+        self.sidebar = Some(sidebar.into_any_element());
+        self
     }
 
     /// `showCloseButton` (padrão `true`): o X no canto de cima.
@@ -429,6 +448,11 @@ impl DialogPopup {
         // O painel por último (sem rodapé) encosta nos cantos de baixo.
         let last = self.parts.len().saturating_sub(1);
         let panel_last = matches!(self.parts.last(), Some(Part::Panel(_)));
+        let footers: Vec<bool> = self
+            .parts
+            .iter()
+            .map(|p| matches!(p, Part::Footer(_)))
+            .collect();
         let parts = self
             .parts
             .into_iter()
@@ -471,6 +495,47 @@ impl DialogPopup {
             )
         });
         let escape = self.escape;
+        // Extensão `sidebar`: a coluna da Sidebar e a das partes lado a lado;
+        // o rodapé embaixo das duas, de ponta a ponta.
+        let parts: Vec<AnyElement> = match self.sidebar {
+            Some(sidebar) => {
+                let (mut side, mut bottom) = (Vec::new(), Vec::new());
+                for (part, footer) in parts.zip(footers) {
+                    if footer {
+                        bottom.push(part);
+                    } else {
+                        side.push(part);
+                    }
+                }
+                let corner = px(RADIUS - 1.);
+                let column = crate::sidebar::surface(div(), cx)
+                    .flex_none()
+                    .w(px(crate::sidebar::SIDEBAR_WIDTH))
+                    .min_h_0()
+                    .rounded_tl(corner)
+                    .when(bottom.is_empty(), |this| this.rounded_bl(corner))
+                    .border_r_1()
+                    .border_color(theme.border)
+                    .child(sidebar);
+                let body = div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(column)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .children(side),
+                    )
+                    .into_any_element();
+                std::iter::once(body).chain(bottom).collect()
+            }
+            None => parts.collect(),
+        };
         div()
             .id(("coss-dialog-popup", id))
             .occlude()

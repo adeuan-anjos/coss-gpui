@@ -714,7 +714,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/scroll-area.tsx", 22),
     ("apps/ui/registry/default/ui/segmented-control.tsx", 39),
     ("apps/ui/registry/default/ui/separator.tsx", 4),
-    ("apps/ui/registry/default/ui/sidebar.tsx", 135),
+    ("apps/ui/registry/default/ui/sidebar.tsx", 110),
     ("apps/ui/registry/default/ui/switch.tsx", 23),
     ("apps/ui/registry/default/ui/tabs.tsx", 18),
     ("apps/ui/registry/default/ui/textarea.tsx", 27),

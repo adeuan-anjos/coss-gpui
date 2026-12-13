@@ -1,8 +1,13 @@
 //! Página Dialog Navigation — extensão do coss-gpui: páginas dentro de um
 //! [`coss_gpui::Dialog`], com voltar.
 
-use coss_gpui::kit::{IntoElement, ParentElement as _, Styled as _, px};
-use coss_gpui::{Dialog, DialogHandle, DialogNavigation, DialogPage, DialogPanel, DialogTrigger};
+use coss_gpui::kit::{
+    AnyElement, App, IntoElement, ParentElement as _, Styled as _, Window, div, px,
+};
+use coss_gpui::{
+    Dialog, DialogHandle, DialogNavigation, DialogPage, DialogPanel, DialogTrigger, Input,
+    InputState,
+};
 
 use crate::page::{Block, Preview};
 use crate::pages::dialog::{open_on_start, outline, terms};
@@ -24,6 +29,33 @@ Dialog::new(&dialog)
         };
         nav.popup(page, cx)
     })"#;
+
+/// Uma página com um campo de busca à direita do título.
+fn action_demo(window: &mut Window, cx: &mut App) -> AnyElement {
+    let dialog = DialogHandle::new("dialog-navigation-action-dialog", window, cx);
+    let nav = DialogNavigation::new("dialog-navigation-action", &dialog, window, cx);
+    let search = window.use_keyed_state("dialog-navigation-action-search", cx, |window, cx| {
+        InputState::new(window, cx).placeholder("Search")
+    });
+    Dialog::new(&dialog)
+        .child(coss_gpui::probe::wrap(
+            DialogTrigger::new(
+                &dialog,
+                outline("dialog-navigation-action-trigger", "Open storage"),
+            ),
+            || "dialog-navigation-action-open".into(),
+            "dialog-trigger",
+            None,
+            true,
+        ))
+        .popup(move |_, _, cx| {
+            let page = DialogPage::new("Storage")
+                .action(div().w(px(192.)).child(Input::new(&search)))
+                .panel(DialogPanel::new("dialog-navigation-action-panel").child(terms(cx)));
+            nav.popup(page, cx)
+        })
+        .into_any_element()
+}
 
 pub const BLOCKS: &[Block] = &[
     Block::Title {
@@ -71,6 +103,18 @@ pub const BLOCKS: &[Block] = &[
                 })
                 .into_any_element()
         },
+    }),
+    Block::H3("Header action"),
+    Block::Text(
+        "`DialogPage::action` puts a piece on the right of the title, in the same header and before the close button: a search field or a button.",
+    ),
+    Block::Preview(Preview {
+        id: "dialog-navigation-action",
+        width: None,
+        code: r#"DialogPage::new("Storage")
+    .action(div().w(px(192.)).child(Input::new(&search)))
+    .panel(DialogPanel::new("storage"))"#,
+        render: |_, window, cx| action_demo(window, cx),
     }),
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),

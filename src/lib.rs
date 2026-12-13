@@ -179,7 +179,10 @@ pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
 };
 pub use separator::{Orientation, Separator};
-pub use sidebar::{SidebarGroupLabel, SidebarMenuAction};
+pub use sidebar::{
+    SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
+    SidebarMenuButtonSize,
+};
 pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue, waveform_bars};
 pub use spinner::Spinner;

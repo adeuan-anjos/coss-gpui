@@ -1,9 +1,15 @@
 //! Página Sidebar — por enquanto só o `SidebarMenuAction` de
 //! `registry/default/ui/sidebar.tsx` (o coss ui não tem página do Sidebar).
 
-use coss_gpui::kit::{IntoElement, SharedString, Styled as _, px};
+use coss_gpui::kit::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
+    div, px,
+};
 use coss_gpui::{
-    Align, IconName, Item, ItemContent, Menu, MenuItem, SidebarGroupLabel, SidebarMenuAction,
+    Align, Button, ButtonVariant, Dialog, DialogClose, DialogFooter, DialogHandle, DialogHeader,
+    DialogPanel, DialogPopup, DialogTitle, DialogTrigger, IconName, Item, ItemContent, Menu,
+    MenuItem, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
+    Switch,
 };
 
 use crate::page::{Block, Preview};
@@ -35,10 +41,83 @@ fn row(id: &'static str, title: &'static str, slide: bool) -> Item {
         })
 }
 
+const SECTIONS: [(&str, IconName); 3] = [
+    ("General", IconName::Settings),
+    ("Appearance", IconName::Sun),
+    ("Notifications", IconName::Bell),
+];
+
+/// O menu de seções; `active` é a seção escolhida.
+fn menu(id: &'static str, active: &Entity<usize>, cx: &App) -> SidebarGroup {
+    let current = *active.read(cx);
+    SidebarGroup::new().child(SidebarMenu::new().children(SECTIONS.iter().enumerate().map(
+        |(ix, (label, icon))| {
+            let active = active.clone();
+            SidebarMenuButton::new(SharedString::from(format!("{id}-{ix}")), *label)
+                .icon(*icon)
+                .active(ix == current)
+                .on_click(move |_, _, cx| {
+                    coss_gpui::probe::note(&format!("{id}-section-{ix}"));
+                    active.update(cx, |active, cx| {
+                        *active = ix;
+                        cx.notify();
+                    })
+                })
+        },
+    )))
+}
+
+fn menu_demo(window: &mut Window, cx: &mut App) -> AnyElement {
+    let active = window.use_keyed_state("sidebar-menu-active", cx, |_, _| 0usize);
+    div()
+        .w(px(256.))
+        .child(menu("sidebar-menu", &active, cx))
+        .into_any_element()
+}
+
+fn settings_demo(window: &mut Window, cx: &mut App) -> AnyElement {
+    let dialog = DialogHandle::new("sidebar-dialog", window, cx);
+    let active = window.use_keyed_state("sidebar-dialog-active", cx, |_, _| 1usize);
+    Dialog::new(&dialog)
+        .child(coss_gpui::probe::wrap(
+            DialogTrigger::new(
+                &dialog,
+                Button::new("sidebar-dialog-open")
+                    .variant(ButtonVariant::Outline)
+                    .label("Open settings"),
+            ),
+            || "sidebar-dialog-open".into(),
+            "dialog-trigger",
+            None,
+            true,
+        ))
+        .popup(move |dialog, _, cx| {
+            let current = *active.read(cx);
+            DialogPopup::new()
+                .max_w(px(768.))
+                .h(px(480.))
+                .sidebar(menu("sidebar-dialog-section", &active, cx))
+                .header(DialogHeader::new().child(DialogTitle::new(SECTIONS[current].0)))
+                .panel(
+                    DialogPanel::new("sidebar-dialog-panel")
+                        .flex()
+                        .flex_col()
+                        .gap(px(16.))
+                        .child(Switch::new(("sidebar-dialog-a", current)).label("Show previews"))
+                        .child(Switch::new(("sidebar-dialog-b", current)).label("Play sounds")),
+                )
+                .footer(DialogFooter::new().child(DialogClose::new(
+                    dialog,
+                    Button::new("sidebar-dialog-done").label("Done"),
+                )))
+        })
+        .into_any_element()
+}
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Sidebar",
-        description: "Only SidebarMenuAction and SidebarGroupLabel are ported so far: the action button of a menu row and the title of a group.",
+        description: "Ported so far: SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton and SidebarMenuAction.",
     },
     Block::Preview(Preview {
         id: "sidebar-action",
@@ -157,16 +236,45 @@ SidebarMenuAction::new("action")
             ],
         ],
     },
+    Block::H3("Menu"),
+    Block::Text(
+        "SidebarGroup, SidebarMenu and SidebarMenuButton (variant `default`): rows of 32 px with an icon and a label; `active` marks the chosen one with `bg-sidebar-accent` and `font-medium`.",
+    ),
+    Block::Preview(Preview {
+        id: "sidebar-menu",
+        width: Some(256.),
+        code: r#"SidebarGroup::new().child(SidebarMenu::new()
+    .child(SidebarMenuButton::new("general", "General").icon(IconName::Settings).active(true))
+    .child(SidebarMenuButton::new("appearance", "Appearance").icon(IconName::Sun)))"#,
+        render: |_, window, cx| menu_demo(window, cx),
+    }),
+    Block::H3("In a Dialog"),
+    Block::Text(
+        "Not part of coss ui: a coss-gpui extension. `DialogPopup::sidebar` puts a Sidebar column (`bg-sidebar`, 256 px, `border-r`) on the left of the popup, the header and panel on the right, over the popup background, and the footer below both columns. Made of the ported Dialog and Sidebar pieces.",
+    ),
+    Block::Preview(Preview {
+        id: "sidebar-dialog",
+        width: None,
+        code: r#"DialogPopup::new()
+    .max_w(px(768.))
+    .h(px(480.))
+    .sidebar(SidebarGroup::new().child(SidebarMenu::new() /* SidebarMenuButton… */))
+    .header(DialogHeader::new().child(DialogTitle::new("Appearance")))
+    .panel(DialogPanel::new("panel") /* settings */)
+    .footer(DialogFooter::new().child(DialogClose::new(dialog, Button::new("done").label("Done"))))"#,
+        render: |_, window, cx| settings_demo(window, cx),
+    }),
     Block::H3("HoverGroup"),
     Block::Text(
         "Tailwind's `group/<name>` for GPUI: a row creates it (`HoverGroup::new(id, window, cx)`), wires `on_hover()` and `focus_handle()` to its element and hands it to its children, which read `active()` (hover, keyboard focus within, or an open menu). `on_open_change()` plugs into `Menu::on_open_change`. Item creates one for each row and passes it to `title_action`.",
     ),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The rest of the Sidebar: SidebarProvider, Sidebar (collapsible panel), SidebarTrigger, SidebarRail, SidebarInset, SidebarHeader/Footer/Content, SidebarGroup, SidebarGroupAction, SidebarGroupContent, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
+        "The rest of the Sidebar: SidebarProvider, Sidebar (collapsible panel), SidebarTrigger, SidebarRail, SidebarInset, SidebarHeader/Footer/Content, SidebarGroupAction, SidebarGroupContent, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
         "The menu action's `absolute top-1.5 right-1` placement inside SidebarMenuItem: the caller places it.",
         "SidebarGroupLabel: `group-data-[collapsible=icon]:-mt-8 opacity-0` (no collapsible Sidebar), the focus ring and `[&>svg]:size-4` (the text comes from outside, without `render`).",
         "The mobile hit area (`after:-inset-2 md:after:hidden`) and `group-data-[collapsible=icon]:hidden`.",
-        "`peer-hover/menu-button:` and `peer-data-[active=true]/menu-button:` text colors (no SidebarMenuButton yet).",
+        "`peer-hover/menu-button:` and `peer-data-[active=true]/menu-button:` text colors of the menu action.",
+        "SidebarMenuButton: the `outline` variant, `tooltip` (only shown with a collapsed Sidebar), `group-data-[collapsible=icon]:`, `group-has-data-[sidebar=menu-action]/menu-item:pe-8` and `transition-[width,height,padding]`.",
     ]),
 ];

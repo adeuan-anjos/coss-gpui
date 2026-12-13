@@ -290,6 +290,15 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // fecha o menu.
         scenario("chat-composer-attach-menu", "Chat Composer", "dark", Some("Attach menu"), None,
             "expect composer-picked == 0; click-part demo-attach-menu-attach; wait 300; expect-any menu-item present; click-part demo-attach-menu-attach-menu/menu-item-1; wait 300; expect-any menu-item absent; expect composer-picked == 2; click-part demo-attach-menu-attach; wait 300; click-part demo-attach-menu-attach-menu/menu-item-0; wait 300; expect composer-picked == 1; contracts".into()),
+        // DialogPage::action: o campo no cabeçalho recebe o texto digitado.
+        scenario("dialog-navigation-action", "Dialog Navigation", "dark", Some("Header action"), None,
+            "expect-any modal-popup absent; click-part dialog-navigation-action-open; wait 300; expect-any modal-popup present; contracts; key escape; wait 300; expect-any modal-popup absent".into()),
+        // Sidebar: o botão escolhido fica ativo e o anterior deixa de ser.
+        scenario("sidebar-menu", "Sidebar", "dark", Some("Menu"), None,
+            "expect sidebar-menu-0/sidebar-menu-button == 1; expect sidebar-menu-1/sidebar-menu-button == 0; click-part sidebar-menu-1/sidebar-menu-button; expect sidebar-menu-1/sidebar-menu-button == 1; expect sidebar-menu-0/sidebar-menu-button == 0; contracts".into()),
+        // Dialog com Sidebar (extensão): abre, troca de seção pela coluna da esquerda, Esc fecha.
+        scenario("sidebar-dialog", "Sidebar", "light", Some("In a Dialog"), None,
+            "expect-any modal-popup absent; click-part sidebar-dialog-open; wait 300; expect-any modal-popup present; expect sidebar-dialog-section-1/sidebar-menu-button == 1; click-part sidebar-dialog-section-2/sidebar-menu-button; expect sidebar-dialog-section-2/sidebar-menu-button == 1; expect sidebar-dialog-section-1/sidebar-menu-button == 0; contracts; key escape; wait 300; expect-any modal-popup absent".into()),
         // Álbuns de duas, três, quatro e nove peças; cada peça abre a sua.
         scenario("chat-album", "Chat Album", "dark", Some("Two"), Some("Chat Album"),
             "expect album-two-album/album == 2; expect album-three-album/album == 3; expect album-four-album/album == 4; expect album-many-album/album == 9; expect album-many-album/more == 5; expect-height album-two-album/item-0/media == 186; expect-height album-three-album/item-0/media == 139; click-part album-two-album/item-1/media; click-part album-three-album/item-0/media; contracts".into()),

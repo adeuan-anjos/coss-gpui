@@ -139,17 +139,35 @@ impl DialogNavigation {
                     }),
             )
         });
-        let mut header = DialogHeader::new().child(
-            div()
-                .flex()
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(8.)) // gpui: entre o voltar e o título, o `gap-2` do cabeçalho
+            .children(back)
+            .child(DialogTitle::new(page.title));
+        let description = page.description.map(DialogDescription::new);
+        let header = match page.action {
+            None => DialogHeader::new().child(title).children(description),
+            // O título e a descrição numa coluna (o `gap-2` do cabeçalho) e a
+            // ação à direita; com o X, a ação para antes dele (o botão de 36
+            // a 8 px da borda, mais o `gap-2`).
+            Some(action) => DialogHeader::new()
+                .flex_row()
                 .items_center()
-                .gap(px(8.)) // gpui: entre o voltar e o título, o `gap-2` do cabeçalho
-                .children(back)
-                .child(DialogTitle::new(page.title)),
-        );
-        if let Some(description) = page.description {
-            header = header.child(DialogDescription::new(description));
-        }
+                .gap(px(12.)) // gpui: entre o título e a ação (extensão)
+                .pr(px(if page.close_button { 52. } else { 24. })) // gpui: a ação para antes do X (8 + 36 + gap-2) ou no p-6
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(8.)) // gpui: o gap-2 do cabeçalho, agora na coluna dos títulos
+                        .child(title)
+                        .children(description),
+                )
+                .child(action),
+        };
         let nav = self.clone();
         let mut popup = DialogPopup::new()
             .show_close_button(page.close_button)
@@ -179,6 +197,7 @@ pub struct DialogPage {
     description: Option<SharedString>,
     back_label: SharedString,
     close_button: bool,
+    action: Option<AnyElement>,
     body: Vec<Body>,
     footer: Option<DialogFooter>,
 }
@@ -190,6 +209,7 @@ impl DialogPage {
             description: None,
             back_label: "Back".into(),
             close_button: true,
+            action: None,
             body: Vec::new(),
             footer: None,
         }
@@ -209,6 +229,15 @@ impl DialogPage {
     /// O X do Dialog (padrão `true`).
     pub fn close_button(mut self, show: bool) -> Self {
         self.close_button = show;
+        self
+    }
+
+    /// Uma peça à direita do título, no mesmo cabeçalho (um campo de busca,
+    /// um botão), antes do X: o `DialogHeader` em linha
+    /// (`flex-row items-center`), com o título e a descrição numa coluna
+    /// que ocupa o resto.
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.action = Some(action.into_any_element());
         self
     }
 

@@ -35,12 +35,16 @@ use std::time::Duration;
 use crate::hover_group::HoverGroup;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AbsoluteLength, App, ClickEvent, DefiniteLength, ElementId, InteractiveElement as _,
-    IntoElement, Length, ParentElement as _, RenderOnce, SharedString, StyleRefinement, Styled,
-    Window, base::StyledExt as _, div, prelude::FluentBuilder as _, px,
+    AbsoluteLength, AnyElement, App, ClickEvent, DefiniteLength, Div, ElementId,
+    InteractiveElement as _, IntoElement, Length, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, base::StyledExt as _, div,
+    prelude::FluentBuilder as _, px,
 };
 use crate::style::{TRANSITION, Transition, ease, focus_visible_shadows, ring_2};
 use crate::theme::{ActiveTheme, radius};
+
+/// `SIDEBAR_WIDTH` (`16rem`).
+pub const SIDEBAR_WIDTH: f32 = 256.;
 
 /// Lado do botão (`w-5`).
 pub const MENU_ACTION_SIZE: f32 = 20.;
@@ -243,5 +247,208 @@ impl RenderOnce for SidebarGroupLabel {
             .text_size(px(12.))
             .line_height(px(16.))
             .child(self.text)
+    }
+}
+
+/// O fundo da Sidebar (`data-slot="sidebar-inner"`: `flex h-full w-full
+/// flex-col bg-sidebar`, com `text-sidebar-foreground` do `Sidebar`). Quem
+/// põe uma coluna de Sidebar dentro de outra superfície (o
+/// [`crate::DialogPopup::sidebar`]) pinta com esta função.
+pub(crate) fn surface(element: Div, cx: &App) -> Div {
+    let theme = cx.theme();
+    element
+        .flex()
+        .flex_col()
+        .bg(theme.sidebar)
+        .text_color(theme.sidebar_foreground)
+}
+
+/// SidebarGroup (`relative flex w-full min-w-0 flex-col p-2`).
+#[derive(IntoElement, Default)]
+pub struct SidebarGroup {
+    children: Vec<AnyElement>,
+}
+
+impl SidebarGroup {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl ParentElement for SidebarGroup {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarGroup {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        div()
+            .relative()
+            .flex()
+            .w_full()
+            .min_w_0()
+            .flex_col()
+            .p(px(8.))
+            .children(self.children)
+    }
+}
+
+/// SidebarMenu (`flex w-full min-w-0 flex-col gap-1`); cada filho é um
+/// `SidebarMenuItem` (`group/menu-item relative`).
+#[derive(IntoElement, Default)]
+pub struct SidebarMenu {
+    children: Vec<AnyElement>,
+}
+
+impl SidebarMenu {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl ParentElement for SidebarMenu {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarMenu {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        div()
+            .flex()
+            .w_full()
+            .min_w_0()
+            .flex_col()
+            .gap(px(4.))
+            .children(
+                self.children
+                    .into_iter()
+                    .map(|child| div().relative().child(child)),
+            )
+    }
+}
+
+/// `size` do `SidebarMenuButton`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidebarMenuButtonSize {
+    /// `h-8 text-sm`.
+    #[default]
+    Default,
+    /// `h-12 text-sm`.
+    Lg,
+    /// `h-7 text-xs`.
+    Sm,
+}
+
+/// SidebarMenuButton, variante `default`: `flex w-full items-center gap-2
+/// overflow-hidden rounded-lg p-2 text-left text-sm ring-sidebar-ring
+/// hover:bg-sidebar-accent hover:text-sidebar-accent-foreground
+/// focus-visible:ring-2 active:bg-sidebar-accent
+/// active:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent
+/// data-[active=true]:font-medium
+/// data-[active=true]:text-sidebar-accent-foreground [&>span:last-child]:truncate
+/// [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0`.
+///
+/// Não portados: a variante `outline`, o `tooltip` (só aparece com a Sidebar
+/// recolhida, que não existe aqui), `group-data-[collapsible=icon]:`,
+/// `group-has-data-[sidebar=menu-action]/menu-item:pe-8` e
+/// `transition-[width,height,padding]` (sem Sidebar recolhível).
+#[derive(IntoElement)]
+pub struct SidebarMenuButton {
+    id: ElementId,
+    icon: Option<IconName>,
+    label: SharedString,
+    active: bool,
+    size: SidebarMenuButtonSize,
+    on_click: Option<ClickHandler>,
+}
+
+impl SidebarMenuButton {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            icon: None,
+            label: label.into(),
+            active: false,
+            size: SidebarMenuButtonSize::Default,
+            on_click: None,
+        }
+    }
+
+    /// Ícone de 16 px antes do texto.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// `isActive`.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    pub fn size(mut self, size: SidebarMenuButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for SidebarMenuButton {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let accent = theme.sidebar_accent;
+        let accent_fg = theme.sidebar_accent_foreground;
+        let (height, text, line) = match self.size {
+            SidebarMenuButtonSize::Default => (32., 14., 20.),
+            SidebarMenuButtonSize::Lg => (48., 14., 20.),
+            SidebarMenuButtonSize::Sm => (28., 12., 16.),
+        };
+        let on_click = self.on_click;
+        let id = self.id.clone();
+        let active = self.active;
+        let button = crate::kit::base::Button::new(self.id)
+            .relative()
+            .children(crate::probe::here_interactive(
+                || crate::probe::key(&id, "sidebar-menu-button"),
+                "sidebar-menu-button",
+                crate::probe::square(),
+                Some(if active { 1. } else { 0. }),
+            ))
+            .flex()
+            .w_full()
+            .h(px(height))
+            .items_center()
+            .justify_start() // text-left
+            .gap(px(8.))
+            .overflow_hidden()
+            .rounded(px(radius::LG))
+            .p(px(8.))
+            .text_size(px(text))
+            .line_height(px(line))
+            .cursor_pointer()
+            .when(self.active, |this| {
+                this.bg(accent)
+                    .font_weight(crate::kit::FontWeight::MEDIUM)
+                    .text_color(accent_fg)
+            })
+            .hover(move |s| s.bg(accent).text_color(accent_fg))
+            .active(move |s| s.bg(accent).text_color(accent_fg))
+            .when_some(on_click, |this, on_click| {
+                this.on_click(move |event, window, cx| on_click(event, window, cx))
+            })
+            .when_some(self.icon, |this, icon| {
+                this.child(div().flex_shrink_0().child(Icon::new(icon).size(16.)))
+            })
+            .child(div().flex_1().min_w_0().truncate().child(self.label));
+        focus_visible_shadows(button, ring_2(theme.sidebar_ring))
     }
 }
