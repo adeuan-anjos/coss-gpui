@@ -5,6 +5,14 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.5 — 2026-12-12
+
+- Sidebar: porte do `SidebarGroup`, `SidebarMenu` e `SidebarMenuButton` (variante `default`, tamanhos `default`/`lg`/`sm`, `isActive`) de `apps/ui/registry/default/ui/sidebar.tsx`; exemplo "Menu" na página.
+- `DialogPopup::sidebar` (extensão, não existe no coss ui; pedido do usuário para o modal de configurações do Zapzap): coluna da Sidebar (`bg-sidebar`, 256 px, `border-r`) à esquerda do popup, com o cabeçalho e o painel à direita sobre o fundo do popup e o rodapé embaixo das duas colunas; exemplo "In a Dialog" na página da Sidebar. O Dialog sem `sidebar` não muda.
+- `DialogPage::action` (extensão `DialogNavigation`): uma peça à direita do título, no mesmo cabeçalho e antes do X (um campo de busca, um botão); exemplo "Header action".
+- Ferramentas: `tools/dev.ps1` lê a saída do node como UTF-8 (chamado pelo bash, o "números" chegava com o acento trocado e o portão reprovava páginas aprovadas); teste de reutilização `tools/dev.ps1 reuse` no `quick` e no `full`; comparação RGBA (`tools/dev.ps1 exact`); `full -Recheck`; lote de pixels numa janela (`pixel-batch.mjs`).
+- GPUI `gpui-anjos` em `01dac43` (sem mudança). Sem quebra de API.
+
 ## v0.13.4 — 2026-12-12
 
 - Autocomplete (novo): porte do `apps/ui/registry/default/ui/autocomplete.tsx` com o comportamento do `Autocomplete` do Base UI 1.9 (filtro sem caixa e sem acentos, `autoHighlight`, `mode="both"`, `limit`, grupos, gatilho e limpar, busca assíncrona); página com os exemplos `p-autocomplete-1` a `p-autocomplete-14` (menos o formulário `p-autocomplete-13`).

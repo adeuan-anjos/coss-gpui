@@ -43,7 +43,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Text("Add `coss-gpui` to your `Cargo.toml`:"),
     Block::Code(
         r#"[dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.4" }"#,
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.5" }"#,
     ),
     Block::Text(
         "Call `coss_gpui::init(cx)` once at startup. Use the GPUI re-exported in `coss_gpui::kit`, so your app and the components share the same GPUI version.",

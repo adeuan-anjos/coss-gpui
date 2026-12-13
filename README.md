@@ -88,7 +88,7 @@ para o próprio `Cargo.toml`. Sem ele, a compilação falha em
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.4" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.5" }
 ```
 
 A busca de conversas (`chat-search`, sem GPUI: consulta, filtros, ordem,
@@ -96,7 +96,7 @@ destaque, cancelamento e lotes; a página "Search Results") vem do mesmo
 repositório e na mesma tag:
 
 ```toml
-chat-search = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.4" }
+chat-search = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.5" }
 ```
 
 Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).
@@ -145,6 +145,7 @@ componentes compartilham a mesma versão do GPUI.
 | Popover | `ui/popover.tsx` | feito: clique ou hover, `tooltipStyle`, título, descrição, fechar |
 | Progress, ProgressLabel, ProgressTrack, ProgressIndicator, ProgressValue | `ui/progress.tsx` | feito: indeterminado, `min`/`max`, largura animada (500 ms), valor em porcentagem ou formatado |
 | Scroll Area | `ui/scroll-area.tsx` | feito: barras do Base UI, arrasto, clique na trilha, fade, gutter, dois eixos |
+| Sidebar | `ui/sidebar.tsx` | em porte: `SidebarGroup`, `SidebarGroupLabel`, `SidebarMenu`, `SidebarMenuButton` (variante `default`, 3 tamanhos, `isActive`), `SidebarMenuAction`; extensão `DialogPopup::sidebar` (coluna da Sidebar no Dialog, para telas de configurações) |
 | Separator | `ui/separator.tsx` | feito |
 | Skeleton | `ui/skeleton.tsx` | feito: brilho de 120° fixo na janela, ciclo de 2 s |
 | Slider, SliderValue | `ui/slider.tsx` | feito: um polegar horizontal, `thumbAlignment="edge"`, controlado ou não, arrasto, teclado, `step`/`largeStep`; sem faixa nem vertical; extensão `waveform` (forma de onda do áudio do chat) |
