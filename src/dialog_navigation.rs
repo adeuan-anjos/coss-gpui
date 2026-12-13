@@ -156,9 +156,10 @@ impl DialogNavigation {
                 .items_center()
                 .gap(px(12.)) // gpui: entre o título e a ação (extensão)
                 .pr(px(if page.close_button { 52. } else { 24. })) // gpui: a ação para antes do X (8 + 36 + gap-2) ou no p-6
-                // Com o X (36 px a 8 da borda, centro a 26), a linha do título e
-                // da ação fica no centro dele: a ação de 32 começa a 10.
-                .pt(px(if page.close_button { 10. } else { 24. })) // gpui: centro da linha = centro do X
+                // Com o X, a linha do título e da ação fica no centro dele:
+                // medido na tela, a ação de 32 começa a 8 (o ícone do X vai de
+                // 18 a 34 da borda do cabeçalho).
+                .pt(px(if page.close_button { 8. } else { 24. })) // gpui: centro da linha = centro do X
                 .child(
                     div()
                         .flex()
