@@ -363,6 +363,7 @@ fn demo(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>) -> AnyEleme
             subtitle: "Today at 14:32".into(),
         })
         .zoom(zoom)
+        .wheel_zoom(true)
         .can_save(true)
         .can_open_external(true)
         .on_intent(on_intent);
@@ -393,11 +394,15 @@ pub const BLOCKS: &[Block] = &[
     Block::Text(
         "A focused control keeps its own keys: the arrows move a focused Slider and Space presses a focused Button, as in any form.",
     ),
+    Block::H2("Mouse and touchpad"),
+    Block::Text(
+        "With `wheel_zoom(true)` the mouse wheel and the touchpad pinch zoom the photo, the PDF page and the video, anchored on the pointer, and send `ViewerIntent::Zoom`; a zoomed media follows a drag. The video keeps its player controls in the controls area and zooms by the wheel and the keyboard. Numbers in Media Stage (Layout rules). Without it the wheel only moves a zoomed media.",
+    ),
     Block::H2("Demo"),
     Block::Showcase(Preview {
         id: "media_viewer-demo",
         width: None,
-        code: "MediaViewer::new(\"viewer\", &focus, content).items(items, index).sender(sender).zoom(zoom).on_intent(handle)",
+        code: "MediaViewer::new(\"viewer\", &focus, content).items(items, index).sender(sender).zoom(zoom).wheel_zoom(true).on_intent(handle)",
         render: demo,
     }),
 ];

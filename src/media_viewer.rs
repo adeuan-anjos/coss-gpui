@@ -14,7 +14,7 @@
 //! |---|---|
 //! | fundo | `bg-background` do tema (claro ou escuro), como o resto da janela |
 //! | cabeçalho | [`crate::MediaViewerHeader`]: autor, data, posição "3 de 15", guardar, abrir e fechar |
-//! | palco e setas de anexo | [`crate::MediaStage`] e [`crate::media_stage::pan_zoom`] (foto, página) |
+//! | palco e setas de anexo | [`crate::MediaStage`] e [`crate::media_stage::pan_zoom`] (foto, página, vídeo; pela roda com [`MediaViewer::wheel_zoom`]) |
 //! | vídeo | o quadro da placa de vídeo (elemento `surface`) ou da CPU (`img`) |
 //! | música | capa `rounded-xl` ou o [`crate::EmptyMedia`] com o ícone [`IconName::Music`] |
 //! | área de controles | sempre presente, [`CONTROLS_HEIGHT`] px: [`crate::MediaPlayerControls`] (vídeo, música); [`crate::PageNavigator`] no meio e [`crate::ZoomControls`] à direita (PDF); só o zoom (foto); vazia nos outros |
@@ -71,7 +71,7 @@ use crate::kit::{
 use crate::media::playback::{PlaybackIntent, PlaybackState, PlaybackStatus, VideoFrame};
 use crate::media_controls::{MediaPlayerControls, PlayerLabels};
 use crate::media_header::{HeaderAction, MediaViewerHeader};
-use crate::media_stage::{MediaStage, StageLabels, pan_zoom};
+use crate::media_stage::{MediaStage, StageLabels, pan_zoom, pan_zoom_wheel};
 use crate::page_navigator::{PageLabels, PageNavigator};
 use crate::progress::Progress;
 use crate::separator::Separator;
@@ -242,8 +242,10 @@ impl ViewerContent {
         }
     }
 
+    /// Foto, página e vídeo ampliam (o vídeo pelo teclado e pela roda: a
+    /// área de controles dele é do player).
     fn zoomable(&self) -> bool {
-        matches!(self, Self::Image(_) | Self::Pdf { .. })
+        matches!(self, Self::Image(_) | Self::Pdf { .. } | Self::Video { .. })
     }
 }
 
@@ -335,6 +337,7 @@ pub struct MediaViewer {
     content: ViewerContent,
     sender: Option<ViewerSender>,
     zoom: f32,
+    wheel_zoom: bool,
     can_save: bool,
     can_open_external: bool,
     labels: ViewerLabels,
@@ -356,6 +359,7 @@ impl MediaViewer {
             content,
             sender: None,
             zoom: 1.,
+            wheel_zoom: false,
             can_save: false,
             can_open_external: false,
             labels: ViewerLabels::default(),
@@ -386,9 +390,18 @@ impl MediaViewer {
         self
     }
 
-    /// O zoom da foto ou da página (1 = o tamanho que cabe).
+    /// O zoom da foto, da página ou do vídeo (1 = o tamanho que cabe).
     pub fn zoom(mut self, zoom: f32) -> Self {
         self.zoom = zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        self
+    }
+
+    /// A roda do mouse (e a pinça do trackpad) amplia a foto, a página e o
+    /// vídeo, ancorada no cursor, e emite [`ViewerIntent::Zoom`]; ampliada, a
+    /// mídia anda pelo arraste. Sem esta opção, a roda só anda com a mídia
+    /// ampliada. Gestos e números em [`crate::media_stage::pan_zoom_wheel`].
+    pub fn wheel_zoom(mut self, wheel_zoom: bool) -> Self {
+        self.wheel_zoom = wheel_zoom;
         self
     }
 
@@ -528,7 +541,7 @@ impl RenderOnce for MediaViewer {
             stage(
                 &self.content,
                 &id,
-                zoom,
+                (zoom, self.wheel_zoom),
                 &labels,
                 &handler,
                 &theme,
@@ -759,11 +772,11 @@ impl RenderOnce for MediaViewer {
     }
 }
 
-/// O conteúdo do palco.
+/// O conteúdo do palco. `(zoom, wheel_zoom)`: o zoom e se a roda amplia.
 fn stage(
     content: &ViewerContent,
     id: &ElementId,
-    zoom: f32,
+    (zoom, wheel_zoom): (f32, bool),
     labels: &ViewerLabels,
     handler: &Option<IntentHandler>,
     theme: &crate::Theme,
@@ -777,10 +790,19 @@ fn stage(
             value,
         )
     };
-    // A foto ou a página: o palco menos a margem, vezes o zoom, centrada
-    // ([`pan_zoom`]).
-    let zoomed = |zoom: f32, picture: Box<dyn FnOnce(Pixels, Pixels) -> AnyElement>| {
-        pan_zoom(id, zoom, picture)
+    // A foto, a página ou o vídeo: o palco menos a margem, vezes o zoom,
+    // centrada ([`pan_zoom`]; pela roda, [`pan_zoom_wheel`]).
+    let zoomed = |zoom: f32, picture: Box<dyn FnOnce(Pixels, Pixels) -> AnyElement>| match (
+        wheel_zoom,
+        handler.clone(),
+    ) {
+        (true, Some(handler)) => pan_zoom_wheel(
+            id,
+            zoom,
+            move |to, window, cx| handler(ViewerIntent::Zoom(to), window, cx),
+            picture,
+        ),
+        _ => pan_zoom(id, zoom, picture),
     };
     match content {
         ViewerContent::Loading => div()
@@ -906,7 +928,7 @@ fn stage(
             let picture = match frame.clone() {
                 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
                 Some(VideoFrame::Gpu(texture)) => zoomed(
-                    1.,
+                    zoom,
                     Box::new(move |w, h| {
                         surface(texture)
                             .w(w)
@@ -917,7 +939,7 @@ fn stage(
                     }),
                 ),
                 Some(VideoFrame::Cpu(image)) => zoomed(
-                    1.,
+                    zoom,
                     Box::new(move |w, h| {
                         img(ImageSource::Render(image))
                             .w(w)

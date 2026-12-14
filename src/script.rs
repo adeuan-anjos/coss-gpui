@@ -89,6 +89,14 @@
 //!   inteira;
 //! - `drag-part SEL FX1 FX2`: arrasta na altura do meio da parte;
 //! - `wheel-part SEL DY [N]`: N giros de DY px da roda sobre a parte;
+//! - `notch-part SEL FX FY N [ctrl]`: N entalhes da roda de um mouse comum
+//!   (3 linhas cada; positivo sobe) no ponto FX, FY da parte, com Ctrl se
+//!   `ctrl`; `pixels-part SEL FX FY DY [ctrl]`: a rolagem precisa do
+//!   trackpad (DY px); `pinch-part SEL FX FY DELTA`: a pinça do trackpad
+//!   (0.25 = +25 %). Os três precisam mudar alguma parte;
+//! - `anchor SEL` e `expect-anchor`: o ponto da caixa da parte que está sob
+//!   o ponteiro no `anchor` continua sob ele (±0,5 px) no `expect-anchor`
+//!   (o zoom ancorado no cursor);
 //! - `drag-thumb SEL F [MS]`: arrasta o polegar da barra vertical de dentro
 //!   da parte SEL, um movimento por quadro, até a fração F da trilha (0: o
 //!   alto; 1: o fim), segura MS ms (padrão 800) e solta; reprova o polegar
@@ -145,8 +153,8 @@ use crate::kit::base::Root;
 use crate::kit::{
     AnyElement, AnyView, App, AsyncWindowContext, Bounds, Context, IntoElement, KeyDownEvent,
     KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement as _, Pixels, PlatformInput, Point, Render, ScrollDelta, ScrollEvent,
-    Styled as _, Window, canvas, div, point, px,
+    ParentElement as _, PinchEvent, Pixels, PlatformInput, Point, Render, ScrollDelta, ScrollEvent,
+    Styled as _, TouchPhase, Window, canvas, div, point, px,
 };
 use crate::probe::Part;
 
@@ -534,6 +542,8 @@ impl Step {
                 | Step::Parts(_)
                 | Step::Pin(_)
                 | Step::ExpectPinned
+                | Step::Anchor(_)
+                | Step::ExpectAnchor
         )
     }
 }
@@ -613,6 +623,19 @@ enum Step {
     /// — o lugar fixo do que não pode andar ao trocar de conteúdo.
     Pin(Vec<String>),
     ExpectPinned,
+    /// `notch-part SELETOR FX FY N [ctrl]`: N entalhes da roda do mouse (3
+    /// linhas cada; positivo para cima) no ponto (FX, FY) da parte, com Ctrl
+    /// se `ctrl`. `pixels-part SELETOR FX FY DY [ctrl]`: a rolagem precisa
+    /// do trackpad, DY px. Precisa mudar alguma parte.
+    ScrollPart(String, f32, f32, ScrollDelta, bool),
+    /// `pinch-part SELETOR FX FY DELTA`: a pinça do trackpad no ponto
+    /// (DELTA 0.25 = +25 %). Precisa mudar alguma parte.
+    PinchPart(String, f32, f32, f32),
+    /// `anchor SELETOR`: guarda onde o ponteiro está dentro da caixa da
+    /// parte (em fração dela). `expect-anchor`: na caixa de agora, o mesmo
+    /// ponto continua sob o ponteiro (±0,5 px) — o zoom ancorado no cursor.
+    Anchor(String),
+    ExpectAnchor,
     /// `origin-part SELETOR`: as coordenadas dos passos seguintes contam a
     /// partir do canto da parte (sem limitar o ponto a ela, como o
     /// `click-part`: para clicar perto dela, por fora).
@@ -826,6 +849,26 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 steps.push(Step::Pin(args.iter().map(|a| a.to_string()).collect()))
             }
             "expect-pinned" => steps.push(Step::ExpectPinned),
+            "notch-part" | "pixels-part" if args.len() >= 4 => {
+                let amount = num(3);
+                let delta = if command == "notch-part" {
+                    ScrollDelta::Lines(point(0., amount * 3.))
+                } else {
+                    ScrollDelta::Pixels(point(px(0.), px(amount)))
+                };
+                steps.push(Step::ScrollPart(
+                    args[0].to_string(),
+                    num(1),
+                    num(2),
+                    delta,
+                    args.get(4) == Some(&"ctrl"),
+                ))
+            }
+            "pinch-part" if args.len() >= 4 => {
+                steps.push(Step::PinchPart(args[0].to_string(), num(1), num(2), num(3)))
+            }
+            "anchor" if !args.is_empty() => steps.push(Step::Anchor(args[0].to_string())),
+            "expect-anchor" => steps.push(Step::ExpectAnchor),
             "reply-check" if !args.is_empty() => steps.push(Step::ReplyCheck(
                 args[0].to_string(),
                 args.get(1) == Some(&"send"),
@@ -874,6 +917,8 @@ struct Runner {
     rigid: Option<RigidWatch>,
     /// `pin`: as caixas guardadas, por seletor.
     pinned: Vec<(String, Bounds<Pixels>)>,
+    /// `anchor`: a parte e o ponto do ponteiro nela, em fração da caixa.
+    anchor: Option<(String, Point<f32>)>,
     /// A cena do passo anterior (regra do espaço da barra, sem janela).
     #[cfg(feature = "headless")]
     bar_frame: Option<crate::painted::Frame>,
@@ -969,6 +1014,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
         skipping: false,
         rigid: None,
         pinned: Vec::new(),
+        anchor: None,
         #[cfg(feature = "headless")]
         bar_frame: None,
         #[cfg(feature = "headless")]
@@ -2974,6 +3020,77 @@ impl Runner {
                     return Err(format!("FALHOU expect-pinned: {}", problems.join("; ")));
                 }
                 say_out!("script: pinned: {} partes no lugar", self.pinned.len());
+            }
+            Step::ScrollPart(selector, fx, fy, delta, ctrl) => {
+                let part = self.part(cx, &selector).await?;
+                self.exercised(&part);
+                self.pointer_to(cx, &part, fx, fy).await;
+                let before = snapshot(&self.parts());
+                dispatch(
+                    cx,
+                    PlatformInput::Scroll(ScrollEvent {
+                        position: pos(self.pointer),
+                        delta,
+                        modifiers: Modifiers {
+                            control: ctrl,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }),
+                );
+                self.effect(cx, &before, &format!("roda sobre {}", part.key))
+                    .await?;
+            }
+            Step::PinchPart(selector, fx, fy, delta) => {
+                let part = self.part(cx, &selector).await?;
+                self.exercised(&part);
+                self.pointer_to(cx, &part, fx, fy).await;
+                let before = snapshot(&self.parts());
+                dispatch(
+                    cx,
+                    PlatformInput::Pinch(PinchEvent {
+                        position: pos(self.pointer),
+                        delta,
+                        phase: TouchPhase::Moved,
+                        ..Default::default()
+                    }),
+                );
+                self.effect(cx, &before, &format!("pinça sobre {}", part.key))
+                    .await?;
+            }
+            Step::Anchor(selector) => {
+                let part = self.part(cx, &selector).await?;
+                let b = part.bounds;
+                let fraction = point(
+                    (self.pointer.x - f32::from(b.origin.x)) / f32::from(b.size.width).max(1.),
+                    (self.pointer.y - f32::from(b.origin.y)) / f32::from(b.size.height).max(1.),
+                );
+                self.anchor = Some((selector, fraction));
+            }
+            Step::ExpectAnchor => {
+                let Some((selector, fraction)) = self.anchor.clone() else {
+                    return Err("FALHOU expect-anchor sem anchor".into());
+                };
+                // Espera a caixa nova (a cada quadro, até 500 ms).
+                let start = crate::clock::instant();
+                let (dx, dy) = loop {
+                    refresh(cx).await;
+                    let b = self.part(cx, &selector).await?.bounds;
+                    let x = f32::from(b.origin.x) + f32::from(b.size.width) * fraction.x;
+                    let y = f32::from(b.origin.y) + f32::from(b.size.height) * fraction.y;
+                    let off = (x - self.pointer.x, y - self.pointer.y);
+                    if (off.0.abs() <= 0.5 && off.1.abs() <= 0.5)
+                        || crate::clock::since(start) >= Duration::from_millis(500)
+                    {
+                        break off;
+                    }
+                };
+                if dx.abs() > 0.5 || dy.abs() > 0.5 {
+                    return Err(format!(
+                        "FALHOU expect-anchor: o ponto de {selector} sob o ponteiro andou {dx:+.1} {dy:+.1} px"
+                    ));
+                }
+                say_out!("script: âncora: {selector} parado sob o ponteiro ({dx:+.2} {dy:+.2} px)");
             }
             Step::ReplyCheck(selector, send) => self.reply_check(cx, &selector, send).await?,
             Step::Ink(kind, vertical) => self.ink(cx, &kind, vertical).await?,

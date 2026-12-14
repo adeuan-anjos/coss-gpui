@@ -250,6 +250,18 @@ pub fn scenarios() -> Vec<DocsScenario> {
         scenario("viewer-pan", "Media Viewer", "dark", Some("Demo"), viewer, v(
             "expect @stage == 1; expect @pan == 0; click-part @zoom-in; click-part @zoom-in; drag-part @pan 0.5 0.6; expect @pan > 0; click-part @zoom-out; click-part @zoom-out; expect @zoom-out == 1; expect @pan == 0",
         )),
+        // Roda (`wheel_zoom`): cada entalhe é um degrau de 1,25× com o ponto
+        // sob o cursor parado; Ctrl + roda, a rolagem precisa com Ctrl (60 px
+        // = um degrau) e a pinça ampliam igual; ampliada, a rolagem precisa
+        // sem Ctrl e o arraste andam com a foto; de volta a 1×, recentra.
+        scenario("viewer-wheel-zoom", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "expect @stage == 1; expect @zoom-area == 1; notch-part @zoom-area 0.3 0.4 1; expect @zoom-in == 1.25; anchor @pan; notch-part @zoom-area 0.3 0.4 1; expect @zoom-in ~ 1.5625; expect-anchor; anchor @pan; notch-part @zoom-area 0.3 0.4 1 ctrl; expect @zoom-in ~ 1.953125; expect-anchor; anchor @pan; notch-part @zoom-area 0.3 0.4 -1; expect @zoom-in ~ 1.5625; expect-anchor; notch-part @zoom-area 0.7 0.6 1; expect @zoom-in ~ 1.953125; anchor @pan; pixels-part @zoom-area 0.7 0.6 -60 ctrl; expect @zoom-in ~ 1.5625; expect-anchor; anchor @pan; pinch-part @zoom-area 0.7 0.6 0.25; expect @zoom-in ~ 1.953125; expect-anchor; pixels-part @zoom-area 0.5 0.5 -40; drag-part @pan 0.5 0.3; notch-part @zoom-area 0.5 0.5 -10; expect @zoom-in == 1; expect @pan == 0; click-part @thumb-3; expect @stage == 34; notch-part @zoom-area 0.5 0.5 1; expect @zoom-in == 1.25; contracts",
+        )),
+        // Vídeo ampliado pela roda (pausado e tocando), arrastável, com os
+        // controles do player funcionando; trocar de item volta a 1×.
+        scenario("viewer-video-zoom", "Media Viewer", "dark", Some("Demo"), viewer, v(
+            "click-part @next; expect @stage == 12; wait 500; click-part @play; expect @play == 0; notch-part @zoom-area 0.3 0.4 1; expect @zoom-area == 1.25; anchor @pan; notch-part @zoom-area 0.3 0.4 1; expect @zoom-area ~ 1.5625; expect-anchor; drag-part @pan 0.5 0.3; click-part @play; expect @play == 1; wait 500; notch-part @zoom-area 0.6 0.6 1; expect @zoom-area ~ 1.953125; drag-part @seek 0.5 0.1; expect @content < 3; click-part @mute; expect @mute == 1; key 0; expect @zoom-area == 1; expect @pan == 0; key =; expect @zoom-area == 1.25; click-part @next; expect @stage == 23; wait 500; click-part @previous; expect @stage == 12; wait 500; expect @zoom-area == 1; contracts",
+        )),
         scenario("viewer-light", "Media Viewer", "light", Some("Demo"), viewer, v("click-part @next; wait 500; contracts; click-part @thumb-3; contracts")),
         // Layout estável: cabeçalho, palco, setas, fechar, área de controles
         // e faixa no mesmo lugar e tamanho em toda troca entre foto, vídeo,

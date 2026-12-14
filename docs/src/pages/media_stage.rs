@@ -57,7 +57,11 @@ pub const BLOCKS: &[Block] = &[
         description: "Not part of coss ui. The area that shows the media, with the previous and next attachment arrows.",
     },
     Block::Text(
-        "A coss-gpui extension: the app's element centered, and outline icon Buttons with Tooltips 16 px from each side, at half the stage height. The stage takes the same size for every kind of attachment, so the arrows never move when the content changes; an arrow without a handler stays in place, disabled. `pan_zoom` fits an image in the stage with 16 px around it, times the zoom, and lets a larger image be dragged or wheeled up to each edge.",
+        "A coss-gpui extension: the app's element centered, and outline icon Buttons with Tooltips 16 px from each side, at half the stage height. The stage takes the same size for every kind of attachment, so the arrows never move when the content changes; an arrow without a handler stays in place, disabled. `pan_zoom` fits an image in the stage with 16 px around it, times the zoom, and lets a larger image be dragged or wheeled up to each edge. `pan_zoom_wheel` also zooms with the mouse wheel and the touchpad pinch, anchored on the pointer, and hands the new zoom to the app.",
+    ),
+    Block::H2("Layout rules"),
+    Block::Text(
+        "Wheel zoom (`pan_zoom_wheel`): one wheel notch (3 lines), with or without Ctrl, or 60 px of precise Ctrl scrolling is one 1.25× step, from 1× to 8× (the Zoom Controls limits and step; a whole step gives the same value as the buttons, and a value within 1% of 1× snaps to 1×). A pinch multiplies the zoom by 1 + delta. The point of the media under the pointer stays under it (±0.5 px) while the media does not reach an edge; past an edge it stops at the edge. Precise scrolling without Ctrl and Shift+wheel move a zoomed media, as with `pan_zoom`; dragging moves it up to each edge. A zoom from outside (buttons, keyboard) re-centers the media.",
     ),
     Block::H2("Usage"),
     Block::Code("use coss_gpui::{MediaStage, media_stage::pan_zoom};"),

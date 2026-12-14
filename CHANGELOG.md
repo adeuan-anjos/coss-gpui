@@ -5,6 +5,14 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- `MediaViewer::wheel_zoom(true)` e `media_stage::pan_zoom_wheel`: a roda do mouse (com ou sem Ctrl), a rolagem precisa com Ctrl e a pinça do trackpad ampliam a foto, a página e o vídeo ancoradas no cursor (um entalhe ou 60 px = um degrau de 1,25×, de 1× a 8×, os mesmos do `ZoomControls`) e emitem `ViewerIntent::Zoom`; ampliada, a mídia anda pelo arraste e pela rolagem precisa sem Ctrl. Sem a opção, nada muda. Funções `zoom_by` e `anchored_offset`.
+- `MediaViewer`: o vídeo (placa de vídeo e CPU) respeita o zoom (antes fixo em 1×), pela roda e pelo teclado (`+`, `-`, `0`).
+- Media Foundation: o `MFShutdown` (~200 ms medidos) saiu do `close` do player; roda numa thread própria 30 s depois do último player fechar (`PLATFORM_LINGER`). Fechar um vídeo tocando segura a interface ~2 ms (era ~200 ms). `media::mf::last_close` mede o fechamento.
+- Roteiros: passos `notch-part`, `pixels-part`, `pinch-part`, `anchor`/`expect-anchor`; roteiros `viewer-wheel-zoom` e `viewer-video-zoom`.
+- Sem quebra de API.
+
 ## v0.13.8 — 2026-12-12
 
 - `DialogPage::action`: com o X, o cabeçalho começa a 8 px (era 10); medido na tela, a ação de 32 px fica no centro do ícone do X.
