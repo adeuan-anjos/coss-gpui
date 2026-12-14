@@ -501,6 +501,10 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             let slice = task.await;
             this.update(cx, |history, cx| {
                 history.loading = None;
+                // Uma janela sem a pedida (apagada entre a citação e o salto)
+                // vale como ausente: trocar a lista por ela deixaria a
+                // conversa no fim de um trecho qualquer, longe de tudo.
+                let slice = slice.filter(|slice| slice.messages.iter().any(|m| S::key(m) == key));
                 if let Some(slice) = slice {
                     history.replace(slice);
                     // A janela em volta da citada, medida de uma vez: a

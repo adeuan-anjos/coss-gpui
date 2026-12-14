@@ -128,6 +128,18 @@ pub fn scenarios() -> Vec<DocsScenario> {
             Some("Chat History"),
             "contracts".into(),
         ),
+        // Salto para uma mensagem apagada depois de citada: a janela em
+        // volta dela vem sem ela; a conversa não é trocada nem vai para longe
+        // do fim (antes, a lista era reiniciada na janela nova e parava no fim
+        // dela).
+        scenario(
+            "history-jump-deleted",
+            "Chat History",
+            "dark",
+            None,
+            Some("Chat History"),
+            "expect history-status/at-end == 1; expect history-status/loaded == 50; click-part chat-history-jump-deleted; wait 800; expect history-status/at-end == 1; expect history-status/loaded == 50".into(),
+        ),
         // Áudio: tocar, a onda se preencher, arrastar, velocidade 1 → 1,5 →
         // 2 → 1, pausar.
         scenario(
@@ -306,7 +318,11 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // destacado; ↓ destaca o primeiro e anda; Enter ativa e fecha; Esc
         // fecha; clique fora só fecha.
         scenario("context-menu", "Context Menu", "dark", None, Some("Context Menu"),
-            "expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.3 0.3; wait 100; expect-count menu-item ==3; expect context-menu-hero-menu/context-trigger == 1; expect context-menu-hero-menu/highlight == -1; key down; expect context-menu-hero-menu/highlight == 0; key down; expect context-menu-hero-menu/highlight == 1; key up; expect context-menu-hero-menu/highlight == 0; key end; expect context-menu-hero-menu/highlight == 2; key enter; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.7 0.6; wait 100; expect-count menu-item ==3; key escape; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.4 0.5; wait 100; click-part context-menu-hero-menu/menu-item-1; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.5 0.5; wait 100; expect-any menu-item present; down 2 2; up 2 2; wait 100; expect-any menu-item absent; contracts".into()),
+            "expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.3 0.3; wait 100; expect-count menu-item ==3; expect-near context-menu-hero-menu/menu-item-0 12; expect-inside kind:menu-item:last; expect context-menu-hero-menu/context-trigger == 1; expect context-menu-hero-menu/highlight == -1; key down; expect context-menu-hero-menu/highlight == 0; key down; expect context-menu-hero-menu/highlight == 1; key up; expect context-menu-hero-menu/highlight == 0; key end; expect context-menu-hero-menu/highlight == 2; key enter; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.7 0.6; wait 100; expect-count menu-item ==3; key escape; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.4 0.5; wait 100; click-part context-menu-hero-menu/menu-item-1; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.5 0.5; wait 100; expect-any menu-item present; down 2 2; up 2 2; wait 100; expect-any menu-item absent; contracts".into()),
+        // Clique direito na borda de baixo da janela: o menu vira para cima,
+        // fica inteiro na janela e colado ao ponteiro.
+        scenario("context-menu-edge", "Context Menu", "dark", None, Some("Context Menu"),
+            "wheel 600 400 -1286; wait 300; right-click-part context-menu-with-link-menu/context-trigger 0.97 0.97; wait 100; expect-any menu-item present; expect-inside kind:menu-item:last; expect-inside kind:menu-item:0; expect-near kind:menu-item:last 16; key escape; wait 100; expect-any menu-item absent".into()),
         // O submenu do ContextMenu abre pela seta para a direita.
         scenario("context-menu-nested", "Context Menu", "light", Some("Nested Menu"), Some("Context Menu"),
             "right-click-part context-menu-nested-menu-menu/context-trigger 0.5 0.5; wait 100; expect-count menu-item ==3; key end; key right; wait 200; expect-count menu-item ==6; key escape; wait 100; expect-count menu-item ==3; key escape; wait 100; expect-any menu-item absent".into()),
@@ -317,14 +333,17 @@ pub fn scenarios() -> Vec<DocsScenario> {
         scenario("chat-text-select", "Chat Text", "light", Some("Selection"), Some("Chat Text"),
             "expect chat-text-select-text/chat-text == 0; drag-part chat-text-select-text/chat-text 0.05 0.6; expect chat-text-select-text/chat-text > 0; double-click-part chat-text-select-text/chat-text 0.02 0.1; expect chat-text-select-text/chat-text == 4; key ctrl-c; expect-clipboard Olá; triple-click-part chat-text-select-text/chat-text 0.4 0.1; key ctrl-c; expect-clipboard Olá, ação às 15h! A família 👩\u{200d}👩\u{200d}👧 chega às 16h 🎉 — café ☕ depois?; triple-click-part chat-text-select-text/chat-text 0.2 0.95; key ctrl-c; expect-clipboard Segunda linha: naïve façade, Ελληνικά, 日本語.; click-part chat-text-links-text/chat-text 0.01 0.1; expect chat-text-select-text/chat-text == 0".into()),
         // Link: clique sem arraste abre (uma vez); arrastar sobre o link
-        // seleciona e não abre.
+        // seleciona e não abre, nem quando o ponteiro volta ao ponto de
+        // partida; com e sem a seleção ligada.
         scenario("chat-text-links", "Chat Text", "dark", Some("Links"), Some("Chat Text"),
-            "expect chat-text-opened/opened == 0; click-part chat-text-links-text/link-0 0.5 0.5; expect chat-text-opened/opened == 1; expect chat-text-links-text/chat-text == 0; drag-part chat-text-links-text/link-0 0.1 0.9; expect chat-text-links-text/chat-text > 0; expect chat-text-opened/opened == 1; click-part chat-text-links-text/link-1 0.5 0.5; expect chat-text-opened/opened == 2".into()),
+            "expect chat-text-opened/opened == 0; click-part chat-text-links-text/link-0 0.5 0.5; expect chat-text-opened/opened == 1; expect chat-text-links-text/chat-text == 0; drag-part chat-text-links-text/link-0 0.1 0.9; expect chat-text-links-text/chat-text > 0; expect chat-text-opened/opened == 1; click-part chat-text-links-text/link-1 0.5 0.5; expect chat-text-opened/opened == 2; down-part chat-text-links-text/link-0 0.3 0.5; hover-part chat-text-links-text/link-0 0.95 0.5; hover-part chat-text-links-text/link-0 0.3 0.5; up-part chat-text-links-text/link-0 0.3 0.5; expect chat-text-opened/opened == 2; click-part chat-text-links-plain-text/link-0 0.5 0.5; expect chat-text-opened/opened == 3; down-part chat-text-links-plain-text/link-0 0.3 0.5; hover-part chat-text-links-plain-text/chat-text 0.03 0.1; expect chat-text-links-plain-text/link-0 == 0; hover-part chat-text-links-plain-text/link-0 0.3 0.5; up-part chat-text-links-plain-text/link-0 0.3 0.5; expect chat-text-opened/opened == 3".into()),
         // Menu de contexto da mensagem: sobre o link, "Copy link" copia a URL
         // (pelo teclado); sobre uma palavra selecionada, "Copy" copia a
-        // seleção (pelo clique); Esc fecha.
+        // seleção (pelo clique); Esc fecha. Depois de um clique direito no
+        // link, outro fora do texto não traz o link de volta; com o menu
+        // aberto, o clique fora só fecha (o cartão embaixo não abre).
         scenario("chat-text-menu", "Chat Text", "dark", Some("Context menu"), Some("Chat Text"),
-            "expect-any menu-item absent; right-click-part chat-text-menu-text/link-0 0.5 0.5; wait 100; expect-count menu-item ==4; expect chat-text-menu/highlight == -1; key down; key down; expect chat-text-menu/highlight == 1; key enter; wait 100; expect-any menu-item absent; expect-clipboard https://coss.com/ui/docs/components/context-menu; double-click-part chat-text-menu-text/chat-text 0.03 0.1; expect chat-text-menu-text/chat-text == 5; right-click-part chat-text-menu-text/chat-text 0.03 0.1; wait 100; expect-count menu-item ==2; click-part chat-text-menu/menu-item-0; wait 100; expect-any menu-item absent; expect-clipboard Right; right-click-part chat-text-menu/context-trigger 0.5 0.95; wait 100; expect-any menu-item present; key escape; wait 100; expect-any menu-item absent".into()),
+            "expect-any menu-item absent; right-click-part chat-text-menu-text/link-0 0.5 0.5; wait 100; expect-count menu-item ==4; expect chat-text-menu/highlight == -1; key down; key down; expect chat-text-menu/highlight == 1; key enter; wait 100; expect-any menu-item absent; expect-clipboard https://coss.com/ui/docs/components/context-menu; double-click-part chat-text-menu-text/chat-text 0.03 0.1; expect chat-text-menu-text/chat-text == 5; right-click-part chat-text-menu-text/chat-text 0.03 0.1; wait 100; expect-count menu-item ==2; click-part chat-text-menu/menu-item-0; wait 100; expect-any menu-item absent; expect-clipboard Right; right-click-part chat-text-menu-text/link-0 0.5 0.5; wait 100; expect-count menu-item ==4; key escape; wait 100; right-click-part chat-text-menu/context-trigger 0.5 0.97; wait 100; expect-count menu-item ==2; expect chat-text-opened/opened == 0; click-part chat-text-preview-card/media; wait 100; expect-any menu-item absent; expect chat-text-opened/opened == 0".into()),
         // Prévia de link: a miniatura e o texto do cartão abrem o link.
         scenario("chat-text-preview", "Chat Text", "light", Some("Link preview"), Some("Chat Text"),
             "expect chat-text-opened/opened == 0; click-part chat-text-preview-card/media; expect chat-text-opened/opened == 1; click-part chat-text-preview-plain-card/link-preview; expect chat-text-opened/opened == 2; contracts".into()),

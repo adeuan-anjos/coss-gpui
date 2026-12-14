@@ -51,12 +51,25 @@ fn links(_: &DocsApp, _: &mut Window, _: &mut Context<DocsApp>) -> AnyElement {
     div()
         .relative()
         .child(
-            ChatMessage::new("chat-text-links", ChatSide::Outgoing).child(
-                ChatMessageText::new(LINKS)
-                    .id("chat-text-links-text")
-                    .selectable(true)
-                    .on_link_click(open),
-            ),
+            col(8.)
+                .child(
+                    ChatMessage::new("chat-text-links", ChatSide::Outgoing).child(
+                        ChatMessageText::new(LINKS)
+                            .id("chat-text-links-text")
+                            .selectable(true)
+                            .on_link_click(open),
+                    ),
+                )
+                // Links sem seleção: o arraste também não abre.
+                .child(
+                    ChatMessage::new("chat-text-links-plain", ChatSide::Incoming).child(
+                        ChatMessageText::new(
+                            "Not selectable: https://coss.com/ui/docs/components/menu",
+                        )
+                        .id("chat-text-links-plain-text")
+                        .on_link_click(open),
+                    ),
+                ),
         )
         .children(coss_gpui::probe::here(
             || "chat-text-opened/opened".into(),
@@ -201,7 +214,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Preview(Preview {
         id: "chat-text-links",
         width: Some(480.),
-        code: "ChatMessageText::new(text)\n    .id(\"text\")\n    .selectable(true)\n    .on_link_click(|url, _, cx| cx.open_url(url))",
+        code: "ChatMessageText::new(text)\n    .id(\"text\")\n    .selectable(true)\n    .on_link_click(|url, _, cx| cx.open_url(url))\n\n// Links without selection\nChatMessageText::new(text).id(\"plain\").on_link_click(open)",
         render: links,
     }),
     Block::H3("Context menu"),

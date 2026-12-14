@@ -1318,10 +1318,26 @@ impl coss_gpui::kit::Render for HistoryStatus {
                 " · away from the end"
             },
         );
+        // Para os roteiros: no fim (1/0) e quantas mensagens carregadas.
+        let at_end = if h.at_end() { 1. } else { 0. };
+        let loaded = h.len() as f32;
         div()
+            .relative()
             .text_size(px(12.))
             .text_color(cx.theme().muted_foreground)
             .child(text)
+            .children(coss_gpui::probe::here(
+                || "history-status/at-end".into(),
+                "history-status",
+                coss_gpui::probe::square(),
+                Some(at_end),
+            ))
+            .children(coss_gpui::probe::here(
+                || "history-status/loaded".into(),
+                "history-status",
+                coss_gpui::probe::square(),
+                Some(loaded),
+            ))
     }
 }
 

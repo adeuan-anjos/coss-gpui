@@ -710,10 +710,6 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/kbd.tsx", 2),
     ("apps/ui/registry/default/ui/label.tsx", 1),
     ("apps/ui/registry/default/ui/menu.tsx", 54),
-    // Não é dívida nova: o `context-menu.tsx` tem as mesmas classes do
-    // `menu.tsx`, convertidas pelo mesmo código (`src/menu.rs`); são os mesmos
-    // 54 achados da linha de cima e caem junto com eles.
-    ("apps/ui/registry/default/ui/context-menu.tsx", 54),
     ("apps/ui/registry/default/ui/popover.tsx", 48),
     ("apps/ui/registry/default/ui/scroll-area.tsx", 22),
     ("apps/ui/registry/default/ui/segmented-control.tsx", 39),
@@ -801,11 +797,33 @@ fn cited_classes_are_converted() {
             }
         }
     }
+    same_debt_as_menu(&mut problems);
     report(
         "classes do original sem conversão",
         problems,
         PENDING_CLASSES,
     );
+}
+
+/// O `context-menu.tsx` tem as classes do `menu.tsx` (com `context-menu-` no
+/// lugar de `menu-` nos `data-slot`), convertidas pelo mesmo código
+/// (`src/menu.rs`): os achados dele que são, token a token, achados da
+/// dívida do `menu.tsx` não contam de novo. Qualquer outro (uma classe
+/// trocada, uma que só o `context-menu.tsx` tem) reprova.
+fn same_debt_as_menu(problems: &mut BTreeMap<String, Vec<String>>) {
+    const CONTEXT: &str = "apps/ui/registry/default/ui/context-menu.tsx";
+    const MENU: &str = "apps/ui/registry/default/ui/menu.tsx";
+    let Some(context) = problems.remove(CONTEXT) else {
+        return;
+    };
+    let menu: BTreeSet<&String> = problems.get(MENU).into_iter().flatten().collect();
+    let own: Vec<String> = context
+        .into_iter()
+        .filter(|token| !menu.contains(&token.replace("context-menu-", "menu-")))
+        .collect();
+    if !own.is_empty() {
+        problems.insert(CONTEXT.to_string(), own);
+    }
 }
 
 /// Nome de componente a partir do arquivo (`alert-dialog.tsx` → "AlertDialog").

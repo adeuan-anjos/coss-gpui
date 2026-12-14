@@ -19,6 +19,9 @@ anyhow = "1"
 # Limites de grafema e de palavra do Unicode na seleção do texto do chat
 # (`ChatMessageText`); a mesma versão que o GPUI usa, sem crate novo.
 unicode-segmentation = "1"
+# O host de uma URL como o navegador o entende (WHATWG), para o domínio do
+# `ChatLinkPreview`; a mesma versão que o GPUI já traz.
+url = "2"
 # O portão sem janela (recurso `headless`): o `TestAppContext` do GPUI.
 gpui-pre = { version = "=0.3.14", optional = true, features = ["test-support"] }
 

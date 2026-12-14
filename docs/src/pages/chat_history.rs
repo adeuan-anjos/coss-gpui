@@ -114,6 +114,7 @@ pub const BLOCKS: &[Block] = &[
             );
             let rows = history.clone();
             let jump = history.clone();
+            let deleted = history.clone();
             let status = mock_chat::status("chat-history-status", &history, window, cx);
             div()
                 .flex()
@@ -136,6 +137,26 @@ pub const BLOCKS: &[Block] = &[
                                     })
                                 }),
                         )
+                        // A citada foi apagada depois de citada: a janela em
+                        // volta dela volta sem ela, e a conversa fica onde
+                        // estava.
+                        .child(coss_gpui::probe::wrap(
+                            Button::new("chat-history-jump-deleted")
+                                .variant(ButtonVariant::Outline)
+                                .size(ButtonSize::Sm)
+                                .label("Jump to a deleted message")
+                                .on_click(move |_, _, cx| {
+                                    coss_gpui::probe::note("jump to a deleted message");
+                                    deleted.update(cx, |h, cx| {
+                                        h.source().delete(40_000);
+                                        h.jump_to(40_000, cx);
+                                    })
+                                }),
+                            || "chat-history-jump-deleted".into(),
+                            "jump-button",
+                            None,
+                            true,
+                        ))
                         .child(status),
                 )
                 .child(div().h(px(640.)).w_full().flex().flex_col().child(
