@@ -12,7 +12,10 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - `ChatMessageText::on_link_click` e `on_context_menu` (extensão): URLs http(s) viram links com o estilo de link do coss (sublinhado, `text-primary` no hover, a mão); clique sem arraste abre, arraste seleciona; `ChatTextTarget` diz o link e a seleção sob o ponteiro no clique direito.
 - `ChatLinkPreview` (extensão, não existe no coss ui): cartão de prévia de link dentro do balão (miniatura 280 × 140, título, descrição, domínio), feito do `MediaFrame` e do bloco de texto do `ChatLocation`; `link_domain`.
 - Roteiros: `right-click-part`, `double-click-part`, `triple-click-part` e `expect-clipboard` (só sem janela); o Menu mede o item destacado (`menu-highlight`). Página Chat Text.
-- Dependência direta de `unicode-segmentation` (a mesma que o GPUI já usa). Sem quebra de API.
+- Revisão adversarial: a seleção recomeça quando o mesmo id recebe outro texto (linha reaproveitada da lista virtual); o link só abre num clique (o ponteiro não passou de 4 px, o limiar do Chrome), mesmo que o arraste volte ao ponto de partida ou a seleção esteja desligada; arrastar além do fim pega o último grafema; o duplo clique pega a palavra da letra apertada (não a vírgula depois dela); `on_context_menu` recebe um alvo vazio a cada clique direito fora do texto; a seleção é pintada por trás das letras sem cortar as corridas de fonte (o kerning mudava a largura em até 1,5 px); `link_domain` usa o analisador WHATWG (`url`): `\` e `usuário@` não enganam, IPv6 e punycode certos; `expect-clipboard` recusa a janela real e nunca imprime o conteúdo.
+- `ChatHistory::jump_to`/`reveal`: uma janela de `around` sem a mensagem pedida (apagada depois de citada) não troca mais a lista nem a leva para longe do fim; roteiro `history-jump-deleted`.
+- Roteiros: `expect-near` (distância do ponteiro) e `expect-inside` (dentro da janela); `context-menu-edge` (o menu vira para cima na borda da janela).
+- Dependências diretas de `unicode-segmentation` e `url` (as mesmas que o GPUI já usa). Sem quebra de API.
 
 ## v0.13.8 — 2026-12-12
 

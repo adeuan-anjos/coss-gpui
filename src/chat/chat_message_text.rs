@@ -16,8 +16,8 @@
 //! no macOS) copia e o cursor é a barra de texto. Os índices caem sempre em
 //! limites de grafema. O fundo da seleção é o mesmo dos campos
 //! (`field::selection_color`: o coss não define `::selection`), pintado
-//! por trás das letras pelo próprio layout do texto (cada linha quebrada tem
-//! o seu pedaço); nada muda de tamanho nem de lugar.
+//! por trás das letras, um retângulo por linha quebrada, sem mexer nas
+//! corridas do texto; nada muda de tamanho nem de lugar.
 //!
 //! **Links** — **Não existe no coss ui** (extensão, pedida pelo Zapzap): com
 //! [`ChatMessageText::on_link_click`], URLs `http://` e `https://` viram
@@ -140,9 +140,11 @@ impl ChatMessageText {
         self
     }
 
-    /// Avisa, no aperto do botão direito sobre o texto, o link sob o
-    /// ponteiro e o texto selecionado (antes de o menu de contexto em volta
-    /// abrir).
+    /// Avisa, a cada aperto do botão direito, o que está sob o ponteiro
+    /// antes de o menu de contexto em volta abrir: sobre o texto, o link e o
+    /// texto selecionado; fora dele (no resto do balão ou em qualquer outro
+    /// lugar), um [`ChatTextTarget`] vazio. Assim o alvo guardado pelo
+    /// cliente nunca é o de um clique anterior.
     pub fn on_context_menu(
         mut self,
         handler: impl Fn(&ChatTextTarget, &mut Window, &mut App) + 'static,
@@ -271,7 +273,10 @@ pub fn link_ranges(text: &str) -> Vec<Range<usize>> {
 
 /// O início do grafema que contém `ix` (nunca no meio de um emoji composto).
 fn grapheme_floor(text: &str, ix: usize) -> usize {
-    let ix = ix.min(text.len());
+    // O fim do texto já é um limite (o último grafema fica inteiro).
+    if ix >= text.len() {
+        return text.len();
+    }
     text.grapheme_indices(true)
         .map(|(start, _)| start)
         .take_while(|start| *start <= ix)
@@ -333,6 +338,24 @@ fn index_at(layout: &TextLayout, text: &str, position: Point<Pixels>) -> usize {
     }
 }
 
+/// O grafema sob o ponteiro (o início dele), para o duplo e o triplo clique:
+/// a palavra é a da letra apertada, não a do cursor arredondado (na metade
+/// direita do "á" de "Olá," o cursor já está antes da vírgula).
+fn char_at(layout: &TextLayout, text: &str, position: Point<Pixels>) -> usize {
+    match layout.index_for_position(position) {
+        Ok(ix) => grapheme_floor(text, ix),
+        // Fora das letras (depois do fim de uma linha): a última letra antes.
+        Err(ix) => {
+            let ix = grapheme_floor(text, ix);
+            if ix == 0 {
+                0
+            } else {
+                grapheme_floor(text, ix - 1)
+            }
+        }
+    }
+}
+
 /// O link na posição exata do ponteiro (sobre a letra, não perto dela).
 fn link_under(
     layout: &TextLayout,
@@ -343,38 +366,51 @@ fn link_under(
     links.iter().position(|range| range.contains(&ix))
 }
 
-/// A caixa do primeiro pedaço (na primeira linha) de uma faixa do texto: o
-/// lugar onde os roteiros clicam num link.
-fn first_row_bounds(
-    layout: &TextLayout,
-    text: &str,
-    range: &Range<usize>,
-) -> Option<Bounds<Pixels>> {
-    let start = layout.position_for_index(range.start)?;
-    let mut end_x = start.x;
+/// As caixas de uma faixa do texto, uma por linha (quebrada ou não): o
+/// fundo da seleção e o lugar onde os roteiros clicam num link. Uma quebra
+/// de linha (`\n`) selecionada não tem largura.
+fn row_spans(layout: &TextLayout, text: &str, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+    let mut out = Vec::new();
     let mut ix = range.start;
     while ix < range.end {
-        let next = grapheme_next(text, ix).min(range.end);
-        match layout.position_for_index(next) {
-            Some(p) if p.y == start.y => end_x = p.x,
-            _ => {
-                // A faixa quebra (ou acaba no fim da linha): a última letra
-                // da linha mede o que ela avança no layout sem quebra.
-                let line = layout.line_layout_for_index(ix)?;
-                let line_start = text[..ix].rfind('\n').map_or(0, |n| n + 1);
-                let unwrapped = &line.unwrapped_layout;
-                let width = unwrapped.x_for_index(next - line_start)
-                    - unwrapped.x_for_index(ix - line_start);
-                end_x = layout.position_for_index(ix)?.x + width;
-                break;
+        let Some(start) = layout.position_for_index(ix) else {
+            break;
+        };
+        let mut end_x = start.x;
+        let mut j = ix;
+        while j < range.end {
+            let next = grapheme_next(text, j).min(range.end);
+            match layout.position_for_index(next) {
+                Some(p) if p.y == start.y => {
+                    end_x = p.x;
+                    j = next;
+                }
+                _ => {
+                    // A faixa quebra (ou a linha acaba): a última letra da
+                    // linha mede o que ela avança no layout sem quebra.
+                    if &text[j..next] != "\n"
+                        && let Some(line) = layout.line_layout_for_index(j)
+                        && let Some(at) = layout.position_for_index(j)
+                    {
+                        let line_start = text[..j].rfind('\n').map_or(0, |n| n + 1);
+                        let unwrapped = &line.unwrapped_layout;
+                        end_x = at.x + unwrapped.x_for_index(next - line_start)
+                            - unwrapped.x_for_index(j - line_start);
+                    }
+                    j = next;
+                    break;
+                }
             }
         }
-        ix = next;
+        if end_x > start.x {
+            out.push(Bounds::new(
+                start,
+                crate::kit::size(end_x - start.x, layout.line_height()),
+            ));
+        }
+        ix = j;
     }
-    Some(Bounds::new(
-        start,
-        crate::kit::size(end_x - start.x, layout.line_height()),
-    ))
+    out
 }
 
 /// Como a seleção cresce ao arrastar: por letra, por palavra (depois do
@@ -386,6 +422,10 @@ enum Granularity {
     Line,
 }
 
+/// Quanto o ponteiro anda (em px, em qualquer eixo) até o aperto deixar de
+/// ser clique: o limiar de arraste do Chrome (`kDragThreshold`, 4 px).
+const CLICK_SLOP: f32 = 4.;
+
 #[derive(Clone, Debug)]
 struct Drag {
     granularity: Granularity,
@@ -393,68 +433,79 @@ struct Drag {
     origin: Range<usize>,
     /// O link apertado (clique sem arraste o abre).
     link: Option<usize>,
+    /// Onde o botão desceu.
+    start: Point<Pixels>,
+    /// O ponteiro passou do limiar: é arraste, não clique (mesmo que volte).
+    moved: bool,
 }
 
-/// O estado de um texto selecionável, entre os quadros.
-struct TextState {
-    focus: FocusHandle,
+/// A seleção de um texto, sem janela (testável): o texto a que ela se
+/// refere, as pontas, o arraste em curso e o link sob o ponteiro.
+#[derive(Clone, Debug, Default)]
+struct Selection {
+    text: SharedString,
     anchor: usize,
     head: usize,
     drag: Option<Drag>,
     hovered_link: Option<usize>,
 }
 
-impl TextState {
-    fn new(cx: &mut Context<Self>) -> Self {
-        Self {
-            focus: cx.focus_handle(),
-            anchor: 0,
-            head: 0,
-            drag: None,
-            hovered_link: None,
+impl Selection {
+    /// O texto deste quadro. Outro texto no mesmo id (uma linha da lista
+    /// virtual reaproveitada para outra mensagem): tudo recomeça, para não
+    /// pintar nem copiar uma faixa da mensagem anterior.
+    fn adopt(&mut self, text: &SharedString) -> bool {
+        if self.text == *text {
+            return false;
         }
+        *self = Self {
+            text: text.clone(),
+            ..Self::default()
+        };
+        true
     }
 
-    fn selection(&self) -> Range<usize> {
+    fn range(&self) -> Range<usize> {
         self.anchor.min(self.head)..self.anchor.max(self.head)
     }
 
-    fn selected_text(&self, text: &str) -> Option<SharedString> {
-        let range = self.selection();
+    fn selected_text(&self) -> Option<SharedString> {
+        let range = self.range();
         (!range.is_empty())
-            .then(|| text.get(range))
+            .then(|| self.text.get(range))
             .flatten()
             .map(|s| SharedString::from(s.to_string()))
     }
 
-    fn clear(&mut self, cx: &mut Context<Self>) {
-        if self.anchor != self.head {
-            self.anchor = self.head;
-            cx.notify();
-        }
+    fn clear(&mut self) -> bool {
+        let changed = self.anchor != self.head;
+        self.anchor = self.head;
+        changed
     }
 
-    /// O aperto do botão esquerdo em `ix` com `clicks` cliques seguidos.
+    /// O aperto do botão esquerdo: `caret` é o limite mais perto do ponteiro
+    /// (seleção por letra), `under` o grafema sob ele (palavra, parágrafo).
     fn press(
         &mut self,
-        text: &str,
-        ix: usize,
+        caret: usize,
+        under: usize,
         clicks: usize,
         extend: bool,
         link: Option<usize>,
-        cx: &mut Context<Self>,
+        at: Point<Pixels>,
     ) {
+        let text = self.text.clone();
         let (granularity, origin) = match clicks {
-            0 | 1 => (Granularity::Char, ix..ix),
-            2 => (Granularity::Word, word_range(text, ix)),
-            _ => (Granularity::Line, line_range(text, ix)),
+            0 | 1 => (Granularity::Char, caret..caret),
+            2 => (Granularity::Word, word_range(&text, under)),
+            _ => (Granularity::Line, line_range(&text, under)),
         };
         if granularity == Granularity::Char {
             if extend {
-                self.head = ix;
+                self.head = caret;
             } else {
-                self.anchor = ix;
-                self.head = ix;
+                self.anchor = caret;
+                self.head = caret;
             }
         } else {
             self.anchor = origin.start;
@@ -464,22 +515,33 @@ impl TextState {
             granularity,
             origin,
             link: link.filter(|_| granularity == Granularity::Char && !extend),
+            start: at,
+            moved: false,
         });
-        cx.notify();
     }
 
-    /// O ponteiro arrastando até `ix`.
-    fn drag_to(&mut self, text: &str, ix: usize, cx: &mut Context<Self>) {
-        let Some(drag) = &self.drag else {
-            return;
+    /// O ponteiro em `at` com o botão apertado; com a seleção ligada, ela vai
+    /// até `ix`. Devolve se a seleção mudou.
+    fn drag_to(&mut self, ix: usize, at: Point<Pixels>, selectable: bool) -> bool {
+        let Some(drag) = &mut self.drag else {
+            return false;
         };
+        let d = at - drag.start;
+        if f32::from(d.x).abs() > CLICK_SLOP || f32::from(d.y).abs() > CLICK_SLOP {
+            drag.moved = true;
+        }
+        if !selectable {
+            return false;
+        }
+        let drag = drag.clone();
+        let text = self.text.clone();
         let (anchor, head) = match drag.granularity {
             Granularity::Char => (self.anchor, ix),
             granularity => {
                 let here = if granularity == Granularity::Word {
-                    word_range(text, ix)
+                    word_range(&text, ix)
                 } else {
-                    line_range(text, ix)
+                    line_range(&text, ix)
                 };
                 if ix < drag.origin.start {
                     (drag.origin.end, here.start)
@@ -488,10 +550,32 @@ impl TextState {
                 }
             }
         };
-        if (anchor, head) != (self.anchor, self.head) {
-            self.anchor = anchor;
-            self.head = head;
-            cx.notify();
+        let changed = (anchor, head) != (self.anchor, self.head);
+        self.anchor = anchor;
+        self.head = head;
+        changed
+    }
+
+    /// Soltar o botão com `link_now` sob o ponteiro: o link a abrir, se foi
+    /// um clique (o ponteiro não passou do limiar) no mesmo link apertado.
+    fn release(&mut self, link_now: Option<usize>) -> Option<usize> {
+        let drag = self.drag.take()?;
+        let link = drag.link?;
+        (!drag.moved && self.anchor == self.head && link_now == Some(link)).then_some(link)
+    }
+}
+
+/// O estado de um texto selecionável, entre os quadros.
+struct TextState {
+    focus: FocusHandle,
+    sel: Selection,
+}
+
+impl TextState {
+    fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            sel: Selection::default(),
         }
     }
 }
@@ -587,19 +671,14 @@ impl RenderOnce for ChatMessageText {
             .unwrap_or_else(|| ElementId::Name(self.text.clone()));
         let state =
             window.use_keyed_state((id.clone(), "chat-text"), cx, |_, cx| TextState::new(cx));
+        // Outra mensagem no mesmo id: a seleção e o link sob o ponteiro
+        // recomeçam ([`Selection::adopt`]).
+        if state.read(cx).sel.text != self.text {
+            state.update(cx, |s, _| s.sel.adopt(&self.text));
+        }
         let (selection, hovered, focus) = {
             let s = state.read(cx);
-            let range = s.selection();
-            // O texto pode ter mudado (outra mensagem no mesmo id).
-            let range = if range.end <= self.text.len()
-                && self.text.is_char_boundary(range.start)
-                && self.text.is_char_boundary(range.end)
-            {
-                range
-            } else {
-                0..0
-            };
-            (range, s.hovered_link, s.focus.clone())
+            (s.sel.range(), s.sel.hovered_link, s.focus.clone())
         };
         for (ix, range) in links.iter().enumerate() {
             layers.push((
@@ -617,15 +696,6 @@ impl RenderOnce for ChatMessageText {
                 },
             ));
         }
-        if self.selectable && !selection.is_empty() {
-            layers.push((
-                selection.clone(),
-                HighlightStyle {
-                    background_color: Some(crate::field::selection_color(&theme)),
-                    ..Default::default()
-                },
-            ));
-        }
         let highlights = merge_highlights(self.text.len(), &layers);
         let host = TextHost {
             styled: StyledText::new(self.text.clone()).with_highlights(highlights),
@@ -636,17 +706,18 @@ impl RenderOnce for ChatMessageText {
             on_link_click: self.on_link_click,
             on_context_menu: self.on_context_menu,
             probe: crate::probe::enabled().then(|| id.to_string()),
-            selection_len: selection.len(),
+            selection: if self.selectable { selection } else { 0..0 },
+            hovered,
+            selection_color: crate::field::selection_color(&theme),
         };
         let copy_state = state.downgrade();
-        let copy_text = self.text.clone();
         outer
             .when(self.selectable, |this| {
                 this.track_focus(&focus).key_context(CONTEXT).on_action(
                     move |_: &CopySelection, _, cx| {
                         let selected = copy_state
                             .upgrade()
-                            .and_then(|s| s.read(cx).selected_text(&copy_text));
+                            .and_then(|s| s.read(cx).sel.selected_text());
                         match selected {
                             Some(text) => {
                                 cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
@@ -674,7 +745,13 @@ struct TextHost {
     on_context_menu: Option<ContextHandler>,
     /// O id, com as medidas dos portões ligadas.
     probe: Option<String>,
-    selection_len: usize,
+    /// Pintada por trás das letras em [`row_spans`], não como estilo do
+    /// texto: um estilo novo no meio de uma palavra corta a corrida de fonte
+    /// do GPUI (`shape_text` separa as corridas quando a decoração muda) e o
+    /// kerning entre as letras de cada lado mudaria a largura do texto.
+    selection: Range<usize>,
+    selection_color: crate::kit::Hsla,
+    hovered: Option<usize>,
 }
 
 impl Element for TextHost {
@@ -716,18 +793,19 @@ impl Element for TextHost {
                 format!("{id}/chat-text"),
                 "chat-text",
                 bounds,
-                Some(self.selection_len as f32),
+                Some(self.selection.len() as f32),
                 self.selectable,
                 window,
             );
             let layout = self.styled.layout();
             for (ix, range) in self.links.iter().enumerate() {
-                if let Some(link) = first_row_bounds(layout, &self.text, range) {
+                if let Some(link) = row_spans(layout, &self.text, range).first().copied() {
+                    // Valor: 1 com o ponteiro sobre o link (a cor do hover).
                     crate::probe::record(
                         format!("{id}/link-{ix}"),
                         "chat-link",
                         link,
-                        None,
+                        Some(if self.hovered == Some(ix) { 1. } else { 0. }),
                         true,
                         window,
                     );
@@ -751,11 +829,14 @@ impl Element for TextHost {
         let text = self.text.clone();
         let links = self.links.clone();
         let links_on = self.on_link_click.is_some();
-        let dragging = self.state.read(cx).drag.is_some();
+        let dragging = {
+            let sel = &self.state.read(cx).sel;
+            sel.drag.is_some() && sel.anchor != sel.head
+        };
 
         if hitbox.is_hovered(window) {
             let over_link = links_on
-                && !(dragging && self.state.read(cx).anchor != self.state.read(cx).head)
+                && !dragging
                 && link_under(&layout, &links, window.mouse_position()).is_some();
             if over_link {
                 window.set_cursor_style(CursorStyle::PointingHand, hitbox);
@@ -783,10 +864,15 @@ impl Element for TextHost {
                     .flatten();
                 match event.button {
                     MouseButton::Left => {
-                        let ix = index_at(&layout, &text, event.position);
+                        let caret = index_at(&layout, &text, event.position);
+                        let under = char_at(&layout, &text, event.position);
                         let extend = selectable && event.modifiers.shift;
                         let clicks = if selectable { event.click_count } else { 1 };
-                        state.update(cx, |s, cx| s.press(&text, ix, clicks, extend, link, cx));
+                        state.update(cx, |s, cx| {
+                            s.sel
+                                .press(caret, under, clicks, extend, link, event.position);
+                            cx.notify();
+                        });
                         if selectable {
                             let focus = state.read(cx).focus.clone();
                             focus.focus(window, cx);
@@ -797,7 +883,7 @@ impl Element for TextHost {
                             link: link
                                 .map(|ix| SharedString::from(text[links[ix].clone()].to_string())),
                             selection: selectable
-                                .then(|| state.read(cx).selected_text(&text))
+                                .then(|| state.read(cx).sel.selected_text())
                                 .flatten(),
                         };
                         if let Some(handler) = &on_context {
@@ -821,23 +907,25 @@ impl Element for TextHost {
                 if phase != DispatchPhase::Bubble {
                     return;
                 }
-                if state.read(cx).drag.is_some() {
+                if state.read(cx).sel.drag.is_some() {
                     if event.pressed_button == Some(MouseButton::Left) {
-                        if selectable {
-                            let ix = index_at(&layout, &text, event.position);
-                            state.update(cx, |s, cx| s.drag_to(&text, ix, cx));
-                        }
+                        let ix = index_at(&layout, &text, event.position);
+                        state.update(cx, |s, cx| {
+                            if s.sel.drag_to(ix, event.position, selectable) {
+                                cx.notify();
+                            }
+                        });
                     } else {
                         // O botão foi solto fora da janela.
-                        state.update(cx, |s, _| s.drag = None);
+                        state.update(cx, |s, _| s.sel.drag = None);
                     }
                 }
                 let hovered = (links_on && hitbox.is_hovered(window))
                     .then(|| link_under(&layout, &links, event.position))
                     .flatten();
-                if state.read(cx).hovered_link != hovered {
+                if state.read(cx).sel.hovered_link != hovered {
                     state.update(cx, |s, cx| {
-                        s.hovered_link = hovered;
+                        s.sel.hovered_link = hovered;
                         cx.notify();
                     });
                 }
@@ -857,23 +945,31 @@ impl Element for TextHost {
                 if phase != DispatchPhase::Bubble || event.button != MouseButton::Left {
                     return;
                 }
-                let Some(drag) = state.update(cx, |s, _| s.drag.take()) else {
-                    return;
-                };
-                let collapsed = {
-                    let s = state.read(cx);
-                    s.anchor == s.head
-                };
-                if let (Some(link), Some(handler)) = (drag.link, &on_link)
-                    && collapsed
-                    && hitbox.is_hovered(window)
-                    && link_under(&layout, &links, event.position) == Some(link)
-                {
+                let link_now = hitbox
+                    .is_hovered(window)
+                    .then(|| link_under(&layout, &links, event.position))
+                    .flatten();
+                let open = state.update(cx, |s, _| s.sel.release(link_now));
+                if let (Some(link), Some(handler)) = (open, &on_link) {
                     let url = SharedString::from(text[links[link].clone()].to_string());
                     handler(&url, window, cx);
                 }
             }
         });
+
+        // Botão direito fora do texto: o alvo é vazio (o cliente não fica com
+        // o link de um clique anterior). Na captura, antes de qualquer menu.
+        if let Some(handler) = self.on_context_menu.clone() {
+            let hitbox = hitbox.clone();
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture
+                    && event.button == MouseButton::Right
+                    && !hitbox.is_hovered(window)
+                {
+                    handler(&ChatTextTarget::default(), window, cx);
+                }
+            });
+        }
 
         // Aperto fora do texto: a seleção some (como no navegador).
         if self.selectable {
@@ -883,11 +979,20 @@ impl Element for TextHost {
                     && event.button == MouseButton::Left
                     && !bounds.contains(&event.position)
                 {
-                    state.update(cx, |s, cx| s.clear(cx));
+                    state.update(cx, |s, cx| {
+                        if s.sel.clear() {
+                            cx.notify();
+                        }
+                    });
                 }
             });
         }
 
+        if !self.selection.is_empty() {
+            for row in row_spans(&layout, &self.text, &self.selection) {
+                window.paint_quad(crate::kit::fill(row, self.selection_color));
+            }
+        }
         self.styled
             .paint(None, inspector_id, bounds, state, &mut (), window, cx);
     }
@@ -896,9 +1001,10 @@ impl Element for TextHost {
 #[cfg(test)]
 mod tests {
     use super::{
-        grapheme_floor, line_range, link_ranges, mention_ranges, merge_highlights, word_range,
+        Selection, grapheme_floor, line_range, link_ranges, mention_ranges, merge_highlights,
+        word_range,
     };
-    use crate::kit::{FontWeight, HighlightStyle, SharedString};
+    use crate::kit::{FontWeight, HighlightStyle, SharedString, point, px};
 
     fn names() -> Vec<SharedString> {
         vec!["Maya".into(), "Jordan".into(), "Alex".into()]
@@ -953,6 +1059,66 @@ mod tests {
         let lines = "um\ndois tres\nquatro";
         assert_eq!(&lines[line_range(lines, 5)], "dois tres");
         assert_eq!(&lines[line_range(lines, 0)], "um");
+    }
+
+    fn at(x: f32) -> crate::kit::Point<crate::kit::Pixels> {
+        point(px(x), px(10.))
+    }
+
+    #[test]
+    fn another_text_in_the_same_id_starts_over() {
+        let mut sel = Selection::default();
+        sel.adopt(&"Maria saiu".into());
+        sel.press(0, 0, 1, false, None, at(0.));
+        sel.drag_to(5, at(50.), true);
+        assert_eq!(sel.selected_text().as_deref(), Some("Maria"));
+        assert!(sel.adopt(&"Pedro veio".into()));
+        assert_eq!(sel.selected_text(), None);
+        assert_eq!(sel.range(), 0..0);
+        assert!(!sel.adopt(&"Pedro veio".into()));
+    }
+
+    #[test]
+    fn a_link_opens_only_on_a_click() {
+        for selectable in [true, false] {
+            let mut sel = Selection::default();
+            sel.adopt(&"ver https://a.io agora".into());
+            // Clique parado (tremida abaixo do limiar): abre.
+            sel.press(6, 6, 1, false, Some(0), at(40.));
+            sel.drag_to(6, at(42.), selectable);
+            assert_eq!(sel.release(Some(0)), Some(0));
+            // Arraste que volta ao ponto de partida: não abre.
+            sel.press(6, 6, 1, false, Some(0), at(40.));
+            sel.drag_to(12, at(90.), selectable);
+            sel.drag_to(6, at(40.), selectable);
+            assert_eq!(sel.release(Some(0)), None, "selectable={selectable}");
+            // Solto fora do link: não abre.
+            sel.press(6, 6, 1, false, Some(0), at(40.));
+            assert_eq!(sel.release(None), None);
+        }
+    }
+
+    #[test]
+    fn dragging_past_the_end_keeps_the_last_grapheme() {
+        let text = "abc🎉";
+        assert_eq!(grapheme_floor(text, text.len()), text.len());
+        let mut sel = Selection::default();
+        sel.adopt(&text.into());
+        sel.press(0, 0, 1, false, None, at(0.));
+        sel.drag_to(grapheme_floor(text, text.len()), at(200.), true);
+        assert_eq!(sel.selected_text().as_deref(), Some("abc🎉"));
+    }
+
+    #[test]
+    fn double_click_takes_the_word_of_the_letter_under_the_pointer() {
+        // Na metade direita do "á": o cursor (caret) já está antes da
+        // vírgula, mas a letra apertada é o "á".
+        let text = "Olá, ação";
+        let a = text.find('á').unwrap();
+        let mut sel = Selection::default();
+        sel.adopt(&text.into());
+        sel.press(a + 'á'.len_utf8(), a, 2, false, None, at(20.));
+        assert_eq!(sel.selected_text().as_deref(), Some("Olá"));
     }
 
     #[test]

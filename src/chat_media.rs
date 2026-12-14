@@ -875,12 +875,21 @@ pub struct ChatLinkPreview {
 /// O domínio de uma URL (`https://www.coss.com/ui` → `coss.com`), o que o
 /// cartão mostra quando a aplicação não dá outro.
 pub fn link_domain(url: &str) -> SharedString {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
-    let host = host.split(':').next().unwrap_or(host);
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    host.to_lowercase().into()
+    // O host pelo analisador do WHATWG (o do navegador): `\\` separa o
+    // caminho, `usuário@` some, IPv6 fica entre colchetes e um domínio
+    // internacional sai em ASCII (punycode), sem letras que imitam outras.
+    // Sem URL válida, nada.
+    let Some(host) = url::Url::parse(url.trim())
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_lowercase))
+    else {
+        return SharedString::default();
+    };
+    let host = host
+        .strip_prefix("www.")
+        .map(str::to_string)
+        .unwrap_or(host);
+    host.into()
 }
 
 impl ChatLinkPreview {
@@ -1011,14 +1020,17 @@ impl RenderOnce for ChatLinkPreview {
                                 .child(description),
                         )
                     })
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(12.)) // text-xs
-                            .line_height(px(16.))
-                            .text_color(theme.muted_foreground)
-                            .child(domain),
-                    )
+                    // Sem URL válida, sem linha de domínio.
+                    .when(!domain.is_empty(), |this| {
+                        this.child(
+                            div()
+                                .truncate()
+                                .text_size(px(12.)) // text-xs
+                                .line_height(px(16.))
+                                .text_color(theme.muted_foreground)
+                                .child(domain),
+                        )
+                    })
                     .children(probe),
             )
     }
@@ -2097,8 +2109,27 @@ impl crate::kit::ImageCache for MediaImageCache {
 
 #[cfg(test)]
 mod tests {
-    use super::{Duration, extension, format_duration, media_size, next_voice_speed};
+    use super::{Duration, extension, format_duration, link_domain, media_size, next_voice_speed};
     use crate::kit::px;
+
+    #[test]
+    fn link_domain_is_the_host_the_browser_goes_to() {
+        assert_eq!(link_domain("https://www.coss.com/ui?x=1#y"), "coss.com");
+        assert_eq!(link_domain("HTTPS://User:pw@Coss.COM:8080/a"), "coss.com");
+        // WHATWG: `\` separa o caminho; o navegador vai a malicioso.com.
+        assert_eq!(
+            link_domain("https://malicioso.com\\@banco.com/"),
+            "malicioso.com"
+        );
+        assert_eq!(
+            link_domain("https://banco.com@malicioso.com/"),
+            "malicioso.com"
+        );
+        assert_eq!(link_domain("https://[::1]:8080/"), "[::1]");
+        // Domínio internacional: o nome em ASCII (punycode), sem disfarce.
+        assert_eq!(link_domain("https://аpple.com/"), "xn--pple-43d.com");
+        assert_eq!(link_domain("não é url"), "");
+    }
 
     #[test]
     fn media_keeps_the_aspect_inside_the_box() {

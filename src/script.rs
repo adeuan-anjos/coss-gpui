@@ -527,6 +527,8 @@ impl Step {
                 | Step::HoverPart(..)
                 | Step::Expect(..)
                 | Step::ExpectHeight(..)
+                | Step::ExpectNear(..)
+                | Step::ExpectInside(..)
                 | Step::ExpectAny(..)
                 | Step::Mark(_)
                 | Step::ExpectCount(..)
@@ -579,6 +581,12 @@ enum Step {
     Fling(String, f32, u32),
     Expect(String, String, f32),
     ExpectHeight(String, String, f32),
+    /// `expect-near SELETOR PX`: a caixa da parte fica a no máximo PX do
+    /// ponteiro (0 = o ponteiro dentro dela). Um popup que abre no ponto do
+    /// clique.
+    ExpectNear(String, f32),
+    /// `expect-inside SELETOR`: a caixa da parte inteira dentro da janela.
+    ExpectInside(String),
     ExpectAny(String, String, f32),
     Mark(String),
     /// O tipo, a condição e se conta a soma dos valores (`expect-sum`).
@@ -766,6 +774,12 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[1].to_string(),
                 num(2),
             )),
+            "expect-near" if args.len() >= 2 => {
+                steps.push(Step::ExpectNear(args[0].to_string(), num(1)))
+            }
+            "expect-inside" if !args.is_empty() => {
+                steps.push(Step::ExpectInside(args[0].to_string()))
+            }
             "expect-height" if args.len() >= 3 => steps.push(Step::ExpectHeight(
                 args[0].to_string(),
                 args[1].to_string(),
@@ -2582,6 +2596,14 @@ impl Runner {
                     .await?;
             }
             Step::ExpectClipboard(expected) => {
+                // Com janela, a área de transferência é a do usuário: não se
+                // lê nem se imprime. Sem janela, é a da plataforma de teste.
+                if !self.config.headless {
+                    return Err(
+                        "expect-clipboard: só no laço sem janela (a área de transferência real é do usuário)"
+                            .into(),
+                    );
+                }
                 refresh(cx).await;
                 let seen = cx
                     .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
@@ -2590,9 +2612,13 @@ impl Runner {
                 if seen.as_deref() == Some(expected.as_str()) {
                     say_out!("script: ok expect-clipboard {expected}");
                 } else {
+                    // Sem o conteúdo: só o tamanho do que havia.
                     say_err!(
-                        "script: FALHOU expect-clipboard {expected}: tem {}",
-                        seen.as_deref().unwrap_or("(nada)")
+                        "script: FALHOU expect-clipboard {expected}: o conteúdo é outro ({})",
+                        seen.map_or("vazia".to_string(), |s| format!(
+                            "{} caracteres",
+                            s.chars().count()
+                        ))
                     );
                 }
             }
@@ -2713,6 +2739,48 @@ impl Runner {
                     say_out!("script: ok {selector} {op} {value} ({seen})");
                 } else {
                     say_err!("script: FALHOU expect {selector} {op} {value} (medido: {seen})");
+                }
+            }
+            Step::ExpectNear(selector, max) => {
+                refresh(cx).await;
+                let pointer = self.pointer;
+                let Some(part) = self.select(cx, &selector) else {
+                    return Err(format!("expect-near {selector}: ausente"));
+                };
+                let b = part.bounds;
+                let (x0, y0) = (f32::from(b.origin.x), f32::from(b.origin.y));
+                let (x1, y1) = (x0 + f32::from(b.size.width), y0 + f32::from(b.size.height));
+                let dx = (x0 - pointer.x).max(pointer.x - x1).max(0.);
+                let dy = (y0 - pointer.y).max(pointer.y - y1).max(0.);
+                let distance = (dx * dx + dy * dy).sqrt();
+                if distance <= max {
+                    say_out!("script: ok expect-near {selector} {max} ({distance:.1} px)");
+                } else {
+                    say_err!(
+                        "script: FALHOU expect-near {selector} {max}: a {distance:.1} px do ponteiro ({:.0}, {:.0})",
+                        pointer.x,
+                        pointer.y
+                    );
+                }
+            }
+            Step::ExpectInside(selector) => {
+                refresh(cx).await;
+                let Some(part) = self.select(cx, &selector) else {
+                    return Err(format!("expect-inside {selector}: ausente"));
+                };
+                let (w, h) = cx
+                    .update(|window, _| window.viewport_size())
+                    .map(|s| (f32::from(s.width), f32::from(s.height)))
+                    .unwrap_or((0., 0.));
+                let b = part.bounds;
+                let (x0, y0) = (f32::from(b.origin.x), f32::from(b.origin.y));
+                let (x1, y1) = (x0 + f32::from(b.size.width), y0 + f32::from(b.size.height));
+                if x0 >= -0.5 && y0 >= -0.5 && x1 <= w + 0.5 && y1 <= h + 0.5 {
+                    say_out!("script: ok expect-inside {selector}");
+                } else {
+                    say_err!(
+                        "script: FALHOU expect-inside {selector}: ({x0:.0}, {y0:.0})–({x1:.0}, {y1:.0}) fora da janela {w:.0}×{h:.0}"
+                    );
                 }
             }
             Step::ExpectHeight(selector, op, value) => {

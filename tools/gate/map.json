@@ -123,6 +123,8 @@
     "media-stage": ["src/media_stage.rs", "docs/src/pages/media_stage.rs"],
     "thumbnail-strip-edit": ["src/thumbnail_strip.rs", "docs/src/pages/thumbnail_strip.rs"],
     "chat-composer-attach-menu": ["src/chat_composer.rs", "src/menu.rs", "docs/src/pages/chat_composer.rs"],
+    "history-jump-deleted": ["src/chat_history.rs", "docs/src/mock_chat.rs", "docs/src/pages/chat_history.rs"],
+    "context-menu-edge": ["src/context_menu.rs", "src/menu.rs", "docs/src/pages/context_menu.rs"],
     "context-menu": ["src/context_menu.rs", "src/menu.rs", "docs/src/pages/context_menu.rs"],
     "context-menu-nested": ["src/context_menu.rs", "src/menu.rs", "docs/src/pages/context_menu.rs"],
     "chat-text-select": ["src/chat/chat_message_text.rs", "src/chat/chat_message.rs", "docs/src/pages/chat_text.rs"],
