@@ -64,7 +64,13 @@ pub use chat_message_layout::{
     ChatAlign, ChatMessageAvatar, ChatMessageContent, ChatMessageFooter, ChatMessageHeader,
     ChatMessageLayout,
 };
-pub use chat_message_text::ChatMessageText;
+pub use chat_message_text::{ChatMessageText, ChatTextTarget, link_ranges};
+
+/// Atalhos das peças do chat (Ctrl+C no texto selecionado). Chamado por
+/// [`crate::init`].
+pub(crate) fn init(cx: &mut crate::kit::App) {
+    chat_message_text::init(cx);
+}
 pub use chat_pinned_message::ChatPinnedMessage;
 pub use chat_reaction_chip::ChatReactionChip;
 pub use chat_reaction_picker::{ChatReactionPicker, ReactionOption};

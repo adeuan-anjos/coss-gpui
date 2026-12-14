@@ -290,6 +290,32 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // fecha o menu.
         scenario("chat-composer-attach-menu", "Chat Composer", "dark", Some("Attach menu"), None,
             "expect composer-picked == 0; click-part demo-attach-menu-attach; wait 300; expect-any menu-item present; click-part demo-attach-menu-attach-menu/menu-item-1; wait 300; expect-any menu-item absent; expect composer-picked == 2; click-part demo-attach-menu-attach; wait 300; click-part demo-attach-menu-attach-menu/menu-item-0; wait 300; expect composer-picked == 1; contracts".into()),
+        // ContextMenu: o botão direito abre no ponto do clique, nada
+        // destacado; ↓ destaca o primeiro e anda; Enter ativa e fecha; Esc
+        // fecha; clique fora só fecha.
+        scenario("context-menu", "Context Menu", "dark", None, Some("Context Menu"),
+            "expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.3 0.3; wait 100; expect-count menu-item ==3; expect context-menu-hero-menu/context-trigger == 1; expect context-menu-hero-menu/highlight == -1; key down; expect context-menu-hero-menu/highlight == 0; key down; expect context-menu-hero-menu/highlight == 1; key up; expect context-menu-hero-menu/highlight == 0; key end; expect context-menu-hero-menu/highlight == 2; key enter; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.7 0.6; wait 100; expect-count menu-item ==3; key escape; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.4 0.5; wait 100; click-part context-menu-hero-menu/menu-item-1; wait 100; expect-any menu-item absent; right-click-part context-menu-hero-menu/context-trigger 0.5 0.5; wait 100; expect-any menu-item present; down 2 2; up 2 2; wait 100; expect-any menu-item absent; contracts".into()),
+        // O submenu do ContextMenu abre pela seta para a direita.
+        scenario("context-menu-nested", "Context Menu", "light", Some("Nested Menu"), Some("Context Menu"),
+            "right-click-part context-menu-nested-menu-menu/context-trigger 0.5 0.5; wait 100; expect-count menu-item ==3; key end; key right; wait 200; expect-count menu-item ==6; key escape; wait 100; expect-count menu-item ==3; key escape; wait 100; expect-any menu-item absent".into()),
+        // Texto selecionável: arrastar seleciona; duplo clique pega a palavra
+        // (com acento); triplo, o parágrafo (emoji com ZWJ, grego e japonês
+        // inteiros); Ctrl+C copia exatamente o selecionado; clicar fora tira a
+        // seleção.
+        scenario("chat-text-select", "Chat Text", "light", Some("Selection"), Some("Chat Text"),
+            "expect chat-text-select-text/chat-text == 0; drag-part chat-text-select-text/chat-text 0.05 0.6; expect chat-text-select-text/chat-text > 0; double-click-part chat-text-select-text/chat-text 0.02 0.1; expect chat-text-select-text/chat-text == 4; key ctrl-c; expect-clipboard Olá; triple-click-part chat-text-select-text/chat-text 0.4 0.1; key ctrl-c; expect-clipboard Olá, ação às 15h! A família 👩\u{200d}👩\u{200d}👧 chega às 16h 🎉 — café ☕ depois?; triple-click-part chat-text-select-text/chat-text 0.2 0.95; key ctrl-c; expect-clipboard Segunda linha: naïve façade, Ελληνικά, 日本語.; click-part chat-text-links-text/chat-text 0.01 0.1; expect chat-text-select-text/chat-text == 0".into()),
+        // Link: clique sem arraste abre (uma vez); arrastar sobre o link
+        // seleciona e não abre.
+        scenario("chat-text-links", "Chat Text", "dark", Some("Links"), Some("Chat Text"),
+            "expect chat-text-opened/opened == 0; click-part chat-text-links-text/link-0 0.5 0.5; expect chat-text-opened/opened == 1; expect chat-text-links-text/chat-text == 0; drag-part chat-text-links-text/link-0 0.1 0.9; expect chat-text-links-text/chat-text > 0; expect chat-text-opened/opened == 1; click-part chat-text-links-text/link-1 0.5 0.5; expect chat-text-opened/opened == 2".into()),
+        // Menu de contexto da mensagem: sobre o link, "Copy link" copia a URL
+        // (pelo teclado); sobre uma palavra selecionada, "Copy" copia a
+        // seleção (pelo clique); Esc fecha.
+        scenario("chat-text-menu", "Chat Text", "dark", Some("Context menu"), Some("Chat Text"),
+            "expect-any menu-item absent; right-click-part chat-text-menu-text/link-0 0.5 0.5; wait 100; expect-count menu-item ==4; expect chat-text-menu/highlight == -1; key down; key down; expect chat-text-menu/highlight == 1; key enter; wait 100; expect-any menu-item absent; expect-clipboard https://coss.com/ui/docs/components/context-menu; double-click-part chat-text-menu-text/chat-text 0.03 0.1; expect chat-text-menu-text/chat-text == 5; right-click-part chat-text-menu-text/chat-text 0.03 0.1; wait 100; expect-count menu-item ==2; click-part chat-text-menu/menu-item-0; wait 100; expect-any menu-item absent; expect-clipboard Right; right-click-part chat-text-menu/context-trigger 0.5 0.95; wait 100; expect-any menu-item present; key escape; wait 100; expect-any menu-item absent".into()),
+        // Prévia de link: a miniatura e o texto do cartão abrem o link.
+        scenario("chat-text-preview", "Chat Text", "light", Some("Link preview"), Some("Chat Text"),
+            "expect chat-text-opened/opened == 0; click-part chat-text-preview-card/media; expect chat-text-opened/opened == 1; click-part chat-text-preview-plain-card/link-preview; expect chat-text-opened/opened == 2; contracts".into()),
         // DialogPage::action: o campo no cabeçalho recebe o texto digitado.
         scenario("dialog-navigation-action", "Dialog Navigation", "dark", Some("Header action"), None,
             "expect-any modal-popup absent; click-part dialog-navigation-action-open; wait 300; expect-any modal-popup present; contracts; key escape; wait 300; expect-any modal-popup absent".into()),

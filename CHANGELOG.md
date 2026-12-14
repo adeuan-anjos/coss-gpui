@@ -5,6 +5,15 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- ContextMenu: porte de `apps/ui/registry/default/ui/context-menu.tsx` (as classes são as do `menu.tsx`; reusa o Menu) com o comportamento do `ContextMenu` do Base UI: abre no ponto do clique direito, embaixo e centrado com 4 px, fundo modal, teclado; página Context Menu com os 8 exemplos. Sem o toque longo e a tecla de menu.
+- `ChatMessageText::selectable` (o comportamento do navegador sobre o `<p>` do `chat-message-text.tsx`, opcional): arraste, duplo clique na palavra, triplo no parágrafo, Shift+clique e Ctrl+C (Cmd+C), sempre em limites de grafema (emoji com ZWJ inteiro), pintada atrás das letras com a cor de seleção dos campos; nada muda de tamanho. O padrão não muda.
+- `ChatMessageText::on_link_click` e `on_context_menu` (extensão): URLs http(s) viram links com o estilo de link do coss (sublinhado, `text-primary` no hover, a mão); clique sem arraste abre, arraste seleciona; `ChatTextTarget` diz o link e a seleção sob o ponteiro no clique direito.
+- `ChatLinkPreview` (extensão, não existe no coss ui): cartão de prévia de link dentro do balão (miniatura 280 × 140, título, descrição, domínio), feito do `MediaFrame` e do bloco de texto do `ChatLocation`; `link_domain`.
+- Roteiros: `right-click-part`, `double-click-part`, `triple-click-part` e `expect-clipboard` (só sem janela); o Menu mede o item destacado (`menu-highlight`). Página Chat Text.
+- Dependência direta de `unicode-segmentation` (a mesma que o GPUI já usa). Sem quebra de API.
+
 ## v0.13.8 — 2026-12-12
 
 - `DialogPage::action`: com o X, o cabeçalho começa a 8 px (era 10); medido na tela, a ação de 32 px fica no centro do ícone do X.

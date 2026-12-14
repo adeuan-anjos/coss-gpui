@@ -134,6 +134,7 @@ impl MediaCorners {
 }
 
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type OnLink = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 /// Estado de download de uma mídia que ainda não está no aparelho.
 #[derive(Clone, Debug, PartialEq)]
@@ -839,6 +840,188 @@ fn text_block() -> crate::kit::Div {
         .min_w_0()
         .px(px(10.)) // px-2.5
         .pb(px(6.)) // pb-1.5
+}
+
+/// A miniatura da prévia de link: a largura do cartão e metade dela de
+/// altura (o `og:image` 1,91:1 cortado pelo `object-cover`, como o mapa da
+/// localização).
+pub const LINK_PREVIEW_IMAGE: (f32, f32) = (MEDIA_MAX_WIDTH, 140.);
+
+/// Prévia de link: a miniatura (opcional, a imagem vem da aplicação)
+/// encostada no balão e, embaixo, o título, a descrição e o domínio com o
+/// recuo do texto. A mesma composição da [`ChatLocation`] (o cartão inteiro
+/// abre o link). Vai no [`ChatMessage::attachment`](crate::ChatMessage::attachment),
+/// acima do texto da mensagem. Sem miniatura, o texto ganha em cima o mesmo
+/// respiro de baixo (`pt-1.5`): com o `p-1` do anexo, fica onde estaria num
+/// balão de texto (`py-2.5`).
+///
+/// | Parte | De onde vem |
+/// |---|---|
+/// | miniatura | a moldura de mídia da [`ChatLocation`] (`object-cover`, cantos do balão, Skeleton enquanto carrega) |
+/// | título | `text-sm font-medium`, até 2 linhas (o nome do [`ChatLocation`]) |
+/// | descrição | `text-xs text-muted-foreground`, até 2 linhas (o endereço do [`ChatLocation`]) |
+/// | domínio | `text-xs text-muted-foreground`, uma linha |
+#[derive(IntoElement)]
+pub struct ChatLinkPreview {
+    id: ElementId,
+    url: SharedString,
+    title: Option<SharedString>,
+    description: Option<SharedString>,
+    domain: Option<SharedString>,
+    thumbnail: Option<ImageSource>,
+    on_click: Option<OnLink>,
+}
+
+/// O domínio de uma URL (`https://www.coss.com/ui` → `coss.com`), o que o
+/// cartão mostra quando a aplicação não dá outro.
+pub fn link_domain(url: &str) -> SharedString {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let host = host.split(':').next().unwrap_or(host);
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    host.to_lowercase().into()
+}
+
+impl ChatLinkPreview {
+    pub fn new(id: impl Into<ElementId>, url: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            url: url.into(),
+            title: None,
+            description: None,
+            domain: None,
+            thumbnail: None,
+            on_click: None,
+        }
+    }
+
+    /// O título da página (`og:title`).
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// A descrição (`og:description`).
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// O domínio mostrado (padrão: o da URL, sem `www.`).
+    pub fn domain(mut self, domain: impl Into<SharedString>) -> Self {
+        self.domain = Some(domain.into());
+        self
+    }
+
+    /// A miniatura (`og:image`), cortada em [`LINK_PREVIEW_IMAGE`].
+    pub fn thumbnail(mut self, image: impl Into<ImageSource>) -> Self {
+        self.thumbnail = Some(image.into());
+        self
+    }
+
+    /// Abrir o link (o cliente abre, por exemplo com `cx.open_url`).
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ChatLinkPreview {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let url = self.url.clone();
+        let click: Option<OnClick> = self.on_click.map(|handler| {
+            let url = url.clone();
+            Rc::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                handler(&url, window, cx)
+            }) as OnClick
+        });
+        let domain = self.domain.unwrap_or_else(|| link_domain(&self.url));
+        let has_image = self.thumbnail.is_some();
+        let image = self.thumbnail.map(|thumbnail| {
+            MediaFrame {
+                id: self.id.clone(),
+                size: size(px(LINK_PREVIEW_IMAGE.0), px(LINK_PREVIEW_IMAGE.1)),
+                corners: MediaCorners::InBubble.resolve(),
+                image: Some(thumbnail),
+                thumbnail: None,
+                fit: ObjectFit::Cover,
+                label: self.title.clone().unwrap_or_else(|| domain.clone()),
+                on_click: click.clone(),
+                tab_stop: true,
+                overlay: Vec::new(),
+                skeleton: true,
+            }
+            .render(window, cx)
+        });
+        let text_id = (self.id.clone(), "link");
+        let probe = if click.is_some() {
+            crate::probe::here_interactive(
+                || crate::probe::key(&self.id, "link-preview"),
+                "link-preview",
+                crate::probe::square(),
+                None,
+            )
+        } else {
+            crate::probe::here(
+                || crate::probe::key(&self.id, "link-preview"),
+                "link-preview",
+                crate::probe::square(),
+                None,
+            )
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(ATTACHMENT_INSET))
+            .w(px(CARD_WIDTH))
+            // Encolhe até o balão (`max-w-[83%]`) numa coluna estreita.
+            .max_w_full()
+            .children(image)
+            .child(
+                text_block()
+                    .id(text_id)
+                    .relative()
+                    .when(!has_image, |this| this.pt(px(6.))) // pt-1.5
+                    .when_some(click, |this, handler| {
+                        this.cursor_pointer()
+                            .on_click(move |event, window, cx| handler(event, window, cx))
+                    })
+                    .when_some(self.title, |this, title| {
+                        this.child(
+                            div()
+                                .line_clamp(2)
+                                .text_size(px(14.)) // text-sm
+                                .line_height(px(20.))
+                                .font_weight(FontWeight::MEDIUM) // font-medium
+                                .child(title),
+                        )
+                    })
+                    .when_some(self.description, |this, description| {
+                        this.child(
+                            div()
+                                .line_clamp(2)
+                                .text_size(px(12.)) // text-xs
+                                .line_height(px(16.))
+                                .text_color(theme.muted_foreground) // text-muted-foreground
+                                .child(description),
+                        )
+                    })
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.)) // text-xs
+                            .line_height(px(16.))
+                            .text_color(theme.muted_foreground)
+                            .child(domain),
+                    )
+                    .children(probe),
+            )
+    }
 }
 
 /// Largura do áudio e do documento: a mesma da foto mais larga, para todos

@@ -27,6 +27,7 @@ pub mod command;
 pub mod composer;
 mod composite;
 mod context;
+pub mod context_menu;
 #[cfg(feature = "script")]
 pub mod contracts;
 pub mod conversation_row;
@@ -113,9 +114,10 @@ pub use chat_album::{AlbumMedia, ChatAlbum, ChatAlbumItem};
 pub use chat_attachments::{ChatAttachment, ChatAttachmentLabels, ChatAttachmentTray};
 pub use chat_history::{ChatHistory, ChatHistorySource, ChatHistoryView, ChatRow, ChatSlice};
 pub use chat_media::{
-    ChatDocument, ChatImage, ChatLocation, ChatMediaText, ChatSticker, ChatVideo, ChatVoice,
-    MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS, document_badge, document_kind,
-    document_tone, format_duration, media_size, next_voice_speed,
+    ChatDocument, ChatImage, ChatLinkPreview, ChatLocation, ChatMediaText, ChatSticker, ChatVideo,
+    ChatVoice, LINK_PREVIEW_IMAGE, MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS,
+    document_badge, document_kind, document_tone, format_duration, link_domain, media_size,
+    next_voice_speed,
 };
 pub use chat_reply::ChatReplyState;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
@@ -131,6 +133,7 @@ pub use composer::{
     ComposerTokenVariant, ComposerTrigger, ComposerValue, SubmitOnEnter, TriggerStatus,
     composer_text,
 };
+pub use context_menu::ContextMenu;
 pub use conversation_row::{ConversationRow, ConversationStatus};
 pub use dialog::{
     Dialog, DialogChangeReason, DialogClose, DialogDescription, DialogFooter, DialogFooterVariant,
@@ -241,6 +244,7 @@ pub fn init(cx: &mut kit::App) {
     let appearance = cx.window_appearance();
     Theme::apply(appearance, cx);
     menu::init(cx);
+    chat::init(cx);
     drawer::init(cx);
     dialog::init(cx);
     scroll_area::init(cx);

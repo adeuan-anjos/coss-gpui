@@ -558,6 +558,11 @@ enum Step {
     Clock(Option<f32>),
     Motion(bool),
     ClickPart(String, f32, f32),
+    /// `right-click-part`, `double-click-part`, `triple-click-part`: o botão
+    /// e quantos cliques seguidos.
+    ClickPartWith(String, f32, f32, MouseButton, usize),
+    /// `expect-clipboard TEXTO`.
+    ExpectClipboard(String),
     /// `drop-part SELETOR CAMINHO|CAMINHO…`: arquivos do Explorer soltos
     /// no meio da parte (os eventos de arrastar e soltar do sistema: entra,
     /// passa, solta); precisa mudar alguma parte.
@@ -707,6 +712,26 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                     .filter(|p| !p.is_empty())
                     .collect(),
             )),
+            // `right-click-part`: o botão direito (o menu de contexto);
+            // `double-click-part` e `triple-click-part`: cliques seguidos no
+            // mesmo ponto (cada um com o `click_count` que o sistema manda).
+            "right-click-part" | "double-click-part" | "triple-click-part" if !args.is_empty() => {
+                let (button, clicks) = match command {
+                    "right-click-part" => (MouseButton::Right, 1),
+                    "double-click-part" => (MouseButton::Left, 2),
+                    _ => (MouseButton::Left, 3),
+                };
+                steps.push(Step::ClickPartWith(
+                    args[0].to_string(),
+                    opt(1, 0.5),
+                    opt(2, 0.5),
+                    button,
+                    clicks,
+                ))
+            }
+            // `expect-clipboard TEXTO`: a área de transferência (só no portão
+            // sem janela, que tem a própria) tem exatamente o texto.
+            "expect-clipboard" => steps.push(Step::ExpectClipboard(rest().unwrap_or_default())),
             "hover-part" if !args.is_empty() => steps.push(Step::HoverPart(
                 args[0].to_string(),
                 opt(1, 0.5),
@@ -2534,6 +2559,43 @@ impl Runner {
                 self.effect(cx, &before, &format!("clique em {}", part.key))
                     .await?;
             }
+            Step::ClickPartWith(selector, fx, fy, button, clicks) => {
+                let part = self.part(cx, &selector).await?;
+                self.exercised(&part);
+                self.pointer_to(cx, &part, fx, fy).await;
+                refresh(cx).await;
+                self.restless = self.restless(cx).await;
+                let before = snapshot(&self.parts());
+                let at = self.pointer;
+                for count in 1..=clicks {
+                    dispatch(cx, mouse_down_with(at, button, count));
+                    wait(cx, 30).await;
+                    dispatch(cx, mouse_up_with(at, button, count));
+                    wait(cx, 30).await;
+                }
+                let what = match (button, clicks) {
+                    (MouseButton::Right, _) => "clique direito",
+                    (_, 2) => "duplo clique",
+                    _ => "clique triplo",
+                };
+                self.effect(cx, &before, &format!("{what} em {}", part.key))
+                    .await?;
+            }
+            Step::ExpectClipboard(expected) => {
+                refresh(cx).await;
+                let seen = cx
+                    .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+                    .ok()
+                    .flatten();
+                if seen.as_deref() == Some(expected.as_str()) {
+                    say_out!("script: ok expect-clipboard {expected}");
+                } else {
+                    say_err!(
+                        "script: FALHOU expect-clipboard {expected}: tem {}",
+                        seen.as_deref().unwrap_or("(nada)")
+                    );
+                }
+            }
             Step::DropPart(selector, paths) => {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
@@ -3720,21 +3782,29 @@ fn mouse_move(at: Point<f32>, pressed: Option<MouseButton>) -> PlatformInput {
 }
 
 fn mouse_down(at: Point<f32>) -> PlatformInput {
+    mouse_down_with(at, MouseButton::Left, 1)
+}
+
+fn mouse_up(at: Point<f32>) -> PlatformInput {
+    mouse_up_with(at, MouseButton::Left, 1)
+}
+
+fn mouse_down_with(at: Point<f32>, button: MouseButton, click_count: usize) -> PlatformInput {
     PlatformInput::MouseDown(MouseDownEvent {
-        button: MouseButton::Left,
+        button,
         position: pos(at),
         modifiers: Modifiers::default(),
-        click_count: 1,
+        click_count,
         first_mouse: false,
     })
 }
 
-fn mouse_up(at: Point<f32>) -> PlatformInput {
+fn mouse_up_with(at: Point<f32>, button: MouseButton, click_count: usize) -> PlatformInput {
     PlatformInput::MouseUp(MouseUpEvent {
-        button: MouseButton::Left,
+        button,
         position: pos(at),
         modifiers: Modifiers::default(),
-        click_count: 1,
+        click_count,
     })
 }
 
