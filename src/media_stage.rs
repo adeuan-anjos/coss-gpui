@@ -203,7 +203,8 @@ struct Pan {
 /// vale um degrau de [`ZOOM_STEP`]: o mesmo que um entalhe da roda (3 linhas
 /// de 20 px), para a roda e o trackpad ampliarem no mesmo ritmo.
 pub const WHEEL_PIXELS_PER_STEP: f32 = 60.;
-/// Linhas de um entalhe da roda (o padrão do Windows): um entalhe, um degrau.
+/// Linhas de um entalhe da roda no padrão do Windows (a reserva de
+/// [`wheel_lines_per_notch`]): um entalhe, um degrau.
 pub const WHEEL_LINES_PER_STEP: f32 = 3.;
 /// Altura de uma linha da roda no deslocamento da imagem.
 const WHEEL_LINE: f32 = 20.;
@@ -211,15 +212,26 @@ const WHEEL_LINE: f32 = 20.;
 /// O zoom `steps` degraus de [`ZOOM_STEP`] acima (ou abaixo, negativo) de
 /// `zoom`, limitado a [`ZOOM_MIN`]..[`ZOOM_MAX`]. Degrau inteiro dá o mesmo
 /// valor que [`crate::zoom_controls::step_zoom`] (e volta exatamente a 1
-/// perto dele); fração de degrau (trackpad) amplia na mesma proporção.
+/// perto dele); fração de degrau (trackpad, pinça) amplia na mesma
+/// proporção e se acumula: só a descida volta exatamente a 1 perto dele (a
+/// subida fina não é arredondada para 1, senão gestos pequenos se perdiam).
 pub fn zoom_by(zoom: f32, steps: f32) -> f32 {
     // Degraus inteiros pelo próprio `step_zoom`: o mesmo valor, bit a bit.
     if steps != 0. && steps.fract() == 0. && steps.abs() <= 64. {
         return (0..steps.abs() as u32).fold(zoom, |zoom, _| step_zoom(zoom, steps > 0.));
     }
     let next = zoom * ZOOM_STEP.powf(steps);
-    let next = if (next - 1.).abs() < 0.01 { 1. } else { next };
+    let next = if steps < 0. && (next - 1.).abs() < 0.01 {
+        1.
+    } else {
+        next
+    };
     next.clamp(ZOOM_MIN, ZOOM_MAX)
+}
+
+/// Degraus de [`ZOOM_STEP`] de uma pinça de `delta` (o zoom vezes `1 + delta`).
+pub fn pinch_steps(delta: f32) -> f32 {
+    (1. + delta).max(f32::EPSILON).ln() / ZOOM_STEP.ln()
 }
 
 /// O deslocamento que deixa parado o ponto sob o cursor quando o zoom passa
@@ -236,15 +248,75 @@ pub fn anchored_offset(
     cursor - (cursor - offset) * ratio
 }
 
-/// O quanto a imagem anda para cada lado (zero se cabe no palco).
-fn pan_limit(size: Size<Pixels>, zoom: f32) -> Point<Pixels> {
+/// A caixa da mídia no palco `size`: o palco menos [`INSET`] de cada lado,
+/// encaixado na proporção `aspect` (largura ÷ altura, como o
+/// `ObjectFit::Contain` desenha) quando ela é conhecida, vezes `zoom`.
+pub fn media_box(size: Size<Pixels>, zoom: f32, aspect: Option<f32>) -> Size<Pixels> {
     let inset = px(INSET);
-    let width = (size.width - inset * 2.).max(px(0.)) * zoom;
-    let height = (size.height - inset * 2.).max(px(0.)) * zoom;
+    let mut width = (size.width - inset * 2.).max(px(0.));
+    let mut height = (size.height - inset * 2.).max(px(0.));
+    if let Some(aspect) = aspect.filter(|a| a.is_finite() && *a > 0.) {
+        if width > height * aspect {
+            width = height * aspect;
+        } else {
+            height = width / aspect;
+        }
+    }
+    Size::new(width * zoom, height * zoom)
+}
+
+/// O quanto a mídia anda para cada lado: até a borda dela chegar a
+/// [`INSET`] da borda do palco (zero no lado em que ela cabe).
+pub fn pan_limit(size: Size<Pixels>, zoom: f32, aspect: Option<f32>) -> Point<Pixels> {
+    let inset = px(INSET);
+    let media = media_box(size, zoom, aspect);
     Point::new(
-        ((width - size.width) / 2. + inset).max(px(0.)),
-        ((height - size.height) / 2. + inset).max(px(0.)),
+        ((media.width - size.width) / 2. + inset).max(px(0.)),
+        ((media.height - size.height) / 2. + inset).max(px(0.)),
     )
+}
+
+/// O deslocamento novo ao passar o zoom de `from` a `to` com o ponto sob
+/// `cursor` (a partir do centro do palco) parado, limitado ao palco. O
+/// deslocamento guardado é limitado antes ao zoom de agora: depois de o
+/// palco encolher, o desenho já o limitava, e a âncora parte do desenhado.
+pub fn anchored_pan(
+    size: Size<Pixels>,
+    aspect: Option<f32>,
+    cursor: Point<Pixels>,
+    offset: Point<Pixels>,
+    from: f32,
+    to: f32,
+) -> Point<Pixels> {
+    let drawn = clamp_to(offset, pan_limit(size, from, aspect));
+    clamp_to(
+        anchored_offset(cursor, drawn, from, to),
+        pan_limit(size, to, aspect),
+    )
+}
+
+/// Linhas que o Windows manda por entalhe da roda (`SPI_GETWHEELSCROLLLINES`,
+/// lido a cada vez: muda nas configurações do mouse); 3 fora do Windows ou
+/// sem a configuração. O GPUI multiplica o
+/// entalhe por este número; o zoom divide por ele: um entalhe, um degrau.
+pub fn wheel_lines_per_notch() -> f32 {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, value: *mut u32, ini: u32) -> i32;
+        }
+        const SPI_GETWHEELSCROLLLINES: u32 = 0x0068;
+        let mut lines = 0u32;
+        // SAFETY: a ação escreve um `UINT` no ponteiro dado.
+        let ok = unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &mut lines, 0) };
+        // `WHEEL_PAGESCROLL` (u32::MAX) entra igual: o GPUI multiplica o
+        // entalhe pelo mesmo número.
+        if ok != 0 && lines > 0 {
+            return lines as f32;
+        }
+    }
+    WHEEL_LINES_PER_STEP
 }
 
 fn clamp_to(offset: Point<Pixels>, limit: Point<Pixels>) -> Point<Pixels> {
@@ -269,18 +341,31 @@ pub fn pan_zoom(
     zoom: f32,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
-    pan_zoom_inner(id, zoom, None, picture)
+    pan_zoom_inner(id, zoom, None, None, picture)
 }
 
-/// Como [`pan_zoom`], com o zoom pela roda **ancorado no cursor** (o ponto
-/// da imagem sob o cursor fica parado). `on_zoom` recebe o zoom novo, já
-/// limitado; o aplicativo o guarda e redesenha com ele.
+/// Como [`pan_zoom`], com a proporção da mídia (`aspect`, largura ÷ altura)
+/// conhecida: a caixa é a da mídia encaixada ([`media_box`]), e o arraste
+/// para quando a borda da mídia (não a da caixa do palco) chega a
+/// [`INSET`] da borda do palco. `None`: como [`pan_zoom`].
+pub fn pan_zoom_fit(
+    id: &ElementId,
+    zoom: f32,
+    aspect: Option<f32>,
+    picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
+) -> AnyElement {
+    pan_zoom_inner(id, zoom, aspect, None, picture)
+}
+
+/// Como [`pan_zoom_fit`], com o zoom pela roda **ancorado no cursor** (o
+/// ponto da imagem sob o cursor fica parado). `on_zoom` recebe o zoom novo,
+/// já limitado; o aplicativo o guarda e redesenha com ele.
 ///
 /// | Gesto | Efeito |
 /// |---|---|
-/// | roda do mouse (com ou sem Ctrl) | um degrau de [`ZOOM_STEP`] por entalhe ([`WHEEL_LINES_PER_STEP`] linhas) |
-/// | Ctrl + rolagem precisa (trackpad) | um degrau a cada [`WHEEL_PIXELS_PER_STEP`] px, em fração |
-/// | pinça do trackpad | o zoom vezes `1 + delta` |
+/// | roda do mouse (com ou sem Ctrl) | um degrau de [`ZOOM_STEP`] por entalhe (as linhas do sistema, [`wheel_lines_per_notch`]) |
+/// | Ctrl + rolagem precisa (trackpad) | um degrau a cada [`WHEEL_PIXELS_PER_STEP`] px, em fração que se acumula |
+/// | pinça do trackpad | o zoom vezes `1 + delta`, acumulado |
 /// | rolagem precisa sem Ctrl, Shift + roda | anda com a imagem ampliada (como em [`pan_zoom`]) |
 /// | arraste com a imagem ampliada | anda com a imagem até cada borda |
 ///
@@ -291,15 +376,17 @@ pub fn pan_zoom(
 pub fn pan_zoom_wheel(
     id: &ElementId,
     zoom: f32,
+    aspect: Option<f32>,
     on_zoom: impl Fn(f32, &mut Window, &mut App) + 'static,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
-    pan_zoom_inner(id, zoom, Some(Rc::new(on_zoom)), picture)
+    pan_zoom_inner(id, zoom, aspect, Some(Rc::new(on_zoom)), picture)
 }
 
 fn pan_zoom_inner(
     id: &ElementId,
     zoom: f32,
+    aspect: Option<f32>,
     on_zoom: Option<ZoomHandler>,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
@@ -309,10 +396,8 @@ fn pan_zoom_inner(
         .absolute()
         .inset_0()
         .child(container_query(move |size, window, cx| {
-            let inset = px(INSET);
-            let width = (size.width - inset * 2.).max(px(0.)) * zoom;
-            let height = (size.height - inset * 2.).max(px(0.)) * zoom;
-            let limit = pan_limit(size, zoom);
+            let Size { width, height } = media_box(size, zoom, aspect);
+            let limit = pan_limit(size, zoom, aspect);
             let clamp = move |offset: Point<Pixels>| clamp_to(offset, limit);
             let pan = window.use_keyed_state((id.clone(), "pan"), cx, |_, _| Pan {
                 zoom,
@@ -406,7 +491,7 @@ fn pan_zoom_inner(
                     let current = *wheel.read(cx);
                     let steps = match event.delta {
                         ScrollDelta::Lines(lines) if lines.y != 0. => {
-                            Some(lines.y / WHEEL_LINES_PER_STEP)
+                            Some(lines.y / wheel_lines_per_notch())
                         }
                         ScrollDelta::Pixels(pixels) if event.modifiers.control => {
                             Some(f32::from(pixels.y) / WHEEL_PIXELS_PER_STEP)
@@ -415,7 +500,7 @@ fn pan_zoom_inner(
                     };
                     let Some(steps) = steps else {
                         // Sem zoom no gesto: anda com a imagem ampliada.
-                        let limit = pan_limit(size, current.zoom);
+                        let limit = pan_limit(size, current.zoom, aspect);
                         let delta = event.delta.pixel_delta(px(WHEEL_LINE));
                         wheel.update(cx, |pan, _| {
                             pan.offset = clamp_to(pan.offset + delta, limit)
@@ -428,7 +513,7 @@ fn pan_zoom_inner(
                         &wheel,
                         &on_wheel_zoom,
                         from_center(wheel_center.get(), event.position),
-                        size,
+                        (size, aspect),
                         to,
                         window,
                         cx,
@@ -436,13 +521,12 @@ fn pan_zoom_inner(
                 })
                 .on_pinch(move |event, window, cx| {
                     cx.stop_propagation();
-                    // Zero degraus: só o limite e a volta exata a 1.
-                    let to = zoom_by(pinch.read(cx).zoom * (1. + event.delta), 0.);
+                    let to = zoom_by(pinch.read(cx).zoom, pinch_steps(event.delta));
                     zoom_at(
                         &pinch,
                         &on_pinch_zoom,
                         from_center(pinch_center.get(), event.position),
-                        size,
+                        (size, aspect),
                         to,
                         window,
                         cx,
@@ -471,7 +555,7 @@ fn zoom_at(
     pan: &crate::kit::Entity<Pan>,
     on_zoom: &ZoomHandler,
     cursor: Point<Pixels>,
-    size: Size<Pixels>,
+    (size, aspect): (Size<Pixels>, Option<f32>),
     to: f32,
     window: &mut Window,
     cx: &mut App,
@@ -480,10 +564,7 @@ fn zoom_at(
     if to == current.zoom {
         return;
     }
-    let offset = clamp_to(
-        anchored_offset(cursor, current.offset, current.zoom, to),
-        pan_limit(size, to),
-    );
+    let offset = anchored_pan(size, aspect, cursor, current.offset, current.zoom, to);
     pan.update(cx, |pan, _| {
         *pan = Pan {
             zoom: to,
@@ -497,9 +578,57 @@ fn zoom_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{anchored_offset, zoom_by};
-    use crate::kit::{point, px};
+    use super::{INSET, anchored_offset, anchored_pan, media_box, pan_limit, pinch_steps, zoom_by};
+    use crate::kit::{point, px, size};
+
+    #[test]
+    fn a_tall_photo_stops_at_its_own_edge() {
+        // Palco 1000×500, foto 1:4 a 3×: a mídia mede 351×1404, cabe na
+        // largura (não anda para o lado) e anda na altura até a borda dela
+        // ficar a 16 px da do palco.
+        let stage = size(px(1000.), px(500.));
+        let media = media_box(stage, 3., Some(0.25));
+        assert!((f32::from(media.width) - 351.).abs() < 0.01, "{media:?}");
+        let limit = pan_limit(stage, 3., Some(0.25));
+        assert_eq!(limit.x, px(0.));
+        let edge = (f32::from(media.height) - 500.) / 2. + INSET;
+        assert!((f32::from(limit.y) - edge).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_anchor_starts_from_the_drawn_offset_after_a_resize() {
+        // Deslocamento guardado num palco maior (300 px), que o palco menor
+        // limita ao desenhar: a âncora parte do desenhado.
+        let stage = size(px(600.), px(400.));
+        let drawn_limit = pan_limit(stage, 2., None);
+        let stale = point(px(300.), px(0.));
+        let cursor = point(px(100.), px(20.));
+        let moved = anchored_pan(stage, None, cursor, stale, 2., 2.5);
+        let drawn = point(drawn_limit.x, px(0.));
+        let before = (cursor - drawn) / 2.;
+        let after = (cursor - moved) / 2.5;
+        assert!(
+            (f32::from(before.x) - f32::from(after.x)).abs() < 1e-3,
+            "{before:?} {after:?}"
+        );
+    }
+
+    #[test]
+    fn a_pinch_accumulates_like_its_product() {
+        let zoom = (0..20).fold(1., |zoom, _| zoom_by(zoom, pinch_steps(0.005)));
+        assert!((zoom - 1.005f32.powi(20)).abs() < 1e-3, "{zoom}");
+    }
     use crate::zoom_controls::{ZOOM_MAX, ZOOM_MIN, step_zoom};
+
+    #[test]
+    fn fine_gestures_add_up() {
+        // 30 eventos de 2 px de Ctrl+rolagem precisa = um degrau (60 px).
+        let zoom = (0..30).fold(1., |zoom, _| zoom_by(zoom, 2. / 60.));
+        assert!((zoom - 1.25).abs() < 1e-3, "{zoom}");
+        // E de volta, sem ficar preso perto de 1.
+        let back = (0..30).fold(zoom, |zoom, _| zoom_by(zoom, -2. / 60.));
+        assert_eq!(back, 1.);
+    }
 
     #[test]
     fn a_wheel_notch_is_one_zoom_controls_step() {

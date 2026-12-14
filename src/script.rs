@@ -87,16 +87,23 @@
 //!   cima e de baixo. `ink` (ícone com texto) mede embaixo até a linha de
 //!   base (sem as pernas do p, do ç); `ink-center` (ícone sozinho), a tinta
 //!   inteira;
-//! - `drag-part SEL FX1 FX2`: arrasta na altura do meio da parte;
+//! - `drag-part SEL FX1 FX2 [y]`: arrasta na altura do meio da parte (com
+//!   `y`, no meio da largura, das frações FX1 a FX2 da altura);
 //! - `wheel-part SEL DY [N]`: N giros de DY px da roda sobre a parte;
 //! - `notch-part SEL FX FY N [ctrl]`: N entalhes da roda de um mouse comum
-//!   (3 linhas cada; positivo sobe) no ponto FX, FY da parte, com Ctrl se
+//!   (as linhas do sistema cada, como o Windows manda; positivo sobe) no ponto FX, FY da parte, com Ctrl se
 //!   `ctrl`; `pixels-part SEL FX FY DY [ctrl]`: a rolagem precisa do
 //!   trackpad (DY px); `pinch-part SEL FX FY DELTA`: a pinça do trackpad
 //!   (0.25 = +25 %). Os três precisam mudar alguma parte;
-//! - `anchor SEL` e `expect-anchor`: o ponto da caixa da parte que está sob
-//!   o ponteiro no `anchor` continua sob ele (±0,5 px) no `expect-anchor`
-//!   (o zoom ancorado no cursor);
+//! - `anchor SEL [PARTE FX FY]` e `expect-anchor`: o ponto da caixa da parte
+//!   que está sob o ponteiro no `anchor` continua sob ele (±0,5 px) no
+//!   `expect-anchor` (o zoom ancorado no cursor); com PARTE, o ponteiro vai
+//!   antes ao ponto FX, FY dela; `expect-anchor x` (ou `y`) confere só esse
+//!   eixo (a mídia que cabe no palco num eixo fica centrada nele);
+//! - em `click-part`, `notch-part`, `pixels-part` e `pinch-part`, as partes
+//!   que já mudavam sozinhas antes do gesto (um vídeo tocando) não contam
+//!   como efeito (no `drag-part` contam: a busca arrastada muda a sonda que
+//!   já andava; confira o ponto com `expect`);
 //! - `drag-thumb SEL F [MS]`: arrasta o polegar da barra vertical de dentro
 //!   da parte SEL, um movimento por quadro, até a fração F da trilha (0: o
 //!   alto; 1: o fim), segura MS ms (padrão 800) e solta; reprova o polegar
@@ -542,8 +549,8 @@ impl Step {
                 | Step::Parts(_)
                 | Step::Pin(_)
                 | Step::ExpectPinned
-                | Step::Anchor(_)
-                | Step::ExpectAnchor
+                | Step::Anchor(..)
+                | Step::ExpectAnchor(_)
         )
     }
 }
@@ -575,7 +582,9 @@ enum Step {
     HoverPart(String, f32, f32),
     /// Aperta (`true`) ou solta o botão esquerdo no ponto da parte.
     PressPart(String, f32, f32, bool),
-    DragPart(String, f32, f32),
+    /// `drag-part SELETOR F1 F2 [y]`: na altura do meio, da fração F1 à F2
+    /// da largura; com `y`, no meio da largura, ao longo da altura.
+    DragPart(String, f32, f32, bool),
     WheelPart(String, f32, u32),
     /// A área, a fração da trilha aonde levar o polegar e se segura o
     /// botão parado no fim antes de soltar (ms).
@@ -623,8 +632,8 @@ enum Step {
     /// — o lugar fixo do que não pode andar ao trocar de conteúdo.
     Pin(Vec<String>),
     ExpectPinned,
-    /// `notch-part SELETOR FX FY N [ctrl]`: N entalhes da roda do mouse (3
-    /// linhas cada; positivo para cima) no ponto (FX, FY) da parte, com Ctrl
+    /// `notch-part SELETOR FX FY N [ctrl]`: N entalhes da roda do mouse (as
+    /// linhas do sistema cada; positivo para cima) no ponto (FX, FY) da parte, com Ctrl
     /// se `ctrl`. `pixels-part SELETOR FX FY DY [ctrl]`: a rolagem precisa
     /// do trackpad, DY px. Precisa mudar alguma parte.
     ScrollPart(String, f32, f32, ScrollDelta, bool),
@@ -634,8 +643,12 @@ enum Step {
     /// `anchor SELETOR`: guarda onde o ponteiro está dentro da caixa da
     /// parte (em fração dela). `expect-anchor`: na caixa de agora, o mesmo
     /// ponto continua sob o ponteiro (±0,5 px) — o zoom ancorado no cursor.
-    Anchor(String),
-    ExpectAnchor,
+    /// `anchor SELETOR PARTE FX FY`: antes, leva o ponteiro ao ponto FX, FY
+    /// de PARTE (sem pedir efeito), para a âncora valer já no primeiro gesto.
+    Anchor(String, Option<(String, f32, f32)>),
+    /// `expect-anchor [x|y]`: só nesse eixo (a mídia que cabe no palco num
+    /// eixo fica centrada nele, e o ponto anda nesse eixo).
+    ExpectAnchor(Option<char>),
     /// `origin-part SELETOR`: as coordenadas dos passos seguintes contam a
     /// partir do canto da parte (sem limitar o ponto a ela, como o
     /// `click-part`: para clicar perto dela, por fora).
@@ -741,9 +754,12 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 opt(2, 0.5),
                 command == "down-part",
             )),
-            "drag-part" if args.len() >= 3 => {
-                steps.push(Step::DragPart(args[0].to_string(), num(1), num(2)))
-            }
+            "drag-part" if args.len() >= 3 => steps.push(Step::DragPart(
+                args[0].to_string(),
+                num(1),
+                num(2),
+                args.get(3) == Some(&"y"),
+            )),
             "drag-thumb" if args.len() >= 2 => steps.push(Step::DragThumb(
                 args[0].to_string(),
                 num(1).clamp(0., 1.),
@@ -852,7 +868,11 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             "notch-part" | "pixels-part" if args.len() >= 4 => {
                 let amount = num(3);
                 let delta = if command == "notch-part" {
-                    ScrollDelta::Lines(point(0., amount * 3.))
+                    // Como o Windows manda: o entalhe vezes as linhas do sistema.
+                    ScrollDelta::Lines(point(
+                        0.,
+                        amount * crate::media_stage::wheel_lines_per_notch(),
+                    ))
                 } else {
                     ScrollDelta::Pixels(point(px(0.), px(amount)))
                 };
@@ -867,8 +887,15 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
             "pinch-part" if args.len() >= 4 => {
                 steps.push(Step::PinchPart(args[0].to_string(), num(1), num(2), num(3)))
             }
-            "anchor" if !args.is_empty() => steps.push(Step::Anchor(args[0].to_string())),
-            "expect-anchor" => steps.push(Step::ExpectAnchor),
+            "anchor" if !args.is_empty() => steps.push(Step::Anchor(
+                args[0].to_string(),
+                (args.len() >= 4).then(|| (args[1].to_string(), num(2), num(3))),
+            )),
+            "expect-anchor" => steps.push(Step::ExpectAnchor(
+                args.first()
+                    .and_then(|a| a.chars().next())
+                    .filter(|a| matches!(a, 'x' | 'y')),
+            )),
             "reply-check" if !args.is_empty() => steps.push(Step::ReplyCheck(
                 args[0].to_string(),
                 args.get(1) == Some(&"send"),
@@ -2643,16 +2670,33 @@ impl Runner {
                 )
                 .await?;
             }
-            Step::DragPart(selector, from, to) => {
+            Step::DragPart(selector, from, to, vertical) => {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
+                // Sem descontar o que muda sozinho: arrastar a busca de um
+                // áudio tocando muda a própria sonda que já andava (o
+                // roteiro confere o ponto com `expect`).
                 let before = snapshot(&self.parts());
                 let b = part.bounds;
-                let x = |f: f32| f32::from(b.origin.x) + f32::from(b.size.width) * f;
-                let y = f32::from(b.origin.y) + f32::from(b.size.height) / 2.;
+                let along = |f: f32| {
+                    let middle = point(
+                        f32::from(b.origin.x) + f32::from(b.size.width) / 2.,
+                        f32::from(b.origin.y) + f32::from(b.size.height) / 2.,
+                    );
+                    if vertical {
+                        point(
+                            middle.x,
+                            f32::from(b.origin.y) + f32::from(b.size.height) * f,
+                        )
+                    } else {
+                        point(
+                            f32::from(b.origin.x) + f32::from(b.size.width) * f,
+                            middle.y,
+                        )
+                    }
+                };
                 let origin = std::mem::replace(&mut self.origin, point(0., 0.));
-                let result =
-                    Box::pin(self.step(cx, Step::Drag(point(x(from), y), point(x(to), y)))).await;
+                let result = Box::pin(self.step(cx, Step::Drag(along(from), along(to)))).await;
                 self.origin = origin;
                 result?;
                 self.effect(cx, &before, &format!("arraste em {}", part.key))
@@ -3025,6 +3069,8 @@ impl Runner {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
                 self.pointer_to(cx, &part, fx, fy).await;
+                // O que muda sozinho (um vídeo tocando) não conta como efeito.
+                self.restless = self.restless(cx).await;
                 let before = snapshot(&self.parts());
                 dispatch(
                     cx,
@@ -3045,6 +3091,7 @@ impl Runner {
                 let part = self.part(cx, &selector).await?;
                 self.exercised(&part);
                 self.pointer_to(cx, &part, fx, fy).await;
+                self.restless = self.restless(cx).await;
                 let before = snapshot(&self.parts());
                 dispatch(
                     cx,
@@ -3058,7 +3105,11 @@ impl Runner {
                 self.effect(cx, &before, &format!("pinça sobre {}", part.key))
                     .await?;
             }
-            Step::Anchor(selector) => {
+            Step::Anchor(selector, on) => {
+                if let Some((on, fx, fy)) = on {
+                    let target = self.part(cx, &on).await?;
+                    self.pointer_to(cx, &target, fx, fy).await;
+                }
                 let part = self.part(cx, &selector).await?;
                 let b = part.bounds;
                 let fraction = point(
@@ -3067,7 +3118,7 @@ impl Runner {
                 );
                 self.anchor = Some((selector, fraction));
             }
-            Step::ExpectAnchor => {
+            Step::ExpectAnchor(axis) => {
                 let Some((selector, fraction)) = self.anchor.clone() else {
                     return Err("FALHOU expect-anchor sem anchor".into());
                 };
@@ -3079,6 +3130,10 @@ impl Runner {
                     let x = f32::from(b.origin.x) + f32::from(b.size.width) * fraction.x;
                     let y = f32::from(b.origin.y) + f32::from(b.size.height) * fraction.y;
                     let off = (x - self.pointer.x, y - self.pointer.y);
+                    let off = (
+                        if axis == Some('y') { 0. } else { off.0 },
+                        if axis == Some('x') { 0. } else { off.1 },
+                    );
                     if (off.0.abs() <= 0.5 && off.1.abs() <= 0.5)
                         || crate::clock::since(start) >= Duration::from_millis(500)
                     {

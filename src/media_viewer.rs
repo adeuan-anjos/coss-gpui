@@ -71,7 +71,7 @@ use crate::kit::{
 use crate::media::playback::{PlaybackIntent, PlaybackState, PlaybackStatus, VideoFrame};
 use crate::media_controls::{MediaPlayerControls, PlayerLabels};
 use crate::media_header::{HeaderAction, MediaViewerHeader};
-use crate::media_stage::{MediaStage, StageLabels, pan_zoom, pan_zoom_wheel};
+use crate::media_stage::{MediaStage, StageLabels, pan_zoom_fit, pan_zoom_wheel};
 use crate::page_navigator::{PageLabels, PageNavigator};
 use crate::progress::Progress;
 use crate::separator::Separator;
@@ -453,7 +453,8 @@ impl MediaViewer {
 }
 
 impl RenderOnce for MediaViewer {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let aspect = content_aspect(&self.content, window, cx);
         let theme = *cx.theme();
         let id = self.id.clone();
         let handler = self.on_intent.clone();
@@ -541,7 +542,7 @@ impl RenderOnce for MediaViewer {
             stage(
                 &self.content,
                 &id,
-                (zoom, self.wheel_zoom),
+                (zoom, self.wheel_zoom, aspect),
                 &labels,
                 &handler,
                 &theme,
@@ -772,11 +773,44 @@ impl RenderOnce for MediaViewer {
     }
 }
 
-/// O conteúdo do palco. `(zoom, wheel_zoom)`: o zoom e se a roda amplia.
+/// A proporção (largura ÷ altura) da mídia já carregada: a página, o quadro
+/// do vídeo, a foto. Sem carga (ou foto num cache de imagens do aplicativo,
+/// que esta busca não consulta para não carregar duas vezes), `None`.
+fn content_aspect(content: &ViewerContent, window: &mut Window, cx: &mut App) -> Option<f32> {
+    let ratio = |size: crate::kit::Size<crate::kit::DevicePixels>| {
+        (size.width.0 > 0 && size.height.0 > 0).then(|| size.width.0 as f32 / size.height.0 as f32)
+    };
+    match content {
+        ViewerContent::Image(ImageSource::Render(image)) => ratio(image.size(0)),
+        ViewerContent::Image(ImageSource::Resource(resource)) => window
+            .get_asset::<crate::kit::ImgResourceLoader>(resource, cx)
+            .and_then(Result::ok)
+            .and_then(|image| ratio(image.size(0))),
+        ViewerContent::Image(ImageSource::Custom(load)) => load(window, cx)
+            .and_then(Result::ok)
+            .and_then(|image| ratio(image.size(0))),
+        ViewerContent::Pdf {
+            page: Some(page), ..
+        } => ratio(page.size(0)),
+        ViewerContent::Video {
+            frame: Some(VideoFrame::Cpu(image)),
+            ..
+        } => ratio(image.size(0)),
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        ViewerContent::Video {
+            frame: Some(VideoFrame::Gpu(texture)),
+            ..
+        } => ratio(texture.size()),
+        _ => None,
+    }
+}
+
+/// O conteúdo do palco. `(zoom, wheel_zoom, aspect)`: o zoom, se a roda
+/// amplia e a proporção da mídia ([`content_aspect`]).
 fn stage(
     content: &ViewerContent,
     id: &ElementId,
-    (zoom, wheel_zoom): (f32, bool),
+    (zoom, wheel_zoom, aspect): (f32, bool, Option<f32>),
     labels: &ViewerLabels,
     handler: &Option<IntentHandler>,
     theme: &crate::Theme,
@@ -792,6 +826,8 @@ fn stage(
     };
     // A foto, a página ou o vídeo: o palco menos a margem, vezes o zoom,
     // centrada ([`pan_zoom`]; pela roda, [`pan_zoom_wheel`]).
+    // Com a proporção da mídia, a caixa é a da mídia e o arraste para na
+    // borda dela ([`pan_zoom_fit`]).
     let zoomed = |zoom: f32, picture: Box<dyn FnOnce(Pixels, Pixels) -> AnyElement>| match (
         wheel_zoom,
         handler.clone(),
@@ -799,10 +835,11 @@ fn stage(
         (true, Some(handler)) => pan_zoom_wheel(
             id,
             zoom,
+            aspect,
             move |to, window, cx| handler(ViewerIntent::Zoom(to), window, cx),
             picture,
         ),
-        _ => pan_zoom(id, zoom, picture),
+        _ => pan_zoom_fit(id, zoom, aspect, picture),
     };
     match content {
         ViewerContent::Loading => div()

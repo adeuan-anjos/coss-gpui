@@ -352,11 +352,26 @@ mod run {
                         median(&opens),
                         opens.iter().cloned().fold(0., f64::max),
                     );
-                    // O fechamento não segura a interface por um quadro
-                    // inteiro de 60 Hz mais folga (era ~200 ms pelo MFShutdown).
-                    if close_max > 50. {
-                        fail(&failures, format!("fechar tocando ({label}) segurou a interface {close_max:.1} ms"));
+                    // O fechamento típico não segura a interface por um quadro
+                    // de 60 Hz (era ~200 ms pelo MFShutdown). A mediana, não o
+                    // máximo: o `Shutdown` do engine já passou de 80 ms uma vez
+                    // com o `cargo test` rodando outros testes junto.
+                    let close_median = median(&ui);
+                    if close_median > 16. {
+                        fail(&failures, format!("fechar tocando ({label}) segurou a interface {close_median:.1} ms (mediana)"));
                     }
+                }
+                // 10. Na saída, o par MFStartup/MFShutdown fecha sem esperar o
+                // prazo (todos os players fechados).
+                let started = std::time::Instant::now();
+                let off = coss_gpui::media::mf::shutdown_platform();
+                println!(
+                    "desligar na saída: {} em {:.1} ms",
+                    if off { "desligado" } else { "ainda ligado" },
+                    started.elapsed().as_secs_f64() * 1000.
+                );
+                if !off {
+                    fail(&failures, "o Media Foundation não desligou na saída".into());
                 }
                 cx.update(|cx| cx.quit());
             })
