@@ -1,0 +1,171 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "730b60a179fcb360"
+ },
+ "regions": {
+  "context-menu-hero": {
+   "rect": {
+    "x": 504,
+    "y": 386,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-with-link": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-nested-menu": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-with-checkbox": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-with-group-label": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-with-icons": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-with-radio-group": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "context-menu-with-switch": {
+   "rect": {
+    "x": 504,
+    "y": 386.125,
+    "width": 384,
+    "height": 128
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  }
+ }
+}

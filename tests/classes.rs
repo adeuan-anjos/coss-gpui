@@ -710,6 +710,10 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/kbd.tsx", 2),
     ("apps/ui/registry/default/ui/label.tsx", 1),
     ("apps/ui/registry/default/ui/menu.tsx", 54),
+    // Não é dívida nova: o `context-menu.tsx` tem as mesmas classes do
+    // `menu.tsx`, convertidas pelo mesmo código (`src/menu.rs`); são os mesmos
+    // 54 achados da linha de cima e caem junto com eles.
+    ("apps/ui/registry/default/ui/context-menu.tsx", 54),
     ("apps/ui/registry/default/ui/popover.tsx", 48),
     ("apps/ui/registry/default/ui/scroll-area.tsx", 22),
     ("apps/ui/registry/default/ui/segmented-control.tsx", 39),

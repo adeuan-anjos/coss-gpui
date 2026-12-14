@@ -16,6 +16,9 @@ image = { version = "0.25", default-features = false }
 # Avisos dos motores de mídia para a interface (`media::playback`).
 async-channel = "2"
 anyhow = "1"
+# Limites de grafema e de palavra do Unicode na seleção do texto do chat
+# (`ChatMessageText`); a mesma versão que o GPUI usa, sem crate novo.
+unicode-segmentation = "1"
 # O portão sem janela (recurso `headless`): o `TestAppContext` do GPUI.
 gpui-pre = { version = "=0.3.14", optional = true, features = ["test-support"] }
 

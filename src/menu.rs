@@ -1,4 +1,6 @@
-//! Menu — `apps/ui/registry/default/ui/menu.tsx` do coss ui.
+//! Menu — `apps/ui/registry/default/ui/menu.tsx` do coss ui. Também as peças do
+//! `apps/ui/registry/default/ui/context-menu.tsx`, que tem as mesmas classes
+//! (o `ContextMenu` em `context_menu.rs` só muda o gatilho).
 //!
 //! Lista de ações que abre ao clicar no gatilho. Abrir, fechar, Escape, clique
 //! fora e a devolução do foco vêm do `Popover` do `gpui-base`; a navegação do
@@ -750,6 +752,9 @@ pub struct Menu {
     default_open: bool,
     on_open_change: Vec<OpenChangeHandler>,
     anchor_to: Option<crate::kit::base::PopupReference>,
+    /// O gatilho é o de um [`crate::ContextMenu`]: abre com o botão direito,
+    /// no ponto do clique.
+    context: bool,
 }
 
 type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -771,7 +776,14 @@ impl Menu {
             default_open: false,
             on_open_change: Vec::new(),
             anchor_to: None,
+            context: false,
         }
+    }
+
+    /// O gatilho do `ContextMenu.Trigger` do Base UI ([`crate::ContextMenu`]).
+    pub(crate) fn context_trigger(mut self) -> Self {
+        self.context = true;
+        self
     }
 
     /// `anchor` do `MenuPopup`: o menu se posiciona contra a caixa de outro
@@ -1537,6 +1549,16 @@ fn menu_body(
                 .absolute()
                 .size_full()
         })
+        // Para os roteiros: a linha destacada (−1: nenhuma).
+        .children({
+            let highlighted = level.read(cx).highlighted;
+            crate::probe::here(
+                || crate::probe::key(id, "highlight"),
+                "menu-highlight",
+                crate::probe::square(),
+                Some(highlighted.map_or(-1., |ix| ix as f32)),
+            )
+        })
         .child(
             // `max-h-(--available-height) overflow-y-auto p-1`; a borda de 1 px
             // da caixa fica fora da altura disponível. A rolagem usa a
@@ -1635,6 +1657,69 @@ fn release_outside(
     .into_any_element()
 }
 
+/// O ponto do clique direito de um [`crate::ContextMenu`], relativo ao
+/// gatilho, e a caixa de tamanho zero nele contra a qual o menu se
+/// posiciona: o `anchor` virtual do `ContextMenuTrigger` do Base UI (um
+/// `getBoundingClientRect` de largura e altura 0 em `clientX`/`clientY`).
+#[derive(Clone, Default)]
+struct ContextPoint {
+    at: Rc<Cell<Option<Point<Pixels>>>>,
+    /// O canto do gatilho no último quadro (para tornar o clique relativo).
+    origin: Rc<Cell<Point<Pixels>>>,
+    reference: crate::kit::base::PopupReference,
+}
+
+/// O `ContextMenuTrigger`: um bloco em volta do conteúdo que guarda o ponto do
+/// clique direito (antes de o popover abrir, que trata o mesmo aperto depois)
+/// e desenha nele a caixa de tamanho zero que o menu segue. Sem clique ainda
+/// (aberto de início), o ponto é o centro do gatilho. Aberto, o fundo modal
+/// do Base UI cobre a janela.
+fn context_trigger(
+    id: &ElementId,
+    point: ContextPoint,
+    trigger: AnyElement,
+    open: bool,
+    window: &Window,
+) -> AnyElement {
+    // Para os roteiros: o gatilho responde ao botão direito.
+    let probe = crate::probe::here_interactive(
+        || crate::probe::key(id, "context-trigger"),
+        "context-trigger",
+        crate::probe::square(),
+        Some(if open { 1. } else { 0. }),
+    );
+    let at = point.at.get();
+    let origin = point.origin.clone();
+    let record = point.at.clone();
+    let marker = div().absolute().size_0().map(|this| match at {
+        Some(at) => this.left(at.x).top(at.y),
+        None => this
+            .left(crate::kit::relative(0.5))
+            .top(crate::kit::relative(0.5)),
+    });
+    div()
+        .relative()
+        .on_mouse_down(MouseButton::Right, move |event, _, _| {
+            record.set(Some(event.position - origin.get()));
+        })
+        .child(
+            canvas(
+                {
+                    let origin = point.origin.clone();
+                    move |bounds, _, _| origin.set(bounds.origin)
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
+        .child(trigger)
+        .children(probe)
+        .child(marker.child(point.reference.measure()))
+        .when(open, |this| this.child(modal_backdrop(window)))
+        .into_any_element()
+}
+
 impl RenderOnce for Menu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
@@ -1715,10 +1800,28 @@ impl RenderOnce for Menu {
                 PopoverState::new(default_open, cx)
             })
         });
+        let trigger_id = self.id.clone();
+        let context_point = self.context.then(|| {
+            window
+                .use_keyed_state((self.id.clone(), "context-point"), cx, |_, _| {
+                    ContextPoint::default()
+                })
+                .read(cx)
+                .clone()
+        });
         BasePopover::new(self.id)
             .default_open(self.default_open)
-            .flex()
+            // O `ContextMenu.Trigger` do Base UI é um `<div>` (bloco) em volta
+            // do conteúdo; o `Menu.Trigger` é o próprio botão.
+            .when(!self.context, |this| this.flex())
             .when_some(self.anchor_to, |this, reference| this.reference(reference))
+            // `contextmenu` (botão direito): abre no ponto do clique, contra
+            // uma caixa de tamanho zero ali (o `anchor` virtual do
+            // `ContextMenuTrigger`).
+            .when_some(context_point.as_ref(), |this, point| {
+                this.mouse_button(MouseButton::Right)
+                    .reference(point.reference.clone())
+            })
             .anchor(anchor(side, self.align))
             .on_position(flip.observer(side, self.side_offset, viewport))
             .offset(px(self.side_offset))
@@ -1764,6 +1867,9 @@ impl RenderOnce for Menu {
                 }
             })
             .trigger_with(move |open, window, _| {
+                if let Some(point) = context_point {
+                    return context_trigger(&trigger_id, point, trigger, open, window);
+                }
                 // `modal` do Base UI (padrão do Menu): aberto pelo clique, um
                 // fundo invisível cobre a janela; um clique fora só fecha o
                 // menu e nada por baixo reage ou rola. Aberto pelo hover, não.

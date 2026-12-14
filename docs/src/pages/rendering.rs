@@ -143,6 +143,10 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
         "Textarea: Tailwind's preflight gives `<textarea>` `resize: vertical`, so Chrome draws its resize grip. coss-gpui draws the same two lines (measured in Chrome) and handles the drag; inside an Input Group there is none (`resize-none`).",
         "Menu and Popover use Scroll Area for `overflow-y-auto`. The Menu overlays its scrollbar to match the measured popup width. The Popover reserves a gutter.",
     ]),
+    Block::H2("Underline offset"),
+    Block::Text(
+        "coss ui links in text use `underline-offset-4` (the line 4 px below the baseline). GPUI places the underline itself, from the font's descent, with no offset: links in ChatMessageText keep the underline, the color and the hover of the original, but the line sits closer to the letters.",
+    ),
     Block::H2("Block layout"),
     Block::Text(
         "In a GPUI `div` without flex, a child takes the full width; a browser `<button>` is `inline-flex` and keeps its own size. Examples put buttons in a flex row where the original relies on that.",
