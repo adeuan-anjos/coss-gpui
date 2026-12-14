@@ -295,6 +295,69 @@ mod run {
                         }
                     })
                     .ok();
+                // 9. Custo do fechamento com o vídeo tocando (o que a troca
+                // de item paga na thread da interface): 5 vezes pela placa e 3
+                // pela CPU; `COSS_MF_CLOSE_VIDEO` mede também outro arquivo.
+                let mut cases = vec![
+                    ("placa", fixture("contador.mp4"), false, 5),
+                    ("CPU", fixture("contador.mp4"), true, 3),
+                ];
+                if let Some(path) = std::env::var_os("COSS_MF_CLOSE_VIDEO") {
+                    cases.push(("placa, COSS_MF_CLOSE_VIDEO", PathBuf::from(&path), false, 5));
+                    cases.push(("CPU, COSS_MF_CLOSE_VIDEO", PathBuf::from(path), true, 3));
+                }
+                for (label, path, force_cpu, runs) in cases {
+                    let mut ui = Vec::new();
+                    let mut last = Vec::new();
+                    let mut opens = Vec::new();
+                    for _ in 0..runs {
+                        let session = open(cx, path.clone(), PlayerOptions { force_cpu, ..muted() });
+                        wait(1000).await;
+                        player(cx, &session, &mut |mf, state| {
+                            if let Some(d) = mf.metrics().open_call {
+                                opens.push(d.as_secs_f64() * 1000.);
+                            }
+                            if !state.playing {
+                                fail(&failures, format!("fechar tocando: não tocava ({label})"));
+                            }
+                        });
+                        let started = std::time::Instant::now();
+                        handle
+                            .update(cx, |harness, window, cx| {
+                                if let Some(s) = harness.session.take() {
+                                    s.update(cx, |s, cx| s.close(window, cx));
+                                }
+                            })
+                            .ok();
+                        drop(session);
+                        ui.push(started.elapsed().as_secs_f64() * 1000.);
+                        if let Some(m) = coss_gpui::media::mf::last_close() {
+                            last.push(m);
+                        }
+                        wait(300).await;
+                    }
+                    let ms = |d: Duration| d.as_secs_f64() * 1000.;
+                    let pick = |f: &dyn Fn(&coss_gpui::media::mf::CloseMetrics) -> f64| {
+                        let values: Vec<f64> = last.iter().map(f).collect();
+                        (median(&values), values.iter().cloned().fold(0., f64::max))
+                    };
+                    let (shutdown, shutdown_max) = pick(&|m| ms(m.shutdown));
+                    let (release, release_max) = pick(&|m| ms(m.release));
+                    let (mf, mf_max) = pick(&|m| ms(m.mf_shutdown));
+                    let (close_ui, close_ui_max) = pick(&|m| ms(m.ui_thread));
+                    let close_max = ui.iter().cloned().fold(0., f64::max);
+                    println!(
+                        "fechar tocando ({label}, {runs}×): thread da interface mediana {:.1} ms (máx {close_max:.1}); close {close_ui:.1} (máx {close_ui_max:.1}): Shutdown {shutdown:.1} (máx {shutdown_max:.1}), soltar o engine {release:.1} (máx {release_max:.1}), Media Foundation {mf:.1} (máx {mf_max:.1}); abrir (thread da interface) mediana {:.1} ms (máx {:.1})",
+                        median(&ui),
+                        median(&opens),
+                        opens.iter().cloned().fold(0., f64::max),
+                    );
+                    // O fechamento não segura a interface por um quadro
+                    // inteiro de 60 Hz mais folga (era ~200 ms pelo MFShutdown).
+                    if close_max > 50. {
+                        fail(&failures, format!("fechar tocando ({label}) segurou a interface {close_max:.1} ms"));
+                    }
+                }
                 cx.update(|cx| cx.quit());
             })
             .detach();

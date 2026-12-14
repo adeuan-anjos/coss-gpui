@@ -107,6 +107,28 @@ pub struct PlayerMetrics {
     pub polls: u64,
 }
 
+/// O custo do último fechamento de um player, medido com `Instant` real.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CloseMetrics {
+    /// `IMFMediaEngine::Shutdown`.
+    pub shutdown: Duration,
+    /// A última referência ao engine solta.
+    pub release: Duration,
+    /// A parte do Media Foundation na thread que fecha: era o `MFShutdown`
+    /// do último player; desde o desligamento adiado ([`PLATFORM_LINGER`]),
+    /// só a contagem.
+    pub mf_shutdown: Duration,
+    /// Tudo o que o `close` segurou a thread que o chamou (a da interface).
+    pub ui_thread: Duration,
+}
+
+static LAST_CLOSE: Mutex<Option<CloseMetrics>> = Mutex::new(None);
+
+/// O custo do último `close` de um [`MfPlayer`] (medição e testes).
+pub fn last_close() -> Option<CloseMetrics> {
+    *LAST_CLOSE.lock().unwrap()
+}
+
 // Sinais do aviso do engine (bits).
 const SIG_METADATA: u32 = 1;
 const SIG_SEEKED: u32 = 2;
@@ -183,28 +205,101 @@ enum Output {
     },
 }
 
-/// Contagem do `MFStartup` do processo.
-static STARTUPS: Mutex<u32> = Mutex::new(0);
+/// O Media Foundation do processo: quantos players o usam, se está ligado
+/// (`MFStartup` feito), quando desligar e se a thread do desligamento já
+/// está esperando.
+struct Platform {
+    users: u32,
+    started: bool,
+    shutdown_at: Option<Instant>,
+    waiting: bool,
+}
+
+static PLATFORM: Mutex<Platform> = Mutex::new(Platform {
+    users: 0,
+    started: false,
+    shutdown_at: None,
+    waiting: false,
+});
+
+/// Quanto o Media Foundation fica ligado depois do último player fechar.
+/// O `MFShutdown` custa ~200 ms (medido em `tests/media_foundation.rs`,
+/// passo 9): feito no `close`, ele segurava a thread da interface a cada
+/// troca de um vídeo para outra mídia, e o vídeo seguinte pagava o
+/// `MFStartup` de novo. Agora sai numa thread própria, depois deste prazo,
+/// se nenhum player abriu nesse meio tempo.
+pub const PLATFORM_LINGER: Duration = Duration::from_secs(30);
 
 struct Startup;
 impl Startup {
     fn new() -> windows::core::Result<Self> {
-        let mut count = STARTUPS.lock().unwrap();
-        if *count == 0 {
+        let mut platform = PLATFORM.lock().unwrap();
+        if !platform.started {
             unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL)? };
+            platform.started = true;
         }
-        *count += 1;
+        platform.users += 1;
+        // Um desligamento adiado que ainda não rodou fica sem efeito.
+        platform.shutdown_at = None;
         Ok(Self)
     }
 }
 impl Drop for Startup {
     fn drop(&mut self) {
-        let mut count = STARTUPS.lock().unwrap();
-        *count -= 1;
-        if *count == 0 {
-            unsafe {
-                let _ = MFShutdown();
-            }
+        let mut platform = PLATFORM.lock().unwrap();
+        platform.users -= 1;
+        if platform.users > 0 || !platform.started {
+            return;
+        }
+        platform.shutdown_at = Some(Instant::now() + PLATFORM_LINGER);
+        if platform.waiting {
+            return;
+        }
+        // Uma thread só, fora da interface, que desliga depois do prazo (o
+        // prazo anda a cada player que fecha). A trava fica com o
+        // desligamento enquanto ele roda: um player que abre nesse instante
+        // espera e liga de novo, nunca usa a plataforma pela metade.
+        platform.waiting = std::thread::Builder::new()
+            .name("coss-mf-shutdown".into())
+            .spawn(|| {
+                loop {
+                    let at = PLATFORM.lock().unwrap().shutdown_at;
+                    let now = Instant::now();
+                    match at {
+                        Some(at) if at > now => std::thread::sleep(at - now),
+                        _ => {}
+                    }
+                    let mut platform = PLATFORM.lock().unwrap();
+                    match platform.shutdown_at {
+                        // Um player abriu: fica ligado.
+                        None => {
+                            platform.waiting = false;
+                            return;
+                        }
+                        Some(at) if at > Instant::now() => continue,
+                        Some(_) => {}
+                    }
+                    if platform.users == 0 && platform.started {
+                        // O `MFShutdown` não pede apartamento; a thread entra
+                        // no MTA, como as do próprio Media Foundation.
+                        unsafe {
+                            let com = CoInitializeEx(None, COINIT_MULTITHREADED);
+                            let _ = MFShutdown();
+                            if com.is_ok() {
+                                CoUninitialize();
+                            }
+                        }
+                        platform.started = false;
+                    }
+                    platform.shutdown_at = None;
+                    platform.waiting = false;
+                    return;
+                }
+            })
+            .is_ok();
+        if !platform.waiting {
+            // Sem thread (recurso esgotado): fica ligado até o fim do processo.
+            platform.shutdown_at = None;
         }
     }
 }
@@ -783,10 +878,17 @@ impl PlaybackEngine for MfPlayer {
     }
 
     fn close(&mut self, window: &mut Window, _cx: &mut App) {
+        let started = Instant::now();
+        let mut metrics = CloseMetrics::default();
         if let Some(engine) = self.engine.take() {
+            let t = Instant::now();
             unsafe {
                 let _ = engine.Shutdown();
             }
+            metrics.shutdown = t.elapsed();
+            let t = Instant::now();
+            drop(engine);
+            metrics.release = t.elapsed();
         }
         if let Some(Output::Cpu {
             last: Some(last), ..
@@ -799,8 +901,12 @@ impl PlaybackEngine for MfPlayer {
             let _ = manager;
         }
         self.output = None;
+        let t = Instant::now();
         self._startup = None;
+        metrics.mf_shutdown = t.elapsed();
         self.state.playing = false;
+        metrics.ui_thread = started.elapsed();
+        *LAST_CLOSE.lock().unwrap() = Some(metrics);
     }
 }
 
