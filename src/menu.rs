@@ -41,6 +41,8 @@ use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
 const CONTEXT: &str = "CossMenu";
 /// O gatilho com o foco (as setas abrem o menu).
 const TRIGGER_CONTEXT: &str = "CossMenuTrigger";
+/// O gatilho do `ContextMenu` (clique direito): Enter e Espaço não abrem.
+const CONTEXT_TRIGGER_CONTEXT: &str = "CossContextMenuTrigger";
 /// Atraso para abrir um submenu pelo hover (`delay` do `SubmenuTrigger`).
 const SUBMENU_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -87,6 +89,11 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("escape", Dismiss, Some(CONTEXT)),
         KeyBinding::new("down", OpenFirst, Some(TRIGGER_CONTEXT)),
         KeyBinding::new("up", OpenLast, Some(TRIGGER_CONTEXT)),
+        // O gatilho do `ContextMenu` do Base UI só abre pelo clique direito:
+        // Enter e Espaço com o foco dentro dele seguem para o filho focado
+        // (uma foto, um botão) e não chegam ao `Confirm` do popover base.
+        KeyBinding::new("enter", crate::kit::NoAction, Some(CONTEXT_TRIGGER_CONTEXT)),
+        KeyBinding::new("space", crate::kit::NoAction, Some(CONTEXT_TRIGGER_CONTEXT)),
     ]);
 }
 
@@ -1699,6 +1706,7 @@ fn context_trigger(
     });
     div()
         .relative()
+        .key_context(CONTEXT_TRIGGER_CONTEXT)
         .on_mouse_down(MouseButton::Right, move |event, _, _| {
             record.set(Some(event.position - origin.get()));
         })

@@ -22,6 +22,7 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - `ChatHistory::jump_to`/`reveal`: uma janela de `around` sem a mensagem pedida (apagada depois de citada) não troca mais a lista nem a leva para longe do fim; roteiro `history-jump-deleted`.
 - Roteiros: `expect-near` (distância do ponteiro) e `expect-inside` (dentro da janela); `context-menu-edge` (o menu vira para cima na borda da janela).
 - Dependências diretas de `unicode-segmentation` e `url` (as mesmas que o GPUI já usa).
+- `ContextMenu`: Enter e Espaço com o foco dentro do gatilho não abrem mais o menu (o gatilho do Base UI só abre pelo clique direito); o filho focado (uma foto, um botão) recebe a tecla. Roteiro `chat-text-menu`.
 - Sem quebra de API (só acréscimos; o padrão de cada componente não muda).
 - GPUI: fork `gpui-anjos` no commit `01dac43` (o mesmo da v0.13.8).
 
