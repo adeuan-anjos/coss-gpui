@@ -5,7 +5,7 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.13.9 — 2026-12-14
 
 - `MediaViewer::wheel_zoom(true)` e `media_stage::pan_zoom_wheel`: a roda do mouse (com ou sem Ctrl), a rolagem precisa com Ctrl e a pinça do trackpad ampliam a foto, a página e o vídeo ancoradas no cursor (um entalhe ou 60 px = um degrau de 1,25×, de 1× a 8×, os mesmos do `ZoomControls`) e emitem `ViewerIntent::Zoom`; ampliada, a mídia anda pelo arraste e pela rolagem precisa sem Ctrl. Sem a opção, nada muda. Funções `zoom_by` e `anchored_offset`.
 - `MediaViewer`: o vídeo (placa de vídeo e CPU) respeita o zoom (antes fixo em 1×), pela roda e pelo teclado (`+`, `-`, `0`).
@@ -13,7 +13,6 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - `media_stage::pan_zoom_fit` e o `aspect` do `pan_zoom_wheel`: com a proporção da mídia, a caixa é a da mídia encaixada e o arraste para na borda dela (antes, uma foto estreita ampliada saía do palco); o `MediaViewer` passa a proporção da foto carregada, da página e do quadro do vídeo. Frações de degrau (trackpad, pinça) se acumulam; o entalhe usa as linhas da roda do sistema (`wheel_lines_per_notch`); a âncora parte do deslocamento desenhado depois de o palco mudar de tamanho. `media::mf::shutdown_platform` desliga o Media Foundation na saída.
 - Roteiros: `drag-part … y`, `anchor SEL PARTE FX FY`, `expect-anchor x|y`; `notch-part`, `pixels-part` e `pinch-part` ignoram as sondas que já mudavam sozinhas (um vídeo tocando).
 - Roteiros: passos `notch-part`, `pixels-part`, `pinch-part`, `anchor`/`expect-anchor`; roteiros `viewer-wheel-zoom` e `viewer-video-zoom`.
-- Sem quebra de API.
 - ContextMenu: porte de `apps/ui/registry/default/ui/context-menu.tsx` (as classes são as do `menu.tsx`; reusa o Menu) com o comportamento do `ContextMenu` do Base UI: abre no ponto do clique direito, embaixo e centrado com 4 px, fundo modal, teclado; página Context Menu com os 8 exemplos. Sem o toque longo e a tecla de menu.
 - `ChatMessageText::selectable` (o comportamento do navegador sobre o `<p>` do `chat-message-text.tsx`, opcional): arraste, duplo clique na palavra, triplo no parágrafo, Shift+clique e Ctrl+C (Cmd+C), sempre em limites de grafema (emoji com ZWJ inteiro), pintada atrás das letras com a cor de seleção dos campos; nada muda de tamanho. O padrão não muda.
 - `ChatMessageText::on_link_click` e `on_context_menu` (extensão): URLs http(s) viram links com o estilo de link do coss (sublinhado, `text-primary` no hover, a mão); clique sem arraste abre, arraste seleciona; `ChatTextTarget` diz o link e a seleção sob o ponteiro no clique direito.
@@ -22,7 +21,9 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - Revisão adversarial: a seleção recomeça quando o mesmo id recebe outro texto (linha reaproveitada da lista virtual); o link só abre num clique (o ponteiro não passou de 4 px, o limiar do Chrome), mesmo que o arraste volte ao ponto de partida ou a seleção esteja desligada; arrastar além do fim pega o último grafema; o duplo clique pega a palavra da letra apertada (não a vírgula depois dela); `on_context_menu` recebe um alvo vazio a cada clique direito fora do texto; a seleção é pintada por trás das letras sem cortar as corridas de fonte (o kerning mudava a largura em até 1,5 px); `link_domain` usa o analisador WHATWG (`url`): `\` e `usuário@` não enganam, IPv6 e punycode certos; `expect-clipboard` recusa a janela real e nunca imprime o conteúdo.
 - `ChatHistory::jump_to`/`reveal`: uma janela de `around` sem a mensagem pedida (apagada depois de citada) não troca mais a lista nem a leva para longe do fim; roteiro `history-jump-deleted`.
 - Roteiros: `expect-near` (distância do ponteiro) e `expect-inside` (dentro da janela); `context-menu-edge` (o menu vira para cima na borda da janela).
-- Dependências diretas de `unicode-segmentation` e `url` (as mesmas que o GPUI já usa). Sem quebra de API.
+- Dependências diretas de `unicode-segmentation` e `url` (as mesmas que o GPUI já usa).
+- Sem quebra de API (só acréscimos; o padrão de cada componente não muda).
+- GPUI: fork `gpui-anjos` no commit `01dac43` (o mesmo da v0.13.8).
 
 ## v0.13.8 — 2026-12-12
 
