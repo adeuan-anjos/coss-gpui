@@ -228,7 +228,48 @@ static PLATFORM: Mutex<Platform> = Mutex::new(Platform {
 /// troca de um vídeo para outra mídia, e o vídeo seguinte pagava o
 /// `MFStartup` de novo. Agora sai numa thread própria, depois deste prazo,
 /// se nenhum player abriu nesse meio tempo.
+///
+/// Se o processo sair dentro do prazo, o `MFShutdown` não roda: o sistema
+/// solta tudo o que o processo tinha (o Media Foundation não guarda nada
+/// fora dele). Quem quiser o par `MFStartup`/`MFShutdown` fechado na saída
+/// chama [`shutdown_platform`] antes de sair.
 pub const PLATFORM_LINGER: Duration = Duration::from_secs(30);
+
+/// Desliga o Media Foundation agora, se nenhum player estiver aberto (na
+/// saída do aplicativo, fora da troca de mídia: custa ~200 ms). Devolve se
+/// ele ficou desligado. Com um player aberto, não faz nada.
+pub fn shutdown_platform() -> bool {
+    let mut platform = PLATFORM.lock().unwrap();
+    if platform.users > 0 {
+        return false;
+    }
+    shutdown_locked(&mut platform);
+    platform.shutdown_at = None;
+    !platform.started
+}
+
+/// O `MFShutdown` com a trava na mão. Só marca desligado se ele deu certo:
+/// numa falha, a contagem do Media Foundation continua com o nosso
+/// `MFStartup`, e o próximo player usa a plataforma ligada sem outro.
+fn shutdown_locked(platform: &mut Platform) {
+    if platform.users > 0 || !platform.started {
+        return;
+    }
+    // O `MFShutdown` não pede apartamento; a thread entra no MTA, como as
+    // do próprio Media Foundation (na da interface, já com OLE, o
+    // `CoInitializeEx` falha sem efeito e não é desfeito).
+    let done = unsafe {
+        let com = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let done = MFShutdown().is_ok();
+        if com.is_ok() {
+            CoUninitialize();
+        }
+        done
+    };
+    if done {
+        platform.started = false;
+    }
+}
 
 struct Startup;
 impl Startup {
@@ -279,18 +320,7 @@ impl Drop for Startup {
                         Some(at) if at > Instant::now() => continue,
                         Some(_) => {}
                     }
-                    if platform.users == 0 && platform.started {
-                        // O `MFShutdown` não pede apartamento; a thread entra
-                        // no MTA, como as do próprio Media Foundation.
-                        unsafe {
-                            let com = CoInitializeEx(None, COINIT_MULTITHREADED);
-                            let _ = MFShutdown();
-                            if com.is_ok() {
-                                CoUninitialize();
-                            }
-                        }
-                        platform.started = false;
-                    }
+                    shutdown_locked(&mut platform);
                     platform.shutdown_at = None;
                     platform.waiting = false;
                     return;
