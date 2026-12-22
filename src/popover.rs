@@ -273,6 +273,18 @@ impl RenderOnce for Popover {
             let open = state.read(cx).is_open() || (self.open_on_focus_visible && focus_visible);
             // `data-pressed` no gatilho só quando um clique abriu o popover.
             let pressed = state.read(cx).opened_by_press();
+            let focus_manager = window
+                .use_keyed_state((self.id.clone(), "focus-manager"), cx, |_, cx| {
+                    Rc::new(HoverFocus {
+                        popup: cx.focus_handle(),
+                        managed: Cell::new(false),
+                        previous: Default::default(),
+                    })
+                })
+                .read(cx)
+                .clone();
+            let managed = state.read(cx).is_open() && !state.read(cx).opened_by_hover();
+            focus_manager.sync(managed, window, cx);
             if !open {
                 flip.reset();
             }
@@ -358,6 +370,8 @@ impl RenderOnce for Popover {
             )
             .child(flip.probe())
             .id((self.id.clone(), "popup"))
+            .tab_group()
+            .track_focus(&focus_manager.popup)
             .test_support()
             // Com o foco dentro do popup (Tab, um campo), o Escape também
             // fecha: o popup fica fora da árvore do gatilho.
@@ -428,20 +442,10 @@ impl RenderOnce for Popover {
             })
             .content(move |state, window, cx| {
                 if initial_focus.replace(false) {
-                    // Depois do quadro, quando a ordem do Tab já tem o popup:
-                    // o próximo depois do popup é o primeiro focável dele;
+                    // O próximo depois do popup é o primeiro focável dele;
                     // sem nenhum, o foco fica no popup (o `gpui-base` já o
                     // pôs ali).
-                    // Aberto de início, o primeiro quadro ainda não tem a
-                    // ordem do Tab do popup: tenta de novo no quadro seguinte.
-                    let focus = state.focus_handle(cx);
-                    window.defer(cx, move |window, cx| {
-                        if !focus_first(&focus, window, cx) {
-                            window.on_next_frame(move |window, cx| {
-                                focus_first(&focus, window, cx);
-                            });
-                        }
-                    });
+                    focus_first_after_frame(state.focus_handle(cx), window, cx);
                 }
                 let control = PopoverControl::base(cx.entity());
                 let inner = content
@@ -467,6 +471,49 @@ impl RenderOnce for Popover {
             })
             .into_any_element()
     }
+}
+
+/// O gerenciador de foco do popup com `openOnHover` (`FloatingFocusManager`
+/// do Base UI, desligado só com a abertura pelo hover).
+struct HoverFocus {
+    popup: FocusHandle,
+    /// Ligado no último quadro.
+    managed: Cell<bool>,
+    /// Quem tinha o foco quando ele entrou no popup (`returnFocus`).
+    previous: std::cell::RefCell<Option<FocusHandle>>,
+}
+
+impl HoverFocus {
+    /// Ligando (aberto de início, pelo aperto ou fixado por ele), leva o foco
+    /// ao popup; fechando com o foco dentro dele, o devolve.
+    fn sync(self: &Rc<Self>, managed: bool, window: &mut Window, cx: &mut App) {
+        if self.managed.replace(managed) == managed {
+            return;
+        }
+        if managed {
+            self.previous.replace(window.focused(cx));
+            focus_first_after_frame(self.popup.clone(), window, cx);
+        } else if self.popup.contains_focused(window, cx) {
+            let previous = self.previous.take();
+            window.defer(cx, move |window, cx| match previous {
+                Some(previous) => window.focus(&previous, cx),
+                None => window.blur(cx),
+            });
+        }
+    }
+}
+
+/// [`focus_first`] depois do quadro, quando a ordem do Tab já tem o popup.
+/// Aberto de início, o primeiro quadro ainda não a tem: tenta de novo no
+/// seguinte.
+fn focus_first_after_frame(focus: FocusHandle, window: &mut Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        if !focus_first(&focus, window, cx) {
+            window.on_next_frame(move |window, cx| {
+                focus_first(&focus, window, cx);
+            });
+        }
+    });
 }
 
 /// O foco no primeiro elemento focável do popup (o próximo na ordem do Tab

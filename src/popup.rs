@@ -55,6 +55,21 @@ pub(crate) fn anchor(side: Side, align: Align) -> Anchor {
 /// atravessar o vão de 4 px até o popup.
 pub(crate) const HOVER_GRACE: Duration = Duration::from_millis(100);
 
+/// Um aperto no gatilho até este tempo depois de o hover abrir só fixa o
+/// popup (`PATIENT_CLICK_THRESHOLD` do Base UI, o `stickIfOpen`); depois,
+/// fecha.
+const PATIENT_CLICK: Duration = Duration::from_millis(500);
+
+/// O motivo da abertura (`trigger-hover` e `trigger-press` do Base UI).
+#[derive(Clone, Copy)]
+enum OpenedBy {
+    /// Pelo ponteiro parado no gatilho, neste instante.
+    Hover(std::time::Instant),
+    /// Pelo aperto (ou Enter/Espaço), ou fixado por ele: fica aberto mesmo
+    /// sem o ponteiro.
+    Press,
+}
+
 /// Abertura por hover com atraso, como `openOnHover`/`delay` do Base UI: abre
 /// depois de `delay` com o ponteiro parado no gatilho e fecha
 /// [`HOVER_GRACE`] depois que ele sai do gatilho e do popup.
@@ -62,11 +77,9 @@ pub(crate) struct HoverOpen {
     trigger: bool,
     content: bool,
     open: bool,
-    /// Aberto por clique: fica aberto mesmo sem o ponteiro, como no Base UI.
-    pinned: bool,
-    /// Aberto por um clique no gatilho (não fixado depois de abrir pelo
-    /// hover): o `data-pressed` do gatilho.
-    pressed: bool,
+    /// Por que está aberto (o `openChangeReason` do Base UI); `None` fechado
+    /// ou aberto de início.
+    opened_by: Option<OpenedBy>,
     /// Acabou de fechar por um clique fora; o clique no gatilho que causou
     /// isso não deve reabrir.
     closed_by_outside: bool,
@@ -79,8 +92,7 @@ impl HoverOpen {
             trigger: false,
             content: false,
             open,
-            pinned: false,
-            pressed: false,
+            opened_by: None,
             closed_by_outside: false,
             pending: None,
         }
@@ -89,25 +101,42 @@ impl HoverOpen {
     /// Aberto por clique (ou Enter/Espaço): o `data-pressed` do gatilho no
     /// Base UI (`isPressOpenedByTrigger`).
     pub(crate) fn opened_by_press(&self) -> bool {
-        self.open && self.pressed
+        self.open && matches!(self.opened_by, Some(OpenedBy::Press))
     }
 
-    /// Clique no gatilho: abre fixo; aberto pelo hover, só fixa
-    /// (`stickIfOpen` do Base UI); aberto por clique, fecha.
+    /// Aberto pelo hover: sem fundo modal nem foco dentro do popup.
+    pub(crate) fn opened_by_hover(&self) -> bool {
+        self.open && matches!(self.opened_by, Some(OpenedBy::Hover(_)))
+    }
+
+    /// Clique no gatilho: fechado, abre fixo; aberto pelo hover há menos de
+    /// [`PATIENT_CLICK`], só fixa (`stickIfOpen` do Base UI); senão, fecha.
     pub(crate) fn toggle_pinned(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.closed_by_outside) {
             return;
         }
-        if self.open && !self.pinned {
-            self.pinned = true;
-            cx.notify();
-        } else if self.open {
-            self.close(cx);
-        } else {
-            self.pinned = true;
-            self.pressed = true;
-            self.set_open(true, cx);
+        match self.opened_by {
+            _ if !self.open => self.open_by_press(cx),
+            Some(OpenedBy::Hover(at)) if crate::clock::since(at) < PATIENT_CLICK => {
+                self.open_by_press(cx)
+            }
+            _ => self.close(cx),
         }
+    }
+
+    /// Abre (ou fixa o que o hover abriu) pelo aperto ou pelo teclado.
+    pub(crate) fn open_by_press(&mut self, cx: &mut Context<Self>) {
+        self.pending = None;
+        self.open = true;
+        self.opened_by = Some(OpenedBy::Press);
+        cx.notify();
+    }
+
+    fn open_by_hover(&mut self, cx: &mut Context<Self>) {
+        self.pending = None;
+        self.open = true;
+        self.opened_by = Some(OpenedBy::Hover(crate::clock::instant()));
+        cx.notify();
     }
 
     /// Enter ou Espaço no gatilho: o clique fora anterior não conta, porque
@@ -137,24 +166,15 @@ impl HoverOpen {
         self.pending = None;
         self.trigger = false;
         self.content = false;
-        self.pinned = false;
-        self.pressed = false;
+        self.opened_by = None;
         if self.open {
             self.open = false;
             cx.notify();
         }
     }
 
-    pub(crate) fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        self.pending = None;
-        if self.open != open {
-            self.open = open;
-            cx.notify();
-        }
-    }
-
     fn update(&mut self, delay: Duration, cx: &mut Context<Self>) {
-        let wanted = self.trigger || self.content || self.pinned;
+        let wanted = self.trigger || self.content || self.opened_by_press();
         if !wanted {
             if !self.open {
                 self.pending = None;
@@ -166,6 +186,7 @@ impl HoverOpen {
                     this.pending = None;
                     if !this.trigger && !this.content && this.open {
                         this.open = false;
+                        this.opened_by = None;
                         cx.notify();
                     }
                 })
@@ -182,7 +203,7 @@ impl HoverOpen {
             return;
         }
         if delay.is_zero() {
-            self.set_open(true, cx);
+            self.open_by_hover(cx);
             return;
         }
         self.pending = Some(cx.spawn(async move |this, cx| {
@@ -190,8 +211,7 @@ impl HoverOpen {
             this.update(cx, |this, cx| {
                 this.pending = None;
                 if this.trigger || this.content {
-                    this.open = true;
-                    cx.notify();
+                    this.open_by_hover(cx);
                 }
             })
             .ok();

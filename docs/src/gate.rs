@@ -423,6 +423,44 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "wait 300; expect-focus Input".into(),
         )
     });
+    // Popover com `openOnHover` (Base UI, `PopoverPopup`): o gerenciador de
+    // foco só fica desligado aberto pelo hover. Aberto de início ou pelo
+    // aperto, o foco entra no popup (nele mesmo, sem focável dentro) e volta
+    // ao gatilho quando fecha.
+    list.push(DocsScenario {
+        open: Some("popover-tooltip-style-popover"),
+        ..scenario(
+            "popover-hover-default-open-focus",
+            "Popover",
+            "dark",
+            None,
+            None,
+            "wait 300; expect-focus Popover".into(),
+        )
+    });
+    // Menu com `openOnHover` (Base UI, `MenuTrigger.onMouseDown`): o aperto
+    // antes de o hover abrir abre na hora e arma o gesto; segurar mais de
+    // 200 ms e soltar sobre um item o ativa (o menu fecha).
+    list.push(scenario(
+        "menu-hover-drag",
+        "Menu",
+        "dark",
+        Some("menu-hover"),
+        None,
+        "reset menu-hover; park; wait 300; origin menu-hover; down 10 10; wait 50; expect-any menu-item present; wait 300; up-part kind:menu-item:0; wait 400; expect-any menu-item absent".into(),
+    ));
+    // O mesmo menu: aberto pelo hover, o aperto até 500 ms depois só o fixa
+    // (`stickIfOpen`; sair com o ponteiro não fecha mais) e o aperto seguinte
+    // o fecha, sem reabrir com o ponteiro parado ali; depois dos 500 ms, o
+    // primeiro aperto já fecha.
+    list.push(scenario(
+        "menu-hover-press",
+        "Menu",
+        "dark",
+        Some("menu-hover"),
+        None,
+        "reset menu-hover; park; wait 300; origin menu-hover; move 10 10; wait 200; expect-any menu-item present; click 10 10; wait 300; expect-any menu-item present; park; wait 400; expect-any menu-item present; click 10 10; wait 400; expect-any menu-item absent; park; wait 300; move 10 10; wait 900; expect-any menu-item present; click 10 10; wait 400; expect-any menu-item absent; park; wait 300; move 10 10; wait 900; expect-any menu-item present; park; wait 400; expect-any menu-item absent".into(),
+    ));
     // A barra da mensagem fixada (`ChatPinnedMessage`) na gaveta do demo do
     // chat, aberta de início no cenário "Pinned message": o clique destaca a
     // mensagem fixada (o `onJump`, 420 ms) e o destaque sai sozinho; o

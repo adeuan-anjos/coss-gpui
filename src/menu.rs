@@ -1597,20 +1597,44 @@ fn open_from_trigger(window: &mut Window, cx: &mut App) {
 }
 
 /// O fundo do menu modal (o `InternalBackdrop` do Base UI): ocupa a janela
-/// toda, abaixo dos popups, e segura o ponteiro e a roda do mouse.
-fn modal_backdrop(window: &Window) -> AnyElement {
+/// toda, abaixo dos popups, e segura o ponteiro e a roda do mouse. Com
+/// `cutout` (a caixa do gatilho), deixa essa caixa de fora, como o `cutout`
+/// do Base UI: o gatilho com `openOnHover` continua sob o ponteiro.
+fn modal_backdrop(window: &Window, cutout: Option<Bounds<Pixels>>) -> AnyElement {
     let size = window.viewport_size();
+    let hole = cutout.unwrap_or_default();
+    let (left, right) = (hole.left().max(px(0.)), hole.right().min(size.width));
+    let (top, bottom) = (hole.top().max(px(0.)), hole.bottom().min(size.height));
+    // Acima, abaixo, à esquerda e à direita do gatilho; sem ele, a de baixo
+    // ocupa a janela toda.
+    let strips = [
+        (px(0.), px(0.), size.width, top),
+        (px(0.), bottom, size.width, size.height - bottom),
+        (px(0.), top, left, bottom - top),
+        (right, top, size.width - right, bottom - top),
+    ];
     crate::kit::deferred(
         crate::kit::anchored()
             .position_mode(crate::kit::AnchoredPositionMode::Window)
             .position(crate::kit::point(px(0.), px(0.)))
             .child(
-                div()
-                    .id("coss-menu-backdrop")
-                    .w(size.width)
-                    .h(size.height)
-                    .occlude()
-                    .on_scroll(|_, _, cx| cx.stop_propagation()),
+                div().relative().w(size.width).h(size.height).children(
+                    strips
+                        .into_iter()
+                        .enumerate()
+                        .filter(|(_, (_, _, w, h))| *w > px(0.) && *h > px(0.))
+                        .map(|(ix, (x, y, w, h))| {
+                            div()
+                                .id(("coss-menu-backdrop", ix))
+                                .absolute()
+                                .left(x)
+                                .top(y)
+                                .w(w)
+                                .h(h)
+                                .occlude()
+                                .on_scroll(|_, _, cx| cx.stop_propagation())
+                        }),
+                ),
             ),
     )
     .with_priority(crate::kit::base::POPUP_PRIORITY - 1)
@@ -1724,7 +1748,7 @@ fn context_trigger(
         .child(trigger)
         .children(probe)
         .child(marker.child(point.reference.measure()))
-        .when(open, |this| this.child(modal_backdrop(window)))
+        .when(open, |this| this.child(modal_backdrop(window, None)))
         .into_any_element()
 }
 
@@ -1794,7 +1818,24 @@ impl RenderOnce for Menu {
         let trigger_level = level.clone();
         let release_level = level.clone();
         let press = level.read(cx).press.clone();
-        let hover_open = hover.is_some();
+        // O fundo modal existe aberto pelo aperto, pelo teclado ou de início,
+        // nunca pelo hover (`MenuPositioner`: `modal && lastOpenChangeReason
+        // !== triggerHover`).
+        let modal = hover
+            .as_ref()
+            .is_none_or(|hover| !hover.read(cx).opened_by_hover());
+        // Com `openOnHover`, a caixa do gatilho no último quadro: fora do
+        // fundo modal e do clique fora.
+        let trigger_box = hover.as_ref().map(|_| {
+            window
+                .use_keyed_state((self.id.clone(), "trigger-box"), cx, |_, _| {
+                    Rc::new(Cell::new(None::<Bounds<Pixels>>))
+                })
+                .read(cx)
+                .clone()
+        });
+        let trigger_hover = hover.clone();
+        let content_trigger = trigger_box.clone();
         let side = flip.side(self.side);
         let viewport = window.viewport_size();
         let max_height = flip.available_height();
@@ -1835,8 +1876,10 @@ impl RenderOnce for Menu {
             .offset(px(self.side_offset))
             .margin(px(crate::popup::COLLISION_PADDING))
             .track_focus(&focus)
+            // Com `openOnHover`, o clique fora é tratado no conteúdo: o aperto
+            // no gatilho não conta como fora (ele fixa ou fecha).
             .when_some(hover.as_ref(), |this, hover| {
-                this.open(hover.read(cx).is_open())
+                this.open(hover.read(cx).is_open()).overlay_closable(false)
             })
             .on_open_change({
                 let level = level.downgrade();
@@ -1863,8 +1906,15 @@ impl RenderOnce for Menu {
                         });
                     }
                     if let Some(hover) = hover.as_ref().and_then(WeakEntity::upgrade) {
+                        // Aberto pelo teclado, o motivo é o do aperto.
                         let open = *open;
-                        hover.update(cx, |state, cx| state.set_open(open, cx));
+                        hover.update(cx, |state, cx| {
+                            if open {
+                                state.open_by_press(cx)
+                            } else {
+                                state.close(cx)
+                            }
+                        });
                     }
                     if !*open {
                         flip.reset();
@@ -1902,17 +1952,24 @@ impl RenderOnce for Menu {
                     // com `event: 'mousedown'`), não ao soltar como o
                     // `Popover`. Parar a propagação tira o clique do
                     // `gpui-base`, que alternaria de novo ao soltar. Aberto, o
-                    // fundo modal cobre o gatilho: o aperto fora fecha.
-                    .when(!hover_open, |this| {
+                    // fundo modal cobre o gatilho: o aperto fora fecha. Com
+                    // `openOnHover`, o estado do hover decide se o aperto
+                    // abre, fixa ou fecha, e o popover o segue.
+                    .on_mouse_down(MouseButton::Left, {
                         let press = press.clone();
                         let popover = popover.clone();
-                        this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        move |_, window, cx| {
                             cx.stop_propagation();
-                            popover.update(cx, |state, cx| {
-                                if state.is_open() == open {
-                                    state.toggle_open(window, cx);
+                            match &trigger_hover {
+                                Some(hover) => {
+                                    hover.update(cx, |state, cx| state.toggle_pinned(cx))
                                 }
-                            });
+                                None => popover.update(cx, |state, cx| {
+                                    if state.is_open() == open {
+                                        state.toggle_open(window, cx);
+                                    }
+                                }),
+                            }
                             // Abrindo: soltar sobre um item depois de 200 ms o
                             // ativa; soltar fora fecha (`cancelOpen`).
                             if open {
@@ -1921,9 +1978,9 @@ impl RenderOnce for Menu {
                                 press.start();
                             }
                             window.refresh();
-                        })
+                        }
                     })
-                    .when(open && !hover_open && press.active(), |this| {
+                    .when(open && press.active(), |this| {
                         this.relative().child(release_outside(
                             press.clone(),
                             release_level.downgrade(),
@@ -1935,8 +1992,19 @@ impl RenderOnce for Menu {
                         pressed: open,
                         child: trigger,
                     })
-                    .when(open && !hover_open, |this| {
-                        this.child(modal_backdrop(window))
+                    .when_some(trigger_box.clone(), |this, trigger_box| {
+                        this.relative().child(
+                            canvas(
+                                move |bounds, _, _| trigger_box.set(Some(bounds)),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        )
+                    })
+                    .when(open && modal, |this| {
+                        let cutout = trigger_box.and_then(|trigger_box| trigger_box.get());
+                        this.child(modal_backdrop(window, cutout))
                     })
                     .into_any_element()
             })
@@ -1947,6 +2015,7 @@ impl RenderOnce for Menu {
                         popover.update(cx, |state, cx| state.dismiss(window, cx));
                     }
                 });
+                let close_outside = close_all.clone();
                 let children = render_level(
                     entries,
                     &LevelContext {
@@ -1964,8 +2033,21 @@ impl RenderOnce for Menu {
                     .flex_shrink_0()
                     .id((id.clone(), "hover-content"))
                     .when_some(content_hover, |this, hover| {
+                        let level = level.downgrade();
                         this.on_hover(move |hovered, _, cx| {
                             hover.update(cx, |state, cx| state.hover_content(*hovered, cx));
+                        })
+                        .on_mouse_down_out(move |event, window, cx| {
+                            let on_trigger = content_trigger
+                                .as_ref()
+                                .and_then(|trigger| trigger.get())
+                                .is_some_and(|trigger| trigger.contains(&event.position));
+                            let in_submenu = level.upgrade().is_some_and(|level| {
+                                inside_open_submenu(&level, event.position, cx)
+                            });
+                            if !on_trigger && !in_submenu {
+                                close_outside(window, cx);
+                            }
                         })
                     })
                     .child(menu_body(

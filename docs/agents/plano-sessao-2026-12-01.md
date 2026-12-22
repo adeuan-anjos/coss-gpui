@@ -141,3 +141,15 @@ em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
   (comparador: escala de SVG, animação ausente, vão entre contêineres, coleta do
   Tooltip). As duas conflitam com a `main` (`docs/src/gate.rs`;
   `tools/parity/numbers*.mjs`, `selftest.mjs`) e seguem sem validação.
+- 21/12/2026, `sessao/comp3` encerrada e apagada:
+  - Entrou: Menu e Popover com `openOnHover` (aperto, regra dos 500 ms, gesto
+    de segurar e soltar, fundo modal com o gatilho de fora, foco). Os três
+    roteiros novos reprovam no código anterior.
+  - Descartado: o atraso do Collapsible em um quadro real. O defeito existe
+    (16,667 ms fixos; numa tela de 240 Hz seriam 4,17 ms), mas o laço sem
+    janela não vê o quadro pedido por `on_next_frame` e o entrega tarde
+    (20 diferenças novas em Collapsible e Chat). Com um aviso ao laço sobram
+    3 por tema, todas no "Show more" de `tile-Long messages`, dívida já
+    registrada, e a altura fica mais perto da do site (aos 112 ms, 380,5 px em
+    vez de 367; o site tem 400,3). Mudar o laço e subir esses limites é
+    trabalho de uma sessão da régua, não de um porte.

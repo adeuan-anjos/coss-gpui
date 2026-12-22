@@ -72,6 +72,10 @@ windows = { version = "0.62", features = [
 ] }
 
 [[test]]
+name = "popover_hover"
+required-features = ["headless"]
+
+[[test]]
 name = "external_texture"
 harness = false
 
