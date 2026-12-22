@@ -5,6 +5,23 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.10 — 2026-12-21
+
+GPUI: `gpui-anjos` `01dac43` (o mesmo da v0.13.9). Sem quebra de API.
+
+- `ChatComposer`: menções. `triggers`, `popup`, `on_query_change` e `submit_on_empty_suggestions` repassam ao `Composer` os gatilhos, a lista de sugestões e o aviso da busca do `ChatDemoComposer`; sem eles, nada muda. Página Chat Composer com o exemplo Mentions.
+- `ComposerState::query`: a busca ativa depois do gatilho (o `suggestions.query` do coss), para o app filtrar no próprio quadro. `ComposerState::dismiss_suggestions`: fecha a lista (o `dismissSuggestions`), para quem recebe o Esc antes do campo, como o `on_cancel` do `MediaComposer`.
+- `ChatMessageText::mention_ranges` (extensão): o app diz onde as menções estão (faixas em bytes), para nomes com espaço; o mesmo peso médio de `mentions`, que não muda. Página Chat Text com o exemplo Mention ranges.
+- Roteiros: o `ComposerItem` é medido (`composer-item`, valor 1 no destacado) e as menções do texto também (`chat-mention`); `chat-composer-mentions`, `chat-composer-mentions-click`, `chat-text-mentions` e `bar-composer-mentions`.
+- `Item::context_menu`: o menu do clique direito na linha inteira (o `ContextMenu` portado em volta dela, sem mudar o desenho); aberto, a linha fica destacada, e o clique direito não a aciona. Página Item (a lista de conversas) e roteiro `item-context-menu`.
+- `window_controls`: minimizar, maximizar e fechar voltam a responder dentro de uma barra de título que arrasta a janela (`WindowControlArea::Drag`): cada botão tampa (`occlude`) a área da barra atrás dele, que respondia ao Windows no lugar do botão.
+- `Composer`: a lista de sugestões fica na largura da moldura inteira (o `w-(--anchor-width)` do coss); era 2 px mais estreita, medida por dentro da borda. Nova regra 12 dos contratos (`coss_gpui::contracts`) e a medida `composer-popup`.
+- Portão sem janela (`headless`): um temporizador de horas criado pelo app não conta mais como "estourou o prazo" quando o roteiro acabou e a janela já fechou.
+- `MediaComposer::controls`: área opcional de 56 px entre o palco e a legenda para os controles do item grande (o `ZoomControls`); sem a chamada, nada muda. O item deixa de encostar no campo.
+- `media_stage::pan_zoom_natural`: como o `pan_zoom_wheel`, com o tamanho da mídia: menor que o palco, ela aparece no tamanho dela em vez de ampliada (`natural_scale`).
+- `ThumbnailStrip`: a miniatura mostra o centro da imagem (uma foto em pé mostrava o alto).
+- Contratos: regra 11, a mídia desenhada no palco (`id/picture`) tem a caixa que o `pan_zoom` deu e, no ajuste, fica a 16 px ou mais das bordas. O exemplo de uso do Media Stage, sem `aspect_ratio` no `img`, cortava a foto em pé; corrigido.
+
 ## v0.13.9 — 2026-12-14
 
 - `MediaViewer::wheel_zoom(true)` e `media_stage::pan_zoom_wheel`: a roda do mouse (com ou sem Ctrl), a rolagem precisa com Ctrl e a pinça do trackpad ampliam a foto, a página e o vídeo ancoradas no cursor (um entalhe ou 60 px = um degrau de 1,25×, de 1× a 8×, os mesmos do `ZoomControls`) e emitem `ViewerIntent::Zoom`; ampliada, a mídia anda pelo arraste e pela rolagem precisa sem Ctrl. Sem a opção, nada muda. Funções `zoom_by` e `anchored_offset`.
