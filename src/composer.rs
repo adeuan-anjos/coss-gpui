@@ -700,6 +700,20 @@ impl ComposerState {
             .map_or(TriggerStatus::Ready, |trigger| trigger.status)
     }
 
+    /// `suggestions.query`: a busca ativa (`None` sem gatilho no cursor ou
+    /// com a lista dispensada). Com [`ComposerTrigger::prefiltered`], o app
+    /// filtra por ela no próprio quadro, sem esperar o `on_query_change`.
+    pub fn query(&self) -> Option<ComposerQuery> {
+        self.query.as_ref().map(ActiveQuery::public)
+    }
+
+    /// `dismissSuggestions`: fecha a lista até a busca mudar; `false` se ela
+    /// já estava fechada. O campo já faz isto no Esc: é para quem recebe a
+    /// tecla antes dele (o `on_cancel` do [`crate::MediaComposer`]).
+    pub fn dismiss_suggestions(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.key_escape(window, cx)
+    }
+
     /// Troca o rascunho (o `value` controlado). Não chama `on_value_change`,
     /// fecha as sugestões e recomeça o histórico de desfazer.
     pub fn set_value(&mut self, value: ComposerValue, window: &mut Window, cx: &mut Context<Self>) {
@@ -1466,8 +1480,25 @@ impl RenderOnce for ComposerItem {
         let theme = *cx.theme();
         let id = self.value.id.clone();
         let disabled = self.disabled;
+        // Medida dos roteiros (`coss_gpui::probe`): valor 1 no destacado; o
+        // desabilitado não responde a gesto.
+        let probe = {
+            let key = format!("composer-item-{id}");
+            let value = Some(if self.highlighted { 1. } else { 0. });
+            if disabled {
+                crate::probe::here(|| key, "composer-item", crate::probe::square(), value)
+            } else {
+                crate::probe::here_interactive(
+                    || key,
+                    "composer-item",
+                    crate::probe::square(),
+                    value,
+                )
+            }
+        };
         div()
             .id(ElementId::Name(format!("composer-item-{id}").into()))
+            .relative()
             .flex()
             .w_full()
             .min_h(px(28.))
@@ -1499,6 +1530,7 @@ impl RenderOnce for ComposerItem {
                 })
             })
             .children(self.children)
+            .children(probe)
     }
 }
 
@@ -2223,10 +2255,18 @@ impl RenderOnce for Composer {
             self.disabled_opacity.filter(|_| disabled),
             |this, opacity| this.opacity(opacity),
         )
-        .child(measure({
+        .child({
+            // Com a borda de 1 px da moldura: a largura do popup é a da caixa
+            // inteira (`--anchor-width`), e o filho absoluto começa por dentro
+            // da borda.
             let measures = measures.clone();
-            move |bounds| measures.frame.set(Some(bounds))
-        }));
+            canvas(
+                move |bounds, _, _| measures.frame.set(Some(bounds)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset(px(-1.))
+        });
         frame = crate::field::blur_on_outside_click(frame, focus.clone());
         if !disabled {
             let state = state.clone();
@@ -2376,6 +2416,14 @@ impl RenderOnce for Composer {
                         ))
                         .flex_col()
                         .w(px(width))
+                        // Medida do portão: o valor é a largura da caixa
+                        // inteira (a regra 12 de `coss_gpui::contracts`).
+                        .children(crate::probe::here(
+                            || format!("composer-popup-{entity}"),
+                            "composer-popup",
+                            crate::probe::square(),
+                            Some(width),
+                        ))
                         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                         .children(popup.children)
                         .children(list)

@@ -32,6 +32,12 @@
 //! aperto do botão direito, o link sob o ponteiro e o texto selecionado
 //! ([`ChatTextTarget`]), para o [`crate::ContextMenu`] do cliente oferecer
 //! "Copiar link" e "Copiar".
+//!
+//! **Faixas de menção** — **Não existe no coss ui** (extensão, pedida pelo
+//! Zapzap): o original só reconhece nomes sem espaço (`@maya`). Com
+//! [`ChatMessageText::mention_ranges`], o cliente diz onde as menções estão
+//! (`@Ana Souza`, em bytes) e elas ganham o mesmo `font-medium`; `mentions`
+//! continua como no original.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -89,6 +95,7 @@ pub struct ChatTextTarget {
 pub struct ChatMessageText {
     text: SharedString,
     mentions: Vec<SharedString>,
+    ranges: Vec<Range<usize>>,
     id: Option<ElementId>,
     selectable: bool,
     on_link_click: Option<LinkHandler>,
@@ -100,6 +107,7 @@ impl ChatMessageText {
         Self {
             text: text.into(),
             mentions: Vec::new(),
+            ranges: Vec::new(),
             id: None,
             selectable: false,
             on_link_click: None,
@@ -110,6 +118,15 @@ impl ChatMessageText {
     /// `mentions`: os nomes (sem `@`) que podem ser destacados.
     pub fn mentions(mut self, names: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         self.mentions = names.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Extensão: as menções já localizadas pelo cliente (faixas em bytes do
+    /// texto, com o `@`), para nomes com espaço ou repetidos. Somam-se às de
+    /// [`Self::mentions`]; uma faixa fora do texto ou no meio de um caractere
+    /// é ignorada.
+    pub fn mention_ranges(mut self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
+        self.ranges = ranges.into_iter().collect();
         self
     }
 
@@ -160,6 +177,16 @@ impl ChatMessageText {
 
 fn is_handle_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '.' | '-')
+}
+
+/// As faixas do cliente ([`ChatMessageText::mention_ranges`]) que cabem no
+/// texto: em limites de caractere e com algo dentro.
+fn usable_ranges(text: &str, mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    ranges.retain(|range| {
+        text.get(range.clone())
+            .is_some_and(|mention| !mention.is_empty())
+    });
+    ranges
 }
 
 /// Faixas (em bytes) das menções, como o `split` + filtro do original.
@@ -627,19 +654,20 @@ impl RenderOnce for ChatMessageText {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let shift = chrome_baseline_shift(window, 14., MESSAGE_LINE_HEIGHT);
         let interactive = self.interactive();
-        let mentions = mention_ranges(&self.text, &self.mentions);
+        let mut mentions = mention_ranges(&self.text, &self.mentions);
+        mentions.extend(usable_ranges(&self.text, self.ranges));
         let links = if self.on_link_click.is_some() {
             link_ranges(&self.text)
         } else {
             Vec::new()
         };
+        // Uma menção dentro de um link é parte do link.
+        mentions.retain(|m| !links.iter().any(|l| l.start < m.end && m.start < l.end));
         let mut layers: Vec<(Range<usize>, HighlightStyle)> = mentions
-            .into_iter()
-            // Uma menção dentro de um link é parte do link.
-            .filter(|m| !links.iter().any(|l| l.start < m.end && m.start < l.end))
+            .iter()
             .map(|range| {
                 (
-                    range,
+                    range.clone(),
                     HighlightStyle {
                         font_weight: Some(FontWeight::MEDIUM),
                         ..Default::default()
@@ -702,6 +730,7 @@ impl RenderOnce for ChatMessageText {
             text: self.text.clone(),
             state: state.clone(),
             links: links.into(),
+            mentions,
             selectable: self.selectable,
             on_link_click: self.on_link_click,
             on_context_menu: self.on_context_menu,
@@ -743,6 +772,8 @@ struct TextHost {
     selectable: bool,
     on_link_click: Option<LinkHandler>,
     on_context_menu: Option<ContextHandler>,
+    /// As menções destacadas (só para as medidas dos portões).
+    mentions: Vec<Range<usize>>,
     /// O id, com as medidas dos portões ligadas.
     probe: Option<String>,
     /// Pintada por trás das letras em [`row_spans`], não como estilo do
@@ -807,6 +838,19 @@ impl Element for TextHost {
                         link,
                         Some(if self.hovered == Some(ix) { 1. } else { 0. }),
                         true,
+                        window,
+                    );
+                }
+            }
+            for (ix, range) in self.mentions.iter().enumerate() {
+                if let Some(mention) = row_spans(layout, &self.text, range).first().copied() {
+                    // Valor: quantos bytes a menção tem.
+                    crate::probe::record(
+                        format!("{id}/mention-{ix}"),
+                        "chat-mention",
+                        mention,
+                        Some(range.len() as f32),
+                        false,
                         window,
                     );
                 }
@@ -1002,7 +1046,7 @@ impl Element for TextHost {
 mod tests {
     use super::{
         Selection, grapheme_floor, line_range, link_ranges, mention_ranges, merge_highlights,
-        word_range,
+        usable_ranges, word_range,
     };
     use crate::kit::{FontWeight, HighlightStyle, SharedString, point, px};
 
@@ -1024,6 +1068,16 @@ mod tests {
         // `"@Maya@Alex".split(...)` = ["", "@Maya", "", "@Alex", ""]: o
         // pedaço vazio antes de `@Alex` conta como limite.
         assert_eq!(mention_ranges("@Maya@Alex", &names()), vec![0..5, 5..10]);
+    }
+
+    #[test]
+    fn client_ranges_outside_the_text_are_ignored() {
+        // "é" ocupa os bytes 4 e 5: uma faixa que o corta não vale.
+        let text = "@José Lima, veja";
+        let past_the_end = text.len()..text.len() + 3;
+        let ranges = vec![0..11, 0..5, 3..3, past_the_end];
+        assert_eq!(usable_ranges(text, ranges), vec![0..11]);
+        assert_eq!(&text[0..11], "@José Lima");
     }
 
     fn found(text: &str) -> Vec<&str> {

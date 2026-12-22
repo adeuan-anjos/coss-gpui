@@ -10,8 +10,8 @@ use coss_gpui::kit::{
 };
 use coss_gpui::{
     ActiveTheme as _, Align, Avatar, AvatarGroup, Badge, BadgeSize, Button, ButtonSize,
-    ButtonVariant, Icon, IconName, Item, ItemContent, ItemGroup, ItemMedia, ItemSize, ItemVariant,
-    Menu, MenuItem, SidebarMenuAction,
+    ButtonVariant, ContextMenu, Icon, IconName, Item, ItemContent, ItemGroup, ItemMedia, ItemSize,
+    ItemVariant, Menu, MenuItem, SidebarMenuAction,
 };
 
 use crate::page::{Block, Preview};
@@ -181,8 +181,9 @@ fn chat_label(chat: &Chat) -> String {
     parts.join(", ")
 }
 
-/// O menu de contexto da conversa, com ações que mudam a lista.
-fn chat_menu(chats: &Chats, chat: &Chat, trigger: SidebarMenuAction) -> Menu {
+/// As opções da conversa, com ações que mudam a lista: as mesmas no menu da
+/// seta e no do clique direito.
+fn chat_options(chats: &Chats, chat: &Chat) -> Vec<MenuItem> {
     let key = chat.key;
     let action = |label: &'static str, icon: IconName, f: fn(&mut Chat)| {
         let chats = chats.clone();
@@ -190,46 +191,55 @@ fn chat_menu(chats: &Chats, chat: &Chat, trigger: SidebarMenuAction) -> Menu {
             .icon(icon)
             .on_click(move |window, _| update_chat(&chats, key, window, f))
     };
-    Menu::new(
-        SharedString::from(format!("item-chats-menu-{key}")),
-        trigger,
+    vec![
+        action("Archive chat", IconName::Archive, |chat| {
+            chat.archived = true
+        }),
+        if chat.muted {
+            action("Unmute notifications", IconName::BellOff, |chat| {
+                chat.muted = false
+            })
+        } else {
+            action("Mute notifications", IconName::BellOff, |chat| {
+                chat.muted = true
+            })
+        },
+        if chat.pinned {
+            action("Unpin chat", IconName::Pin, |chat| chat.pinned = false)
+        } else {
+            action("Pin chat", IconName::Pin, |chat| chat.pinned = true)
+        },
+        if chat.unread > 0 {
+            action("Mark as read", IconName::MessageSquareDot, |chat| {
+                chat.unread = 0
+            })
+        } else {
+            action("Mark as unread", IconName::MessageSquareDot, |chat| {
+                chat.unread = 1
+            })
+        },
+        if chat.favorite {
+            action("Remove from favorites", IconName::Star, |chat| {
+                chat.favorite = false
+            })
+        } else {
+            action("Add to favorites", IconName::Star, |chat| {
+                chat.favorite = true
+            })
+        },
+    ]
+}
+
+/// O menu da seta da linha.
+fn chat_menu(chats: &Chats, chat: &Chat, trigger: SidebarMenuAction) -> Menu {
+    chat_options(chats, chat).into_iter().fold(
+        Menu::new(
+            SharedString::from(format!("item-chats-menu-{}", chat.key)),
+            trigger,
+        )
+        .align(Align::End),
+        Menu::item,
     )
-    .align(Align::End)
-    .item(action("Archive chat", IconName::Archive, |chat| {
-        chat.archived = true
-    }))
-    .item(if chat.muted {
-        action("Unmute notifications", IconName::BellOff, |chat| {
-            chat.muted = false
-        })
-    } else {
-        action("Mute notifications", IconName::BellOff, |chat| {
-            chat.muted = true
-        })
-    })
-    .item(if chat.pinned {
-        action("Unpin chat", IconName::Pin, |chat| chat.pinned = false)
-    } else {
-        action("Pin chat", IconName::Pin, |chat| chat.pinned = true)
-    })
-    .item(if chat.unread > 0 {
-        action("Mark as read", IconName::MessageSquareDot, |chat| {
-            chat.unread = 0
-        })
-    } else {
-        action("Mark as unread", IconName::MessageSquareDot, |chat| {
-            chat.unread = 1
-        })
-    })
-    .item(if chat.favorite {
-        action("Remove from favorites", IconName::Star, |chat| {
-            chat.favorite = false
-        })
-    } else {
-        action("Add to favorites", IconName::Star, |chat| {
-            chat.favorite = true
-        })
-    })
 }
 
 /// A lista de conversas do exemplo.
@@ -270,6 +280,7 @@ fn chat_list(window: &mut Window, cx: &mut App) -> AnyElement {
         let on_select = chats.clone();
         let menu_chats = chats.clone();
         let menu_chat = chat.clone();
+        let options = chat_options(&chats, chat);
         group = group.item(
             Item::new(SharedString::from(format!("item-chats-chat-{key}")))
                 .accessibility_label(chat_label(chat))
@@ -314,7 +325,12 @@ fn chat_list(window: &mut Window, cx: &mut App) -> AnyElement {
                     .mr(px(-2.));
                     chat_menu(&menu_chats, &menu_chat, trigger)
                         .on_open_change(group.on_open_change())
-                }),
+                })
+                // O clique direito em qualquer ponto da linha: as mesmas opções.
+                .context_menu(
+                    SharedString::from(format!("item-chats-context-{key}")),
+                    move |menu| options.into_iter().fold(menu, ContextMenu::item),
+                ),
         );
     }
     let restore = chats.clone();
@@ -386,7 +402,7 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Examples"),
     Block::H3("Conversation list"),
     Block::Text(
-        "Rows sit 4 px apart, like the coss Sidebar menu (`gap-1`), so the hovered row and the selected one never touch. Each row is a hover group: its SidebarMenuAction shows on hover or keyboard focus (`show_on_hover`) and, as a coss-gpui extension, slides the time aside (`slide_in`); it stays while its menu is open, and the row stays highlighted.",
+        "Rows sit 4 px apart, like the coss Sidebar menu (`gap-1`), so the hovered row and the selected one never touch. Each row is a hover group: its SidebarMenuAction shows on hover or keyboard focus (`show_on_hover`) and, as a coss-gpui extension, slides the time aside (`slide_in`); it stays while its menu is open, and the row stays highlighted. A right-click anywhere on the row opens the same options at the pointer (`context_menu`), without opening the chat.",
     ),
     Block::Preview(Preview {
         id: "item-chats",
@@ -413,6 +429,9 @@ pub const BLOCKS: &[Block] = &[
             .mr(px(-2.)))
         .align(Align::End)
         .on_open_change(group.on_open_change()) /* … */
+    })
+    .context_menu("chat-context-ana", |menu| {
+        menu.item(MenuItem::new("Archive chat").icon(IconName::Archive)) /* … */
     })"#,
         render: |_, window, cx| chat_list(window, cx),
     }),
@@ -639,6 +658,12 @@ Item::new("xs").variant(ItemVariant::Outline).size(ItemSize::Xs) /* … */"#,
                 "FnOnce(&HoverGroup) -> impl IntoElement",
                 "-",
                 "End of the title row, built with the row's hover group (a SidebarMenuAction with show_on_hover); its clicks don't reach the row",
+            ],
+            &[
+                "context_menu",
+                "id, FnOnce(ContextMenu) -> ContextMenu",
+                "-",
+                "Right-click menu over the whole row, opened at the pointer; the row stays highlighted and is not activated",
             ],
             &[
                 "action / action_control",

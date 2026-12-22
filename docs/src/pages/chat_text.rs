@@ -87,6 +87,22 @@ thread_local! {
 
 const MENU_TEXT: &str = "Right click a link, or select a few words and right click them: https://coss.com/ui/docs/components/context-menu";
 
+/// Menções localizadas pelo aplicativo, com nomes de mais de uma palavra.
+fn mention_ranges(_: &DocsApp, _: &mut Window, _: &mut Context<DocsApp>) -> AnyElement {
+    const TEXT: &str = "@Márcia Oliveira and @João Pedro Alves, can you check this?";
+    ChatMessage::new("chat-text-mentions", ChatSide::Incoming)
+        .child(
+            ChatMessageText::new(TEXT)
+                .id("chat-text-mentions-text")
+                .selectable(true)
+                .mention_ranges(["@Márcia Oliveira", "@João Pedro Alves"].map(|name| {
+                    let start = TEXT.find(name).unwrap_or(0);
+                    start..start + name.len()
+                })),
+        )
+        .into_any_element()
+}
+
 fn context(_: &DocsApp, _: &mut Window, _: &mut Context<DocsApp>) -> AnyElement {
     let target = TARGET.with(|t| t.borrow().clone());
     let copy_text: SharedString = target.selection.clone().unwrap_or_else(|| MENU_TEXT.into());
@@ -217,6 +233,16 @@ pub const BLOCKS: &[Block] = &[
         code: "ChatMessageText::new(text)\n    .id(\"text\")\n    .selectable(true)\n    .on_link_click(|url, _, cx| cx.open_url(url))\n\n// Links without selection\nChatMessageText::new(text).id(\"plain\").on_link_click(open)",
         render: links,
     }),
+    Block::H3("Mention ranges"),
+    Block::Preview(Preview {
+        id: "chat-text-mentions-example",
+        width: Some(480.),
+        code: "ChatMessageText::new(\"@Ana Souza, can you check this?\")\n    .mention_ranges([0..10])",
+        render: mention_ranges,
+    }),
+    Block::Text(
+        "`mentions` is the coss ui option: known handles without spaces, found in the text. `mention_ranges` is not part of coss ui: the application says where each mention is, for full names. Both use the medium weight.",
+    ),
     Block::H3("Context menu"),
     Block::Preview(Preview {
         id: "chat-text-menu-example",
@@ -241,6 +267,18 @@ pub const BLOCKS: &[Block] = &[
                 "impl Into<ElementId>",
                 "-",
                 "Keeps the selection and the hovered link between frames (needed with the options below)",
+            ],
+            &[
+                "mentions",
+                "impl IntoIterator<Item = impl Into<SharedString>>",
+                "[]",
+                "Known handles, without the `@` and without spaces",
+            ],
+            &[
+                "mention_ranges",
+                "impl IntoIterator<Item = Range<usize>>",
+                "[]",
+                "Mentions already located by the application, in bytes of the text, with the `@`",
             ],
             &[
                 "selectable",

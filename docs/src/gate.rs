@@ -318,6 +318,15 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // fecha o menu.
         scenario("chat-composer-attach-menu", "Chat Composer", "dark", Some("Attach menu"), None,
             "expect composer-picked == 0; click-part demo-attach-menu-attach; wait 300; expect-any menu-item present; click-part demo-attach-menu-attach-menu/menu-item-1; wait 300; expect-any menu-item absent; expect composer-picked == 2; click-part demo-attach-menu-attach; wait 300; click-part demo-attach-menu-attach-menu/menu-item-0; wait 300; expect composer-picked == 1; contracts".into()),
+        // `@` abre a lista com o primeiro destacado; digitar filtra sem
+        // acentos; a seta anda; Enter escolhe sem enviar, e o seguinte envia
+        // com a menção no lugar certo do texto.
+        scenario("chat-composer-mentions", "Chat Composer", "dark", Some("Mentions"), None,
+            "expect composer-mentions == 0; expect composer-query == -1; click-part demo-mentions-frame 0.5 0.5; type hi @; wait 200; expect-count composer-item ==12; expect composer-item-ana == 1; expect composer-query == 0; type an; wait 100; expect-count composer-item ==5; expect composer-query == 2; key down; expect composer-item-ana == 0; expect composer-item-anderson == 1; contracts; key enter; wait 200; expect-any composer-item absent; expect composer-query == -1; expect composer-mentions == 0; key enter; wait 100; expect composer-mentions == 1; expect demo-mentions-text/mention-0 == 14; contracts".into()),
+        // Esc fecha a lista e deixa o texto (o Enter envia o `@mar` como
+        // texto comum); o clique escolhe a pessoa.
+        scenario("chat-composer-mentions-click", "Chat Composer", "light", Some("Mentions"), None,
+            "click-part demo-mentions-frame 0.5 0.5; type @mar; wait 200; expect-count composer-item ==2; key escape; wait 100; expect-any composer-item absent; expect demo-mentions-frame == 11; key enter; wait 100; expect demo-mentions-text/chat-text present; expect-any chat-mention absent; expect composer-mentions == 0; type @joao; wait 200; expect-count composer-item ==1; click-part composer-item-joao; wait 200; expect-any composer-item absent; expect composer-mentions == 0; key enter; wait 100; expect composer-mentions == 1; expect demo-mentions-text/mention-0 == 18".into()),
         // ContextMenu: o botão direito abre no ponto do clique, nada
         // destacado; ↓ destaca o primeiro e anda; Enter ativa e fecha; Esc
         // fecha; clique fora só fecha.
@@ -330,6 +339,11 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // O submenu do ContextMenu abre pela seta para a direita.
         scenario("context-menu-nested", "Context Menu", "light", Some("Nested Menu"), Some("Context Menu"),
             "right-click-part context-menu-nested-menu-menu/context-trigger 0.5 0.5; wait 100; expect-count menu-item ==3; key end; key right; wait 200; expect-count menu-item ==6; key escape; wait 100; expect-count menu-item ==3; key escape; wait 100; expect-any menu-item absent".into()),
+        // O menu do clique direito numa linha de lista (`Item::context_menu`):
+        // abre no ponto do clique; Esc fecha e devolve o foco à linha, em que
+        // Enter não o reabre; escolher Archive tira a linha da lista.
+        scenario("item-context-menu", "Item", "dark", Some("Conversation list"), None,
+            "expect-any menu-item absent; right-click-part item-chats-context-ana/context-trigger 0.4 0.5; wait 100; expect-count menu-item ==5; expect-near item-chats-context-ana/menu-item-0 16; expect item-chats-context-ana/context-trigger == 1; key escape; wait 100; expect-any menu-item absent; key enter; wait 100; expect-any menu-item absent; right-click-part item-chats-context-family/context-trigger 0.4 0.5; wait 100; click-part item-chats-context-family/menu-item-0; wait 100; expect-any menu-item absent; expect item-chats-context-family/context-trigger absent; contracts".into()),
         // Texto selecionável: arrastar seleciona; duplo clique pega a palavra
         // (com acento); triplo, o parágrafo (emoji com ZWJ, grego e japonês
         // inteiros); Ctrl+C copia exatamente o selecionado; clicar fora tira a
@@ -341,6 +355,10 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // partida; com e sem a seleção ligada.
         scenario("chat-text-links", "Chat Text", "dark", Some("Links"), Some("Chat Text"),
             "expect chat-text-opened/opened == 0; click-part chat-text-links-text/link-0 0.5 0.5; expect chat-text-opened/opened == 1; expect chat-text-links-text/chat-text == 0; drag-part chat-text-links-text/link-0 0.1 0.9; expect chat-text-links-text/chat-text > 0; expect chat-text-opened/opened == 1; click-part chat-text-links-text/link-1 0.5 0.5; expect chat-text-opened/opened == 2; down-part chat-text-links-text/link-0 0.3 0.5; hover-part chat-text-links-text/link-0 0.95 0.5; hover-part chat-text-links-text/link-0 0.3 0.5; up-part chat-text-links-text/link-0 0.3 0.5; expect chat-text-opened/opened == 2; click-part chat-text-links-plain-text/link-0 0.5 0.5; expect chat-text-opened/opened == 3; down-part chat-text-links-plain-text/link-0 0.3 0.5; hover-part chat-text-links-plain-text/chat-text 0.03 0.1; expect chat-text-links-plain-text/link-0 == 0; hover-part chat-text-links-plain-text/link-0 0.3 0.5; up-part chat-text-links-plain-text/link-0 0.3 0.5; expect chat-text-opened/opened == 3".into()),
+        // Menções localizadas pelo aplicativo: nome com espaço e acento (o
+        // valor da parte são os bytes da menção).
+        scenario("chat-text-mentions", "Chat Text", "dark", Some("Mention ranges"), Some("Chat Text"),
+            "expect chat-text-mentions-text/mention-0 == 17; expect chat-text-mentions-text/mention-1 == 18; expect chat-text-select-text/mention-0 absent; contracts".into()),
         // Menu de contexto da mensagem: sobre o link, "Copy link" copia a URL
         // (pelo teclado); sobre uma palavra selecionada, "Copy" copia a
         // seleção (pelo clique); Esc fecha. Depois de um clique direito no
@@ -369,6 +387,12 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // editar, enviar a legenda e cancelar com Esc.
         scenario("media-composer", "Media Composer", "dark", Some("Default"), Some("Media Composer"),
             "expect media-composer-count == 5; expect media-composer-strip/thumb-0 == 1; click-part media-composer-demo/next; expect media-composer-strip/thumb-1 == 1; click-part media-composer-strip/thumb-3; expect media-composer-strip/thumb-3 == 1; click-part media-composer-strip/remove; expect media-composer-count == 4; click-part media-composer-strip/add; expect media-composer-count == 5; expect media-composer-strip/thumb-4 == 1; wait 300; click-part media-composer-demo/edit; expect media-composer-last == 3; click-part media-composer-caption-frame 0.5 0.5; type Trip; key enter; wait 300; expect media-composer-last == 1; key escape; wait 300; expect media-composer-last == 2; contracts".into()),
+        // O zoom da prévia: a roda e os botões ampliam a foto no lugar (o
+        // palco, a legenda e a faixa não andam), a porcentagem volta ao
+        // ajuste e trocar de foto também; ampliada, ela anda pelo arraste.
+        // `contracts` confere a foto inteira no palco (regra 11).
+        scenario("media-composer-zoom", "Media Composer", "light", Some("Default"), Some("Media Composer"),
+            "expect media-composer-demo/zoom-in == 1; contracts; pin media-composer-demo/stage media-composer-demo/controls media-composer-caption-frame media-composer-strip/thumb-0; notch-part media-composer-demo/zoom-area 0.5 0.5 1; expect media-composer-demo/zoom-in == 1.25; click-part media-composer-demo/zoom-in; expect media-composer-demo/zoom-in ~ 1.5625; notch-part media-composer-demo/zoom-area 0.5 0.5 3; drag-part media-composer-demo/pan 0.5 0.45 y; expect media-composer-demo/pan > 5; expect-pinned; click-part media-composer-demo/zoom-reset; expect media-composer-demo/zoom-in == 1; expect media-composer-demo/pan == 0; click-part media-composer-demo/zoom-in; expect media-composer-demo/zoom-in == 1.25; click-part media-composer-demo/next; expect media-composer-strip/thumb-1 == 1; expect media-composer-demo/zoom-in == 1; contracts".into()),
         // O editor: girar muda o tamanho gerado (640 × 400 vira 400 × 640),
         // arrastar a alça encolhe o corte e arrastar o corte o move, a proporção 1:1 deixa lados
         // iguais, desfazer volta um passo, e o teclado faz o mesmo.
@@ -456,6 +480,12 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "Chat Attachments",
             Some("Many files"),
             "bar-sweep attachments-many-scroll/scroll-viewport",
+        ),
+        (
+            "bar-composer-mentions",
+            "Chat Composer",
+            Some("Mentions"),
+            "click-part demo-mentions-frame 0.5 0.5; type @; wait 300; bar-sweep kind:composer-item:0; key down; key down; wait 200",
         ),
         (
             "bar-scroll-area",

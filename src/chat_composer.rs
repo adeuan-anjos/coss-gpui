@@ -1,7 +1,7 @@
 //! **Não existe no coss ui**. Barra de envio adaptável para uma conversa: o
 //! `ChatDemoComposer` da demonstração de chat do coss
-//! (`apps/ui/registry/default/chat-demo/chat-demo-composer.tsx`), sem as
-//! menções e os emojis.
+//! (`apps/ui/registry/default/chat-demo/chat-demo-composer.tsx`), sem os
+//! emojis; as menções são opcionais ([`ChatComposer::triggers`]).
 //!
 //! | Parte do coss | Peça portada usada |
 //! |---|---|
@@ -10,6 +10,7 @@
 //! | o anexo (`p-composer-4`: `Button size="icon" variant="ghost"` com `PaperclipIcon`) | [`crate::Button`] com [`crate::Tooltip`] |
 //! | o anexo com escolhas ([`ChatComposer::attach_menu`]: Documento, Fotos e vídeos) | o mesmo botão como gatilho de um [`crate::Menu`] (`side="top"`, `align="start"`) |
 //! | `ComposerSubmit` com `Button size="icon" className="rounded-full"` e `Tooltip side="bottom"` | [`crate::ComposerSubmit`], [`crate::Button`], [`crate::Tooltip`] |
+//! | `triggers`, `onQueryChange` e o `ComposerPopup` das sugestões | [`ChatComposer::triggers`], [`ChatComposer::on_query_change`] e [`ChatComposer::popup`], repassados ao [`crate::Composer`] |
 //! | `data-disabled:opacity-50` | `Composer::disabled_opacity(0.5)` |
 //! | o aviso (`flex min-h-4 items-center justify-between px-1 text-muted-foreground text-xs`, `opacity-50` desabilitado) | `notice` |
 //! | a barra (`relative z-20 flex shrink-0 flex-col gap-2.5 px-4 pb-4`) | o `div` da barra |
@@ -19,7 +20,7 @@
 //! barra, o app pode pôr a [`crate::ChatAttachmentTray`] (`above`).
 use std::rc::Rc;
 
-use crate::composer::ComposerValue;
+use crate::composer::{ComposerPopup, ComposerQuery, ComposerTrigger, ComposerValue};
 use crate::kit::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, ParentElement, SharedString, Styled,
     Window, div, prelude::FluentBuilder as _, px,
@@ -36,6 +37,7 @@ use crate::{
 pub const MAX_ROWS: usize = 6;
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
+type OnQueryChange = Rc<dyn Fn(Option<&ComposerQuery>, &mut Window, &mut App)>;
 
 pub struct ChatComposer {
     id: SharedString,
@@ -49,6 +51,10 @@ pub struct ChatComposer {
     notice: Option<SharedString>,
     disabled: bool,
     allow_empty: bool,
+    triggers: Vec<ComposerTrigger>,
+    popup: Option<ComposerPopup>,
+    on_query_change: Option<OnQueryChange>,
+    submit_on_empty_suggestions: bool,
 }
 
 impl crate::kit::prelude::FluentBuilder for ChatComposer {}
@@ -69,6 +75,10 @@ impl ChatComposer {
             notice: None,
             disabled: false,
             allow_empty: false,
+            triggers: Vec::new(),
+            popup: None,
+            on_query_change: None,
+            submit_on_empty_suggestions: false,
         }
     }
 
@@ -137,6 +147,35 @@ impl ChatComposer {
         self
     }
 
+    /// Os gatilhos das sugestões (`@` para mencionar). O item escolhido vira
+    /// um token no rascunho; sem [`ChatComposer::popup`], a lista não abre.
+    pub fn triggers(mut self, triggers: Vec<ComposerTrigger>) -> Self {
+        self.triggers = triggers;
+        self
+    }
+
+    /// A lista das sugestões, em cima da moldura.
+    pub fn popup(mut self, popup: ComposerPopup) -> Self {
+        self.popup = Some(popup);
+        self
+    }
+
+    /// Avisa quando a busca depois do gatilho começa, muda ou acaba.
+    pub fn on_query_change(
+        mut self,
+        handler: impl Fn(Option<&ComposerQuery>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_query_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Com a lista aberta e sem itens (carregando), o Enter envia
+    /// ([`crate::Composer::submit_on_empty_suggestions`]).
+    pub fn submit_on_empty_suggestions(mut self, submit: bool) -> Self {
+        self.submit_on_empty_suggestions = submit;
+        self
+    }
+
     pub fn render(
         self,
         state: &Entity<ComposerState>,
@@ -157,6 +196,10 @@ impl ChatComposer {
             notice,
             disabled,
             allow_empty,
+            triggers,
+            popup,
+            on_query_change,
+            submit_on_empty_suggestions,
         } = self;
         let send_button = Tooltip::new(
             ElementId::Name(format!("{id}-send-tooltip").into()),
@@ -234,6 +277,13 @@ impl ChatComposer {
                 .align(ActionAlign::End)
                 .child(send_button),
         );
+        // A lista só abre com o popup: sem ele, um `@` engoliria o Enter e o
+        // Esc de uma lista que ninguém vê.
+        let triggers = if popup.is_some() {
+            triggers
+        } else {
+            Vec::new()
+        };
         let composer = Composer::new(state)
             .layout(ComposerLayout::Adaptive)
             .submit_on_enter(SubmitOnEnter::Desktop)
@@ -242,6 +292,12 @@ impl ChatComposer {
             .disabled(disabled)
             .disabled_opacity(0.5)
             .allow_empty(allow_empty)
+            .triggers(triggers)
+            .submit_on_empty_suggestions(submit_on_empty_suggestions)
+            .when_some(popup, Composer::popup)
+            .when_some(on_query_change, |this, on_query| {
+                this.on_query_change(move |query, window, cx| on_query(query, window, cx))
+            })
             .on_submit(on_submit)
             .input(
                 ComposerInput::new()

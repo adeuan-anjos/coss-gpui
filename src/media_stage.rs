@@ -5,7 +5,8 @@
 //! altura do palco (o palco tem o mesmo tamanho para qualquer tipo, então as
 //! setas não andam ao trocar de anexo). [`pan_zoom`] encaixa uma imagem no
 //! palco, ampliada pelo zoom e arrastável até cada borda; [`pan_zoom_wheel`]
-//! amplia também pela roda e pela pinça, ancorado no cursor.
+//! amplia também pela roda e pela pinça, ancorado no cursor;
+//! [`pan_zoom_natural`] faz o mesmo sem ampliar uma imagem pequena no zoom 1.
 //!
 //! | Parte | Componente portado |
 //! |---|---|
@@ -265,6 +266,25 @@ pub fn media_box(size: Size<Pixels>, zoom: f32, aspect: Option<f32>) -> Size<Pix
     Size::new(width * zoom, height * zoom)
 }
 
+/// A parte do encaixe no palco ([`media_box`] no zoom 1) que a mídia ocupa:
+/// inteira (1), ou menos quando o tamanho dela (`natural`) é menor que o
+/// encaixe (ampliar uma imagem pequena só a borra). O zoom da geometria é o
+/// do aplicativo vezes este número.
+pub fn natural_scale(size: Size<Pixels>, natural: Option<Size<Pixels>>) -> f32 {
+    let Some((width, height)) = natural
+        .map(|n| (f32::from(n.width), f32::from(n.height)))
+        .filter(|(w, h)| *w > 0. && *h > 0.)
+    else {
+        return 1.;
+    };
+    let fitted = f32::from(media_box(size, 1., Some(width / height)).width);
+    if fitted > 0. {
+        (width / fitted).min(1.)
+    } else {
+        1.
+    }
+}
+
 /// O quanto a mídia anda para cada lado: até a borda dela chegar a
 /// [`INSET`] da borda do palco (zero no lado em que ela cabe).
 pub fn pan_limit(size: Size<Pixels>, zoom: f32, aspect: Option<f32>) -> Point<Pixels> {
@@ -341,7 +361,7 @@ pub fn pan_zoom(
     zoom: f32,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
-    pan_zoom_inner(id, zoom, None, None, picture)
+    pan_zoom_inner(id, zoom, (None, None), None, picture)
 }
 
 /// Como [`pan_zoom`], com a proporção da mídia (`aspect`, largura ÷ altura)
@@ -354,7 +374,7 @@ pub fn pan_zoom_fit(
     aspect: Option<f32>,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
-    pan_zoom_inner(id, zoom, aspect, None, picture)
+    pan_zoom_inner(id, zoom, (aspect, None), None, picture)
 }
 
 /// Como [`pan_zoom_fit`], com o zoom pela roda **ancorado no cursor** (o
@@ -380,13 +400,36 @@ pub fn pan_zoom_wheel(
     on_zoom: impl Fn(f32, &mut Window, &mut App) + 'static,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
-    pan_zoom_inner(id, zoom, aspect, Some(Rc::new(on_zoom)), picture)
+    pan_zoom_inner(id, zoom, (aspect, None), Some(Rc::new(on_zoom)), picture)
 }
 
+/// Como [`pan_zoom_wheel`], com o tamanho da mídia (`natural`, em pixels
+/// lógicos): menor que o palco, no zoom 1 ela aparece no tamanho dela,
+/// centrada, em vez de ampliada ([`natural_scale`]); o zoom parte daí. Os
+/// gestos, a âncora e os limites são os mesmos.
+pub fn pan_zoom_natural(
+    id: &ElementId,
+    zoom: f32,
+    natural: Size<Pixels>,
+    on_zoom: impl Fn(f32, &mut Window, &mut App) + 'static,
+    picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
+) -> AnyElement {
+    let (width, height) = (f32::from(natural.width), f32::from(natural.height));
+    let aspect = (width > 0. && height > 0.).then(|| width / height);
+    pan_zoom_inner(
+        id,
+        zoom,
+        (aspect, Some(natural)),
+        Some(Rc::new(on_zoom)),
+        picture,
+    )
+}
+
+/// `(aspect, natural)`: a proporção da mídia e o tamanho dela, se conhecidos.
 fn pan_zoom_inner(
     id: &ElementId,
     zoom: f32,
-    aspect: Option<f32>,
+    (aspect, natural): (Option<f32>, Option<Size<Pixels>>),
     on_zoom: Option<ZoomHandler>,
     picture: impl FnOnce(Pixels, Pixels) -> AnyElement + 'static,
 ) -> AnyElement {
@@ -396,8 +439,9 @@ fn pan_zoom_inner(
         .absolute()
         .inset_0()
         .child(container_query(move |size, window, cx| {
-            let Size { width, height } = media_box(size, zoom, aspect);
-            let limit = pan_limit(size, zoom, aspect);
+            let scale = natural_scale(size, natural);
+            let Size { width, height } = media_box(size, zoom * scale, aspect);
+            let limit = pan_limit(size, zoom * scale, aspect);
             let clamp = move |offset: Point<Pixels>| clamp_to(offset, limit);
             let pan = window.use_keyed_state((id.clone(), "pan"), cx, |_, _| Pan {
                 zoom,
@@ -425,7 +469,7 @@ fn pan_zoom_inner(
                 .top((size.height - height) / 2. + offset.y)
                 .w(width)
                 .h(height)
-                .child(drawn)
+                .child(measured_picture(&id, zoom, drawn))
                 .children(crate::probe::here(
                     || crate::probe::key(&id, "pan"),
                     "viewer-pan",
@@ -500,7 +544,7 @@ fn pan_zoom_inner(
                     };
                     let Some(steps) = steps else {
                         // Sem zoom no gesto: anda com a imagem ampliada.
-                        let limit = pan_limit(size, current.zoom, aspect);
+                        let limit = pan_limit(size, current.zoom * scale, aspect);
                         let delta = event.delta.pixel_delta(px(WHEEL_LINE));
                         wheel.update(cx, |pan, _| {
                             pan.offset = clamp_to(pan.offset + delta, limit)
@@ -513,7 +557,7 @@ fn pan_zoom_inner(
                         &wheel,
                         &on_wheel_zoom,
                         from_center(wheel_center.get(), event.position),
-                        (size, aspect),
+                        (size, aspect, scale),
                         to,
                         window,
                         cx,
@@ -526,7 +570,7 @@ fn pan_zoom_inner(
                         &pinch,
                         &on_pinch_zoom,
                         from_center(pinch_center.get(), event.position),
-                        (size, aspect),
+                        (size, aspect, scale),
                         to,
                         window,
                         cx,
@@ -543,6 +587,27 @@ fn pan_zoom_inner(
         .into_any_element()
 }
 
+/// O que o aplicativo desenhou na caixa da mídia, medido com as medidas
+/// ligadas (`id/picture`, com o zoom). O invólucro é um bloco: ele fica com
+/// a altura que o elemento ocupou de fato, e a regra 11 dos contratos a
+/// compara com a da caixa (`id/pan`). Um `img` sem `aspect_ratio` cresce
+/// pela proporção da imagem e sai cortado.
+fn measured_picture(id: &ElementId, zoom: f32, picture: AnyElement) -> AnyElement {
+    if !crate::probe::enabled() {
+        return picture;
+    }
+    div()
+        .relative()
+        .child(picture)
+        .children(crate::probe::here(
+            || crate::probe::key(id, "picture"),
+            "viewer-picture",
+            crate::probe::square(),
+            Some(zoom),
+        ))
+        .into_any_element()
+}
+
 /// O cursor contado a partir do centro do palco (sem medida ainda, o centro).
 fn from_center(center: Option<Point<Pixels>>, cursor: Point<Pixels>) -> Point<Pixels> {
     center.map_or(Point::default(), |center| cursor - center)
@@ -555,7 +620,7 @@ fn zoom_at(
     pan: &crate::kit::Entity<Pan>,
     on_zoom: &ZoomHandler,
     cursor: Point<Pixels>,
-    (size, aspect): (Size<Pixels>, Option<f32>),
+    (size, aspect, scale): (Size<Pixels>, Option<f32>, f32),
     to: f32,
     window: &mut Window,
     cx: &mut App,
@@ -564,7 +629,14 @@ fn zoom_at(
     if to == current.zoom {
         return;
     }
-    let offset = anchored_pan(size, aspect, cursor, current.offset, current.zoom, to);
+    let offset = anchored_pan(
+        size,
+        aspect,
+        cursor,
+        current.offset,
+        current.zoom * scale,
+        to * scale,
+    );
     pan.update(cx, |pan, _| {
         *pan = Pan {
             zoom: to,
@@ -578,7 +650,10 @@ fn zoom_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{INSET, anchored_offset, anchored_pan, media_box, pan_limit, pinch_steps, zoom_by};
+    use super::{
+        INSET, anchored_offset, anchored_pan, media_box, natural_scale, pan_limit, pinch_steps,
+        zoom_by,
+    };
     use crate::kit::{point, px, size};
 
     #[test]
@@ -593,6 +668,31 @@ mod tests {
         assert_eq!(limit.x, px(0.));
         let edge = (f32::from(media.height) - 500.) / 2. + INSET;
         assert!((f32::from(limit.y) - edge).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_small_photo_is_not_enlarged() {
+        // Palco 1000×500, foto 120×90: encaixada teria 624×468; aparece no
+        // tamanho dela.
+        let stage = size(px(1000.), px(500.));
+        let scale = natural_scale(stage, Some(size(px(120.), px(90.))));
+        let media = media_box(stage, scale, Some(120. / 90.));
+        assert!((f32::from(media.width) - 120.).abs() < 0.01, "{media:?}");
+        assert!((f32::from(media.height) - 90.).abs() < 0.01, "{media:?}");
+        // A 8× (960×720): cabe na largura e anda na altura só até a borda
+        // dela.
+        let limit = pan_limit(stage, 8. * scale, Some(120. / 90.));
+        assert_eq!(limit.x, px(0.));
+        let edge = (720. - 500.) / 2. + INSET;
+        assert!((f32::from(limit.y) - edge).abs() < 0.01, "{limit:?}");
+        // Maior que o palco, ou sem tamanho conhecido: o encaixe de sempre.
+        for natural in [
+            None,
+            Some(size(px(4000.), px(3000.))),
+            Some(size(px(0.), px(90.))),
+        ] {
+            assert_eq!(natural_scale(stage, natural), 1.);
+        }
     }
 
     #[test]

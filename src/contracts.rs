@@ -40,6 +40,15 @@
 //! 10. **O álbum é uma mídia só.** A grade do [`crate::ChatAlbum`] segue as
 //!     regras 1 e 2 como uma foto sozinha; as peças de dentro só têm canto
 //!     arredondado onde tocam a borda da grade (os outros são retos).
+//! 11. **Mídia inteira no palco.** O que o aplicativo desenha no palco
+//!     (`picture`) tem a caixa que o [`crate::media_stage::pan_zoom`] deu
+//!     (`pan`) e, no ajuste (zoom 1), fica a 16 px ou mais das bordas do
+//!     palco. Um `img` sem `aspect_ratio` crescia pela proporção da imagem: o
+//!     palco cortava a foto em pé e ela encostava no campo da legenda.
+//! 12. **Sugestões na largura do campo.** A lista das menções do
+//!     [`crate::ChatComposer`] tem a largura da moldura, com a borda (o
+//!     `w-(--anchor-width)` do coss): media por dentro da borda e ficava 2 px
+//!     mais estreita.
 
 use crate::kit::{Bounds, Pixels};
 use crate::probe::Part;
@@ -350,6 +359,62 @@ pub fn check(parts: &[Part]) -> Vec<String> {
             ));
         }
     }
+    // 11. Mídia inteira no palco.
+    for picture in parts.iter().filter(|p| p.kind == "viewer-picture") {
+        let Some(given) = sibling(parts, picture, "pan") else {
+            continue;
+        };
+        let size = |p: &Part| {
+            (
+                f32::from(p.bounds.size.width),
+                f32::from(p.bounds.size.height),
+            )
+        };
+        let ((w, h), (gw, gh)) = (size(picture), size(given));
+        if !near(w, gw) || !near(h, gh) {
+            problems.push(format!(
+                "{}: mídia de {w:.1} × {h:.1} numa caixa de {gw:.1} × {gh:.1} (sai cortada; falta `aspect_ratio` no `img`?)",
+                picture.key
+            ));
+        }
+        if picture.value == Some(1.)
+            && let Some(stage) = sibling(parts, picture, "stage")
+        {
+            let (p, s) = (edges(&picture.bounds), edges(&stage.bounds));
+            let gap = (p.left - s.left)
+                .min(s.right - p.right)
+                .min(p.top - s.top)
+                .min(s.bottom - p.bottom);
+            if gap < crate::media_stage::INSET - TOL {
+                problems.push(format!(
+                    "{}: mídia a {gap:.1} px da borda do palco no ajuste (regra: {} ou mais)",
+                    picture.key,
+                    crate::media_stage::INSET
+                ));
+            }
+        }
+    }
+    // 12. Sugestões na largura do campo.
+    for popup in parts.iter().filter(|p| p.kind == "composer-popup") {
+        let at = edges(&popup.bounds);
+        // A moldura encostada na lista, em cima ou embaixo dela.
+        let gap = |e: &Edges| (e.top - at.bottom).abs().min((at.top - e.bottom).abs());
+        let owner = parts
+            .iter()
+            .filter(|p| p.kind == "composer-frame")
+            .map(|p| (p, edges(&p.bounds)))
+            .filter(|(_, e)| e.left < at.right && at.left < e.right)
+            .min_by(|(_, a), (_, b)| gap(a).total_cmp(&gap(b)));
+        if let (Some(width), Some((frame, e))) = (popup.value, owner)
+            && !near(width, e.right - e.left)
+        {
+            problems.push(format!(
+                "{}: lista de sugestões com {width:.1} px de largura (regra: {:.1}, a da moldura)",
+                frame.key,
+                e.right - e.left
+            ));
+        }
+    }
     // 8. Documento de páginas sem a primeira página.
     for part in parts.iter().filter(|p| p.kind == "no-preview") {
         problems.push(format!(
@@ -404,6 +469,28 @@ mod tests {
     }
 
     /// Um balão de 288 × 48 com uma linha de arquivo certa.
+    /// Regra 12: a lista com a largura da moldura passa; 2 px mais estreita
+    /// (a medida por dentro da borda), não.
+    #[test]
+    fn suggestions_are_as_wide_as_the_frame() {
+        let parts = |width: f32| {
+            let mut popup = part(
+                "composer-popup-1",
+                "composer-popup",
+                17.,
+                1.,
+                98.,
+                20.,
+                [0.; 4],
+            );
+            popup.value = Some(width);
+            let frame = part("c-frame", "composer-frame", 16., 26., 100., 48., [0.; 4]);
+            vec![popup, frame]
+        };
+        assert_eq!(check(&parts(100.)), Vec::<String>::new());
+        assert_eq!(check(&parts(98.)).len(), 1);
+    }
+
     fn file_message(id: &str, y: f32) -> Vec<Part> {
         vec![
             part(
@@ -605,6 +692,58 @@ mod tests {
             problems.iter().any(|p| p.contains("sem a prévia")),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn a_media_cut_by_the_stage_fails() {
+        // Palco 1000 × 600 e foto 3:4, encaixada em 426 × 568.
+        let scene = |height: f32, zoom: f32| {
+            let mut picture = part(
+                "preview/picture",
+                "viewer-picture",
+                287.,
+                16.,
+                426.,
+                height,
+                [0.; 4],
+            );
+            picture.value = Some(zoom);
+            vec![
+                part(
+                    "preview/stage",
+                    "viewer-stage",
+                    0.,
+                    0.,
+                    1000.,
+                    600.,
+                    [0.; 4],
+                ),
+                part("preview/pan", "viewer-pan", 287., 16., 426., 568., [0.; 4]),
+                picture,
+            ]
+        };
+        assert_eq!(check(&scene(568., 1.)), Vec::<String>::new());
+        // A imagem mais alta que a caixa dela: cortada e na borda do palco.
+        let problems = check(&scene(757., 1.));
+        assert!(
+            problems.iter().any(|p| p.contains("cortada")),
+            "{problems:?}"
+        );
+        assert!(
+            problems.iter().any(|p| p.contains("borda do palco")),
+            "{problems:?}"
+        );
+        // Ampliada, passar do palco é o esperado.
+        let zoomed: Vec<_> = scene(568., 2.)
+            .into_iter()
+            .map(|mut p| {
+                if p.kind != "viewer-stage" {
+                    p.bounds.size.height = px(1136.);
+                }
+                p
+            })
+            .collect();
+        assert_eq!(check(&zoomed), Vec::<String>::new());
     }
 
     #[test]

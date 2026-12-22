@@ -229,6 +229,14 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
             }
             simulated = executor.now() - start_clock;
         }
+        // A janela que fechou nesta última volta terminou a tempo, mesmo que o
+        // temporizador seguinte (um prazo de horas do app) tenha levado o
+        // relógio além do limite.
+        if timed_out {
+            timed_out = cx
+                .update(|cx| cx.update_window(window, |_, _, _| ()))
+                .is_ok();
+        }
     }
     crate::clock::set_source(None);
     crate::script::set_vars(&[]);

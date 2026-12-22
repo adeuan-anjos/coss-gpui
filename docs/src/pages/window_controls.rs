@@ -9,7 +9,7 @@ pub const BLOCKS: &[Block] = &[
     },
     Block::H2("Layout rules"),
     Block::Text(
-        "Each target is 46 px wide. The caller supplies the title bar height. Maximize becomes Restore when the window is maximized.",
+        "Each target is 46 px wide. The caller supplies the title bar height. Maximize becomes Restore when the window is maximized. Each target covers what is behind it (`occlude`), so it keeps its click inside a title bar marked as `WindowControlArea::Drag`.",
     ),
     Block::Preview(Preview {
         id: "window_controls-example",

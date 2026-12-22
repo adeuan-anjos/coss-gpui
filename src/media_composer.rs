@@ -14,13 +14,16 @@
 //! |---|---|
 //! | cabeçalho (nome, detalhe, editar, cancelar) | [`crate::MediaViewerHeader`] sem avatar |
 //! | o item grande com as setas | [`crate::MediaStage`] |
+//! | controles do item ([`MediaComposer::controls`], opcional) | [`crate::ZoomControls`] |
 //! | legenda e enviar | [`crate::ChatComposer`] (o campo do coss, o botão redondo de enviar, o aviso) |
 //! | miniaturas, tirar e acrescentar | [`crate::ThumbnailStrip`] com `on_remove` e `on_add` |
 //!
 //! **Medidas.** Cabeçalho de [`crate::media_header::HEADER_HEIGHT`] px (ou a
-//! barra de título do app), o palco com o resto, a legenda com no máximo
-//! [`CAPTION_MAX_WIDTH`] px (o `max-w-xl` dos exemplos do Composer),
-//! centrada, e a faixa de [`crate::thumbnail_strip::STRIP_HEIGHT`] px.
+//! barra de título do app), o palco com o resto, os controles (se houver)
+//! numa área de [`CONTROLS_HEIGHT`] px, a do visualizador, centrados, a
+//! legenda com no máximo [`CAPTION_MAX_WIDTH`] px (o `max-w-xl` dos exemplos
+//! do Composer), centrada, e a faixa de
+//! [`crate::thumbnail_strip::STRIP_HEIGHT`] px.
 
 use std::rc::Rc;
 
@@ -33,6 +36,7 @@ use crate::kit::{
 };
 use crate::media_header::{HeaderAction, MediaViewerHeader};
 use crate::media_stage::{MediaStage, StageLabels};
+use crate::media_viewer::CONTROLS_HEIGHT;
 use crate::theme::ActiveTheme as _;
 
 const CONTEXT: &str = "CossMediaComposer";
@@ -91,6 +95,7 @@ pub struct MediaComposer {
     name: SharedString,
     detail: SharedString,
     stage: Option<AnyElement>,
+    controls: Option<AnyElement>,
     caption: Option<AnyElement>,
     strip: Option<AnyElement>,
     labels: MediaComposerLabels,
@@ -104,7 +109,8 @@ pub struct MediaComposer {
 
 impl MediaComposer {
     /// `id` prefixa as partes medidas (`id/composer`, `id/header`,
-    /// `id/edit`, `id/cancel`, `id/stage`, `id/previous`, `id/next`).
+    /// `id/edit`, `id/cancel`, `id/stage`, `id/previous`, `id/next`,
+    /// `id/controls`).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -112,6 +118,7 @@ impl MediaComposer {
             name: SharedString::default(),
             detail: SharedString::default(),
             stage: None,
+            controls: None,
             caption: None,
             strip: None,
             labels: MediaComposerLabels::default(),
@@ -140,6 +147,15 @@ impl MediaComposer {
     /// O item grande (a foto, o pôster do vídeo, o cartão do arquivo).
     pub fn stage(mut self, content: impl IntoElement) -> Self {
         self.stage = Some(content.into_any_element());
+        self
+    }
+
+    /// Os controles do item grande ([`crate::ZoomControls`]), numa área
+    /// própria entre o palco e a legenda, que afasta o item do campo. Passe
+    /// os mesmos para todo item (desabilitados onde não valem) e nada anda
+    /// ao trocar. Sem a chamada, a área não existe.
+    pub fn controls(mut self, controls: impl IntoElement) -> Self {
+        self.controls = Some(controls.into_any_element());
         self
     }
 
@@ -207,6 +223,7 @@ impl RenderOnce for MediaComposer {
             name,
             detail,
             stage,
+            controls,
             caption,
             strip,
             labels,
@@ -258,6 +275,23 @@ impl RenderOnce for MediaComposer {
             previous: labels.previous.clone(),
             next: labels.next.clone(),
         });
+        let controls = controls.map(|controls| {
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .w_full()
+                .h(px(CONTROLS_HEIGHT))
+                .items_center()
+                .justify_center()
+                .child(controls)
+                .children(crate::probe::here(
+                    || crate::probe::key(&id, "controls"),
+                    "viewer-controls",
+                    crate::probe::square(),
+                    None,
+                ))
+        });
         let call = |handler: Option<Handler>| {
             move |window: &mut Window, cx: &mut App| {
                 if let Some(handler) = &handler {
@@ -287,6 +321,7 @@ impl RenderOnce for MediaComposer {
             .text_color(theme.foreground)
             .child(header)
             .child(stage)
+            .children(controls)
             .child(
                 div().flex().flex_none().w_full().justify_center().child(
                     div()

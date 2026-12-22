@@ -24,9 +24,13 @@
 //!     .content(ItemContent::new().title("Ana Souza").description("Online"))
 //!     .action(Button::new("call").variant(ButtonVariant::Ghost).size(ButtonSize::Icon).icon(IconName::Phone));
 //! ```
+//!
+//! O menu do clique direito ([`Item::context_menu`]) é o [`ContextMenu`]
+//! portado em volta da linha, que não muda de tamanho nem de desenho.
 
 use std::rc::Rc;
 
+use crate::context_menu::ContextMenu;
 use crate::frame::{FrameDescription, FrameTitle, PANEL_RADIUS, frame_background, panel_surface};
 use crate::hover_group::HoverGroup;
 use crate::icon::{Icon, IconName};
@@ -183,11 +187,15 @@ pub struct Item {
     selected: bool,
     accessibility_label: Option<SharedString>,
     title_action: Option<TitleAction>,
+    context_menu: Option<(ElementId, MenuBuilder)>,
 }
 
 /// O que vai no fim da linha do título e depende do grupo da linha
 /// ([`Item::title_action`]).
 type TitleAction = Box<dyn FnOnce(&HoverGroup) -> AnyElement>;
+
+/// Preenche o menu do clique direito ([`Item::context_menu`]).
+type MenuBuilder = Box<dyn FnOnce(ContextMenu) -> ContextMenu>;
 
 impl Item {
     pub fn new(id: impl Into<ElementId>) -> Self {
@@ -205,6 +213,7 @@ impl Item {
             selected: false,
             accessibility_label: None,
             title_action: None,
+            context_menu: None,
         }
     }
 
@@ -294,6 +303,21 @@ impl Item {
         build: impl FnOnce(&HoverGroup) -> E + 'static,
     ) -> Self {
         self.title_action = Some(Box::new(move |group| build(group).into_any_element()));
+        self
+    }
+
+    /// O menu do clique direito em qualquer ponto da linha: `menu` recebe o
+    /// [`ContextMenu`] vazio, já em volta da linha, e o devolve preenchido.
+    /// `id` é o do menu (outro que não o do menu do
+    /// [`title_action`](Self::title_action)). O clique direito não aciona a
+    /// linha, Enter e Espaço continuam acionando, e com o menu aberto a
+    /// linha fica destacada, como com o menu do `title_action`.
+    pub fn context_menu(
+        mut self,
+        id: impl Into<ElementId>,
+        menu: impl FnOnce(ContextMenu) -> ContextMenu + 'static,
+    ) -> Self {
+        self.context_menu = Some((id.into(), Box::new(menu)));
         self
     }
 }
@@ -426,9 +450,11 @@ impl RenderOnce for Item {
         // O grupo da linha (`group/menu-item`): hover, foco e menu aberto.
         let group = HoverGroup::new((self.id.clone(), "group"), window, cx);
         let has_title_action = self.title_action.is_some();
-        // Sem a ação nesta renderização, nenhum menu dela está aberto (ela pode
-        // ter sido tirada com o menu aberto).
-        if !has_title_action {
+        let context_menu = self.context_menu;
+        // Sem a ação nem o menu do clique direito nesta renderização, nenhum
+        // menu da linha está aberto (eles podem ter sido tirados com o menu
+        // aberto).
+        if !has_title_action && context_menu.is_none() {
             group.clear_open();
         }
         let action = self.title_action.map(|build| {
@@ -503,7 +529,7 @@ impl RenderOnce for Item {
         let selected = self.selected || group.open();
         let href = self.href;
         let on_click = self.on_click;
-        crate::kit::base::Button::new(self.id)
+        let row = crate::kit::base::Button::new(self.id)
             .track_focus(&group.focus_handle())
             // Só com ação no título a linha acompanha o hover (sem ela, não há
             // o que mostrar e redesenhar seria desperdício).
@@ -564,7 +590,18 @@ impl RenderOnce for Item {
                             on_click(event, window, cx);
                         }
                     })
-            })
+            });
+        let Some((id, build)) = context_menu else {
+            return row.into_any_element();
+        };
+        // A caixa em volta tem a largura da linha (`w_full`), também num pai
+        // em que o bloco do gatilho encolheria até o conteúdo.
+        div()
+            .w_full()
+            .child(build(
+                ContextMenu::new(id, row).on_open_change(group.on_open_change()),
+            ))
+            .into_any_element()
     }
 }
 
@@ -618,5 +655,83 @@ impl RenderOnce for ItemGroup {
             .w_full()
             .gap(px(self.gap))
             .children(self.children)
+    }
+}
+
+/// O menu do clique direito, sem janela.
+#[cfg(all(test, feature = "headless"))]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::{Item, ItemContent};
+    use crate::kit::{
+        Context, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Render,
+        Window, point, px,
+    };
+    use crate::menu::MenuItem;
+
+    /// Uma linha com clique e menu: quantos cliques recebeu e se o menu está
+    /// aberto.
+    #[derive(Clone, Default)]
+    struct Row {
+        clicks: Rc<Cell<usize>>,
+        open: Rc<Cell<bool>>,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let clicks = self.clicks.clone();
+            let open = self.open.clone();
+            Item::new("row")
+                .content(ItemContent::new().title("Ana Souza"))
+                .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
+                .context_menu("row-menu", move |menu| {
+                    menu.on_open_change(move |now, _, _| open.set(now))
+                        .item(MenuItem::new("Archive"))
+                })
+        }
+    }
+
+    fn press(cx: &mut gpui::VisualTestContext, key: &'static str) {
+        let keystroke = Keystroke::parse(key).expect("tecla");
+        cx.simulate_event(KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        cx.simulate_event(KeyUpEvent { keystroke });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    /// O clique direito só abre o menu; Esc fecha e devolve o foco à linha, em
+    /// que Enter aciona (e não reabre o menu); o clique esquerdo aciona.
+    #[gpui::test]
+    fn right_click_opens_the_menu_without_activating_the_row(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let row = Row::default();
+        let (_, cx) = cx.add_window_view({
+            let row = row.clone();
+            move |_, _| row
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let at = point(px(60.), px(20.));
+
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(row.open.get(), "o clique direito não abriu o menu");
+        assert_eq!(row.clicks.get(), 0, "o clique direito acionou a linha");
+
+        press(cx, "escape");
+        assert!(!row.open.get(), "Esc não fechou o menu");
+
+        press(cx, "enter");
+        assert_eq!(row.clicks.get(), 1, "Enter não acionou a linha");
+        assert!(!row.open.get(), "Enter abriu o menu");
+
+        cx.simulate_click(at, Modifiers::default());
+        assert_eq!(row.clicks.get(), 2, "o clique não acionou a linha");
+        assert!(!row.open.get());
     }
 }

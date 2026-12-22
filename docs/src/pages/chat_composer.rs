@@ -1,16 +1,19 @@
 //! Chat Composer — extensão do coss-gpui (o `ChatDemoComposer` da
 //! demonstração de chat do coss).
 use std::cell::{Cell, RefCell};
+use std::ops::Range;
 
 use crate::app::DocsApp;
 use crate::page::{Block, Preview};
+use crate::pages::util::col;
 use coss_gpui::chat_composer::ChatComposer;
 use coss_gpui::kit::prelude::FluentBuilder as _;
 use coss_gpui::kit::{AnyElement, Context, IntoElement, Window};
-use coss_gpui::kit::{ParentElement, SharedString, div};
+use coss_gpui::kit::{ParentElement, SharedString, Styled as _, div};
 use coss_gpui::{
-    ActiveTheme as _, ChatAttachment, ChatAttachmentTray, ComposerState, MenuItem, composer_text,
-    icon::IconName,
+    ActiveTheme as _, Avatar, ChatAttachment, ChatAttachmentTray, ChatMessageText, ComposerItem,
+    ComposerItemValue, ComposerList, ComposerPart, ComposerPopup, ComposerState, ComposerTrigger,
+    MenuItem, composer_text, icon::IconName,
 };
 
 /// O primeiro exemplo: Enter envia o rascunho, e o texto aparece embaixo.
@@ -159,6 +162,117 @@ fn attach_menu(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>) -> A
         .into_any_element()
 }
 
+/// As pessoas do exemplo "Mentions" (id e nome): nomes com espaço e acento,
+/// e mais do que cabem na lista sem rolar.
+const PEOPLE: &[(&str, &str)] = &[
+    ("ana", "Ana Souza"),
+    ("anderson", "Anderson Lima"),
+    ("bruno", "Bruno Teixeira"),
+    ("camila", "Camila Rocha"),
+    ("carlos", "Carlos Eduardo Prado"),
+    ("daniela", "Daniela Nunes"),
+    ("fabio", "Fábio Andrade"),
+    ("helena", "Helena Castro"),
+    ("joao", "João Pedro Alves"),
+    ("juliana", "Juliana Martins"),
+    ("marcia", "Márcia Oliveira"),
+    ("otavio", "Otávio Ramos"),
+];
+
+/// O texto do rascunho e onde ficam as menções nele (bytes).
+fn mention_text(value: &[ComposerPart]) -> (SharedString, Vec<Range<usize>>) {
+    let mut text = String::new();
+    let mut ranges = Vec::new();
+    for part in value {
+        match part {
+            ComposerPart::Text(chunk) => text.push_str(chunk),
+            ComposerPart::Token(token) => {
+                let start = text.len();
+                text.push_str(&token.plain_text());
+                ranges.push(start..text.len());
+            }
+        }
+    }
+    (text.into(), ranges)
+}
+
+/// `@` abre a lista das pessoas; a escolhida vira um token no rascunho. O
+/// texto enviado aparece embaixo, com as menções destacadas.
+fn mentions(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>) -> AnyElement {
+    let draft = window.use_keyed_state("draft-mentions", cx, ComposerState::new);
+    let sent = window.use_keyed_state("sent-mentions", cx, |_, _| {
+        (SharedString::default(), Vec::<Range<usize>>::new())
+    });
+    let query = window.use_keyed_state("query-mentions", cx, |_, _| None::<SharedString>);
+    let surface = cx.theme().background;
+    let people = PEOPLE
+        .iter()
+        .map(|(id, name)| ComposerItemValue::new(*id, *name))
+        .collect();
+    let target = sent.clone();
+    let clear = draft.clone();
+    let watch = query.clone();
+    let composer = ChatComposer::new("demo-mentions")
+        .placeholder("Type @ to mention someone")
+        .triggers(vec![ComposerTrigger::new("@", people)])
+        .popup(
+            ComposerPopup::new().list(ComposerList::new(|item, _, _, _| {
+                ComposerItem::new(item)
+                    // size-4 text-[0.5rem], como na demonstração de chat.
+                    .child(
+                        Avatar::new()
+                            .size(16.)
+                            .text_size(8.)
+                            .fallback(Avatar::initials(&item.label)),
+                    )
+                    .child(div().min_w_0().truncate().child(item.label.clone()))
+            })),
+        )
+        .on_query_change(move |query, _, cx| {
+            let text = query.map(|query| query.text.clone());
+            watch.update(cx, |last, cx| {
+                *last = text;
+                cx.notify();
+            });
+        })
+        .render(&draft, surface, window, cx, move |value, window, cx| {
+            target.update(cx, |last, cx| {
+                *last = mention_text(value);
+                cx.notify();
+            });
+            clear.update(cx, |state, cx| state.clear(window, cx));
+        });
+    let (text, ranges) = sent.read(cx).clone();
+    let count = ranges.len();
+    // Quantas letras a busca tem (-1 sem busca).
+    let searching = query
+        .read(cx)
+        .as_ref()
+        .map_or(-1., |text| text.chars().count() as f32);
+    col(8.)
+        .relative()
+        .child(composer)
+        .children(coss_gpui::probe::here(
+            || "composer-mentions".into(),
+            "demo-mentions",
+            coss_gpui::probe::square(),
+            Some(count as f32),
+        ))
+        .children(coss_gpui::probe::here(
+            || "composer-query".into(),
+            "demo-query",
+            coss_gpui::probe::square(),
+            Some(searching),
+        ))
+        .children((!text.is_empty()).then(|| {
+            ChatMessageText::new(text)
+                .id("demo-mentions-text")
+                .selectable(true)
+                .mention_ranges(ranges)
+        }))
+        .into_any_element()
+}
+
 fn disabled(_: &DocsApp, window: &mut Window, cx: &mut Context<DocsApp>) -> AnyElement {
     let draft = window.use_keyed_state("draft-disabled", cx, ComposerState::new);
     let surface = cx.theme().background;
@@ -213,6 +327,24 @@ pub const BLOCKS: &[Block] = &[
     .render(&draft, surface, window, cx, send)",
         render: attach_menu,
     }),
+    Block::H3("Mentions"),
+    Block::Preview(Preview {
+        id: "chat_composer-mentions",
+        width: Some(480.),
+        code: "ChatComposer::new(\"chat\")
+    .triggers(vec![ComposerTrigger::new(\"@\", people)])
+    .popup(ComposerPopup::new().list(ComposerList::new(|item, _, _, _| {
+        ComposerItem::new(item)
+            .child(avatar(item))
+            .child(div().min_w_0().truncate().child(item.label.clone()))
+    })))
+    .on_query_change(|query, window, cx| load_people(query, window, cx))
+    .render(&draft, surface, window, cx, send)",
+        render: mentions,
+    }),
+    Block::Text(
+        "Typing `@` opens the list above the frame. Arrow keys move, Enter or a click inserts the name as a token, Escape closes the list and keeps the text. The submitted value has a `ComposerPart::Token` per mention, with the `id` of the item.",
+    ),
     Block::H3("Disabled"),
     Block::Preview(Preview {
         id: "chat_composer-disabled",
@@ -285,6 +417,30 @@ pub const BLOCKS: &[Block] = &[
                 "Submit without text (files are ready)",
             ],
             &[
+                "triggers",
+                "Vec<ComposerTrigger>",
+                "[]",
+                "Characters that open suggestions (`@`); they need a popup",
+            ],
+            &[
+                "popup",
+                "ComposerPopup",
+                "-",
+                "The suggestion list above the frame, with an optional ComposerStatus",
+            ],
+            &[
+                "on_query_change",
+                "Fn(Option<&ComposerQuery>, &mut Window, &mut App)",
+                "-",
+                "The search after the trigger started, changed or ended (None)",
+            ],
+            &[
+                "submit_on_empty_suggestions",
+                "bool",
+                "false",
+                "Enter submits while the open list has no items (loading)",
+            ],
+            &[
                 "disabled",
                 "bool",
                 "false",
@@ -294,6 +450,6 @@ pub const BLOCKS: &[Block] = &[
     },
     Block::H2("Not ported"),
     Block::Text(
-        "The keyboard hint of the chat demo (\"Enter to send / Shift + Enter for a new line\"), the mentions and the emoji suggestions.",
+        "The keyboard hint of the chat demo (\"Enter to send / Shift + Enter for a new line\") and the emoji suggestions.",
     ),
 ];

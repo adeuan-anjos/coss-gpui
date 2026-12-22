@@ -9,7 +9,7 @@
 //!
 //! | Parte | Componente portado |
 //! |---|---|
-//! | miniatura | `img` `object-cover` `size-14 rounded-lg` (a imagem do [`crate::Avatar`]) |
+//! | miniatura | `img` `object-cover` `size-14 rounded-lg` (a imagem do [`crate::Avatar`]), sempre o centro da imagem |
 //! | sem imagem | `bg-secondary text-secondary-foreground` com o [`crate::Icon`] do tipo |
 //! | não selecionada | `opacity-50`, `hover:opacity-80` |
 //! | tirar a selecionada ([`ThumbnailStrip::on_remove`]) | [`crate::Button`] `secondary` `icon-xs` redondo com [`crate::Tooltip`], ícone `x`, a 4 px do canto |
@@ -214,8 +214,12 @@ impl RenderOnce for ThumbnailStrip {
                 .children(items.iter().enumerate().map(|(i, item)| {
                     let handler = on_select.clone();
                     let picture = match &item.thumbnail {
+                        // `aspect_ratio`: sem ele o `img` do GPUI cresce pela
+                        // proporção da imagem e uma foto em pé mostrava o
+                        // alto, não o centro.
                         Some(source) => img(source.clone())
                             .size_full()
+                            .aspect_ratio(1.)
                             .object_fit(ObjectFit::Cover)
                             .into_any_element(),
                         None => div()
