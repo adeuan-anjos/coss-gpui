@@ -86,7 +86,7 @@ struct Samples {
     slow: Vec<(Phase, usize, f64, usize, usize, usize)>,
     /// Tempo entre o fim de uma pintura e o da seguinte (inclui apresentar o
     /// quadro e esperar a GPU): o que a pessoa sente como travada.
-    /// A janela camuflada anda no ritmo que o sistema der (30 Hz nela); um
+    /// A janela camuflada anda no ritmo que o sistema der. Um
     /// intervalo longo é o que passa de 1,5 × a mediana.
     intervals: Vec<(Phase, f64)>,
     last_paint: Option<Instant>,
@@ -257,9 +257,10 @@ impl Bench {
             }
             let at = |p: f64| sorted[((sorted.len() - 1) as f64 * p) as usize];
             let mean = sorted.iter().sum::<f64>() / sorted.len() as f64;
-            let over = sorted.iter().filter(|v| **v > 6.94).count();
+            let over = sorted.iter().filter(|v| **v > 1000. / 144.).count();
+            let over_240 = sorted.iter().filter(|v| **v > 1000. / 240.).count();
             format!(
-                "{name}: média {mean:.2} ms, p50 {:.2}, p95 {:.2}, p99 {:.2}, máx {:.2}; {over} de {} acima de 6,94 ms (144 Hz)",
+                "{name}: média {mean:.2} ms, p50 {:.2}, p95 {:.2}, p99 {:.2}, máx {:.2}; {over} de {} acima de 6,94 ms (144 Hz), {over_240} acima de 4,17 ms (240 Hz)",
                 at(0.5),
                 at(0.95),
                 at(0.99),

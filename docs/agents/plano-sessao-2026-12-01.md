@@ -134,5 +134,10 @@ em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
 - Terceira rodada cancelada pelo usuário (estimativa de ~2 h). Trabalho
   parcial não validado commitado nas branches `sessao/ferr3` (`dac3916`),
   `sessao/comp3` (`0f494db`) e `sessao/chat3` (`0c504e0`), sem push e fora
-  da `main`; worktrees mantidos, `target` apagados. Pendências e próximo
-  passo na passagem de sessão do Zapzap (`docs/session-handoff.md`).
+  da `main`.
+- 21/12/2026: `chat3` validada e juntada à `main`; worktrees removidos. Restam
+  `sessao/comp3` (Collapsible com atraso de um quadro real, aperto no Menu com
+  `openOnHover`, foco inicial do Popover aberto de início) e `sessao/ferr3`
+  (comparador: escala de SVG, animação ausente, vão entre contêineres, coleta do
+  Tooltip). As duas conflitam com a `main` (`docs/src/gate.rs`;
+  `tools/parity/numbers*.mjs`, `selftest.mjs`) e seguem sem validação.

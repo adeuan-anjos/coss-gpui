@@ -99,6 +99,9 @@ fn main() {
                     traffic_light_position: None,
                 }),
                 focus: false,
+                // A bancada camuflada não recebe foco. Use a mesma cadência
+                // da rolagem com a janela ativa.
+                inactive_frame_interval: None,
                 ..Default::default()
             };
             coss_gpui::kit::open_window(options, cx, |_, cx| {
@@ -134,6 +137,8 @@ fn main() {
             // movida. A comparação de pixels abre uma por trabalhador e a
             // reaproveita (`COSS_DOCS_SERVE`).
             focus: test_title.is_none(),
+            // O Windows também envia a roda à janela sob o ponteiro sem foco.
+            inactive_frame_interval: None,
             ..Default::default()
         };
         coss_gpui::kit::open_window(options, cx, |window, cx| {

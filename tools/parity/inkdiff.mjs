@@ -542,8 +542,10 @@ async function runUnit(worker, unit) {
       result.backdrop[state.name] = await browser.eval(BACKDROP(rect));
       await browser.mouse(1, 1);
     })();
-    // O hover de Tooltip tem atraso real. Para clique basta a transição do popup.
-    const settle = stored && state.name.startsWith('click-') ? 200 : HOVER_WAIT;
+    // O clique também deixa o ponteiro no gatilho. A lista de reações,
+    // por exemplo, só começa a abrir aos 300 ms. Espere o hover como na
+    // captura da referência, inclusive em monitores de alta frequência.
+    const settle = HOVER_WAIT;
     const ours = docs.run(`${RESET(region, reveal)}; origin ${id}; shot ${tag}-check-${state.name}; ${docsSteps(state, id, region.inflate)}; wait ${settle}; shot ${tag}-${state.name}`);
     const [, shots] = await Promise.all([chrome, ours]);
     keepDocs(result, shots);

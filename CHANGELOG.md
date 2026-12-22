@@ -8,6 +8,8 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 ## Não lançado
 
 - `ChatReplyPreview`: cancelar a resposta durante a entrada parte da opacidade daquele instante; antes ela ainda subia durante a saída (0,118 para 0,298 aos 80 ms).
+- A vitrine e a bancada de conversa acompanham a cadência do monitor ao rolar sem foco. O relatório da bancada também conta os quadros acima de 4,17 ms (240 Hz).
+- Comparação de pixels: depois de um clique, espera o mesmo tempo do hover que a captura de referência (a lista de reações só começa a abrir aos 300 ms).
 
 ## v0.13.10 — 2026-12-21
 
