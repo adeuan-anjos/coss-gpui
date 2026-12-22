@@ -278,6 +278,28 @@ fn progress(start: Option<Instant>, now: Instant, duration: f32) -> f32 {
     }
 }
 
+/// Opacidade de uma parte da prévia. Entra de `initial` até 1; ao sair, o
+/// alvo vira `rest` na hora e a saída parte do valor do instante em que
+/// saiu (o `animate` do motion interrompe a entrada, não a soma à saída).
+fn part_opacity(
+    shown_at: Option<Instant>,
+    leaving_at: Option<Instant>,
+    now: Instant,
+    duration: f32,
+    initial: f32,
+    rest: f32,
+) -> f32 {
+    let entered =
+        |at: Instant| initial + (1. - initial) * motion_ease_out(progress(shown_at, at, duration));
+    match leaving_at {
+        Some(at) => {
+            let from = entered(at);
+            from + (rest - from) * motion_ease_out(progress(Some(at), now, duration))
+        }
+        None => entered(now),
+    }
+}
+
 impl RenderOnce for ChatReplyPreview {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
@@ -343,12 +365,7 @@ impl RenderOnce for ChatReplyPreview {
         // (`cubic-bezier(0, 0, 0.58, 1)`, medido nos efeitos do site), não
         // uma reta.
         let fade = |seconds: f32, initial: f32, rest: f32| {
-            let eased = |start| motion_ease_out(progress(start, now, speed(seconds)));
-            let enter = initial + (1. - initial) * eased(shown_at);
-            match leaving_at {
-                Some(at) => enter + (rest - enter) * eased(Some(at)),
-                None => enter,
-            }
+            part_opacity(shown_at, leaving_at, now, speed(seconds), initial, rest)
         };
         let overlay_opacity = fade(OVERLAY_FADE, 0., 0.);
         let label_initial = if !own && first { 1. } else { 0. };
@@ -643,7 +660,7 @@ impl RenderOnce for ChatReplyPreview {
 
 #[cfg(test)]
 mod tests {
-    use super::progress;
+    use super::{part_opacity, progress};
     use std::time::Duration;
 
     #[test]
@@ -655,5 +672,29 @@ mod tests {
         let mid = progress(Some(start), now, 0.2);
         assert!(mid > 0.4 && mid < 0.7, "{mid}");
         assert_eq!(progress(Some(start), now, 0.05), 1.);
+    }
+
+    #[test]
+    fn cancel_during_enter_never_raises_opacity() {
+        // Achado do Astra: cancelar 16 ms depois de abrir; a opacidade só
+        // pode cair a partir do valor do cancelamento.
+        let shown = crate::clock::instant();
+        let left = shown + Duration::from_millis(16);
+        let at_cancel = part_opacity(Some(shown), None, left, 0.2, 0., 0.);
+        assert_eq!(
+            part_opacity(Some(shown), Some(left), left, 0.2, 0., 0.),
+            at_cancel
+        );
+        let mut last = at_cancel;
+        for ms in [32, 48, 80, 120, 200, 260] {
+            let now = shown + Duration::from_millis(ms);
+            let value = part_opacity(Some(shown), Some(left), now, 0.2, 0., 0.);
+            assert!(value <= last + 1e-6, "{ms} ms: {value} > {last}");
+            last = value;
+        }
+        assert!(last.abs() < 1e-6, "{last}");
+        // Sem saída, a entrada segue até 1.
+        let end = shown + Duration::from_millis(400);
+        assert_eq!(part_opacity(Some(shown), None, end, 0.2, 0., 0.), 1.);
     }
 }

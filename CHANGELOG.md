@@ -5,6 +5,10 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- `ChatReplyPreview`: cancelar a resposta durante a entrada parte da opacidade daquele instante; antes ela ainda subia durante a saída (0,118 para 0,298 aos 80 ms).
+
 ## v0.13.10 — 2026-12-21
 
 GPUI: `gpui-anjos` `01dac43` (o mesmo da v0.13.9). Sem quebra de API.
