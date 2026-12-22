@@ -13,6 +13,7 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - `Menu` com `open_on_hover`: apertar o gatilho antes de o hover abrir abre na hora, e segurar e soltar sobre um item o ativa. Um aperto até 500 ms depois de o hover abrir só fixa o menu; depois disso, fecha (`stickIfOpen` do Base UI). O fundo modal só existe com o menu aberto pelo aperto ou pelo teclado, e deixa o gatilho de fora.
 - `Popover` com `open_on_hover`: aberto de início, pelo aperto ou fixado, o foco entra no popup e volta ao gatilho ao fechar; aberto pelo hover, o foco não muda. Vale a mesma regra dos 500 ms.
 - Roteiros `popover-hover-default-open-focus`, `menu-hover-drag` e `menu-hover-press`.
+- Lei do design (`design-rules.mjs`): uma caixa de layout sem fundo sobre um só de dois vizinhos não esconde mais o vão entre eles (13 px passavam). A caixa só é vizinha do que está na mesma camada, sem comparar a lista de trás com o painel de um modal. Nenhum achado novo nas páginas do coss; controles no `selftest.mjs`.
 
 ## v0.13.10 — 2026-12-21
 

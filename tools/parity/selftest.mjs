@@ -6,6 +6,7 @@
 //
 //   node tools/parity/selftest.mjs
 import { compareTimeline } from './numbers-compare.mjs';
+import { designRules } from './design-rules.mjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { frameReader } from './docs-server.mjs';
@@ -41,6 +42,31 @@ const check = (name, findings, expectFail) => cases.push({ name, ok: expectFail 
   const icon = (s) => ({ k: 'i', b: box(s), v: box(s), c: [0, 0, 0, 1], path: 'assets/icons/x.svg', o: 1 });
   check('escala do ícone ausente reprova', compareTimeline(timeline, times.map((t) => scene(t, [icon(16)])), page), true);
   check('a mesma escala presente passa', compareTimeline(timeline, times.map((t, i) => scene(t, [icon(sizes[i])])), page), false);
+}
+
+// (3) Lei do design: dois quads a 13 px (fora da escala) dão achado; um
+// contêiner de layout sem fundo sobre um só deles não pode apagar o achado
+// (Astra). O caso legítimo (o Item do Zapzap: contêiner com borda
+// transparente de 1 px e o avatar a 1 + 12 px da lista) continua sem achado.
+{
+  const quad = (b, bg = [0, 0, 0, 1]) => ({ k: 'q', b, v: b, o: 1, bg, bw: [0, 0, 0, 0], bc: [0, 0, 0, 0], r: [0, 0, 0, 0] });
+  const layout = (b, bw = [0, 0, 0, 0]) => ({ k: 'l', b, v: b, o: 1, bw });
+  const palette = { colors: [[0, 0, 0, 1], [255, 255, 255, 1]], radii: [] };
+  const run = (prims) => designRules({ name: 'x', region: [0, 0, 200, 120], prims }, page, palette).filter((f) => f.rule === 'espaço');
+  const pair = [quad([10, 10, 40, 40]), quad([63, 10, 40, 40])];
+  check('13 px entre dois quads reprova', run(pair), true);
+  const row = (m) => ({ ...layout([10, 4, 40, 52]), m });
+  check('contêiner de layout sobre um só dos quads não apaga os 13 px', run([...pair, layout([10, 4, 40, 52])]), true);
+  // O véu de um modal (translúcido, da janela inteira) entre os dois: a linha
+  // de trás não é vizinha do painel, mas a da mesma camada continua sendo.
+  const veil = { ...quad([0, 0, 200, 120], [0, 0, 0, 0.3]), o: 2 };
+  const panel = { ...quad([63, 10, 40, 40]), o: 3 };
+  check('a linha atrás de um modal não é vizinha do painel dele', run([row(0), veil, panel]), false);
+  check('na mesma camada do painel, os 13 px reprovam', run([row(1), veil, panel]), true);
+  const list = quad([0, 0, 200, 120], [255, 255, 255, 1]);
+  const items = [layout([0, 0, 200, 48], [1, 1, 1, 1]), quad([13, 9, 32, 32]), layout([0, 48, 200, 48], [1, 1, 1, 1]), quad([13, 57, 32, 32])];
+  check('Item com borda transparente de 1 px (recuo 1 + 12) passa', run([list, ...items]), false);
+  check('sem a caixa de layout, o mesmo recuo (13) reprova', run([list, items[1], items[3]]), true);
 }
 
 // Uma mancha substitui outra dentro do mesmo exemplo, mantendo o total.

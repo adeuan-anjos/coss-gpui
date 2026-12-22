@@ -259,8 +259,16 @@ export function designRules(scene, page, palette) {
   }
 
   // Vizinhos: mesmo contêiner, sem nada entre eles, na mesma linha ou coluna.
+  // O contêiner de layout (`frames`) leva para dentro dele só o que contém;
+  // no grupo do pai, ele mesmo é o vizinho (a caixa dele, com o padding).
+  // Sem isso, um contêiner sobre um só de dois quads a 13 px os punha em
+  // grupos diferentes e o vão sumia. A caixa de layout só é vizinha do que
+  // está na mesma camada: a linha da lista atrás de um modal não é vizinha
+  // do painel dele. Entre duas peças pintadas, nada muda.
+  const layerOf = (i) => i.layer ?? veils.filter((order) => order <= (i.order ?? -Infinity)).length;
+  const sameLayer = (a, b) => (a.type !== 'frame' && b.type !== 'frame') || layerOf(a) === layerOf(b);
   const groups = new Map();
-  for (const it of boxed) { const c = parent.get(it) ?? null; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
+  for (const it of [...boxed, ...frames]) { const c = parent.get(it) ?? null; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(it); }
   const overlapY = (a, b) => Math.min(a.rect.y + a.rect.h, b.rect.y + b.rect.h) - Math.max(a.rect.y, b.rect.y);
   const overlapX = (a, b) => Math.min(a.rect.x + a.rect.w, b.rect.x + b.rect.w) - Math.max(a.rect.x, b.rect.x);
   for (const [c, all] of groups) {
@@ -273,7 +281,7 @@ export function designRules(scene, page, palette) {
         // O vizinho seguinte no eixo, que divide a faixa do outro eixo. Vários
         // começando no mesmo lugar (uma coluna de linhas ao lado de um avatar,
         // sem contêiner pintado) viram um só, pela união.
-        const after = kids.filter((b) => b !== a && overlap(a, b) > 0 && b.rect[pos] >= a.rect[pos] + a.rect[size] - 0.01);
+        const after = kids.filter((b) => b !== a && sameLayer(a, b) && overlap(a, b) > 0 && b.rect[pos] >= a.rect[pos] + a.rect[size] - 0.01);
         if (!after.length) continue;
         const first = Math.min(...after.map((b) => b.rect[pos]));
         const column = after.filter((b) => b.rect[pos] - first <= 0.5);
@@ -304,14 +312,15 @@ export function designRules(scene, page, palette) {
       }
     }
     // Simetria do recuo dos filhos (só os que o contêiner abraça).
-    if (!c || !kids.length) continue;
-    const u = kids.reduce((acc, k) => {
+    const held = c ? kids.filter((k) => sameLayer(k, c)) : [];
+    if (!held.length) continue;
+    const u = held.reduce((acc, k) => {
       const x0 = Math.min(acc.x, k.rect.x), y0 = Math.min(acc.y, k.rect.y);
       return { x: x0, y: y0, w: Math.max(acc.x + acc.w, k.rect.x + k.rect.w) - x0, h: Math.max(acc.y + acc.h, k.rect.y + k.rect.h) - y0 };
-    }, { ...kids[0].rect });
+    }, { ...held[0].rect });
     const d = insets(c, u);
     const tol = TOL.align;
-    const oneRow = kids.every((k) => kids.every((j) => overlapY(k, j) > 0));
+    const oneRow = held.every((k) => held.every((j) => overlapY(k, j) > 0));
     // Só quando os filhos ocupam a maior parte do contêiner (ele os abraça): o
     // polegar do Switch num canto do trilho é posição, não padding.
     const box = inner(c);

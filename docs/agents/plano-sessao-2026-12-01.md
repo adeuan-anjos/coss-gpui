@@ -153,3 +153,20 @@ em worktree próprio em `D:\cargo-temp\wt-<nome>`, arquivos disjuntos)
     registrada, e a altura fica mais perto da do site (aos 112 ms, 380,5 px em
     vez de 367; o site tem 400,3). Mudar o laço e subir esses limites é
     trabalho de uma sessão da régua, não de um porte.
+- 21/12/2026, `sessao/ferr3` encerrada e apagada:
+  - Entrou: o vão entre vizinhos quando uma caixa de layout cobre só um deles
+    (`design-rules.mjs`), com os controles no `selftest.mjs`. Como estava na
+    branch, a regra comparava a lista de conversas com o painel de um modal
+    aberto por cima (2 alarmes falsos por tema nas telas do Zapzap); agora a
+    caixa de layout só é vizinha do que está na mesma camada.
+  - Já estava na `main`: escala do ícone SVG, animação ausente e a contagem da
+    base por tipo.
+  - Descartado: esperar 900 ms para coletar a entrada do Tooltip. O defeito
+    existe: com `LATE_MS` de 450 ms e o Tooltip abrindo aos 600 ms, os 18
+    estados com Tooltip de tooltip, toolbar, group, input-group e toggle-group
+    não têm a animação dele nos números guardados. Mas a mudança no
+    `numbers-extract.mjs` invalida a chave de todas as páginas, e refazer tudo
+    agora leria o Edge 159 no lugar do 158. Fazer junto da próxima extração
+    completa: `late: 900` por página em `regions.mjs`, passado ao `TIMELINE` e
+    posto na chave só quando pedido.
+  - Os `.json.gz` da branch (extração parcial) não foram aproveitados.
