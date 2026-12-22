@@ -94,6 +94,30 @@ fn fit(width: u32, height: u32, max_w: f32, max_h: f32, min: f32) -> Size<Pixels
     )
 }
 
+/// O maior lado de uma imagem de tela cheia: também o teto de
+/// [`media_pixels`] nas proporções extremas.
+const MEDIA_MAX_PIXELS: f32 = 2048.;
+
+/// Os pixels que uma imagem de `width` × `height` precisa para aparecer
+/// nítida na caixa dela ([`media_size`]) com a tela em `scale`: a caixa
+/// inteira coberta (o corte do `object-cover` incluído) e, com até 25% de
+/// folga, uma peça de álbum da largura toda. Nunca aumenta a imagem.
+pub fn media_pixels(width: u32, height: u32, scale: f32) -> (u32, u32) {
+    if width == 0 || height == 0 {
+        return (width, height);
+    }
+    let (w, h) = (width as f32, height as f32);
+    let shown = media_size(width, height);
+    let cover = (f32::from(shown.width) * scale / w).max(f32::from(shown.height) * scale / h);
+    let row = MEDIA_MAX_WIDTH * scale / w;
+    let factor = cover
+        .max(row.min(cover * 1.25))
+        .min(MEDIA_MAX_PIXELS / w.max(h))
+        .min(1.);
+    let side = |value: f32| ((value * factor).ceil() as u32).max(1);
+    (side(w).min(width), side(h).min(height))
+}
+
 /// Duração como o WhatsApp mostra: `0:07`, `12:30`, `1:02:03`.
 pub fn format_duration(duration: Duration) -> SharedString {
     let total = duration.as_secs();
@@ -1810,9 +1834,10 @@ impl RenderOnce for ChatDocument {
 ///
 /// - cada foto de arquivo (`ImageSource::Resource(Resource::Path)`, a mídia
 ///   baixada) é decodificada fora da thread da interface e reduzida ao
-///   tamanho em que pode aparecer: o maior lado da mídia
-///   ([`MEDIA_MAX_HEIGHT`]) na escala da tela, com folga de 25% para o corte
-///   do `object-cover` (800 px a 200%), e a orientação do EXIF aplicada;
+///   tamanho em que pode aparecer ([`media_pixels`]: a caixa da mídia na
+///   escala da tela, coberta inteira), com a orientação do EXIF aplicada; no
+///   máximo [`DECODERS`] ao mesmo tempo, porque cada uma passa pela memória no
+///   tamanho original antes de ser reduzida;
 /// - cada imagem decodificada conta pelos bytes (largura × altura × 4);
 ///   passando do teto, as menos usadas recentemente saem da memória e do
 ///   atlas da GPU. Uma imagem desenhada no último quarto de segundo nunca sai
@@ -1829,6 +1854,7 @@ pub struct MediaImageCache {
     /// Lado máximo fixo ([`Self::set_max_side`]); sem ele, pela escala da tela.
     max_side: Option<u32>,
     bytes: usize,
+    turns: DecodeTurns,
 }
 
 type Decoded = Result<std::sync::Arc<crate::kit::RenderImage>, crate::kit::ImageCacheError>;
@@ -1897,6 +1923,7 @@ impl MediaImageCache {
             budget,
             max_side: None,
             bytes: 0,
+            turns: DecodeTurns::new(),
         });
         cx.observe_release(&cache, |cache, cx| {
             for (_, entry) in cache.items.drain() {
@@ -1973,14 +2000,17 @@ impl MediaImageCache {
         window: &Window,
         cx: &mut App,
     ) -> crate::kit::Task<()> {
-        let max_side = self
-            .max_side
-            .unwrap_or_else(|| (MEDIA_MAX_HEIGHT * window.scale_factor() * 1.25).ceil() as u32);
+        let target = match self.max_side {
+            Some(side) => Target::Side(side),
+            None => Target::Media(window.scale_factor()),
+        };
         let this = self.this.clone();
         let view = window.current_view();
-        let work = cx
-            .background_executor()
-            .spawn(async move { decode_scaled(&path, max_side) });
+        let turns = self.turns.clone();
+        let work = cx.background_executor().spawn(async move {
+            let _turn = turns.take().await;
+            decode_scaled(&path, target)
+        });
         cx.spawn(async move |cx| {
             let result = work.await;
             this.update(cx, |cache, _| {
@@ -2005,9 +2035,66 @@ impl MediaImageCache {
     }
 }
 
-/// Lê, decodifica e reduz uma foto para caber em `max_side` px, em BGRA (o
-/// formato do `RenderImage`), com a orientação do EXIF.
-fn decode_scaled(path: &std::path::Path, max_side: u32) -> Decoded {
+/// Quantas fotos o cache decodifica ao mesmo tempo: uma de celular ocupa
+/// ~36 MB no tamanho original, e uma tela cheia delas pediria todas juntas.
+const DECODERS: usize = 4;
+
+/// As vezes de decodificar de um cache ([`DECODERS`]). Do cache, não do
+/// processo: uma janela não espera pelas fotos de outra.
+#[derive(Clone)]
+struct DecodeTurns {
+    free: async_channel::Sender<()>,
+    wait: async_channel::Receiver<()>,
+}
+
+impl DecodeTurns {
+    fn new() -> Self {
+        let (free, wait) = async_channel::bounded(DECODERS);
+        for _ in 0..DECODERS {
+            free.try_send(()).ok();
+        }
+        Self { free, wait }
+    }
+
+    /// Espera a vez, devolvida quando o [`DecodeTurn`] sai (inclusive com a
+    /// tarefa cancelada no meio).
+    async fn take(&self) -> DecodeTurn {
+        // `self` guarda um `Sender`: o canal não fecha, `recv` só espera.
+        self.wait.recv().await.ok();
+        DecodeTurn(self.free.clone())
+    }
+}
+
+struct DecodeTurn(async_channel::Sender<()>);
+
+impl Drop for DecodeTurn {
+    fn drop(&mut self) {
+        self.0.try_send(()).ok();
+    }
+}
+
+/// O tamanho de uma foto decodificada.
+#[derive(Clone, Copy)]
+enum Target {
+    /// O maior lado, fixo ([`MediaImageCache::set_max_side`]).
+    Side(u32),
+    /// A caixa da mídia nesta escala da tela ([`media_pixels`]).
+    Media(f32),
+}
+
+impl Target {
+    fn size(self, width: u32, height: u32) -> (u32, u32) {
+        match self {
+            Self::Side(side) if width > side || height > side => (side, side),
+            Self::Side(_) => (width, height),
+            Self::Media(scale) => media_pixels(width, height, scale),
+        }
+    }
+}
+
+/// Lê, decodifica e reduz uma foto até `target`, em BGRA (o formato do
+/// `RenderImage`), com a orientação do EXIF.
+fn decode_scaled(path: &std::path::Path, target: Target) -> Decoded {
     use crate::kit::ImageCacheError;
     use image::ImageDecoder as _;
     let error = |e: &dyn std::fmt::Display| ImageCacheError::Asset(e.to_string().into());
@@ -2022,8 +2109,9 @@ fn decode_scaled(path: &std::path::Path, max_side: u32) -> Decoded {
         .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut picture = image::DynamicImage::from_decoder(decoder).map_err(|e| error(&e))?;
     picture.apply_orientation(orientation);
-    if picture.width() > max_side || picture.height() > max_side {
-        picture = picture.thumbnail(max_side, max_side);
+    let (width, height) = target.size(picture.width(), picture.height());
+    if picture.width() > width || picture.height() > height {
+        picture = picture.thumbnail(width, height);
     }
     let mut data = picture.into_rgba8();
     for pixel in data.as_chunks_mut::<4>().0 {
@@ -2145,6 +2233,42 @@ mod tests {
         // Sem dimensões: quadrado.
         let s = media_size(0, 0);
         assert_eq!(s.width, s.height);
+    }
+
+    /// A foto decodificada cobre a caixa dela sem sobra: nítida na bolha, e
+    /// nada além do que aparece fica na memória.
+    #[test]
+    fn media_pixels_cover_the_box_and_never_enlarge() {
+        use super::{MEDIA_MAX_PIXELS, media_pixels};
+        assert_eq!(media_pixels(4000, 3000, 2.), (560, 420));
+        // Retrato: até 25% de folga para a peça de álbum da largura toda.
+        assert_eq!(media_pixels(3000, 4000, 2.), (560, 747));
+        for (w, h) in [
+            (4000, 3000),
+            (3000, 4000),
+            (1080, 1920),
+            (4000, 500),
+            (500, 4000),
+            (9000, 90),
+            (300, 200),
+            (1, 1),
+        ] {
+            for scale in [1., 1.25, 1.5, 2., 3.] {
+                let (pw, ph) = media_pixels(w, h, scale);
+                assert!(pw <= w && ph <= h, "{w}×{h} a {scale}: aumentou");
+                let shown = media_size(w, h);
+                let covers = |pixels: u32, side: crate::kit::Pixels, original: u32| {
+                    pixels == original
+                        || pixels as f32 >= f32::from(side) * scale - 0.5
+                        || pw.max(ph) as f32 >= MEDIA_MAX_PIXELS
+                };
+                assert!(
+                    covers(pw, shown.width, w) && covers(ph, shown.height, h),
+                    "{w}×{h} a {scale}: {pw}×{ph} não cobre a caixa"
+                );
+            }
+        }
+        assert_eq!(media_pixels(0, 10, 2.), (0, 10));
     }
 
     #[test]

@@ -613,6 +613,14 @@ impl PlatformAtlas for TaggingAtlas {
     fn remove(&self, key: &AtlasKey) {
         self.inner.remove(key);
     }
+
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
+        self.inner.remove_where(predicate);
+    }
+
+    fn texture_bytes(&self, texture_id: gpui::AtlasTextureId) -> usize {
+        self.inner.texture_bytes(texture_id)
+    }
 }
 
 /// O renderizador do laço sem janela: não desenha nada, só copia a cena

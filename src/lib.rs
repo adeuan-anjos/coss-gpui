@@ -116,8 +116,8 @@ pub use chat_history::{ChatHistory, ChatHistorySource, ChatHistoryView, ChatRow,
 pub use chat_media::{
     ChatDocument, ChatImage, ChatLinkPreview, ChatLocation, ChatMediaText, ChatSticker, ChatVideo,
     ChatVoice, LINK_PREVIEW_IMAGE, MediaCorners, MediaDownload, MediaImageCache, VOICE_SPEEDS,
-    document_badge, document_kind, document_tone, format_duration, link_domain, media_size,
-    next_voice_speed,
+    document_badge, document_kind, document_tone, format_duration, link_domain, media_pixels,
+    media_size, next_voice_speed,
 };
 pub use chat_reply::ChatReplyState;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};

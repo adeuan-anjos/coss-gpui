@@ -51,6 +51,7 @@ enum Body {
     Variable {
         state: ListState,
         render: RenderRow,
+        known: bool,
     },
 }
 
@@ -114,8 +115,20 @@ impl ItemList {
             body: Body::Variable {
                 state: state.clone(),
                 render: Box::new(render),
+                known: false,
             },
         }
+    }
+
+    /// Lista variável em que quem usa já deu ao `ListState` a altura das
+    /// linhas ([`Self::row_height`] em `reset_with_uniform_height`): as que
+    /// estão fora da tela não são montadas em segundo plano para acertar a
+    /// barra ([`ScrollArea::known_heights`]).
+    pub fn known_heights(mut self) -> Self {
+        if let Body::Variable { known, .. } = &mut self.body {
+            *known = true;
+        }
+        self
     }
 
     /// Lista variável: troca as linhas `range` por `count` novas (os
@@ -203,8 +216,13 @@ impl RenderOnce for ItemList {
                         .collect::<Vec<_>>()
                 })
             }
-            Body::Variable { state, mut render } => {
+            Body::Variable {
+                state,
+                mut render,
+                known,
+            } => {
                 let list = state.clone();
+                let area = if known { area.known_heights() } else { area };
                 area.variable_list(&state, move |ix, window, cx| {
                     let list = list.clone();
                     let reveal: Rc<dyn Fn()> = Rc::new(move || list.scroll_to_reveal_item(ix));

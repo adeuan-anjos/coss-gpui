@@ -66,9 +66,11 @@ pub const MIN_THUMB_SIZE: f32 = 16.;
 /// `[--fade-size:1.5rem]`.
 pub const FADE_SIZE: f32 = 24.;
 /// Linhas medidas por quadro numa lista de alturas variáveis que ainda tem
-/// linhas sem medida (~0,3 ms cada na conversa: um quadro não passa de 3 ms
-/// a mais, e uma página de 50 fica medida em 7 quadros).
+/// linhas sem medida.
 const MEASURE_PER_FRAME: usize = 8;
+/// E o tempo delas: depois disso nenhuma outra começa. Um quadro a 240 Hz
+/// dura 4,2 ms; oito linhas da conversa (~0,3 ms cada) o estouravam sozinhas.
+const MEASURE_TIME: Duration = Duration::from_micros(800);
 /// `data-has-overflow-y:pe-2.5`.
 pub const GUTTER: f32 = 10.;
 
@@ -186,7 +188,7 @@ pub fn scroll_list_by(list: &ListState, delta: Pixels) {
 #[derive(Clone)]
 enum Scroller {
     Handle(ScrollHandle),
-    List(ListState),
+    List(ListScroll),
 }
 
 impl Scroller {
@@ -224,7 +226,9 @@ impl Scroller {
     /// linhas que vão aparecendo, para o polegar não fugir do ponteiro.
     fn drag_started(&self) {
         if let Self::List(list) = self {
-            list.measure_unmeasured();
+            if !list.known {
+                list.measure_unmeasured();
+            }
             list.scrollbar_drag_started();
         }
     }
@@ -240,22 +244,28 @@ impl Scroller {
         let Self::List(list) = self else {
             return;
         };
+        // Quem usa já deu as alturas certas: medir montaria cada linha fora da
+        // tela (e pediria o que ela mostra, como a foto) sem mudar a barra.
+        if list.known {
+            return;
+        }
         let left = list.unmeasured_count();
         // Medir não diminuiu a conta desde o último pedido (linhas que a
         // lista mantém provisórias): para, até a conta mudar por outro motivo.
         let stuck = *last == Some(left);
         if left > 0 && !stuck && !list.is_scrollbar_dragging() {
             *last = Some(left);
-            list.measure_unmeasured_some(MEASURE_PER_FRAME);
+            list.measure_unmeasured_some(MEASURE_PER_FRAME, MEASURE_TIME);
             window.request_animation_frame();
         }
     }
 
-    /// Linhas ainda sem medida (só na lista de alturas variáveis).
+    /// Linhas cuja altura ainda pode mudar a barra (só na lista de alturas
+    /// variáveis).
     fn unmeasured(&self) -> usize {
         match self {
-            Self::List(list) => list.unmeasured_count(),
-            Self::Handle(_) => 0,
+            Self::List(list) if !list.known => list.unmeasured_count(),
+            _ => 0,
         }
     }
 
@@ -497,6 +507,22 @@ struct VariableList {
     render: RenderItem,
 }
 
+/// Uma lista guiada por [`ListState`]: `known`, as alturas estimadas já são
+/// as finais ([`ScrollArea::known_heights`]).
+#[derive(Clone)]
+struct ListScroll {
+    state: ListState,
+    known: bool,
+}
+
+impl std::ops::Deref for ListScroll {
+    type Target = ListState;
+
+    fn deref(&self) -> &ListState {
+        &self.state
+    }
+}
+
 #[derive(IntoElement)]
 pub struct ScrollArea {
     id: ElementId,
@@ -505,6 +531,7 @@ pub struct ScrollArea {
     handle: Option<ScrollHandle>,
     virtual_list: Option<VirtualList>,
     variable_list: Option<VariableList>,
+    known_heights: bool,
     list_handle: Option<UniformListScrollHandle>,
     scroll_fade: bool,
     scrollbar_gutter: bool,
@@ -530,6 +557,7 @@ impl ScrollArea {
             handle: None,
             virtual_list: None,
             variable_list: None,
+            known_heights: false,
             list_handle: None,
             scroll_fade: false,
             scrollbar_gutter: false,
@@ -691,6 +719,14 @@ impl ScrollArea {
         self
     }
 
+    /// Com [`Self::variable_list`]: as alturas que o `ListState` recebeu
+    /// (`reset_with_uniform_height`) já são as finais. As linhas fora da tela
+    /// não são montadas em segundo plano só para acertar a barra.
+    pub fn known_heights(mut self) -> Self {
+        self.known_heights = true;
+        self
+    }
+
     /// Com [`Self::virtualized`]: usa um `UniformListScrollHandle` da
     /// aplicação, para ler a posição ou levar uma linha à vista
     /// (`scroll_to_item`). Ocupa o lugar de [`Self::track_scroll`].
@@ -829,7 +865,10 @@ impl RenderOnce for ScrollArea {
         };
         let bars = state.read(cx).bars.clone();
         let scroller = match &self.variable_list {
-            Some(variable) => Scroller::List(variable.state.clone()),
+            Some(variable) => Scroller::List(ListScroll {
+                state: variable.state.clone(),
+                known: self.known_heights,
+            }),
             None => Scroller::Handle(handle.clone()),
         };
         // Medido no quadro anterior: o `data-has-overflow-*` do Base UI.
@@ -948,7 +987,8 @@ impl RenderOnce for ScrollArea {
 
         // O conteúdo cresce até a largura da área e não encolhe abaixo da
         // largura mínima dos filhos, como o `min-width: 0` do original com
-        // filhos que transbordam.
+        // filhos que transbordam. A do texto é a da palavra mais larga: sem
+        // isso, um parágrafo solto ficava numa linha só.
         let viewport = div()
             .id((self.id.clone(), "viewport"))
             .test_support()
@@ -987,7 +1027,7 @@ impl RenderOnce for ScrollArea {
                 .p(padding)
                 .when(vertical, |this| this.w_full().min_w_0())
                 .when(!vertical && self.clamp_content_min_width, |this| {
-                    this.flex_shrink(1.)
+                    this.flex_shrink(1.).text_min_content()
                 })
                 .when(!vertical && !self.clamp_content_min_width, |this| {
                     this.flex_shrink_0()
