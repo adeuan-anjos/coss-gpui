@@ -5,8 +5,14 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.13.11 — 2026-12-22
 
+GPUI: `gpui-anjos` `16150e5` (correções 37 a 42: cache de layout entre quadros, imagens em texturas próprias, cadência do monitor, alturas que a lista não esquece). Sem quebra de API no coss-gpui; no fork, `ListState::measure_unmeasured_some` leva também um teto de tempo.
+
+- `ItemList::known_heights` e `ScrollArea::known_heights`: quem já deu ao `ListState` a altura final das linhas (`reset_with_uniform_height`) diz isso à lista, e as linhas fora da tela não são mais montadas em segundo plano só para acertar a barra. Na lista de conversas do Zapzap isso ocupava 40% de cada quadro enquanto a conversa ao lado rolava, e pedia a foto de todas as conversas da conta.
+- `ScrollArea` e `ChatHistory`: medir as linhas que faltam tem também um teto de tempo por quadro (0,8 ms), além das 8 linhas.
+- `MediaImageCache`: cada foto é decodificada no tamanho da caixa em que ela aparece (`media_pixels`, até 25% de folga), e no máximo quatro de cada vez; antes, todas ficavam no maior lado possível. `media_pixels` é pública, para o app reduzir as imagens dele à mesma medida.
+- `ScrollArea` nos dois eixos: a largura mínima de um texto solto é a da palavra mais larga, como no navegador.
 - `ChatReplyPreview`: cancelar a resposta durante a entrada parte da opacidade daquele instante; antes ela ainda subia durante a saída (0,118 para 0,298 aos 80 ms).
 - A vitrine e a bancada de conversa acompanham a cadência do monitor ao rolar sem foco. O relatório da bancada também conta os quadros acima de 4,17 ms (240 Hz).
 - Comparação de pixels: depois de um clique, espera o mesmo tempo do hover que a captura de referência (a lista de reações só começa a abrir aos 300 ms).

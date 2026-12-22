@@ -1112,7 +1112,7 @@ dependencies = [
 
 [[package]]
 name = "coss-gpui"
-version = "0.13.10"
+version = "0.13.11"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1975,7 +1975,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "0.11.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#01dac43adca08cb657bad0abd15d825e17b2e2c1"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#16150e53d62f4624783e66c929441234a97b3751"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2030,7 +2030,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#01dac43adca08cb657bad0abd15d825e17b2e2c1"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#16150e53d62f4624783e66c929441234a97b3751"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2101,7 +2101,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-apple"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#01dac43adca08cb657bad0abd15d825e17b2e2c1"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#16150e53d62f4624783e66c929441234a97b3751"
 dependencies = [
  "anyhow",
  "async-task",
@@ -2417,7 +2417,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-wgpu"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#01dac43adca08cb657bad0abd15d825e17b2e2c1"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#16150e53d62f4624783e66c929441234a97b3751"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2444,7 +2444,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.14"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#01dac43adca08cb657bad0abd15d825e17b2e2c1"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?branch=main#16150e53d62f4624783e66c929441234a97b3751"
 dependencies = [
  "accesskit",
  "accesskit_windows",
