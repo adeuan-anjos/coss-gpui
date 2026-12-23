@@ -1626,7 +1626,7 @@ impl ParentElement for ComposerActionGroup {
 
 impl ComposerActionGroup {
     fn render(self, compact: bool) -> Div {
-        let margin = self.margin.unwrap_or(8.);
+        let margin = self.margin.unwrap_or(ACTIONS_MARGIN);
         div()
             .flex()
             .min_w_0()
@@ -1893,14 +1893,20 @@ impl Composer {
     }
 }
 
+/// `me-2`/`ms-2`: a margem das ações ao lado do campo.
+const ACTIONS_MARGIN: f32 = 8.;
+/// `px-1`: o recuo do texto ao lado das ações.
+const BESIDE_PADDING_X: f32 = 4.;
+
 /// Medidas do quadro anterior para o layout adaptativo.
 #[derive(Default)]
 struct Measures {
     frame: Cell<Option<Bounds<Pixels>>>,
+    /// As ações do início e do fim, sem as margens que elas só têm ao lado do
+    /// campo.
     start: Cell<f32>,
     end: Cell<f32>,
-    /// Texto para o qual a estimativa de "cabe numa linha" falhou (o campo
-    /// quebrou mesmo assim): fica em várias linhas até o texto mudar.
+    /// Texto que quebrou ao lado das ações: fica em várias linhas até mudar.
     failed: RefCell<Option<String>>,
     multiline: Cell<bool>,
     /// Última posição do cursor levada à vista.
@@ -1951,6 +1957,24 @@ impl RenderOnce for Composer {
         // `data-multiline`: o texto não cabe numa linha na largura estreita
         // (com as ações ao lado), medida mesmo depois de elas descerem.
         let text = input.read(cx).value().to_string();
+        let below_padding = self.input.padding_x.unwrap_or(11.);
+        let margins = |align: ActionAlign| {
+            let groups = self.actions.iter().flat_map(|actions| &actions.groups);
+            groups
+                .filter(|group| group.align == align)
+                .map(|group| group.margin.unwrap_or(ACTIONS_MARGIN))
+                .sum::<f32>()
+        };
+        let (start_margin, end_margin) = (margins(ActionAlign::Start), margins(ActionAlign::End));
+        // A largura do texto ao lado das ações e acima delas.
+        let widths = measures.frame.get().map(|frame| {
+            let inner = f32::from(frame.size.width) - 2.;
+            let actions = measures.start.get() + start_margin + measures.end.get() + end_margin;
+            (
+                inner - 2. * self.adaptive_padding_x - actions - 2. * BESIDE_PADDING_X,
+                inner - 2. * below_padding,
+            )
+        });
         let multiline = if !adaptive || !has_groups {
             false
         } else if min_rows > 1 || text.contains('\n') {
@@ -1958,20 +1982,15 @@ impl RenderOnce for Composer {
         } else if text.is_empty() {
             false
         } else if measures.multiline.get() {
-            // Embaixo: estima a largura do texto numa linha.
+            // Embaixo: quantas linhas o texto teria ao lado, quebrado como o
+            // campo o quebra. A conta pela largura do texto esquecia a folga
+            // do campo e as margens das ações: numa faixa de 18 px, a cada
+            // tecla o texto voltava para o lado, quebrava e descia de novo.
+            // O pixel a menos cobre o arredondamento do layout.
             let failed = measures.failed.borrow().as_deref() == Some(text.as_str());
-            let narrow = measures.frame.get().map(|frame| {
-                f32::from(frame.size.width)
-                    - 2.
-                    - 2. * self.adaptive_padding_x
-                    - measures.start.get()
-                    - measures.end.get()
-                    - 2. * 4.
-            });
-            match narrow {
-                Some(narrow) if !failed => {
-                    let value = state.read(cx).value.clone();
-                    text_width(&value, window, cx) > narrow
+            match widths {
+                Some((beside, _)) if !failed => {
+                    input.update(cx, |input, cx| input.rows_at(px(beside - 1.), cx)) > 1
                 }
                 _ => true,
             }
@@ -1986,7 +2005,14 @@ impl RenderOnce for Composer {
         if !multiline || text.is_empty() {
             measures.failed.borrow_mut().take();
         }
-        measures.multiline.set(multiline);
+        if measures.multiline.replace(multiline) != multiline
+            && let Some((beside, below)) = widths
+        {
+            // O campo muda de largura neste quadro: as linhas dele (e a
+            // altura da caixa) já saem na largura nova, não na antiga.
+            let width = if multiline { below } else { beside };
+            input.update(cx, |input, cx| input.rewrap(px(width), cx));
+        }
         let compact = adaptive && has_groups && !multiline;
 
         // Texto do campo: o estado do `gpui-base`, com as cores do tema.
@@ -2037,9 +2063,9 @@ impl RenderOnce for Composer {
             (self.max_rows as f32 * LINE_HEIGHT + 2. * INPUT_PADDING_Y + scroll_padding)
                 .min(f32::from(window.viewport_size().height) * 0.5);
         let padding_x = if compact {
-            4.
+            BESIDE_PADDING_X
         } else {
-            self.input.padding_x.unwrap_or(11.)
+            below_padding
         };
 
         let render_token = self.input.render_token.clone();
@@ -2304,9 +2330,9 @@ impl RenderOnce for Composer {
                 }
             }
         }
-        let width_probe = |cell: fn(&Measures) -> &Cell<f32>, measures: &Rc<Measures>| {
+        let width_probe = |cell: fn(&Measures) -> &Cell<f32>, margin: f32| {
             let measures = measures.clone();
-            measure(move |bounds| cell(&measures).set(f32::from(bounds.size.width)))
+            measure(move |bounds| cell(&measures).set(f32::from(bounds.size.width) - margin))
         };
 
         let frame = if compact {
@@ -2318,14 +2344,14 @@ impl RenderOnce for Composer {
                 .flex_none()
                 .items_center()
                 .children(start_groups.into_iter().map(|group| group.render(true)))
-                .child(width_probe(|m| &m.start, &measures));
+                .child(width_probe(|m| &m.start, start_margin));
             let end = div()
                 .relative()
                 .flex()
                 .flex_none()
                 .items_center()
                 .children(end_groups.into_iter().map(|group| group.render(true)))
-                .child(width_probe(|m| &m.end, &measures));
+                .child(width_probe(|m| &m.end, end_margin));
             frame
                 .flex_row()
                 .items_center()
@@ -2347,13 +2373,13 @@ impl RenderOnce for Composer {
                     .children(start_groups.into_iter().map(|group| {
                         group
                             .render(false)
-                            .child(width_probe(|m| &m.start, &measures))
+                            .child(width_probe(|m| &m.start, 0.))
                             .relative()
                     }))
                     .children(end_groups.into_iter().map(|group| {
                         group
                             .render(false)
-                            .child(width_probe(|m| &m.end, &measures))
+                            .child(width_probe(|m| &m.end, 0.))
                             .relative()
                     }))
             });
@@ -2450,34 +2476,6 @@ impl RenderOnce for Composer {
             None => root,
         }
     }
-}
-
-/// Largura do rascunho numa linha, com os tokens em `font-medium`.
-fn text_width(value: &[ComposerPart], window: &mut Window, _: &mut App) -> f32 {
-    let style = window.text_style();
-    let mut width = 0.;
-    for part in value {
-        let (text, weight) = match part {
-            ComposerPart::Text(text) => (text.clone(), style.font_weight),
-            ComposerPart::Token(token) => (token.plain_text().into(), FontWeight::MEDIUM),
-        };
-        if text.is_empty() {
-            continue;
-        }
-        let mut font = style.font();
-        font.weight = weight;
-        let run = crate::kit::TextRun {
-            len: text.len(),
-            font,
-            color: style.color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let line = window.text_system().shape_line(text, px(14.), &[run], None);
-        width += f32::from(line.width);
-    }
-    width
 }
 
 #[cfg(test)]
