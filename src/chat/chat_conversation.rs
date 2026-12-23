@@ -89,7 +89,7 @@ struct ListGlide {
     applied: Pixels,
     /// Onde a lista ficou depois do último passo: outro lugar no quadro
     /// seguinte é o leitor rolando (a animação para e ele fica onde está).
-    left_at: Option<crate::kit::ListOffset>,
+    left_at: Option<crate::scroll_area::ListPlace>,
 }
 
 type ReachEnd = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -218,6 +218,15 @@ impl ChatScroll {
         }
     }
 
+    /// Extensão: `count` linhas entraram antes da primeira (uma página mais
+    /// antiga) ou saíram dali (negativo). Não são mensagem nova: a conversa
+    /// parada perto do fim não volta a ele, o que desfazia a rolagem de quem
+    /// começava a subir.
+    pub fn rows_changed_above(&self, count: isize) {
+        let mut state = self.0.borrow_mut();
+        state.last_count = state.last_count.saturating_add_signed(count);
+    }
+
     /// A lista virtual, se a conversa usa uma.
     pub fn list_state(&self) -> Option<ListState> {
         self.0.borrow().list.clone()
@@ -341,7 +350,7 @@ impl ChatScroll {
 
     /// Antes do layout: depois de `set_at_bottom(true)` (uma mensagem
     /// enviada daqui), pede ao GPUI que já monte este quadro no fim.
-    fn before_layout(&self, window: &mut Window) {
+    fn before_layout(&self, window: &mut Window, cx: &App) {
         let mut state = self.0.borrow_mut();
         // `paused` (a resposta em curso): parada no fim, a lista seguia o fim
         // e as mensagens subiam quando a área encolhia. Presa pelo alto da
@@ -374,20 +383,20 @@ impl ChatScroll {
             state.last_count = count;
             if let Some(mut glide) = state.glide {
                 // O leitor rolou no meio: para onde ele deixou.
-                if let Some(left) = glide.left_at {
-                    let now = list.logical_scroll_top();
-                    if now.item_ix != left.item_ix
-                        || (now.offset_in_item - left.offset_in_item).abs() > px(0.5)
-                    {
-                        state.glide = None;
-                        state.at_bottom = false;
-                        state.reach_pending = false;
-                        state.expected = None;
-                        return;
-                    }
+                if let Some(left) = glide.left_at
+                    && !crate::scroll_area::ListPlace::of(&list).same(left)
+                {
+                    state.glide = None;
+                    state.at_bottom = false;
+                    state.reach_pending = false;
+                    state.expected = None;
+                    return;
                 }
-                let start = *glide.start.get_or_insert_with(crate::clock::instant);
-                let t = (crate::clock::since(start).as_secs_f32()
+                // O relógio do monitor (`Window::frame_time`): pelo instante
+                // em que o quadro começa, os passos saíam desiguais.
+                let now = window.frame_time(cx);
+                let start = *glide.start.get_or_insert(now);
+                let t = (now.saturating_duration_since(start).as_secs_f32()
                     / LIST_SCROLL_DURATION.as_secs_f32())
                 .clamp(0., 1.);
                 let (offset, max) = state.position();
@@ -395,7 +404,7 @@ impl ChatScroll {
                 let goal = distance * crate::style::ease(t);
                 crate::scroll_area::scroll_list_by(&list, goal - glide.applied);
                 glide.applied = goal;
-                glide.left_at = Some(list.logical_scroll_top());
+                glide.left_at = Some(crate::scroll_area::ListPlace::of(&list));
                 if t >= 1. {
                     state.glide = None;
                     list.scroll_to_end();
@@ -663,11 +672,11 @@ impl Styled for ChatConversation {
 }
 
 impl RenderOnce for ChatConversation {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         use crate::kit::base::StyledExt as _;
         let surface = self.surface.unwrap_or(cx.theme().popover);
         let ring = cx.theme().ring;
-        self.scroll.before_layout(_window);
+        self.scroll.before_layout(window, cx);
         let handle = self.scroll.handle();
         let list = self.scroll.list_state();
         let scroll_fade = self.scroll_fade;

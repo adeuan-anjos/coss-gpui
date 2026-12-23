@@ -183,6 +183,45 @@ pub fn scroll_list_by(list: &ListState, delta: Pixels) {
     list.set_offset_from_scrollbar(point(px(0.), -goal));
 }
 
+/// Onde a leitura está numa lista de alturas variáveis: a linha do alto e
+/// quanto dela já passou, contado do começo e do fim dela.
+///
+/// A linha cortada pelo alto que muda de altura guarda o fim no lugar
+/// (`ListState::anchor_cut_item_end`); as outras, o começo. Uma das duas
+/// contas igual é ninguém ter rolado.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ListPlace {
+    pub item_ix: usize,
+    from_start: Pixels,
+    to_end: Pixels,
+}
+
+impl ListPlace {
+    pub fn of(list: &ListState) -> Self {
+        let top = list.logical_scroll_top();
+        let height = match (list.item_top(top.item_ix), list.item_top(top.item_ix + 1)) {
+            (Some(start), Some(end)) => end - start,
+            _ => px(0.),
+        };
+        Self {
+            item_ix: top.item_ix,
+            from_start: top.offset_in_item,
+            to_end: height - top.offset_in_item,
+        }
+    }
+
+    /// A mesma linha (a posição dela na lista pode ter mudado) no mesmo
+    /// lugar, a meio pixel.
+    pub fn same_in_row(self, other: Self) -> bool {
+        (self.from_start - other.from_start).abs() <= px(0.5)
+            || (self.to_end - other.to_end).abs() <= px(0.5)
+    }
+
+    pub fn same(self, other: Self) -> bool {
+        self.item_ix == other.item_ix && self.same_in_row(other)
+    }
+}
+
 /// De onde a área lê e muda a posição: o `ScrollHandle` (área comum e lista
 /// de alturas iguais) ou o `ListState` da lista de alturas variáveis.
 #[derive(Clone)]

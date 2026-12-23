@@ -48,6 +48,7 @@ use crate::kit::{
     ListState, ParentElement, Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div,
     prelude::FluentBuilder as _, px,
 };
+use crate::scroll_area::ListPlace;
 use crate::spinner::Spinner;
 
 /// Um pedaço contínuo da conversa, na ordem (mais antiga primeiro).
@@ -155,7 +156,7 @@ enum JumpStage {
         start: Instant,
         distance: Pixels,
         applied: Pixels,
-        expected: ListOffset,
+        expected: ListPlace,
     },
 }
 
@@ -211,7 +212,7 @@ pub struct ChatHistory<S: ChatHistorySource> {
     /// A linha do alto (pela chave) e quanto dela já passou: não muda com
     /// páginas entrando nem com linhas fora da tela sendo medidas, só quando
     /// a conversa rola de fato.
-    last_offset: Option<(Option<S::Key>, Pixels)>,
+    last_offset: Option<(Option<S::Key>, ListPlace)>,
     scrolled_at: Option<Instant>,
     sticky_wake: Option<Task<()>>,
 }
@@ -265,7 +266,10 @@ impl<S: ChatHistorySource> ChatHistory<S> {
     fn empty(source: S, cx: &mut Context<Self>) -> Self {
         // Só as linhas próximas precisam de layout síncrono ao abrir.
         // A Scroll Area mede o restante aos poucos para estabilizar a barra.
-        let list = ListState::new(0, ListAlignment::Bottom, px(Self::OVERDRAW));
+        // A linha cortada pelo alto que muda de altura (a prévia que chega)
+        // cresce para fora da tela, sem empurrar o que se lê.
+        let list =
+            ListState::new(0, ListAlignment::Bottom, px(Self::OVERDRAW)).anchor_cut_item_end();
         // As bordas da janela são conferidas a cada quadro desenhado
         // (`after_layout`), não no aviso de rolagem da lista: ele só vem da
         // roda do mouse, e o teclado, a barra e `scroll_to` também rolam.
@@ -702,6 +706,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                     }
                     // Antes da primeira visível: a lista mantém a âncora.
                     history.list.splice(0..0, count);
+                    history.scroll.rows_changed_above(count as isize);
                     let visible = history.visible_range(count);
                     history.trim(visible, cx);
                     cx.notify();
@@ -798,6 +803,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             }
             self.first += drop as i64;
             self.list.splice(0..drop, 0);
+            self.scroll.rows_changed_above(-(drop as isize));
             if drop > 0 {
                 self.at_start = false;
             }
@@ -849,16 +855,13 @@ impl<S: ChatHistorySource> ChatHistory<S> {
         // A data flutuante: a rolagem mudou agora (a pessoa rolando, não
         // uma página entrando, que mantém a distância até o fim).
         let offset = {
-            let top = self.list.logical_scroll_top();
-            (
-                self.messages.get(top.item_ix).map(S::key),
-                top.offset_in_item,
-            )
+            let place = ListPlace::of(&self.list);
+            (self.messages.get(place.item_ix).map(S::key), place)
         };
         if self
             .last_offset
             .as_ref()
-            .is_some_and(|last| last.0 != offset.0 || (last.1 - offset.1).abs() > px(0.5))
+            .is_some_and(|last| last.0 != offset.0 || !last.1.same_in_row(offset.1))
         {
             let first = self
                 .scrolled_at
@@ -1024,10 +1027,10 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             self.jump = Some(Jump {
                                 key: jump.key,
                                 stage: JumpStage::Glide {
-                                    start: crate::clock::instant(),
+                                    start: window.frame_time(cx),
                                     distance: delta,
                                     applied: px(0.),
-                                    expected: self.list.logical_scroll_top(),
+                                    expected: ListPlace::of(&self.list),
                                 },
                                 instant: false,
                             });
@@ -1085,7 +1088,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                 expected,
             } => {
                 // A pessoa rolou no meio: fica onde ela deixou e destaca.
-                if !same_offset(self.list.logical_scroll_top(), expected) {
+                if !ListPlace::of(&self.list).same(expected) {
                     self.finish_jump(jump.key, cx);
                     return;
                 }
@@ -1094,9 +1097,9 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                     .center_delta(ix)
                     .map_or(distance, |remaining| applied + remaining);
                 let view = self.list.viewport_bounds().size.height;
-                let t = (crate::clock::since(start).as_secs_f32()
-                    / Self::jump_duration(distance, view).as_secs_f32())
-                .clamp(0., 1.);
+                let elapsed = window.frame_time(cx).saturating_duration_since(start);
+                let t = (elapsed.as_secs_f32() / Self::jump_duration(distance, view).as_secs_f32())
+                    .clamp(0., 1.);
                 let goal = distance * crate::style::ease(t);
                 crate::scroll_area::scroll_list_by(&self.list, goal - applied);
                 if t >= 1. {
@@ -1108,7 +1111,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
                             start,
                             distance,
                             applied: goal,
-                            expected: self.list.logical_scroll_top(),
+                            expected: ListPlace::of(&self.list),
                         },
                         instant: false,
                     });
@@ -1167,11 +1170,6 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             message,
         })
     }
-}
-
-/// Duas posições da lista iguais (a meio pixel).
-fn same_offset(a: ListOffset, b: ListOffset) -> bool {
-    a.item_ix == b.item_ix && (a.offset_in_item - b.offset_in_item).abs() < px(0.5)
 }
 
 /// A conversa de um [`ChatHistory`] ([`ChatHistory::conversation`]).
