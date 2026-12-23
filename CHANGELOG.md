@@ -5,6 +5,17 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.12 — 2026-12-23
+
+GPUI: `gpui-anjos` `f09debd` (correções 43 a 46: relógio do monitor na rolagem suave, a animação da roda que continua com linhas entrando acima, a linha cortada pelo alto que guarda o fim, `rows_at` e `rewrap` no campo de texto). Sem quebra de API.
+
+- `Composer` (e `ChatComposer`): perto da largura em que o texto passa para a segunda linha, cada tecla trocava a forma do campo e a trocava de volta, e a conversa pulava 28 px por um quadro. A decisão agora conta as linhas como o campo as quebra, e a altura já sai certa no quadro da troca.
+- `ChatHistory`: o primeiro giro da roda depois de abrir a conversa não é mais desfeito quando a página anterior chega, e as páginas seguintes não interrompem a rolagem em curso. `ChatScroll::rows_changed_above` avisa que as linhas entraram ou saíram acima, para quem monta a própria lista.
+- `ChatHistory`: a linha cortada pelo alto que muda de altura (uma prévia que chega) cresce para fora da tela, sem empurrar o que se lê.
+- Rolagem suave, ida ao fim e ida à citação andam no relógio do monitor: os passos variavam até 31% de um quadro para o outro a 240 Hz (o texto tremia) e agora 0,3%.
+- Roteiros: `type-steady` e `roll-steady` conferem todo quadro desenhado (`probe::record_frames`), e o `roll-steady` cobra os 100 px de cada giro. Com `GATE_TRACE_FRAMES=1`, cada quadro sai no log.
+- Testes `list_scroll` e `composer_wrap`.
+
 ## v0.13.11 — 2026-12-22
 
 GPUI: `gpui-anjos` `16150e5` (correções 37 a 42: cache de layout entre quadros, imagens em texturas próprias, cadência do monitor, alturas que a lista não esquece). Sem quebra de API no coss-gpui; no fork, `ListState::measure_unmeasured_some` leva também um teto de tempo.

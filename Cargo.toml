@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.13.11"
+version = "0.13.12"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -73,6 +73,14 @@ windows = { version = "0.62", features = [
 
 [[test]]
 name = "popover_hover"
+required-features = ["headless"]
+
+[[test]]
+name = "list_scroll"
+required-features = ["headless"]
+
+[[test]]
+name = "composer_wrap"
 required-features = ["headless"]
 
 [[test]]
