@@ -73,6 +73,18 @@
 //!   partes desses tipos à vista não andam (nem na vertical) nem mudam de
 //!   tamanho, e nenhuma some da tela; no `end-rigid`, todas na caixa do
 //!   começo (abrir e cancelar uma ação não desloca bolhas);
+//! - `type-steady TIPO,TIPO… TEXTO`: digita o texto letra por letra e confere
+//!   **todo quadro desenhado** ([`crate::probe::record_frames`]): o primeiro
+//!   quadro com a letra já tem cada parte desses tipos no lugar e no tamanho
+//!   finais. O campo pode crescer com a letra que quebra a linha, uma vez;
+//!   não pode encolher e voltar, nem acertar a altura num quadro depois. Cada
+//!   `⌫` do texto apaga uma letra;
+//! - `roll-steady SEL N [VEZES] [MS]`: N entalhes da roda sobre a parte, VEZES
+//!   vezes a cada MS ms (padrão 1 e 50), conferindo todo quadro desenhado: as
+//!   mensagens à vista andam juntas, só para o lado do giro, e nenhuma muda
+//!   de tamanho nem some no meio da tela. No fim, a conversa andou os 100 px
+//!   de cada entalhe, nem mais (um salto) nem menos (a rolagem interrompida):
+//!   comece longe da borda para onde rola;
 //! - `reply-check SEL`: põe a mensagem que contém a parte longe da borda de
 //!   baixo, vigia as mensagens (`rigid`) e responde a ela: a mensagem
 //!   levantada (`reply-bubble`) tem a caixa do balão do lugar (`bubble`, ou
@@ -263,6 +275,8 @@ pub const TIMED_STEPS: &[&str] = &[
     "fling",
     "reply-check",
     "rigid",
+    "type-steady",
+    "roll-steady",
 ];
 
 /// O roteiro usa um passo de [`TIMED_STEPS`] (os `suite NOME` expandidos).
@@ -566,6 +580,10 @@ enum Step {
     Notch(Point<f32>, f32),
     Key(Keystroke),
     Type(String),
+    /// `type-steady`: os tipos vigiados e o texto.
+    TypeSteady(Vec<String>, String),
+    /// `roll-steady`: a parte, os entalhes, quantas vezes e a cada quantos ms.
+    RollSteady(String, f32, u32, u64),
     Wait(u64),
     Shot(String),
     Focus,
@@ -722,6 +740,19 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                     .unwrap_or("")
                     .trim_start()
                     .to_string(),
+            )),
+            "type-steady" if args.len() >= 2 => steps.push(Step::TypeSteady(
+                args[0].split(',').map(str::to_string).collect(),
+                raw.trim_start()
+                    .split_once(args[0])
+                    .map_or("", |(_, text)| text.trim_start())
+                    .to_string(),
+            )),
+            "roll-steady" if args.len() >= 2 => steps.push(Step::RollSteady(
+                args[0].to_string(),
+                num(1),
+                opt(2, 1.).max(1.) as u32,
+                opt(3, 50.).max(1.) as u64,
             )),
             "wait" => steps.push(Step::Wait(num(0).max(0.) as u64)),
             "shot" => steps.push(Step::Shot(args.join("-"))),
@@ -1027,6 +1058,18 @@ const STEADY_KINDS: &[&str] = &[
     "reaction-chip",
 ];
 
+/// As partes de uma mensagem que o `roll-steady` acompanha a cada quadro.
+const ROLLING_KINDS: &[&str] = &[
+    "message",
+    "bubble",
+    "chat-text",
+    "media",
+    "attachment",
+    "quote",
+    "reaction-chip",
+    "unread-divider",
+];
+
 /// O que o passo `rigid` vigia.
 struct RigidWatch {
     kinds: Vec<String>,
@@ -1195,6 +1238,52 @@ fn capture_scene(cx: &mut AsyncWindowContext) -> Option<crate::painted::Frame> {
 /// Redesenha a janela inteira e espera as medidas do quadro novo.
 async fn refresh(cx: &mut AsyncWindowContext) {
     next_frame(cx).await;
+}
+
+/// Posição e tamanho de uma caixa: x, y, largura, altura.
+fn corners(b: &Bounds<Pixels>) -> [f32; 4] {
+    [
+        f32::from(b.origin.x),
+        f32::from(b.origin.y),
+        f32::from(b.size.width),
+        f32::from(b.size.height),
+    ]
+}
+
+/// Meio pixel ou mais de diferença em algum lado.
+fn differs(a: &[f32; 4], b: &[f32; 4]) -> bool {
+    a.iter().zip(b).any(|(a, b)| (a - b).abs() >= 0.5)
+}
+
+fn fmt_box(b: &[f32; 4]) -> String {
+    format!("({:.1}, {:.1}; {:.1} × {:.1})", b[0], b[1], b[2], b[3])
+}
+
+/// Entalhes da roda de um mouse comum: 3 linhas cada, como o Windows manda.
+fn notch(at: Point<f32>, notches: f32) -> PlatformInput {
+    PlatformInput::Scroll(ScrollEvent {
+        position: pos(at),
+        delta: ScrollDelta::Lines(point(0., notches * 3.)),
+        ..Default::default()
+    })
+}
+
+/// Digita um caractere (o `type` e o `type-steady`); `⌫` apaga.
+fn type_char(cx: &mut AsyncWindowContext, c: char) {
+    let (key, key_char) = match c {
+        ' ' => ("space".into(), Some(" ".into())),
+        '⌫' => ("backspace".into(), None),
+        _ => (c.to_string(), Some(c.to_string())),
+    };
+    let keystroke = Keystroke {
+        modifiers: Modifiers::default(),
+        key,
+        key_char,
+    };
+    cx.update(|window, cx| {
+        window.dispatch_keystroke(keystroke, cx);
+    })
+    .ok();
 }
 
 /// Redesenha a janela e espera o quadro novo terminar (as medidas dele), no
@@ -2505,14 +2594,7 @@ impl Runner {
                     self.pointer = at;
                     dispatch(cx, mouse_move(at, self.pressed));
                 }
-                dispatch(
-                    cx,
-                    PlatformInput::Scroll(ScrollEvent {
-                        position: pos(at),
-                        delta: ScrollDelta::Lines(point(0., notches * 3.)),
-                        ..Default::default()
-                    }),
-                );
+                dispatch(cx, notch(at, notches));
             }
             Step::Key(keystroke) => {
                 dispatch(
@@ -2527,20 +2609,13 @@ impl Runner {
             }
             Step::Type(text) => {
                 for c in text.chars() {
-                    let keystroke = Keystroke {
-                        modifiers: Modifiers::default(),
-                        key: if c == ' ' {
-                            "space".into()
-                        } else {
-                            c.to_string()
-                        },
-                        key_char: Some(c.to_string()),
-                    };
-                    cx.update(|window, cx| {
-                        window.dispatch_keystroke(keystroke, cx);
-                    })
-                    .ok();
+                    type_char(cx, c);
                 }
+            }
+            Step::TypeSteady(kinds, text) => self.type_steady(cx, &kinds, &text).await?,
+            Step::RollSteady(selector, notches, times, every) => {
+                self.roll_steady(cx, &selector, notches, times, every)
+                    .await?
             }
             Step::Wait(ms) => self.pause(cx, ms).await,
             Step::Shot(name) => self.shot(cx, &name).await?,
@@ -3503,6 +3578,200 @@ impl Runner {
     /// conversa). Reprova (`FALHOU rolagem`) se ela andar contra o giro (a
     /// tela que volta quando uma página entra) ou saltar mais de 4 giros num
     /// quadro.
+    /// `type-steady` (ver o começo do módulo).
+    async fn type_steady(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        kinds: &[String],
+        text: &str,
+    ) -> Result<(), String> {
+        let boxes = |frame: &crate::probe::Frame| -> BTreeMap<String, [f32; 4]> {
+            frame
+                .parts
+                .values()
+                .filter(|p| kinds.iter().any(|k| k == p.kind))
+                .map(|p| (p.key.clone(), corners(&p.bounds)))
+                .collect()
+        };
+        let trace = var("GATE_TRACE_FRAMES").is_some();
+        let (mut frames, mut resized, mut problems) = (0, 0, Vec::new());
+        let mut watched = 0;
+        for (ix, c) in text.chars().enumerate() {
+            crate::probe::record_frames();
+            type_char(cx, c);
+            for _ in 0..6 {
+                wait(cx, 8).await;
+            }
+            next_frame(cx).await;
+            let shown = crate::probe::take_frames();
+            let Some(last) = shown.last().map(&boxes) else {
+                continue;
+            };
+            watched = watched.max(last.len());
+            let first = boxes(&shown[0]);
+            resized += usize::from(first != last);
+            // O primeiro é o que estava na tela antes da letra.
+            for (n, frame) in shown.iter().enumerate().skip(1) {
+                frames += 1;
+                let now = boxes(frame);
+                let off: Vec<String> = last
+                    .iter()
+                    .filter_map(|(key, end)| {
+                        let at = now.get(key)?;
+                        differs(at, end)
+                            .then(|| format!("{key} {} em vez de {}", fmt_box(at), fmt_box(end)))
+                    })
+                    .collect();
+                if !off.is_empty() {
+                    problems.push(format!(
+                        "letra {} (`{c}`), quadro {n} de {}: {}",
+                        ix + 1,
+                        shown.len() - 1,
+                        off.into_iter().take(3).collect::<Vec<_>>().join("; ")
+                    ));
+                }
+            }
+        }
+        if watched == 0 {
+            return Err(format!(
+                "FALHOU type-steady: nenhuma parte {} à vista",
+                kinds.join(",")
+            ));
+        }
+        say_out!(
+            "script: type-steady: {} letras, {frames} quadros, {resized} letras mudaram o tamanho, {} quadros fora do lugar",
+            text.chars().count(),
+            problems.len()
+        );
+        let shown = if trace { problems.len() } else { 6 };
+        for problem in problems.iter().take(shown) {
+            say_err!("script: FALHOU type-steady: {problem}");
+        }
+        Ok(())
+    }
+
+    /// `roll-steady` (ver o começo do módulo).
+    async fn roll_steady(
+        &mut self,
+        cx: &mut AsyncWindowContext,
+        selector: &str,
+        notches: f32,
+        times: u32,
+        every: u64,
+    ) -> Result<(), String> {
+        let part = self.part(cx, selector).await?;
+        self.exercised(&part);
+        let area = crate::probe::visible(&part);
+        let (x, y) = center(&area);
+        self.pointer = point(x, y);
+        dispatch(cx, mouse_move(self.pointer, self.pressed));
+        next_frame(cx).await;
+        crate::probe::record_frames();
+        for _ in 0..times {
+            dispatch(cx, notch(point(x, y), notches));
+            let start = crate::clock::instant();
+            while crate::clock::since(start) < Duration::from_millis(every) {
+                wait(cx, 4).await;
+            }
+        }
+        // Até a rolagem suave acabar.
+        for _ in 0..150 {
+            wait(cx, 4).await;
+        }
+        next_frame(cx).await;
+        let shown = crate::probe::take_frames();
+        let trace = var("GATE_TRACE_FRAMES").is_some();
+        let direction = notches.signum();
+        let (mut moved, mut total, mut problems) = (0, 0f32, Vec::new());
+        for (n, pair) in shown.windows(2).enumerate() {
+            let (before, now) = (&pair[0], &pair[1]);
+            let mut shifts: Vec<(&str, f32)> = Vec::new();
+            for (key, a) in before
+                .parts
+                .iter()
+                .filter(|(_, p)| ROLLING_KINDS.contains(&p.kind))
+            {
+                let seen = |frame: &crate::probe::Frame| {
+                    frame
+                        .clips
+                        .get(key)
+                        .is_some_and(|c| f32::from(c.size.height) > 0.5)
+                };
+                if !seen(before) {
+                    continue;
+                }
+                let Some(b) = now.parts.get(key) else {
+                    // Sumiu: só pode quem estava encostado numa borda da área.
+                    let (top, bottom) = (f32::from(a.bounds.top()), f32::from(a.bounds.bottom()));
+                    if top > f32::from(area.top()) + 200.
+                        && bottom < f32::from(area.bottom()) - 200.
+                    {
+                        problems.push(format!("quadro {n}: {key} sumiu do meio da tela"));
+                    }
+                    continue;
+                };
+                let (da, db) = (corners(&a.bounds), corners(&b.bounds));
+                if (da[2] - db[2]).abs() > 0.5 || (da[3] - db[3]).abs() > 0.5 {
+                    problems.push(format!(
+                        "quadro {n}: {key} mudou de tamanho, {} para {}",
+                        fmt_box(&da),
+                        fmt_box(&db)
+                    ));
+                }
+                shifts.push((key, db[1] - da[1]));
+            }
+            let Some(&(_, common)) = shifts.get(shifts.len() / 2) else {
+                continue;
+            };
+            let mut sorted: Vec<f32> = shifts.iter().map(|s| s.1).collect();
+            sorted.sort_by(f32::total_cmp);
+            let common = sorted.get(sorted.len() / 2).copied().unwrap_or(common);
+            let apart: Vec<String> = shifts
+                .iter()
+                .filter(|(_, d)| (d - common).abs() > 0.5)
+                .map(|(key, d)| format!("{key} andou {d:.1} px"))
+                .collect();
+            if !apart.is_empty() {
+                problems.push(format!(
+                    "quadro {n}: a conversa andou {common:.1} px, mas {}",
+                    apart.into_iter().take(4).collect::<Vec<_>>().join("; ")
+                ));
+            }
+            if common * direction < -0.5 {
+                problems.push(format!(
+                    "quadro {n}: voltou {:.1} px contra o giro",
+                    common.abs()
+                ));
+            }
+            if trace {
+                say_out!(
+                    "script: quadro {n}: {common:.2} px, {} partes",
+                    shifts.len()
+                );
+            }
+            moved += usize::from(common.abs() > 0.01);
+            total += common;
+        }
+        // Um entalhe são 3 linhas, 100 px (`notch`).
+        let asked = notches * times as f32 * 100.;
+        if (total - asked).abs() > 1. {
+            problems.push(format!(
+                "a conversa andou {total:.1} px, e a roda pediu {asked:.0}"
+            ));
+        }
+        say_out!(
+            "script: roll-steady {}: {total:.0} px em {moved} de {} quadros, {} problemas",
+            part.key,
+            shown.len().saturating_sub(1),
+            problems.len()
+        );
+        let limit = if trace { problems.len() } else { 6 };
+        for problem in problems.iter().take(limit) {
+            say_err!("script: FALHOU roll-steady: {problem}");
+        }
+        Ok(())
+    }
+
     async fn fling(
         &mut self,
         cx: &mut AsyncWindowContext,

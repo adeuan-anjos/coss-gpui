@@ -50,6 +50,45 @@ thread_local! {
     /// A camada modal corrente do quadro ([`layer`]) e se o quadro já
     /// pintou (o `prepaint` seguinte começa outro e volta à camada 0).
     static LAYER: Cell<(u32, bool)> = const { Cell::new((0, false)) };
+    /// Todo quadro desenhado desde [`record_frames`] (`None`: não grava).
+    static FRAMES: RefCell<Option<Vec<Frame>>> = const { RefCell::new(None) };
+}
+
+/// Um quadro inteiro: o que cada parte media quando ele foi desenhado.
+#[derive(Clone, Debug)]
+pub struct Frame {
+    pub parts: BTreeMap<String, Part>,
+    /// A área à vista de cada parte ([`visible`]).
+    pub clips: BTreeMap<String, Bounds<Pixels>>,
+}
+
+/// Começa a guardar **todo** quadro desenhado, a partir do que está na tela.
+/// Uma amostra a cada 16 ms perde o defeito de um quadro só (o campo que
+/// encolhe e volta entre duas amostras); aqui nenhum desenho escapa.
+pub fn record_frames() {
+    FRAMES.with(|frames| *frames.borrow_mut() = Some(Vec::new()));
+}
+
+/// Os quadros desde [`record_frames`], do que estava na tela ao último, e
+/// para de gravar.
+pub fn take_frames() -> Vec<Frame> {
+    keep_frame();
+    FRAMES.with(|frames| frames.borrow_mut().take().unwrap_or_default())
+}
+
+/// Guarda o quadro que acabou de ser desenhado (nada sem gravação).
+fn keep_frame() {
+    FRAMES.with(|frames| {
+        let mut frames = frames.borrow_mut();
+        let Some(frames) = frames.as_mut() else {
+            return;
+        };
+        let parts = PARTS.with(|parts| parts.borrow().clone());
+        if !parts.is_empty() {
+            let clips = CLIPS.with(|clips| clips.borrow().clone());
+            frames.push(Frame { parts, clips });
+        }
+    });
 }
 
 /// A camada modal corrente, lida no `prepaint` (que segue a ordem da árvore,
@@ -93,6 +132,7 @@ pub fn frame() -> u64 {
 
 /// Esquece as medidas (antes de um quadro novo que deve medir tudo de novo).
 pub fn clear() {
+    keep_frame();
     FRAME.with(|frame| frame.set(frame.get() + 1));
     PARTS.with(|parts| parts.borrow_mut().clear());
     CLIPS.with(|clips| clips.borrow_mut().clear());
