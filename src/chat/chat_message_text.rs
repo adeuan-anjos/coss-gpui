@@ -20,7 +20,8 @@
 //! corridas do texto; nada muda de tamanho nem de lugar.
 //!
 //! **Links** — **Não existe no coss ui** (extensão, pedida pelo Zapzap): com
-//! [`ChatMessageText::on_link_click`], URLs `http://` e `https://` viram
+//! [`ChatMessageText::on_link_click`], URLs `http://` e `https://` e
+//! endereços sem esquema (`www.exemplo.com`, `exemplo.com.br/x`) viram
 //! links com o estilo de link em texto do coss (`[&>a]:underline
 //! [&>a]:underline-offset-4 [&>a:hover]:text-primary` da descrição do
 //! `empty.tsx`), cursor de mão (`cursor: pointer` do `<a>`) e clique sem
@@ -146,8 +147,9 @@ impl ChatMessageText {
         self
     }
 
-    /// Extensão: liga os links (URLs `http(s)://`) e recebe a URL clicada (o
-    /// cliente abre, por exemplo com `cx.open_url`). Clique sem arraste abre;
+    /// Extensão: liga os links ([`link_ranges`]) e recebe a URL clicada, sempre
+    /// com o esquema ([`link_url`]; o cliente abre, por exemplo com
+    /// `cx.open_url`). Clique sem arraste abre;
     /// arrastar seleciona.
     pub fn on_link_click(
         mut self,
@@ -237,12 +239,137 @@ pub(crate) fn mention_ranges(text: &str, mentions: &[SharedString]) -> Vec<Range
     ranges
 }
 
+/// Terminações que valem sozinhas num endereço sem esquema (`exemplo.com`).
+const PLAIN_TLDS: &[&str] = &["com", "net", "org", "br", "io", "dev", "gov", "edu"];
+/// Terminações que também são palavras ou siglas comuns depois de um ponto sem
+/// espaço ("beleza.ai"): só com um caminho (`youtu.be/x`, `wa.me/5511…`).
+const PATH_TLDS: &[&str] = &[
+    "ai", "app", "ar", "be", "ca", "cc", "ch", "cl", "co", "de", "es", "eu", "fm", "fr", "gg",
+    "gl", "info", "it", "link", "live", "ly", "me", "mx", "nl", "online", "page", "pt", "sh",
+    "shop", "site", "store", "tech", "to", "tv", "uk", "us", "uy", "wiki", "xyz",
+];
+
+/// Um endereço sem esquema: um domínio, a porta opcional e o resto. O domínio
+/// começa com `www.` ou acaba numa terminação conhecida. Um e-mail, um número
+/// e um nome de arquivo (`foto.jpg`) não são endereços.
+fn is_bare_link(link: &str) -> bool {
+    let end = link
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-')))
+        .unwrap_or(link.len());
+    let (host, mut rest) = link.split_at(end);
+    if let Some(port) = rest.strip_prefix(':') {
+        let digits = port.len() - port.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if digits == 0 {
+            return false;
+        }
+        rest = &port[digits..];
+    }
+    if !(rest.is_empty() || rest.starts_with(['/', '?', '#'])) {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    let Some((tld, names)) = labels.split_last() else {
+        return false;
+    };
+    if names.is_empty()
+        || labels
+            .iter()
+            .any(|l| l.is_empty() || l.starts_with('-') || l.ends_with('-'))
+        || tld.len() < 2
+        || !tld.chars().all(|c| c.is_ascii_alphabetic())
+    {
+        return false;
+    }
+    if names[0].eq_ignore_ascii_case("www") {
+        return names.len() >= 2;
+    }
+    // "Fim.Com certeza" é outra frase, não um endereço.
+    let shouted = !host.chars().any(|c| c.is_ascii_lowercase());
+    if !shouted && tld.chars().any(|c| c.is_ascii_uppercase()) {
+        return false;
+    }
+    let tld = tld.to_ascii_lowercase();
+    PLAIN_TLDS.contains(&tld.as_str())
+        || (rest.len() > 1 && rest.starts_with('/') && PATH_TLDS.contains(&tld.as_str()))
+}
+
+/// O endereço que abre: o do texto, com `https://` na frente se ele veio sem
+/// esquema.
+pub fn link_url(link: &str) -> SharedString {
+    let has = |scheme: &str| {
+        link.get(..scheme.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+    };
+    if has("http://") || has("https://") {
+        link.to_string().into()
+    } else {
+        format!("https://{link}").into()
+    }
+}
+
+/// O caractere que acaba um endereço no meio do texto.
+fn ends_link(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`')
+}
+
+/// `end` sem a pontuação de frase nem o `)`/`]` aberto antes do link.
+fn trim_link_end(text: &str, start: usize, mut end: usize) -> usize {
+    loop {
+        let link = &text[start..end];
+        let Some(last) = link.chars().next_back() else {
+            return end;
+        };
+        let unbalanced = |open: char, close: char| {
+            last == close && link.matches(close).count() > link.matches(open).count()
+        };
+        if matches!(last, '.' | ',' | ':' | ';' | '!' | '?' | '\'' | '"' | '*')
+            || unbalanced('(', ')')
+            || unbalanced('[', ']')
+        {
+            end -= last.len_utf8();
+        } else {
+            return end;
+        }
+    }
+}
+
+/// Faixas (em bytes) dos links: as URLs `http://` e `https://` e os endereços
+/// sem esquema ([`is_bare_link`]), na ordem do texto.
+pub fn link_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut ranges = url_ranges(text);
+    let urls = ranges.len();
+    let mut start = 0;
+    for piece in text.split_inclusive(ends_link) {
+        let from = start;
+        start += piece.len();
+        // Sem ponto não há domínio (quase todas as palavras param aqui).
+        if !piece.contains('.') {
+            continue;
+        }
+        let word = piece.trim_end_matches(ends_link);
+        let open = word.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '@');
+        let from = from + (word.len() - open.len());
+        let end = trim_link_end(text, from, from + open.len());
+        if is_bare_link(&text[from..end])
+            && !ranges[..urls]
+                .iter()
+                .any(|url| url.start < end && from < url.end)
+        {
+            ranges.push(from..end);
+        }
+    }
+    if ranges.len() > urls {
+        ranges.sort_by_key(|range| range.start);
+    }
+    ranges
+}
+
 /// Faixas (em bytes) das URLs `http://` e `https://`: do esquema até o
 /// primeiro espaço (ou `<`, `>`, `"`, `` ` ``), sem a pontuação final de
 /// frase (`.,:;!?'"*`) nem o `)`/`]` que fecha algo aberto antes do link.
 /// O esquema não pode vir colado a uma letra (`xhttp://`), e precisa de algo
 /// depois de `//`.
-pub fn link_ranges(text: &str) -> Vec<Range<usize>> {
+fn url_ranges(text: &str) -> Vec<Range<usize>> {
     let lower = text.to_ascii_lowercase();
     let mut ranges = Vec::new();
     let mut from = 0;
@@ -268,28 +395,12 @@ pub fn link_ranges(text: &str) -> Vec<Range<usize>> {
         }
         let mut end = start;
         for (ix, c) in text[start..].char_indices() {
-            if c.is_whitespace() || matches!(c, '<' | '>' | '"' | '`') {
+            if ends_link(c) {
                 break;
             }
             end = start + ix + c.len_utf8();
         }
-        loop {
-            let link = &text[start..end];
-            let Some(last) = link.chars().next_back() else {
-                break;
-            };
-            let unbalanced = |open: char, close: char| {
-                last == close && link.matches(close).count() > link.matches(open).count()
-            };
-            if matches!(last, '.' | ',' | ':' | ';' | '!' | '?' | '\'' | '"' | '*')
-                || unbalanced('(', ')')
-                || unbalanced('[', ']')
-            {
-                end -= last.len_utf8();
-            } else {
-                break;
-            }
-        }
+        end = trim_link_end(text, start, end);
         if end > start + scheme {
             ranges.push(start..end);
         }
@@ -924,8 +1035,7 @@ impl Element for TextHost {
                     }
                     MouseButton::Right => {
                         let target = ChatTextTarget {
-                            link: link
-                                .map(|ix| SharedString::from(text[links[ix].clone()].to_string())),
+                            link: link.map(|ix| link_url(&text[links[ix].clone()])),
                             selection: selectable
                                 .then(|| state.read(cx).sel.selected_text())
                                 .flatten(),
@@ -995,7 +1105,7 @@ impl Element for TextHost {
                     .flatten();
                 let open = state.update(cx, |s, _| s.sel.release(link_now));
                 if let (Some(link), Some(handler)) = (open, &on_link) {
-                    let url = SharedString::from(text[links[link].clone()].to_string());
+                    let url = link_url(&text[links[link].clone()]);
                     handler(&url, window, cx);
                 }
             }
@@ -1045,8 +1155,8 @@ impl Element for TextHost {
 #[cfg(test)]
 mod tests {
     use super::{
-        Selection, grapheme_floor, line_range, link_ranges, mention_ranges, merge_highlights,
-        usable_ranges, word_range,
+        Selection, grapheme_floor, line_range, link_ranges, link_url, mention_ranges,
+        merge_highlights, usable_ranges, word_range,
     };
     use crate::kit::{FontWeight, HighlightStyle, SharedString, point, px};
 
@@ -1098,8 +1208,52 @@ mod tests {
         assert!(found("xhttps://a.io ftp://a.io https:// http://").is_empty());
         assert_eq!(
             found("🎉https://a.io/ç?é=1 e www.b.io"),
-            vec!["https://a.io/ç?é=1"]
+            vec!["https://a.io/ç?é=1", "www.b.io"]
         );
+    }
+
+    #[test]
+    fn addresses_without_a_scheme_are_links_too() {
+        assert_eq!(
+            found("(www.coss.com), exemplo.com.br/a?b=1. *Youtu.be/x_1* EXEMPLO.COM"),
+            vec![
+                "www.coss.com",
+                "exemplo.com.br/a?b=1",
+                "Youtu.be/x_1",
+                "EXEMPLO.COM"
+            ]
+        );
+        assert_eq!(
+            found("exemplo.com:8080/x https://a.io www.site.museum wa.me/5511"),
+            vec![
+                "exemplo.com:8080/x",
+                "https://a.io",
+                "www.site.museum",
+                "wa.me/5511"
+            ]
+        );
+        for plain in [
+            "ana@exemplo.com",
+            "foto.jpg e nota.pdf",
+            "beleza.ai vou",
+            "Fim.Com certeza",
+            "R$ 1.200.50",
+            "www.que fofo",
+            "ok...com",
+            "a.com,b.com",
+            "exemplo.com:x",
+            ".com",
+            "ftp://a.com",
+        ] {
+            assert!(found(plain).is_empty(), "{plain}: {:?}", found(plain));
+        }
+    }
+
+    #[test]
+    fn the_opened_address_always_has_a_scheme() {
+        assert_eq!(link_url("www.a.io").as_ref(), "https://www.a.io");
+        assert_eq!(link_url("HTTP://a.io").as_ref(), "HTTP://a.io");
+        assert_eq!(link_url("ção.com").as_ref(), "https://ção.com");
     }
 
     #[test]

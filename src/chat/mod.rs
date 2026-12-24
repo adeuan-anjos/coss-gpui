@@ -64,7 +64,7 @@ pub use chat_message_layout::{
     ChatAlign, ChatMessageAvatar, ChatMessageContent, ChatMessageFooter, ChatMessageHeader,
     ChatMessageLayout,
 };
-pub use chat_message_text::{ChatMessageText, ChatTextTarget, link_ranges};
+pub use chat_message_text::{ChatMessageText, ChatTextTarget, link_ranges, link_url};
 
 /// Atalhos das peças do chat (Ctrl+C no texto selecionado). Chamado por
 /// [`crate::init`].
