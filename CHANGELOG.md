@@ -5,6 +5,13 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.13.13 — 2026-12-24
+
+GPUI: `gpui-anjos` `f09debd` (o mesmo da v0.13.12). Sem quebra de API; os endereços sem `https://` passam a ser links para quem já usa `on_link_click`.
+
+- `ChatMessageText::on_link_click`: endereços sem esquema também são links (`www.exemplo.com`, `exemplo.com.br/x`, `youtu.be/x`); e-mails, nomes de arquivo e palavras coladas a um ponto não. O clique e o menu de contexto recebem sempre a URL com esquema (`link_url`, pública).
+- `ChatMessage::surface`, `ChatHistory::over_image` e `ChatConversation::over_image` (extensões, desligadas por padrão): uma conversa sobre um papel de parede, com os balões opacos na mesma cor que têm sobre a superfície e as bordas sem desbotado.
+
 ## v0.13.12 — 2026-12-23
 
 GPUI: `gpui-anjos` `f09debd` (correções 43 a 46: relógio do monitor na rolagem suave, a animação da roda que continua com linhas entrando acima, a linha cortada pelo alto que guarda o fim, `rows_at` e `rewrap` no campo de texto). Sem quebra de API.
