@@ -1148,6 +1148,7 @@ impl<S: ChatHistorySource> ChatHistory<S> {
             empty: None,
             sticky_date: None,
             surface: None,
+            over_image: false,
         }
     }
 
@@ -1186,6 +1187,7 @@ pub struct ChatHistoryView<S: ChatHistorySource> {
     empty: Option<AnyElement>,
     sticky_date: Option<Rc<StickyLabel<S::Message>>>,
     surface: Option<Hsla>,
+    over_image: bool,
 }
 
 type StickyLabel<M> = dyn Fn(&M) -> SharedString;
@@ -1225,6 +1227,12 @@ impl<S: ChatHistorySource> ChatHistoryView<S> {
     /// (o desbotado das bordas e o botão de ir ao fim).
     pub fn surface(mut self, color: Hsla) -> Self {
         self.surface = Some(color);
+        self
+    }
+
+    /// [`ChatConversation::over_image`]: a conversa fica sobre uma imagem.
+    pub fn over_image(mut self, over_image: bool) -> Self {
+        self.over_image = over_image;
         self
     }
 
@@ -1330,6 +1338,7 @@ impl<S: ChatHistorySource> RenderOnce for ChatHistoryView<S> {
                     // As bordas desbotadas pelo `scrollFade` do ScrollArea
                     // (decisão do usuário de 30/11/2026).
                     .scroll_fade(true)
+                    .over_image(self.over_image)
                     .when_some(overlay, |this, overlay| this.overlay(overlay)),
             )
             .when_some(sticky, |this, label| {

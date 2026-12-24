@@ -23,12 +23,13 @@
 use crate::hover_group::HoverGroup;
 use crate::kit::base::PopupReference;
 use crate::kit::{
-    AnyElement, App, Corners, ElementId, FocusHandle, IntoElement, ParentElement, Pixels,
+    AnyElement, App, Corners, ElementId, FocusHandle, Hsla, IntoElement, ParentElement, Pixels,
     RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px, relative,
 };
+use crate::theme::{ActiveTheme as _, over};
 
 use super::ChatSide;
-use super::chat_bubble::{BUBBLE_RADIUS, ChatBubbleReactions, bubble_corners};
+use super::chat_bubble::{BUBBLE_RADIUS, ChatBubbleReactions, ChatBubbleVariant, bubble_corners};
 use super::chat_message_actions::ChatMessageActionToolbar;
 use super::chat_message_bubble::ChatMessageBubble;
 use super::chat_message_layout::{
@@ -59,6 +60,7 @@ pub struct ChatMessage {
     bubble_reference: Option<PopupReference>,
     /// O anexo e quantos filhos vieram antes dele.
     attachment: Option<(AnyElement, usize)>,
+    surface: Option<Hsla>,
 }
 
 /// O respiro entre o balão e o anexo ([`ChatMessage::attachment`]).
@@ -186,7 +188,17 @@ impl ChatMessage {
             label: None,
             bubble_reference: None,
             attachment: None,
+            surface: None,
         }
+    }
+
+    /// Extensão: a cor sobre a qual o balão é pintado. O fundo dele no coss é
+    /// translúcido (`foreground` a 12% ou 4%), feito para um fundo liso; sobre
+    /// uma imagem ela apareceria por trás do texto. Com a cor, o balão sai
+    /// opaco, igual ao que se vê sobre ela. Sem a chamada, nada muda.
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
+        self
     }
 
     /// Extensão: o anexo da mensagem (ver o módulo). Os filhos dados antes
@@ -337,6 +349,14 @@ impl RenderOnce for ChatMessage {
                 .highlighted(self.highlighted)
                 .highlight_hold(self.highlight_hold)
                 .when(lifted, |this| this.invisible())
+                .when_some(self.surface, |this, surface| {
+                    let variant = if own {
+                        ChatBubbleVariant::Default
+                    } else {
+                        ChatBubbleVariant::Muted
+                    };
+                    this.bg(over(variant.background(cx.theme()), surface))
+                })
                 .when(attached, |this| {
                     this.p(px(ATTACHMENT_INSET)) // gpui: extensão (p-1 com anexo)
                         .gap(px(ATTACHMENT_INSET)) // gpui: extensão (gap-1 com anexo)

@@ -565,6 +565,7 @@ pub struct ChatConversation {
     rows: Option<RenderRow>,
     on_jump: Option<ReachEnd>,
     surface: Option<Hsla>,
+    over_image: bool,
     scroll_fade: bool,
 }
 
@@ -590,6 +591,7 @@ impl ChatConversation {
             rows: None,
             on_jump: None,
             surface: None,
+            over_image: false,
             scroll_fade: false,
         }
     }
@@ -599,6 +601,13 @@ impl ChatConversation {
     /// `chat-conversation.tsx`.
     pub fn scroll_fade(mut self, scroll_fade: bool) -> Self {
         self.scroll_fade = scroll_fade;
+        self
+    }
+
+    /// Extensão: a conversa fica sobre uma imagem. As bordas não desbotam (o
+    /// degradê é da cor da superfície: seria uma faixa lisa sobre ela).
+    pub fn over_image(mut self, over_image: bool) -> Self {
+        self.over_image = over_image;
         self
     }
 
@@ -679,10 +688,10 @@ impl RenderOnce for ChatConversation {
         self.scroll.before_layout(window, cx);
         let handle = self.scroll.handle();
         let list = self.scroll.list_state();
-        let scroll_fade = self.scroll_fade;
+        let scroll_fade = self.scroll_fade && !self.over_image;
         let (offset, max) = self.scroll.0.borrow().position();
-        let fade_top = !scroll_fade && offset > px(0.5);
-        let fade_bottom = !scroll_fade && max - offset > px(0.5);
+        let fade_top = !scroll_fade && !self.over_image && offset > px(0.5);
+        let fade_bottom = !scroll_fade && !self.over_image && max - offset > px(0.5);
         let fade = |top: bool| {
             let (from, to) = if top {
                 (surface, with_alpha(surface, 0.))
