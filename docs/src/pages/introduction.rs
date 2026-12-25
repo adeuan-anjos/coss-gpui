@@ -16,7 +16,7 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Get Started"),
     Block::Code(
         r#"[dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.13.13" }"#,
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.14.0" }"#,
     ),
     Block::Code(
         r#"use coss_gpui::kit::*;

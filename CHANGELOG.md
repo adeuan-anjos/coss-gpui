@@ -5,6 +5,12 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.14.0 — 2026-12-24
+
+GPUI: `gpui-anjos` `a374983` (correção 47: quadro novo de vídeo sem redesenhar a janela; correção 48: foto no aviso do Windows).
+
+- Quebra de API (do GPUI): `SystemNotification` ganha `image: Option<PathBuf>`, uma imagem local mostrada redonda ao lado do texto do aviso. Migração: acrescente `image: None` nos literais. Os componentes não mudam.
+
 ## v0.13.13 — 2026-12-24
 
 GPUI: `gpui-anjos` `f09debd` (o mesmo da v0.13.12). Sem quebra de API; os endereços sem `https://` passam a ser links para quem já usa `on_link_click`.
