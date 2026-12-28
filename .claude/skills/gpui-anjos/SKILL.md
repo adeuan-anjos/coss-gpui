@@ -1,11 +1,11 @@
 ---
 name: gpui-anjos
-description: Corrigir algo no próprio GPUI ou atualizar o GPUI usado pelo coss-gpui e pelo Zapzap. O GPUI vem do fork privado github.com/adeuan-anjos/gpui-anjos (gpui-pre, gpui-pre-windows e gpui-base, as primitivas do GPUI Kit, com as nossas correções), ligado por [patch.crates-io]. Use quando um bug ou limitação estiver no GPUI e não no coss-gpui, quando o GPUI Kit pedir outra versão do gpui-pre, ou quando o Cargo reclamar do patch.
+description: Corrigir algo no próprio GPUI ou atualizar o GPUI usado pelo coss-gpui e pelo Zapzap. O GPUI vem do fork público github.com/adeuan-anjos/gpui-anjos (gpui-pre, gpui-pre-windows e gpui-base, as primitivas do GPUI Kit, com as nossas correções), ligado por [patch.crates-io]. Use quando um bug ou limitação estiver no GPUI e não no coss-gpui, quando o GPUI Kit pedir outra versão do gpui-pre, ou quando o Cargo reclamar do patch.
 ---
 
 # gpui-anjos: o nosso GPUI
 
-O coss-gpui e o frontend do Zapzap compilam com o GPUI do repositório privado
+O coss-gpui e o frontend do Zapzap compilam com o GPUI do repositório público
 [adeuan-anjos/gpui-anjos](https://github.com/adeuan-anjos/gpui-anjos), não com
 o do crates.io. Decisão do usuário (28/11/2026): correções no GPUI ficam **só
 nesse fork**. Não abra PR, issue nem discussão no Zed.
@@ -25,8 +25,9 @@ nesse fork**. Não abra PR, issue nem discussão no Zed.
   gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
   ```
 
-  O commit exato fica no `Cargo.lock`. Repositório privado: o Cargo baixa com as
-  credenciais do Git do Windows (Git Credential Manager), sem configuração extra.
+  O commit exato fica no `Cargo.lock`. Repositório público: o Cargo baixa sem credenciais.
+  O histórico até 28/12/2026, com os commits de antes da abertura, está em
+  `gpui-anjos-arquivo` (privado).
 - Não existe cópia fixa no computador. Clone numa pasta temporária quando
   precisar e apague ao terminar.
 - **Compilação de cópia temporária vai para o disco D** (decisão do usuário

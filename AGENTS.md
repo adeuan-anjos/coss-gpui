@@ -106,8 +106,7 @@ Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
 - **Uma sessão por tarefa** (decisão do usuário de 30/11/2026). Retome pelo
   bloco "Retomar" e pela entrada mais recente de `..\zapzap\docs\session-handoff.md`
   (a passagem de sessão dos dois repositórios) e escreva a sua lá ao terminar.
-- **Ler e escrever sem gastar contexto** (medição em
-  `docs/agents/diagnostico-tokens.md`): `rg` e Read por trecho, sem reler o que
+- **Ler e escrever sem gastar contexto**: `rg` e Read por trecho, sem reler o que
   já está no contexto; Edit no trecho, nunca o arquivo inteiro reescrito; nada de
   `patch_*.py` nem script longo dentro do comando; olhe recortes (`crop`), não
   capturas inteiras; a fonte do coss vem de `tools/dev.ps1 coss`, nunca de clone
@@ -141,7 +140,7 @@ Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
   componentes já portados (amplie o componente em vez de desenhar à mão);
   "Not ported" de cada página sempre em dia. Nunca recriar olhando o site.
 - Use sempre o GPUI re-exportado em `coss_gpui::kit`. GPUI Kit fixado com `=`.
-- O GPUI vem do fork privado `adeuan-anjos/gpui-anjos` (`[patch.crates-io]`).
+- O GPUI vem do fork público `adeuan-anjos/gpui-anjos` (`[patch.crates-io]`).
   Correções no GPUI e atualizações dele seguem a skill `gpui-anjos`
   (`.claude/skills/gpui-anjos/SKILL.md`); nada de PR para o Zed.
 - Cópias temporárias (clone do fork, worktree de agente) compilam com

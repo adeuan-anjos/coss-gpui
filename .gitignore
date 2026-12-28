@@ -1,1 +1,17 @@
 /target
+
+# Configuração e segredos locais: nunca no repositório
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+.claude/settings.local.json
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

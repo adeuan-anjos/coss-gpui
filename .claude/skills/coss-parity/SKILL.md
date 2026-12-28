@@ -142,7 +142,7 @@ e a classe original), e confira cada achado antes de corrigir.
 
 ## Ler e escrever sem gastar contexto
 
-Medido em 30/11/2026 (`docs/agents/diagnostico-tokens.md`): o que mais enche o
+Medido em 30/11/2026: o que mais enche o
 contexto é o que o agente escreve e relê, não a saída dos comandos.
 
 - **Escrever**: arquivo novo com Write; arquivo existente com Edit no trecho,
