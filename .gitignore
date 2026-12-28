@@ -15,3 +15,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Ferramenta pessoal de auditoria (skill coss-release)
+/.agents/
+/.claude/skills/consultar-modelos/
