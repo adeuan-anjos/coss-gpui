@@ -27,7 +27,7 @@
 #                         coss -Fetch busca a cópia (commit do manifesto);
 #                         coss -Update traz o main e regenera o manifesto
 #   new NOME              esqueleto: src/NOME.rs, página com um exemplo pendente
-#                         por particle, registros (lib, page.rs, README, CHANGELOG)
+#                         por particle, registros (lib, page.rs, components.md, CHANGELOG)
 #   kit NOME              definição de um nome do GPUI/GPUI Kit fixados e onde o
 #                         coss-gpui já o usa (em vez de ler a biblioteca)
 #

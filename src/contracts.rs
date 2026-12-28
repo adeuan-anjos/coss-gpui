@@ -6,7 +6,7 @@
 //! As extensões não têm original no coss.com para a comparação de pixels;
 //! sem estas regras, nada media o alinhamento delas (o desalinhamento do
 //! áudio e do documento passou assim). Cada regra vem de uma decisão escrita
-//! (README e página Chat Media):
+//! (`docs/components.md` e página Chat Media):
 //!
 //! 1. **Respiro único.** Toda mídia e toda linha de arquivo fica a 4 px
 //!    (`p-1`) das bordas do balão que encosta: esquerda e direita sempre (a

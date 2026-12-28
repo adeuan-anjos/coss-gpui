@@ -214,7 +214,7 @@ pub const FONT_SANS: &str = "Cal Sans";
 /// padrão e `wght` segue o peso. Aplique na raiz junto com [`FONT_SANS`]:
 /// `div().font_family(FONT_SANS).font_variations(coss_gpui::font_variations())`.
 ///
-/// Requer o GPUI com suporte a eixos variáveis (ver README, "GPUI modificado").
+/// Requer o GPUI com suporte a eixos variáveis (ver README, "Modified GPUI").
 pub fn font_variations() -> kit::FontVariations {
     kit::FontVariations::new().optical_sizing(true)
 }

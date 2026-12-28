@@ -188,7 +188,7 @@ contexto é o que o agente escreve e relê, não a saída dos comandos.
    `adeuan-anjos/gpui-anjos` (skill `gpui-anjos`); nada de PR para o Zed.
 7. **Antes de entregar**: `tools/dev.ps1 full` sem falha (pixels das páginas que
    mudaram contra a base de `tools/gate/pixels-baseline.json`), folhas claro e
-   escuro, "Browser vs GPUI" e README em dia.
+   escuro, "Browser vs GPUI", `docs/components.md` e README em dia.
 
 ## Extensões e portão de comportamento
 

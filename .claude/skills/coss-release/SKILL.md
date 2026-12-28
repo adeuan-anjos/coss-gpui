@@ -45,7 +45,7 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
    atualiza o `Cargo.lock`) e uma entrada `## vX.Y.Z` no topo do `CHANGELOG.md` com data, o
    que mudou por componente, quebras de API com o que fazer e o commit do fork do
    GPUI que a versão fixa (`grep -A2 'name = "gpui-pre"$' Cargo.lock`).
-3. **Exemplos de instalação** com a tag nova: `README.md` ("Uso") e as páginas
+3. **Exemplos de instalação** com a tag nova: `README.md` ("Installation") e as páginas
    `docs/src/pages/introduction.rs` e `docs/src/pages/button.rs`
    (`rg 'tag = "v' README.md docs/src` mostra todos).
 4. **Validar**: `tools/dev.ps1 full`. O carimbo vale para o conteúdo dos

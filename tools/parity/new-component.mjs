@@ -4,7 +4,7 @@
 // `.mdx`, um exemplo pendente por particle, na ordem e sob os mesmos títulos do
 // site, para os pares de pixels saírem sozinhos, e "Not ported" com todos) e
 // registra em `src/lib.rs`, `docs/src/pages/mod.rs`, `docs/src/page.rs`
-// (PageId, NAV, name, blocks), README e CHANGELOG. Não sobrescreve nada: o que
+// (PageId, NAV, name, blocks), docs/components.md e CHANGELOG. Não sobrescreve nada: o que
 // já existe fica como está.
 //
 // Uso: node tools/parity/new-component.mjs NOME   (NOME como no coss: alert, input-group)
@@ -160,7 +160,7 @@ edit('docs/src/page.rs', (t) => t.includes(`PageId::${pascal}`), (t) => {
   t = insertSorted(t, /^            Self::(\w+) => "[^"]*",\n/gm, `            Self::${pascal} => ${rust(title)},\n`, pascal, OVERVIEW);
   return insertSorted(t, /^            Self::(\w+) => crate::pages::\w+::BLOCKS,\n/gm, `            Self::${pascal} => crate::pages::${snake}::BLOCKS,\n`, pascal, OVERVIEW);
 });
-edit('README.md', (t) => t.includes(`\`ui/${name}.tsx\``), (t) => insertSorted(t, /^\| ([A-Z][^|]*?) \| `ui\/[^`]+` \|.*\n/gm, `| ${pascal} | \`ui/${name}.tsx\` | em porte |\n`, pascal));
+edit('docs/components.md', (t) => t.includes(`\`ui/${name}.tsx\``), (t) => insertSorted(t, /^\| ([A-Z][^|]*?) \| `ui\/[^`]+` \|.*\n/gm, `| ${pascal} | \`ui/${name}.tsx\` | em porte |\n`, pascal));
 edit('CHANGELOG.md', (t) => t.includes(`- ${pascal}:`), (t) => t.replace('## Não lançado\n\n', `## Não lançado\n\n- ${pascal}: porte do \`${tsx}\` (em andamento).\n`));
 
 console.log(`esqueleto de ${name}: ${examples.length} exemplos pendentes`);

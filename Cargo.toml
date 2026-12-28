@@ -145,7 +145,7 @@ opt-level = 1
 [profile.test.package.coss-gpui-docs]
 opt-level = 1
 
-# GPUI modificado (eixos de fonte variável etc.): ver README, "GPUI modificado".
+# GPUI modificado (eixos de fonte variável etc.): ver README, "Modified GPUI".
 [patch.crates-io]
 gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
 gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }

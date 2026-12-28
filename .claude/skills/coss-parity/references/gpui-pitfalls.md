@@ -128,7 +128,7 @@ comentário do código. Já resolvidas:
   posição do polegar.
 - **Fonte variável**: o GPUI original não aplica eixos e o DirectWrite escolhe
   sozinho uma instância nomeada. O coss-gpui usa um GPUI modificado com
-  `FontVariations` (README, "GPUI modificado"); aplique
+  `FontVariations` (README, "Modified GPUI"); aplique
   `coss_gpui::font_variations()` na raiz. O Chrome usa `opsz` = tamanho em px
   (não pontos), demais eixos no padrão e `wght` do peso; `kern` sempre ligado.
 - **Largura do texto**: compare com `COSS_DOCS_MEASURE=1` (imprime GPUI ×
