@@ -14,6 +14,10 @@ ao Base UI.
 
 Este projeto não tem vínculo com a Cal.com nem com o coss.com.
 
+> **English:** unofficial port of [coss ui](https://coss.com/ui) to
+> [GPUI](https://gpui.rs), written in Rust. Developed and tested on Windows. The
+> project is pre-1.0 and its docs are in Brazilian Portuguese.
+
 ## Documentação
 
 O app `docs/` mostra cada componente ao vivo, no formato de
@@ -61,7 +65,7 @@ coss ui. Embutida em `assets/fonts/` e registrada por `coss_gpui::init`; use
 
 Para a Cal Sans sair igual ao navegador, o GPUI precisa aplicar eixos de
 fontes variáveis, o que a versão oficial não faz. O coss-gpui usa o GPUI do
-fork privado [adeuan-anjos/gpui-anjos](https://github.com/adeuan-anjos/gpui-anjos):
+fork [adeuan-anjos/gpui-anjos](https://github.com/adeuan-anjos/gpui-anjos):
 branch `upstream` com o `gpui-pre`/`gpui-pre-windows` exatamente como
 publicados e branch `main` com as nossas correções, uma por commit (eixos
 variáveis, `opsz` em pixels, `kern` por padrão, largura de texto sem
@@ -88,7 +92,7 @@ para o próprio `Cargo.toml`. Sem ele, a compilação falha em
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.14.0" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.14.1" }
 ```
 
 A busca de conversas (`chat-search`, sem GPUI: consulta, filtros, ordem,
@@ -96,7 +100,7 @@ destaque, cancelamento e lotes; a página "Search Results") vem do mesmo
 repositório e na mesma tag:
 
 ```toml
-chat-search = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.14.0" }
+chat-search = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.14.1" }
 ```
 
 Fixe sempre uma tag: cada uma é uma versão testada (ver `CHANGELOG.md`).
@@ -161,8 +165,7 @@ componentes compartilham a mesma versão do GPUI.
 | Tooltip | `ui/tooltip.tsx` | feito: atraso de 600 ms, 4 lados, vira quando não cabe; abre com o foco do teclado |
 
 Cada página da documentação termina com "Not ported" quando algo do original
-ficou de fora. Ainda não portados e úteis para apps de mensagens: Dialog e
-Alert Dialog, Sheet, Drawer, Select, Checkbox e Number Field.
+ficou de fora. Ainda não portados: Sheet, Select, Checkbox e Number Field.
 
 Ícones: [Lucide](https://lucide.dev) (ISC), os mesmos do coss, embutidos em
 `src/icons/`.
@@ -178,4 +181,7 @@ tema do sistema; `Theme::apply` troca quando a aparência da janela muda e
 
 MIT. Inclui o aviso de copyright do coss ui (coss.com e Origin UI); veja
 `LICENSE`. Ícones Lucide sob licença ISC. Cal Sans sob OFL-1.1
-(`assets/fonts/OFL.txt`).
+(`assets/fonts/OFL.txt`). Lista completa em `THIRD_PARTY_NOTICES.md`.
+
+Para contribuir, veja `CONTRIBUTING.md`; para relatar uma falha de segurança,
+`SECURITY.md`.

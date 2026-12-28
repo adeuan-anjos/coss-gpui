@@ -5,6 +5,13 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.14.1 — 2026-12-28
+
+GPUI: `gpui-anjos` `be67f29` (as mesmas correções da v0.14.0, com avisos de licença nos arquivos). Sem quebra de API.
+
+- O coss-gpui e o `gpui-anjos` passam a ser públicos. O histórico foi regravado para trocar o e-mail de autoria: os commits têm códigos novos, e quem fixava uma versão antiga precisa de `cargo update -p coss-gpui -p gpui-pre -p gpui-pre-windows -p gpui-base`.
+- Avisos de terceiros (`THIRD_PARTY_NOTICES.md`), `CONTRIBUTING.md` e `SECURITY.md`. Os componentes não mudam.
+
 ## v0.14.0 — 2026-12-24
 
 GPUI: `gpui-anjos` `a374983` (correção 47: quadro novo de vídeo sem redesenhar a janela; correção 48: foto no aviso do Windows).
