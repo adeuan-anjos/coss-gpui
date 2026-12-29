@@ -554,6 +554,15 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "folder-tabs-keys", "Folder Tabs", "light", None, None,
         "click-part folder-tabs/tab-3; key right; wait 500; expect folder-tabs/tab-4 == 1; expect folder-tabs/list > 20; key end; wait 500; expect folder-tabs/tab-8 == 1; expect folder-tabs/next absent; key right; wait 500; expect folder-tabs/tab-0 == 1; expect folder-tabs/list == 0; contracts".into(),
     ));
+    // As abas de páginas: abrir, fechar, abrir outra e arrastar.
+    list.push(scenario(
+        "page-tabs", "Page Tabs", "dark", None, None,
+        "expect page-tabs/tab-0 == 1; click-part page-tabs/tab-1 0.4 0.5; expect page-tabs/tab-1 == 1; drag-part page-tabs/tab-1 0.4 1.2; wait 300; expect page-tabs/tab-2 == 1; click-part page-tabs/tab-2 0.91 0.5; wait 200; expect page-tabs/tab-2 absent; expect page-tabs/tab-1 == 1; contracts".into(),
+    ));
+    list.push(scenario(
+        "page-tabs-many", "Page Tabs", "light", Some("Many pages"), None,
+        "click-part page-tabs-many/next; wait 500; expect page-tabs-many/list > 100; click-part page-tabs-many/tab-5 0.3 0.5; key right; wait 500; expect page-tabs-many/tab-6 == 1; contracts".into(),
+    ));
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.
     for (name, _) in CONVERSATION_SUITE {

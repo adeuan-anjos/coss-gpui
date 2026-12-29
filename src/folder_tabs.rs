@@ -46,16 +46,17 @@ use crate::engine::prelude::*;
 use crate::frame::{FolderColors, folder_colors};
 use crate::icon::IconName;
 use crate::kit::{
-    AccessibleAction, AnyElement, App, BorderStyle, Bounds, ContentMask, Corners, Edges, ElementId,
-    FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, MouseExitEvent, MouseMoveEvent,
-    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, base::StyledExt as _, canvas,
-    div, point, prelude::FluentBuilder as _, px, quad, size,
+    AccessibleAction, AnyElement, App, BorderStyle, Bounds, ClickEvent, ContentMask, Corners,
+    DispatchPhase, Edges, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
+    base::StyledExt as _, canvas, div, point, prelude::FluentBuilder as _, px, quad, size,
 };
-use crate::segmented_control::{ColorTransition, DISABLED_OPACITY, ITEM_GAP};
+use crate::segmented_control::{ColorTransition, DISABLED_OPACITY, ITEM_GAP, item_icon};
 use crate::separator::{Orientation, Separator};
-use crate::style::cubic_bezier;
-use crate::tabs::{TabState, TabsPanel, TabsSize, TabsTab, tab_parts};
+use crate::style::{Transition, cubic_bezier};
+use crate::tabs::{Part, TabState, TabsPanel, TabsSize, TabsTab, tab_parts};
 use crate::theme::{ActiveTheme, over, radius, with_alpha};
 
 /// Do realce de hover (e da seta) até a borda da faixa.
@@ -73,9 +74,33 @@ const ARROW_MIN_SCALE: f32 = 0.75;
 const ARROW_HELD_OPACITY: f32 = 0.6;
 /// A altura da linha entre duas abas.
 const DIVIDER: f32 = 16.;
+/// Quanto o ponteiro anda até a aba apertada sair do lugar.
+const DRAG_START: f32 = 5.;
+/// As abas abrindo espaço para a arrastada, e ela indo para o lugar.
+const MOVE: Duration = Duration::from_millis(200);
+/// A faixa rolando com uma aba arrastada na borda, em px por segundo.
+const DRAG_SCROLL: f32 = 900.;
+/// O lugar do fechar (ou da marca de não salva).
+const CLOSE: f32 = 20.;
+/// Da última aba ao "+": o tamanho do pé dela, quase.
+const ADD_GAP: f32 = 10.;
 
 type ChangeHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App)>;
+/// A curva de [`MOVE`]: sai logo e chega devagar.
+fn glide(t: f32) -> f32 {
+    cubic_bezier(0.2, 0., 0., 1., t)
+}
+
+/// Quanto a aba `ix` está fora do lugar.
+fn shift_of(shifts: &[f32], ix: usize) -> Pixels {
+    px(shifts.get(ix).copied().unwrap_or(0.))
+}
+
 type Activate = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type Reorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
+type Add = Rc<dyn Fn(&mut Window, &mut App)>;
+/// A aba e se foi com o mouse.
+type Close = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 
 /// As medidas de um [`TabsSize`].
 #[derive(Clone, Copy)]
@@ -118,6 +143,138 @@ impl Metrics {
     }
 }
 
+/// O modo da [`crate::PageTabs`]: só a faixa, reta dos lados, com abas da mesma
+/// largura que se fecham e se arrastam.
+pub(crate) struct Pages {
+    /// Por aba: não salva, e se tem o fechar.
+    pub tabs: Vec<(bool, bool)>,
+    pub min_width: f32,
+    pub max_width: f32,
+    pub top_line: bool,
+    pub on_close: Option<ChangeHandler>,
+    pub on_add: Option<Add>,
+    pub on_reorder: Option<Reorder>,
+    pub close_label: SharedString,
+    pub add_label: SharedString,
+    pub unsaved_label: SharedString,
+}
+
+/// Uma aba apertada, que anda depois de [`DRAG_START`].
+#[derive(Clone)]
+struct Drag {
+    key: SharedString,
+    /// Do ponteiro ao começo da aba.
+    grab: f32,
+    start: f32,
+    pointer: f32,
+    started: bool,
+    /// A largura das abas quando ela saiu do lugar.
+    width: f32,
+    from: usize,
+    to: usize,
+    /// O começo dela no conteúdo que rola.
+    left: f32,
+    /// O último passo da rolagem perto da borda.
+    scrolled: Option<Instant>,
+}
+
+impl Drag {
+    /// Segue o ponteiro: onde a aba está e que lugar ela toma entre `count`,
+    /// com a faixa rolada em `position`.
+    fn track(&mut self, view_left: f32, position: f32, count: usize) {
+        let last = count.saturating_sub(1) as f32;
+        let x = self.pointer - view_left;
+        self.left = (x + position - self.grab.min(self.width)).clamp(0., last * self.width);
+        self.to = (self.left / self.width).round().clamp(0., last) as usize;
+    }
+}
+
+/// O que se vê de uma aba: o ícone e o nome, para ela sumir aos poucos depois
+/// de o app a tirar.
+#[derive(Clone, Default)]
+struct Face {
+    icon: Option<IconName>,
+    label: Option<SharedString>,
+}
+
+/// Uma aba que saiu, no lugar em que estava.
+struct Ghost {
+    face: Face,
+    /// As abas de quando ela saiu, e o lugar dela.
+    order: Rc<[SharedString]>,
+    ix: usize,
+    left: f32,
+    width: f32,
+    start: Instant,
+}
+
+impl Ghost {
+    /// O vão que ainda sobra para ela entre as vizinhas, que tomam o lugar.
+    fn gap(&self, placed: &HashMap<SharedString, f32>, width: f32) -> (f32, f32) {
+        let left_of = |key| placed.get(key).copied();
+        let from = self.order[..self.ix]
+            .iter()
+            .filter_map(left_of)
+            .map(|left| left + width)
+            .fold(self.left, f32::max);
+        let to = self.order[self.ix + 1..]
+            .iter()
+            .filter_map(left_of)
+            .fold(self.left + self.width, f32::min);
+        (from, to.max(from))
+    }
+}
+
+/// Um pedido de fechar com o mouse, até o app tirar a aba.
+struct Closing {
+    key: SharedString,
+    width: f32,
+    last: bool,
+}
+
+/// A aba solta, a caminho do lugar.
+#[derive(Clone)]
+struct Settle {
+    key: SharedString,
+    left: f32,
+    start: Instant,
+    /// Já apareceu num quadro.
+    drawn: bool,
+}
+
+/// O que divide a faixa: a largura de uma aba e o lugar do "+".
+struct Limits {
+    min: f32,
+    max: f32,
+    add: f32,
+}
+
+/// As medidas da faixa de páginas neste quadro.
+struct Strip {
+    width: f32,
+    /// Onde as abas acabam (e o "+" começa).
+    end: f32,
+    /// O vazio depois da última aba.
+    slack: f32,
+    /// Quanto as abas passam do fim da faixa.
+    max: f32,
+    /// Elas não cabem.
+    overflow: bool,
+    /// Alguma aba está a caminho do lugar.
+    moving: bool,
+    /// Chegou uma aba neste quadro.
+    opened: bool,
+}
+
+/// Onde as abas aparecem durante um arraste.
+#[derive(Default)]
+struct Moved {
+    /// A levantada: o índice, o começo dela na faixa e a largura.
+    lifted: Option<(usize, f32, f32)>,
+    /// Quanto as outras saem do lugar.
+    shifts: Vec<f32>,
+}
+
 /// As abas em forma de pasta.
 #[derive(IntoElement)]
 pub struct FolderTabs {
@@ -133,6 +290,7 @@ pub struct FolderTabs {
     activate_on_focus: bool,
     accessibility_label: Option<SharedString>,
     on_value_change: Option<ChangeHandler>,
+    pages: Option<Pages>,
     style: StyleRefinement,
 }
 
@@ -151,8 +309,18 @@ impl FolderTabs {
             activate_on_focus: true,
             accessibility_label: None,
             on_value_change: None,
+            pages: None,
             style: StyleRefinement::default(),
         }
+    }
+
+    pub(crate) fn pages(mut self, pages: Pages) -> Self {
+        self.pages = Some(Pages {
+            // Como no CSS, o mínimo ganha.
+            max_width: pages.max_width.max(pages.min_width),
+            ..pages
+        });
+        self
     }
 
     pub fn size(mut self, size: TabsSize) -> Self {
@@ -257,11 +425,17 @@ fn keys(tabs: &[TabsTab]) -> Vec<SharedString> {
     let mut seen = HashSet::with_capacity(tabs.len());
     let mut keys: Vec<SharedString> = Vec::with_capacity(tabs.len());
     for (ix, tab) in tabs.iter().enumerate() {
-        keys.push(if !seen.insert(&tab.value) {
-            format!("{}#{ix}", tab.value).into()
-        } else {
-            tab.value.clone()
-        });
+        if seen.insert(tab.value.clone()) {
+            keys.push(tab.value.clone());
+            continue;
+        }
+        // Nem a de outra aba que tenha esse nome de verdade.
+        let key = (ix..)
+            .map(|n| SharedString::from(format!("{}#{n}", tab.value)))
+            .find(|key| !seen.contains(key) && tabs.iter().all(|tab| tab.value != *key))
+            .expect("há sempre um número livre");
+        seen.insert(key.clone());
+        keys.push(key);
     }
     keys
 }
@@ -299,6 +473,8 @@ struct Reveal {
     /// Já houve um layout com o conteúdo de agora: o texto das abas pode ter
     /// mudado junto com o pedido.
     measured: bool,
+    /// Espera o ponteiro que está fechando abas sair da faixa.
+    waits: bool,
 }
 
 impl Reveal {
@@ -307,6 +483,7 @@ impl Reveal {
             key,
             animate,
             measured: false,
+            waits: false,
         }
     }
 }
@@ -342,11 +519,383 @@ struct FolderState {
     pointer_out: Rc<Cell<bool>>,
     /// As setas mostradas no quadro anterior (esquerda, direita).
     shown: [bool; 2],
+    drag: Option<Drag>,
+    settle: Option<Settle>,
+    shifts: HashMap<SharedString, Transition>,
+    /// Depois de fechar com o mouse, a largura das abas: ela não muda até o
+    /// ponteiro sair, para o próximo fechar ficar sob ele.
+    frozen: Option<f32>,
+    closing: Option<Closing>,
+    /// O vazio depois da última aba, com a largura congelada: a faixa rolada não
+    /// anda ao fechar, ou o próximo fechar sairia de baixo do ponteiro.
+    slack: Option<Transition>,
+    faces: HashMap<SharedString, Face>,
+    ghosts: Vec<Ghost>,
+    /// A seta em que o ponteiro clicou, até ele sair dela.
+    clicked_arrow: Option<usize>,
+    /// Onde foi o último clique que fechou.
+    closed_at: Point<Pixels>,
+    /// Esc durante um arraste, onde quer que esteja o foco.
+    escape: Option<Subscription>,
+    /// A faixa inteira, com o "+", e o lugar das abas nela.
+    whole: Rc<Cell<Option<Bounds<Pixels>>>>,
+    room: f32,
+    /// A largura das abas e onde elas acabam, a caminho do valor novo.
+    width: Option<Transition>,
+    end: Option<Transition>,
+    /// As abas do último quadro e onde cada uma aparecia na faixa.
+    laid: Vec<SharedString>,
+    placed: HashMap<SharedString, f32>,
 }
 
 impl FolderState {
     fn position(&self) -> f32 {
         -f32::from(self.scroll.offset().x)
+    }
+
+    /// A largura das abas e o caminho de cada uma até o lugar novo: ao fechar ou
+    /// mudar a ordem, ela parte de onde aparecia no último quadro. `None` até o
+    /// primeiro layout. Uma aba nova já aparece pronta, com as outras no lugar:
+    /// quem a abriu vai usá-la, e não espera uma animação. Quando é a janela que
+    /// muda de tamanho, tudo também acompanha na hora.
+    fn lay_out(
+        &mut self,
+        keys: &[SharedString],
+        limits: &Limits,
+        now: Instant,
+        reduce: bool,
+        pixel: f32,
+        window: &mut Window,
+    ) -> Option<Strip> {
+        let whole = self.whole.get()?;
+        let room = (f32::from(whole.size.width) - limits.add).max(1.);
+        let n = keys.len() as f32;
+        let opened = !self.laid.is_empty() && keys.iter().any(|key| !self.laid.contains(key));
+        let reduce = reduce || opened;
+        if self.laid != keys {
+            let inside = !self.pointer_out.get() && whole.contains(&window.mouse_position());
+            let slack = self.freeze(keys, limits, room, inside);
+            self.slack = Some(Transition::at(slack, MOVE, Duration::ZERO, glide));
+            self.part(keys, now, reduce);
+        }
+        if (room - self.room).abs() > pixel {
+            self.frozen = None;
+        }
+        self.ghosts
+            .retain(|ghost| now.saturating_duration_since(ghost.start) < MOVE);
+        let target = match self.frozen {
+            Some(width) => width,
+            None => (room / n.max(1.)).min(limits.max).max(limits.min),
+        };
+        let resized = (room - self.room).abs() > pixel;
+        self.room = room;
+        let toward = |value: &mut Option<Transition>, target: f32| {
+            let value =
+                value.get_or_insert_with(|| Transition::at(target, MOVE, Duration::ZERO, glide));
+            value.set_motion(target, now, reduce || resized);
+            (value.value(now), value.running(now))
+        };
+        let (width, widening) = toward(&mut self.width, target);
+        let (slack, closing) = match (&self.frozen, &self.slack) {
+            (Some(_), Some(slack)) => (slack.value(now), false),
+            _ => toward(&mut self.slack, 0.),
+        };
+        let (end, ending) = toward(&mut self.end, (n * target + slack).min(room));
+
+        // Com menos abas, a rolagem pode acabar antes.
+        let position = self.position();
+        let last = (n * width + slack - room).max(0.);
+        if position > last {
+            self.slide = None;
+            self.write(last);
+        }
+        let position = position.min(last);
+        if self.laid != keys {
+            // A ordem nova chegou com a aba solta já a caminho: ela segue de onde
+            // está.
+            if let Some(settle) = &mut self.settle
+                && settle.drawn
+                && let Some(left) = self.placed.get(&settle.key)
+            {
+                settle.left = left + position;
+                settle.start = now;
+            }
+            let settling = self.settle.as_ref().map(|settle| settle.key.clone());
+            for (ix, key) in keys.iter().enumerate() {
+                let Some(before) = self.placed.get(key) else {
+                    continue;
+                };
+                let from = before - (ix as f32 * width - position);
+                if settling.as_ref() == Some(key) || from.abs() <= pixel || reduce {
+                    self.shifts.remove(key);
+                    continue;
+                }
+                let mut shift = Transition::at(from, MOVE, Duration::ZERO, glide);
+                shift.set(0., now);
+                self.shifts.insert(key.clone(), shift);
+            }
+            self.laid = keys.to_vec();
+        }
+        let sliding = self.drag.as_ref().is_none_or(|drag| !drag.started)
+            && self.shifts.values().any(|shift| shift.running(now));
+        let moving = widening || ending || closing || sliding || !self.ghosts.is_empty();
+        if moving {
+            window.request_animation_frame();
+        }
+        Some(Strip {
+            width,
+            end,
+            slack,
+            max: (n * width - room).max(0.),
+            overflow: n * target > room + pixel || slack > pixel,
+            moving,
+            opened,
+        })
+    }
+
+    /// A lista mudou. Se foi o fechar com o mouse que tirou a aba, e o ponteiro
+    /// ainda está na faixa, a largura fica congelada e outro fechar vai para
+    /// baixo dele: o da aba seguinte, que toma o lugar, ou o da anterior, se era
+    /// a última. Devolve o vazio que sobra no fim.
+    fn freeze(&mut self, keys: &[SharedString], limits: &Limits, room: f32, inside: bool) -> f32 {
+        let gone = self.closing.take_if(|closing| !keys.contains(&closing.key));
+        let added = keys.iter().any(|key| !self.laid.contains(key));
+        if keys.len() == self.laid.len() && !added {
+            // Só a ordem.
+            return self
+                .slack
+                .as_ref()
+                .filter(|_| self.frozen.is_some())
+                .map_or(0., |slack| slack.value(crate::clock::instant()));
+        }
+        self.frozen = None;
+        let Some(closing) = gone.filter(|_| inside && !added && !keys.is_empty()) else {
+            return 0.;
+        };
+        let count = keys.len() as f32;
+        let width = closing.width;
+        let position = self.position();
+        let position = if !closing.last {
+            position
+        } else if position >= width {
+            position - width
+        } else {
+            // Não há o que rolar de volta: as outras crescem até a nova última
+            // acabar onde a fechada acabava.
+            let right = width * (count + 1.) - position;
+            self.write(0.);
+            self.frozen = Some((right / count).max(width).min(limits.max));
+            return 0.;
+        };
+        self.slide = None;
+        self.write(position);
+        self.frozen = Some(width);
+        if position > 0. {
+            (position + room - count * width).max(0.)
+        } else {
+            0.
+        }
+    }
+
+    /// As abas que saíram ficam no lugar, sumindo.
+    fn part(&mut self, keys: &[SharedString], now: Instant, reduce: bool) {
+        if self.laid.is_empty() || reduce {
+            self.ghosts.clear();
+            return;
+        }
+        let width = self.width.as_ref().map_or(0., |width| width.value(now));
+        let order: Rc<[SharedString]> = self.laid.clone().into();
+        for (ix, key) in order.iter().enumerate() {
+            if keys.contains(key) {
+                continue;
+            }
+            if let (Some(left), Some(face)) = (self.placed.get(key), self.faces.get(key)) {
+                self.ghosts.push(Ghost {
+                    face: face.clone(),
+                    order: order.clone(),
+                    ix,
+                    left: *left,
+                    width,
+                    start: now,
+                });
+            }
+        }
+    }
+
+    /// Um clique seguido no mesmo ponto, com as abas ainda a caminho: a aba cujo
+    /// fechar vai parar em `at`.
+    fn next_close(&self, at: Point<Pixels>, bar: f32) -> Option<usize> {
+        let width = self.frozen?;
+        let near = |d: Pixels| d.abs() <= px(CLOSE / 2.);
+        let still = at - self.closed_at;
+        let view = self.scroll.bounds();
+        let y = at.y - view.top() - px(bar / 2.);
+        if !near(still.x) || !near(still.y) || !near(y) {
+            return None;
+        }
+        let x = f32::from(at.x - view.left()) + self.position();
+        let ix = (x / width).floor() as usize;
+        let center = (ix + 1) as f32 * width - INSET * 2. - CLOSE / 2.;
+        (ix < self.laid.len() && near(px(x - center))).then_some(ix)
+    }
+
+    /// Um quadro do arraste: a aba segue o ponteiro, as outras abrem espaço e a
+    /// faixa rola perto das bordas.
+    fn drag_frame(
+        &mut self,
+        keys: &[SharedString],
+        now: Instant,
+        reduce: bool,
+        window: &mut Window,
+    ) -> Moved {
+        let mut moved = Moved::default();
+        let index = |key: &SharedString| keys.iter().position(|k| k == key);
+        let geometry = self.geometry.clone();
+        let (view, max) = {
+            let geometry = geometry.borrow();
+            (geometry.width, geometry.max.max(self.position()))
+        };
+        if let Some(mut drag) = self.drag.take() {
+            // A aba arrastada saiu da lista: o gesto acaba.
+            let Some(ix) = index(&drag.key) else {
+                self.escape = None;
+                return self.returning(keys, moved, now, reduce);
+            };
+            if drag.started {
+                let view_left = f32::from(self.scroll.bounds().left());
+                let x = drag.pointer - view_left;
+                // Só a aba que segue o ponteiro rola a faixa, mais depressa
+                // quanto mais perto da borda.
+                let zone = 48_f32.min(view / 4.);
+                let depth = if x < zone {
+                    -((zone - x) / zone).min(1.)
+                } else if x > view - zone {
+                    ((x - view + zone) / zone).min(1.)
+                } else {
+                    0.
+                };
+                let position = self.position();
+                let to = {
+                    let elapsed = drag
+                        .scrolled
+                        .map_or(0., |at| now.saturating_duration_since(at).as_secs_f32());
+                    (position + depth * DRAG_SCROLL * elapsed.min(0.05)).clamp(0., max)
+                };
+                let more = if depth < 0. {
+                    position > 0.1
+                } else {
+                    position < max - 0.1
+                };
+                drag.scrolled = (depth != 0. && more).then_some(now);
+                if drag.scrolled.is_some() {
+                    self.write(to);
+                    window.request_animation_frame();
+                }
+                // A janela pode ter mudado de tamanho no meio do gesto.
+                if let Some(width) = &self.width {
+                    drag.width = width.value(now);
+                }
+                drag.from = ix;
+                drag.track(view_left, to, keys.len());
+                moved.lifted = Some((ix, drag.left - to, drag.width));
+                for (other, key) in keys.iter().enumerate() {
+                    let target = if (ix + 1..=drag.to).contains(&other) {
+                        -drag.width
+                    } else if (drag.to..ix).contains(&other) {
+                        drag.width
+                    } else {
+                        0.
+                    };
+                    let shift = self
+                        .shifts
+                        .entry(key.clone())
+                        .or_insert_with(|| Transition::at(0., MOVE, Duration::ZERO, glide));
+                    shift.set_motion(target, now, reduce);
+                    if shift.running(now) {
+                        window.request_animation_frame();
+                    }
+                    moved.shifts.push(shift.value(now));
+                }
+            }
+            self.drag = Some(drag);
+        } else if let Some(settle) = &mut self.settle {
+            settle.drawn = true;
+            let settle = settle.clone();
+            let width = self.width.as_ref().map_or(0., |width| width.value(now));
+            let t = now.saturating_duration_since(settle.start).as_secs_f32() / MOVE.as_secs_f32();
+            match index(&settle.key).filter(|_| t < 1. && !reduce) {
+                Some(ix) => {
+                    let slot = ix as f32 * width;
+                    let left = settle.left + (slot - settle.left) * glide(t);
+                    moved.lifted = Some((ix, left - self.position(), width));
+                    window.request_animation_frame();
+                }
+                None => self.settle = None,
+            }
+        }
+        if moved.shifts.is_empty() {
+            moved = self.returning(keys, moved, now, reduce);
+        }
+        moved
+    }
+
+    /// Sem arraste, cada aba volta ao lugar dela.
+    fn returning(
+        &mut self,
+        keys: &[SharedString],
+        mut moved: Moved,
+        now: Instant,
+        reduce: bool,
+    ) -> Moved {
+        moved.shifts = keys
+            .iter()
+            .map(|key| {
+                self.shifts.get_mut(key).map_or(0., |shift| {
+                    shift.set_motion(0., now, reduce);
+                    shift.value(now)
+                })
+            })
+            .collect();
+        moved
+    }
+
+    /// O ponteiro andou com a aba apertada: depois de [`DRAG_START`], ela sai do
+    /// lugar.
+    fn drag_to(&mut self, x: Pixels) -> bool {
+        let width = {
+            let geometry = self.geometry.borrow();
+            geometry.content.first().map_or(0., |(from, to)| to - from)
+        };
+        let Some(drag) = &mut self.drag else {
+            return false;
+        };
+        drag.pointer = x.into();
+        if !drag.started && (drag.pointer - drag.start).abs() >= DRAG_START && width > 0. {
+            drag.started = true;
+            drag.width = width;
+            self.hovered = None;
+        }
+        drag.started
+    }
+
+    /// Solta a aba em `x`, ou desiste; devolve de onde para onde ela foi.
+    fn drop_tab(&mut self, x: Option<Pixels>) -> Option<(usize, usize)> {
+        self.escape = None;
+        // O último movimento pode não ter chegado a um quadro.
+        if let Some(x) = x {
+            self.drag_to(x);
+        }
+        let mut drag = self.drag.take().filter(|drag| drag.started)?;
+        let from = self.laid.iter().position(|key| *key == drag.key)?;
+        let view_left = f32::from(self.scroll.bounds().left());
+        drag.track(view_left, self.position(), self.laid.len());
+        self.settle = Some(Settle {
+            key: drag.key,
+            left: drag.left,
+            start: crate::clock::instant(),
+            drawn: false,
+        });
+        (x.is_some() && from != drag.to).then_some((from, drag.to))
     }
 
     /// `pixel`: metade de um pixel da tela, o menor movimento que conta.
@@ -471,6 +1020,10 @@ fn device_stroke(width: f32, scale: f32) -> f32 {
 #[derive(Clone, Copy)]
 struct Folder {
     bounds: Bounds<Pixels>,
+    /// A parte que rola: na faixa de páginas, o "+" fica depois dela.
+    view: (Pixels, Pixels),
+    /// Só a faixa, reta dos lados; com a linha de cima ou não.
+    page: Option<bool>,
     bar: Pixels,
     radius: Pixels,
     colors: FolderColors,
@@ -480,9 +1033,18 @@ struct Folder {
 impl Folder {
     /// Tudo em pixels inteiros da tela: a aba, os pés e o painel são caixas
     /// separadas, e meio pixel entre duas vira um degrau na curva.
-    fn new(bounds: Bounds<Pixels>, bar: f32, colors: FolderColors, scale: f32) -> Self {
+    fn new(
+        bounds: Bounds<Pixels>,
+        bar: f32,
+        colors: FolderColors,
+        scale: f32,
+        page: Option<(Bounds<Pixels>, bool)>,
+    ) -> Self {
         let whole = |x: Pixels| px((f32::from(x) * scale).round() / scale);
+        let view = page.map_or(bounds, |(view, _)| view);
         Self {
+            view: (whole(view.left()), whole(view.right())),
+            page: page.map(|(_, line)| line),
             bounds: Bounds::from_corners(
                 point(whole(bounds.left()), whole(bounds.top())),
                 point(whole(bounds.right()), whole(bounds.bottom())),
@@ -518,13 +1080,19 @@ impl Folder {
     /// `right`; `None` se ela está fora da faixa.
     fn shape(&self, left: Pixels, right: Pixels) -> Option<TabShape> {
         let b = self.bounds;
-        if right <= b.left() || left >= b.right() {
+        let (from, to) = self.view;
+        if right <= from || left >= to {
             return None;
         }
+        // Cortada pela parte que rola; a borda da direita só conta depois do "+".
+        let end = if right > to + px(0.5) { to } else { b.right() };
+        let b = Bounds::from_corners(point(from, b.top()), point(end, b.bottom()));
         let (left, right) = (self.snap(left), self.snap(right));
         let joint = |gap: Pixels| {
             if gap < px(MIN_GAP) {
                 Joint::Edge
+            } else if self.page.is_some() {
+                Joint::Foot(self.radius.min(gap))
             } else {
                 // Perto da borda, o pé e o canto do painel dividem a folga: um
                 // por cima do outro, a curva acabava cortada.
@@ -554,6 +1122,22 @@ impl Folder {
         let b = self.bounds;
         let r = self.radius;
         let color = |color: Hsla| with_alpha(color, alpha);
+        if let Some(top_line) = self.page {
+            let line = self.stroke(1.);
+            window.paint_quad(quad(
+                Bounds::new(b.origin, size(b.size.width, self.bar + line)),
+                px(0.),
+                color(self.colors.bar),
+                Edges {
+                    top: if top_line { line } else { px(0.) },
+                    bottom: line,
+                    ..Default::default()
+                },
+                color(self.colors.border),
+                BorderStyle::default(),
+            ));
+            return;
+        }
         window.paint_quad(quad(
             Bounds::new(b.origin, size(b.size.width, self.bar + r)),
             Corners {
@@ -623,8 +1207,11 @@ impl Folder {
         };
 
         let tab_width = right - left;
+        let page = self.page.is_some();
         let cut = |clipped: bool| {
-            if clipped {
+            if clipped && page {
+                zero
+            } else if clipped {
                 r.min((tab_width - r).max(zero))
             } else {
                 r.min(tab_width / 2.)
@@ -638,10 +1225,24 @@ impl Folder {
                 ..Default::default()
             },
             fill,
+            // Na faixa de páginas, o lado encostado é o da janela ou da barra
+            // lateral, que já têm a linha deles.
             Edges {
-                top: width,
-                left: width,
-                right: width,
+                top: if self.page == Some(false) && ring.is_none() {
+                    zero
+                } else {
+                    width
+                },
+                left: if page && at_left && ring.is_none() {
+                    zero
+                } else {
+                    width
+                },
+                right: if page && at_right && ring.is_none() {
+                    zero
+                } else {
+                    width
+                },
                 bottom: zero,
             },
             stroke,
@@ -671,7 +1272,7 @@ impl Folder {
         for (joint, is_left) in joints.into_iter().zip([true, false]) {
             let Joint::Foot(r) = joint else {
                 // O canto do painel fica debaixo da aba.
-                if ring.is_none() {
+                if ring.is_none() && !page {
                     let x = if is_left { left } else { right - r };
                     window.paint_quad(quad(
                         Bounds::from_corners(point(x, join - line), point(x + r, join + r)),
@@ -743,26 +1344,30 @@ impl Folder {
     /// O desbotado de um lado, em colunas de 1 px da tela.
     fn paint_fade(&self, side: usize, length: f32, solid: f32, window: &mut Window) {
         let b = self.bounds;
-        let bottom = b.top() + self.bar + self.radius;
+        let (view_left, view_right) = self.view;
+        let page = self.page.is_some();
+        let bottom = b.top() + self.bar + if page { self.stroke(1.) } else { self.radius };
         let mut column = |from: f32, to: f32, alpha: f32| {
             let (from, to) = (px(from / self.scale), px(to / self.scale));
             let (left, right) = if side == 0 {
-                (b.left() + from, b.left() + to)
+                (view_left + from, view_left + to)
             } else {
-                (b.right() - to, b.right() - from)
+                (view_right - to, view_right - from)
             };
             let (left, right) = (self.snap(left), self.snap(right));
             let middle = b.top() + self.bar;
             // Só o canto do painel tem a faixa por trás: no resto, ela
             // escureceria o painel por baixo dele.
-            let corner = from < self.radius;
+            let corner = page || from < self.radius;
             let bar_bottom = if corner { bottom } else { middle };
             let mut part = |top: Pixels, bottom: Pixels, paint: fn(&Self, f32, &mut Window)| {
                 let bounds = Bounds::from_corners(point(left, top), point(right, bottom));
                 self.masked(bounds, window, |window| paint(self, alpha, window));
             };
             part(b.top(), bar_bottom, Self::paint_bar);
-            part(middle, bottom, Self::paint_panel);
+            if !page {
+                part(middle, bottom, Self::paint_panel);
+            }
         };
         let solid_end = (solid * self.scale).floor();
         if solid_end > 0. {
@@ -777,6 +1382,191 @@ impl Folder {
             x += 1.;
         }
     }
+}
+
+/// Quanto do caminho já foi, de 0 a 1.
+fn progress_since(start: Instant, now: Instant) -> f32 {
+    let t = now.saturating_duration_since(start).as_secs_f32() / MOVE.as_secs_f32();
+    glide(t.min(1.))
+}
+
+/// Uma aba que saiu: some aos poucos no vão que as outras vão tomando.
+fn ghost_tab(
+    ghost: &Ghost,
+    (from, to): (f32, f32),
+    bar: f32,
+    metrics: Metrics,
+    color: Hsla,
+    now: Instant,
+) -> AnyElement {
+    let shown = 1. - progress_since(ghost.start, now);
+    let label = ghost.face.label.clone();
+    div()
+        .absolute()
+        .top_0()
+        .left(px(from))
+        .w(px(to - from))
+        .h(px(bar))
+        .overflow_hidden()
+        .opacity(shown)
+        .child(
+            div()
+                .relative()
+                .left(px(ghost.left - from))
+                .w(px(ghost.width))
+                .h(px(bar))
+                .flex()
+                .items_center()
+                .gap(px(ITEM_GAP))
+                .pl(px(INSET + metrics.padding))
+                .pr(px(INSET * 2. + CLOSE + ITEM_GAP))
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color)
+                .children(ghost.face.icon.map(|icon| item_icon(icon, color, None)))
+                .children(label.map(|label| div().flex_1().min_w_0().truncate().child(label))),
+        )
+        .into_any_element()
+}
+
+/// A largura de uma aba de página: a do caminho, ou a sua parte da faixa.
+fn page_width<E: Styled>(this: E, fixed: Option<f32>, pages: &Pages) -> E {
+    match fixed {
+        Some(width) => this.w(px(width)).flex_shrink_0(),
+        None => this
+            .flex_1()
+            .min_w(px(pages.min_width))
+            .max_w(px(pages.max_width)),
+    }
+}
+
+/// O conteúdo de uma aba de página: o texto comprido termina em reticências.
+fn page_parts(parts: Vec<Part>, state: TabState, color: Hsla) -> Vec<AnyElement> {
+    parts
+        .into_iter()
+        .map(|part| match part {
+            Part::Label(text) => div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(text)
+                .into_any_element(),
+            Part::Icon(icon, opacity) => item_icon(icon, color, opacity),
+            Part::Child(child) => child(state),
+        })
+        .collect()
+}
+
+/// O fim da aba: a marca de não salva ou o fechar.
+fn page_slot(
+    id: (ElementId, SharedString),
+    color: Hsla,
+    unsaved: bool,
+    closable: bool,
+    label: SharedString,
+    on_close: Option<impl Fn(&mut Window, &mut App) + 'static>,
+) -> AnyElement {
+    div()
+        .size(px(CLOSE))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .map(|this| {
+            if unsaved {
+                return this.child(div().size(px(8.)).rounded_full().bg(color));
+            }
+            let Some(on_close) = on_close.filter(|_| closable) else {
+                return this;
+            };
+            // Apertar o fechar não abre a aba nem começa um arraste.
+            this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    Button::new(id)
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::IconXs)
+                        .scale(CLOSE / 24.)
+                        .radius(radius::SM)
+                        .icon_sized(IconName::X, 14.)
+                        .mouse_only()
+                        .accessibility_label(label)
+                        .on_click(move |_, window, cx| on_close(window, cx)),
+                )
+        })
+        .into_any_element()
+}
+
+/// A vizinha de uma aba que saiu, pela ordem de antes: primeiro a da direita.
+fn neighbor(
+    before: &[SharedString],
+    gone: &SharedString,
+    values: &[SharedString],
+) -> Option<SharedString> {
+    let ix = before.iter().position(|key| key == gone)?;
+    let (left, right) = (&before[..ix], &before[ix + 1..]);
+    right
+        .iter()
+        .chain(left.iter().rev())
+        .find(|key| values.contains(key))
+        .cloned()
+}
+
+/// O ponteiro saiu da faixa: as abas voltam a dividir a largura.
+fn unfreeze(state: &Entity<FolderState>, window: &mut Window, cx: &mut App) {
+    if state.read(cx).frozen.is_some() {
+        state.update(cx, |state, _| state.frozen = None);
+        window.refresh();
+    }
+}
+
+/// O ponteiro durante o arraste, em qualquer lugar da janela.
+fn listen_drag(state: &Entity<FolderState>, on_drop: Option<Reorder>, window: &mut Window) {
+    let moving = state.clone();
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        if phase != DispatchPhase::Capture || moving.read(cx).drag.is_none() {
+            return;
+        }
+        let changed = moving.update(cx, |state, _| {
+            // O botão foi solto fora da janela.
+            if event.pressed_button != Some(MouseButton::Left) {
+                state.drop_tab(None);
+                return true;
+            }
+            state.drag_to(event.position.x)
+        });
+        if changed && moving.read(cx).escape.is_none() && moving.read(cx).drag.is_some() {
+            // O foco pode ter ido para outro lugar: a tecla é ouvida antes dele.
+            let state = moving.downgrade();
+            let escape = cx.intercept_keystrokes(move |event, window, cx| {
+                if event.keystroke.key == "escape" {
+                    state.update(cx, |state, _| state.drop_tab(None)).ok();
+                    window.refresh();
+                    cx.stop_propagation();
+                }
+            });
+            moving.update(cx, |state, _| state.escape = Some(escape));
+        }
+        if changed {
+            window.refresh();
+        }
+    });
+    let dropping = state.clone();
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+        if phase != DispatchPhase::Capture
+            || event.button != MouseButton::Left
+            || dropping.read(cx).drag.is_none()
+        {
+            return;
+        }
+        let dropped = dropping.update(cx, |state, _| state.drop_tab(Some(event.position.x)));
+        if let Some((from, to)) = dropped
+            && let Some(on_drop) = &on_drop
+        {
+            on_drop(from, to, window, cx);
+        }
+        window.refresh();
+    });
 }
 
 impl RenderOnce for FolderTabs {
@@ -817,6 +1607,23 @@ impl RenderOnce for FolderTabs {
                 kept: None,
                 pointer_out: Rc::default(),
                 shown: [false; 2],
+                drag: None,
+                settle: None,
+                shifts: HashMap::new(),
+                frozen: None,
+                closing: None,
+                slack: None,
+                faces: HashMap::new(),
+                ghosts: Vec::new(),
+                clicked_arrow: None,
+                closed_at: Point::default(),
+                escape: None,
+                whole: Rc::default(),
+                room: 0.,
+                width: None,
+                end: None,
+                laid: Vec::new(),
+                placed: HashMap::new(),
             });
         let values: Vec<SharedString> = self.tabs.iter().map(|tab| tab.value.clone()).collect();
         let keys = keys(&self.tabs);
@@ -864,12 +1671,20 @@ impl RenderOnce for FolderTabs {
             |value: &SharedString| values.iter().zip(&disabled).any(|(v, d)| v == value && !*d);
         let value = match stored {
             Some(value) if controlled || enabled_with(&value) => Some(value),
+            // A página aberta fechou: a da direita, ou a da esquerda.
+            Some(gone) if self.pages.is_some() => {
+                neighbor(&state.read(cx).laid, &gone, &values).or_else(|| values.first().cloned())
+            }
             _ => values
                 .iter()
                 .zip(&disabled)
                 .find(|(_, d)| !**d)
                 .map(|(v, _)| v.clone()),
         };
+        if self.pages.is_some() && !controlled && state.read(cx).value != value {
+            // Escolhida, ela fica: mudar de lugar não troca a página aberta.
+            state.update(cx, |state, _| state.value = value.clone());
+        }
         let active = value
             .as_ref()
             .and_then(|value| values.iter().position(|v| v == value));
@@ -879,6 +1694,40 @@ impl RenderOnce for FolderTabs {
         if lost_focus && let Some(handle) = tab_stop.map(|ix| handles[ix].clone()) {
             window.defer(cx, move |window, cx| handle.focus(window, cx));
         }
+
+        let faces: Option<HashMap<SharedString, Face>> = self.pages.is_some().then(|| {
+            let faces = self.tabs.iter().map(|tab| {
+                let mut face = Face::default();
+                for part in &tab.parts {
+                    match part {
+                        Part::Icon(icon, _) => face.icon = face.icon.or(Some(*icon)),
+                        Part::Label(label) => face.label = Some(label.clone()),
+                        Part::Child(_) => {}
+                    }
+                }
+                face
+            });
+            keys.iter().cloned().zip(faces).collect()
+        });
+        // A faixa de páginas: a largura das abas e as que estão a caminho.
+        let paged = self.pages.is_some();
+        let strip = self.pages.as_ref().and_then(|pages| {
+            let add = match pages.on_add {
+                Some(_) => ADD_GAP + metrics.item + INSET,
+                None => 0.,
+            };
+            let limits = Limits {
+                min: pages.min_width,
+                max: pages.max_width,
+                add,
+            };
+            state.update(cx, |state, _| {
+                let strip = state.lay_out(&keys, &limits, now, reduce_motion, pixel, window);
+                state.faces = faces.unwrap_or_default();
+                strip
+            })
+        });
+        let moving = strip.as_ref().is_some_and(|strip| strip.moving);
 
         // A rolagem deste quadro: a aba nova vai à vista, a animação anda.
         let pointer = window.mouse_position();
@@ -891,10 +1740,27 @@ impl RenderOnce for FolderTabs {
             if state.active != value || state.had_active != active.is_some() {
                 // Só anima de uma aba para outra: a primeira posição e a aba
                 // que chegou depois do valor já aparecem no lugar.
-                let animate = state.had_active;
+                let opened = strip.as_ref().filter(|strip| strip.opened);
+                let animate = state.had_active && opened.is_none();
+                // A aba nova já nasce à vista, sem esperar as medidas dela.
+                if let (Some(strip), Some(ix)) = (opened, active) {
+                    let tab = (ix as f32 * strip.width, (ix + 1) as f32 * strip.width);
+                    let (at, view) = (state.position(), geometry.width);
+                    state.slide = None;
+                    if let Some(to) = reveal_position(tab, at, view, strip.max, fade, pixel) {
+                        state.write(to);
+                    }
+                }
+                let closed = state
+                    .active
+                    .as_ref()
+                    .is_some_and(|before| !values.contains(before));
                 state.active = value.clone();
                 state.had_active = active.is_some();
-                state.reveal = active.map(|ix| Reveal::new(keys[ix].clone(), animate));
+                state.reveal = active.map(|ix| Reveal {
+                    waits: closed,
+                    ..Reveal::new(keys[ix].clone(), animate)
+                });
             }
             let focused_key = focused.map(|ix| keys[ix].clone());
             if state.focused != focused_key {
@@ -905,7 +1771,11 @@ impl RenderOnce for FolderTabs {
             }
             // As medidas mudaram (a janela, os textos, as abas): a aba que
             // estava à vista continua.
-            let kept = focused.filter(|_| keyboard).or(active).filter(|_| measured);
+            // Com as abas a caminho, as medidas mudam a cada quadro: espera.
+            let kept = focused
+                .filter(|_| keyboard)
+                .or(active)
+                .filter(|_| measured && !moving);
             let kept = kept.map(|ix| Kept {
                 key: keys[ix].clone(),
                 range: geometry.content[ix],
@@ -920,10 +1790,15 @@ impl RenderOnce for FolderTabs {
             {
                 state.reveal = Some(Reveal {
                     measured: true,
-                    ..Reveal::new(kept.key.clone(), false)
+                    waits: true,
+                    ..Reveal::new(kept.key.clone(), paged)
                 });
             }
+            let frozen = state.frozen.is_some();
             match &mut state.reveal {
+                Some(reveal) if reveal.waits && frozen => {}
+                // As medidas do último passo ainda são as de antes dele.
+                Some(reveal) if moving => reveal.measured = false,
                 Some(reveal) if !reveal.measured => {
                     reveal.measured = true;
                     window.request_animation_frame();
@@ -949,11 +1824,25 @@ impl RenderOnce for FolderTabs {
                 }
                 _ => {}
             }
+            if state.drag.as_ref().is_some_and(|drag| drag.started) {
+                // Quem rola é o arraste.
+                state.slide = None;
+                state.reveal = None;
+            }
             if state.advance(now) {
                 window.request_animation_frame();
             }
-            let position = state.position().clamp(0., geometry.max);
-            if measured {
+            let (position, max) = match &strip {
+                None => (state.position().clamp(0., geometry.max), geometry.max),
+                // A conta deste quadro: a medida é a do anterior, e uma aba a mais
+                // nela mostraria a seta em cima do fechar.
+                Some(strip) => {
+                    let position = state.position().max(0.);
+                    let max = if strip.overflow { strip.max } else { 0. };
+                    (position, max.max(position))
+                }
+            };
+            if measured && !moving {
                 state.kept = kept.map(|kept| Kept {
                     seen: kept.range.1 > position && kept.range.0 < position + kept.width,
                     ..kept
@@ -961,7 +1850,7 @@ impl RenderOnce for FolderTabs {
             }
             Frame {
                 position,
-                max: geometry.max,
+                max,
                 arrows,
                 fade,
                 solid,
@@ -984,6 +1873,59 @@ impl RenderOnce for FolderTabs {
             )
         };
 
+        // O arraste de uma aba e a largura congelada (só na faixa de páginas).
+        let count = keys.len();
+        let (moved, dragging, frozen, ghosts) = state.update(cx, |state, _| {
+            forget(&mut state.shifts, &keys);
+            let moved = if self.pages.is_some() {
+                state.drag_frame(&keys, now, reduce_motion, window)
+            } else {
+                Moved::default()
+            };
+            if let Some(strip) = &strip {
+                // De onde cada uma parte, se a ordem mudar.
+                state.placed = keys
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, key)| {
+                        let slot = ix as f32 * strip.width - position;
+                        let left = match moved.lifted {
+                            Some((lifted, left, _)) if lifted == ix => left,
+                            _ => slot + moved.shifts.get(ix).copied().unwrap_or(0.),
+                        };
+                        (key.clone(), left)
+                    })
+                    .collect();
+            }
+            (
+                moved,
+                state.drag.as_ref().is_some_and(|drag| drag.started),
+                state.frozen.is_some(),
+                state
+                    .ghosts
+                    .iter()
+                    .map(|ghost| {
+                        let width = strip.as_ref().map_or(0., |strip| strip.width);
+                        let gap = ghost.gap(&state.placed, width);
+                        ghost_tab(ghost, gap, bar, metrics, theme.muted_foreground, now)
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        });
+        let lifted_at = moved.lifted;
+        // Paradas e sem largura congelada, o próprio layout as divide.
+        let fixed = strip.filter(|strip| strip.moving || frozen);
+        let scale_factor = window.scale_factor();
+        // Em pixels inteiros, como o layout as divide: cada uma arredondada por
+        // si somaria um desvio na faixa toda.
+        let edge = move |ix: usize, width: f32| {
+            (ix as f32 * width * scale_factor - 0.5).ceil() / scale_factor
+        };
+        let fixed_width = fixed
+            .as_ref()
+            .map(|strip| strip.width)
+            .map(|width| move |ix: usize| edge(ix + 1, width) - edge(ix, width));
+
         // As setas. O lugar é o do último quadro: o layout arredonda cada medida
         // para a tela, e a conta em px erraria a beirada. Sem ele (a seta vai
         // aparecer agora), a conta serve.
@@ -1003,9 +1945,17 @@ impl RenderOnce for FolderTabs {
             let area = drawn.unwrap_or_else(|| arrow_box(side, viewport));
             !pointer_out.get() && area.contains(&pointer)
         });
-        let next_shown = [0, 1]
-            .map(|side| with_arrows && (distances[side] > pixel || (shown[side] && over[side])));
-        state.update(cx, |state, _| state.shown = next_shown);
+        // A seta desligada espera o ponteiro sair. Na faixa de páginas, só se ele
+        // clicou nela: ali também passam os botões de fechar.
+        let next_shown = state.update(cx, |state, _| {
+            state.clicked_arrow = state.clicked_arrow.filter(|side| over[*side]);
+            state.shown = [0, 1].map(|side| {
+                let held =
+                    shown[side] && over[side] && (!paged || state.clicked_arrow == Some(side));
+                with_arrows && (distances[side] > pixel || held)
+            });
+            state.shown
+        });
         let labels = [self.arrow_labels.0.clone(), self.arrow_labels.1.clone()];
         let arrows: Vec<AnyElement> = [0, 1]
             .into_iter()
@@ -1069,7 +2019,7 @@ impl RenderOnce for FolderTabs {
                                 .icon(icon)
                                 .surface(colors.bar)
                                 .scale(scale)
-                                .tab_stop(false)
+                                .mouse_only()
                                 .accessibility_label(labels[side].clone())
                                 .disabled(ended)
                                 .when(ended, |this| {
@@ -1079,6 +2029,7 @@ impl RenderOnce for FolderTabs {
                                     let now = crate::clock::instant();
                                     let animate = !cx.reduce_motion();
                                     state.update(cx, |state, cx| {
+                                        state.clicked_arrow = Some(side);
                                         state.page(side, fade, animate, pixel, now);
                                         cx.notify();
                                     });
@@ -1114,11 +2065,85 @@ impl RenderOnce for FolderTabs {
             })
         };
 
+        // Fechar: com o mouse, as outras abas não mudam de largura.
+        let close: Option<Close> = self.pages.as_ref().and_then(|pages| {
+            let on_close = pages.on_close.clone()?;
+            let closable: Vec<bool> = pages.tabs.iter().map(|(_, closable)| *closable).collect();
+            let (state, values) = (state.clone(), values.clone());
+            let closing_keys = keys.clone();
+            Some(Rc::new(
+                move |ix: usize, by_mouse: bool, window: &mut Window, cx: &mut App| {
+                    if !closable.get(ix).copied().unwrap_or(false) {
+                        return;
+                    }
+                    // Durante um arraste, a lista não muda por aqui.
+                    if state.read(cx).drag.as_ref().is_some_and(|d| d.started) {
+                        return;
+                    }
+                    let count = values.len();
+                    let pointer = window.mouse_position();
+                    state.update(cx, |state, cx| {
+                        let width = {
+                            let geometry = state.geometry.borrow();
+                            geometry.content.get(ix).map(|(from, to)| to - from)
+                        };
+                        // O app pode perguntar antes, ou recusar: nada muda até a
+                        // aba sair da lista.
+                        state.closing = width.filter(|_| by_mouse).map(|width| Closing {
+                            key: closing_keys[ix].clone(),
+                            width,
+                            last: ix + 1 == count,
+                        });
+                        state.closed_at = pointer;
+                        cx.notify();
+                    });
+                    on_close(values[ix].clone(), window, cx);
+                    window.refresh();
+                },
+            ) as Close)
+        });
+
         let hovered = state.read(cx).hovered.clone();
         let hovered = hovered.and_then(|key| keys.iter().position(|k| *k == key));
         let hovered = hovered.filter(|ix| !disabled[*ix]);
-        let quiet = |ix: usize| active != Some(ix) && hovered != Some(ix);
+        let hovered = hovered.filter(|_| lifted_at.is_none());
+        let quiet = |ix: usize| active != Some(ix) && hovered != Some(ix) && lifted_at.is_none();
         let muted = theme.muted_foreground;
+        let press = {
+            let (state, activate) = (state.clone(), activate.clone());
+            Rc::new(
+                move |ix: usize,
+                      key: &SharedString,
+                      movable: bool,
+                      at: Point<Pixels>,
+                      window: &mut Window,
+                      cx: &mut App| {
+                    let x = at.x;
+                    activate(ix, window, cx);
+                    if !movable {
+                        return;
+                    }
+                    state.update(cx, |state, _| {
+                        let left = state.geometry.borrow().tabs.get(ix).map(|tab| tab.left());
+                        let Some(left) = left else { return };
+                        state.settle = None;
+                        state.drag = Some(Drag {
+                            key: key.clone(),
+                            grab: (x - left).into(),
+                            start: x.into(),
+                            pointer: x.into(),
+                            started: false,
+                            width: 0.,
+                            from: ix,
+                            to: ix,
+                            left: 0.,
+                            scrolled: None,
+                        });
+                    });
+                },
+            )
+        };
+        let mut lifted_content: Option<AnyElement> = None;
         let mut tab_elements: Vec<AnyElement> = Vec::with_capacity(values.len());
         for (ix, tab) in self.tabs.into_iter().enumerate() {
             let is_active = active == Some(ix);
@@ -1139,17 +2164,73 @@ impl RenderOnce for FolderTabs {
                 }
                 (text.value(now), bg.value(now))
             });
+            let has_tooltip = tab.tooltip.is_some();
             let size = of_tab(&tab);
             let name = tab.accessible_name();
-            let parts = tab_parts(
-                tab.parts,
-                TabState {
-                    active: is_active,
-                    hovered: is_hovered,
-                    disabled: tab.disabled,
-                },
-                color,
-            );
+            let tab_state = TabState {
+                active: is_active,
+                hovered: is_hovered,
+                disabled: tab.disabled,
+            };
+            let page = self.pages.as_ref().map(|pages| (pages, pages.tabs[ix]));
+            let name = match (&page, name) {
+                (Some((pages, (true, _))), Some(name)) => {
+                    Some(format!("{name}, {}", pages.unsaved_label).into())
+                }
+                (_, name) => name,
+            };
+            let inner = div()
+                .flex()
+                .items_center()
+                .gap(px(ITEM_GAP))
+                .h(px(size.item))
+                .rounded(px(radius::MD))
+                .bg(bg);
+            let inner = match page {
+                None => inner
+                    .justify_center()
+                    .px(px(size.padding))
+                    .children(tab_parts(tab.parts, tab_state, color)),
+                Some((pages, (unsaved, closable))) => {
+                    let closable = closable && pages.on_close.is_some();
+                    let close_label = match &name {
+                        Some(name) => format!("{} {name}", pages.close_label).into(),
+                        None => pages.close_label.clone(),
+                    };
+                    let slot = page_slot(
+                        (
+                            id.clone(),
+                            SharedString::from(format!("close-{}", keys[ix])),
+                        ),
+                        color,
+                        unsaved && !(is_hovered && closable),
+                        closable && (is_active || is_hovered),
+                        close_label,
+                        close.clone().map(|close| {
+                            move |window: &mut Window, cx: &mut App| close(ix, true, window, cx)
+                        }),
+                    );
+                    // Parada, a aba não guarda lugar para o fechar: o nome o usa.
+                    let slotted = unsaved || (closable && (is_active || is_hovered));
+                    inner
+                        .w_full()
+                        .min_w_0()
+                        .pl(px(size.padding))
+                        .pr(px(if slotted { INSET } else { size.padding }))
+                        .children(page_parts(tab.parts, tab_state, color))
+                        .when(slotted, |this| this.child(slot))
+                }
+            }
+            .refine_style(&tab.style);
+            // A levantada é desenhada por cima das outras; as outras abrem
+            // espaço sem mudar o layout.
+            let shift = moved.shifts.get(ix).copied().unwrap_or(0.);
+            let child = if lifted_at.is_some_and(|(lifted, ..)| lifted == ix) {
+                lifted_content = Some(inner.into_any_element());
+                None
+            } else {
+                Some(inner.when(shift != 0., |this| this.relative().left(px(shift))))
+            };
             let hover_state = state.clone();
             let hover_key = keys[ix].clone();
             let activate = activate.clone();
@@ -1181,7 +2262,12 @@ impl RenderOnce for FolderTabs {
                         .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                             from_reader(ix, window, cx)
                         })
-                        .on_click(move |_, window, cx| activate(ix, window, cx))
+                        .on_click(move |event, window, cx| {
+                            // Na faixa de páginas, apertar já abriu.
+                            if !paged || !matches!(event, ClickEvent::Mouse(_)) {
+                                activate(ix, window, cx)
+                            }
+                        })
                 })
                 .on_hover(move |hover, window, cx| {
                     hover_state.update(cx, |state, _| {
@@ -1199,36 +2285,55 @@ impl RenderOnce for FolderTabs {
                         this.child(
                             Separator::vertical()
                                 .absolute()
-                                .left_0()
+                                .left(px(shift))
                                 .top(px((bar - DIVIDER) / 2.))
                                 .h(px(DIVIDER)),
                         )
                     },
                 )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(ITEM_GAP))
-                        .h(px(size.item))
-                        .px(px(size.padding))
-                        .rounded(px(radius::MD))
-                        .bg(bg)
-                        .children(parts)
-                        .refine_style(&tab.style),
-                )
+                .children(child)
+                .when_some(self.pages.as_ref(), |this, pages| {
+                    let this = if has_tooltip {
+                        this.w_full()
+                    } else {
+                        page_width(this, fixed_width.map(|width| width(ix)), pages)
+                    };
+                    let movable = pages.on_reorder.is_some();
+                    let (press, key) = (press.clone(), keys[ix].clone());
+                    let close = close.clone();
+                    // Como no navegador: abre ao apertar, e o arraste começa daí.
+                    this.when(!tab.disabled, |this| {
+                        this.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                            press(ix, &key, movable, event.position, window, cx)
+                        })
+                    })
+                    .when_some(close, |this, close| {
+                        this.on_aux_click(move |event, window, cx| {
+                            if event.is_middle_click() {
+                                close(ix, true, window, cx)
+                            }
+                        })
+                    })
+                })
                 .into_any_element();
             tab_elements.push(match tab.tooltip {
-                Some(text) => crate::tooltip::Tooltip::new(
-                    (
-                        id.clone(),
-                        SharedString::from(format!("tooltip-{}", keys[ix])),
-                    ),
-                    element,
-                )
-                .content(text)
-                .into_any_element(),
+                Some(text) => {
+                    let tooltip = crate::tooltip::Tooltip::new(
+                        (
+                            id.clone(),
+                            SharedString::from(format!("tooltip-{}", keys[ix])),
+                        ),
+                        element,
+                    )
+                    .content(text);
+                    match &self.pages {
+                        // A dica põe um elemento em volta: a largura é dele.
+                        Some(pages) => page_width(div(), fixed_width.map(|width| width(ix)), pages)
+                            .child(tooltip.full_width())
+                            .into_any_element(),
+                        None => tooltip.into_any_element(),
+                    }
+                }
                 None => element,
             });
         }
@@ -1292,8 +2397,9 @@ impl RenderOnce for FolderTabs {
             .flex_shrink_0()
             .flex()
             .overflow_x_scroll()
-            // A roda comum é da página; aqui rolam o trackpad e Shift + roda.
-            .restrict_scroll_to_axis()
+            // A roda comum é da página; aqui rolam o trackpad e Shift + roda. A
+            // faixa de páginas não está dentro do que rola: a roda é dela.
+            .when(!paged, |this| this.restrict_scroll_to_axis())
             .smooth_wheel_scroll()
             .track_scroll(&scroll)
             // A roda assume a animação do clique.
@@ -1301,7 +2407,7 @@ impl RenderOnce for FolderTabs {
                 let state = state.clone();
                 move |event, _, cx| {
                     let delta = event.delta.pixel_delta(px(1.));
-                    if delta.x != px(0.) {
+                    if delta.x != px(0.) || (paged && delta.y != px(0.)) {
                         state.update(cx, |state, _| state.slide = None);
                     }
                 }
@@ -1315,8 +2421,56 @@ impl RenderOnce for FolderTabs {
                 }
             }
         };
-        let rail = composite::keyboard(rail, items, Orientation::Horizontal, true, true, on_move)
-            .children(tab_elements);
+        let on_reorder = self.pages.as_ref().and_then(|p| p.on_reorder.clone());
+        let rail = composite::keyboard(
+            rail,
+            items.clone(),
+            Orientation::Horizontal,
+            true,
+            true,
+            on_move,
+        )
+        .when(paged, |this| {
+            let (close, on_reorder) = (close.clone(), on_reorder.clone());
+            let state = state.clone();
+            this.capture_key_down(move |event, window, cx| {
+                let key = &event.keystroke;
+                if state.read(cx).drag.as_ref().is_some_and(|d| d.started) {
+                    return;
+                }
+                let Some(ix) = items.focused_index(window) else {
+                    return;
+                };
+                let held = key.modifiers;
+                let step = match key.key.as_str() {
+                    "delete" if !held.modified() => {
+                        if let Some(close) = &close {
+                            close(ix, false, window, cx);
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
+                    "pageup" if held.control && held.shift => -1,
+                    "pagedown" if held.control && held.shift => 1,
+                    _ => return,
+                };
+                let to = ix as isize + step;
+                if let Some(on_reorder) = &on_reorder
+                    && (0..count as isize).contains(&to)
+                {
+                    on_reorder(ix, to as usize, window, cx);
+                    window.refresh();
+                }
+                cx.stop_propagation();
+            })
+        })
+        .children(tab_elements)
+        .children(
+            fixed
+                .as_ref()
+                .filter(|strip| strip.slack > 0.)
+                .map(|strip| div().w(px(strip.slack)).h(px(1.)).flex_shrink_0()),
+        );
 
         // Só o painel ativo é montado; ele entra na ordem do Tab.
         let panel = value.as_ref().and_then(|value| {
@@ -1348,22 +2502,72 @@ impl RenderOnce for FolderTabs {
         });
 
         // Por baixo das abas: a faixa, o painel e a forma da aba ativa.
-        let folder = move |bounds: Bounds<Pixels>, window: &Window| {
-            Folder::new(bounds, bar, colors, window.scale_factor())
+        let top_line = self.pages.as_ref().map(|pages| pages.top_line);
+        // A faixa inteira, com o "+": as camadas de cima só cobrem as abas.
+        let whole = state.read(cx).whole.clone();
+        let measure_whole = whole.clone();
+        let folder = {
+            let scroll = scroll.clone();
+            move |bounds: Bounds<Pixels>, window: &Window| {
+                let bounds = whole.get().filter(|_| paged).unwrap_or(bounds);
+                let page = top_line.map(|line| (scroll.bounds(), line));
+                Folder::new(bounds, bar, colors, window.scale_factor(), page)
+            }
         };
+        let lifted_folder = folder.clone();
+        let over_folder = folder.clone();
         let focus_ring = focused.filter(|_| keyboard);
         let under_geometry = geometry.clone();
+        let shifts: Rc<[f32]> = moved.shifts.into();
+        let under_shifts = shifts.clone();
+        let thaw = state.clone();
+        let next_close = close.clone();
         let under = canvas(
-            |_, _, _| {},
+            move |bounds, window, _| {
+                if measure_whole.replace(Some(bounds)) != Some(bounds) && paged {
+                    window.request_animation_frame();
+                }
+            },
             move |bounds, _, window, _| {
                 let folder = folder(bounds, window);
                 let geometry = under_geometry.borrow();
                 let shape = active
-                    .and_then(|ix| geometry.tabs.get(ix))
-                    .and_then(|tab| folder.shape(tab.left(), tab.right()));
+                    .filter(|ix| lifted_at.is_none_or(|(lifted, ..)| lifted != *ix))
+                    .and_then(|ix| Some((geometry.tabs.get(ix)?, shift_of(&under_shifts, ix))))
+                    .and_then(|(tab, shift)| folder.shape(tab.left() + shift, tab.right() + shift));
                 let corners = shape.map_or([folder.radius; 2], |s| s.panel_corners(folder.radius));
                 folder.paint_bar(1., window);
-                folder.paint_panel_with(corners, 1., window);
+                if paged {
+                    if moving && let Some(close) = next_close.clone() {
+                        let state = thaw.clone();
+                        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                            if phase != DispatchPhase::Capture || event.button != MouseButton::Left
+                            {
+                                return;
+                            }
+                            if let Some(ix) = state.read(cx).next_close(event.position, bar) {
+                                close(ix, true, window, cx);
+                                window.prevent_default();
+                                cx.stop_propagation();
+                            }
+                        });
+                    }
+                    // Numa tela de toque, nenhum ponteiro sai da faixa.
+                    let state = thaw.clone();
+                    window.on_mouse_event(move |event: &MouseDownEvent, _, window, cx| {
+                        if !bounds.contains(&event.position) {
+                            unfreeze(&state, window, cx);
+                        }
+                    });
+                    let state = thaw.clone();
+                    window.on_mouse_event(move |event: &MouseMoveEvent, _, window, cx| {
+                        if !bounds.contains(&event.position) {
+                            unfreeze(&state, window, cx);
+                        }
+                    });
+                } else {
+                    folder.paint_panel_with(corners, 1., window);
+                }
                 if let Some(shape) = shape {
                     folder.paint_tab(shape, None, window);
                 }
@@ -1374,16 +2578,25 @@ impl RenderOnce for FolderTabs {
 
         // Por cima: o contorno do foco e o desbotado, com a rolagem deste quadro.
         let probe_id = id.clone();
+        let (drag_state, on_drop, exit_state) = (state.clone(), on_reorder, state.clone());
         let drawn_at = position;
+
         let held = [0, 1].map(|side| next_shown[side] && distances[side] <= pixel);
         let over_canvas = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
-                let folder = folder(bounds, window);
+                let folder = over_folder(bounds, window);
                 let geometry = geometry.borrow();
+                if paged {
+                    listen_drag(&drag_state, on_drop.clone(), window);
+                }
                 if let Some(tab) = focus_ring
-                    .filter(|_| focus_ring == active)
-                    .and_then(|ix| geometry.tabs.get(ix))
+                    .filter(|_| focus_ring == active && lifted_at.is_none())
+                    .and_then(|ix| {
+                        let shift = shift_of(&shifts, ix);
+                        let tab = geometry.tabs.get(ix)?;
+                        Some(Bounds::new(tab.origin + point(shift, px(0.)), tab.size))
+                    })
                     && let Some(shape) = folder.shape(tab.left(), tab.right())
                 {
                     folder.paint_tab(shape, Some(theme.ring), window);
@@ -1393,9 +2606,10 @@ impl RenderOnce for FolderTabs {
                     .filter(|_| focus_ring != active)
                     .and_then(|ix| geometry.tabs.get(ix))
                 {
+                    let shift = focus_ring.map_or(px(0.), |ix| shift_of(&shifts, ix));
                     let ring = Bounds::from_corners(
-                        tab.origin + point(px(INSET), px(INSET)),
-                        tab.bottom_right() - point(px(INSET), px(INSET)),
+                        tab.origin + point(shift + px(INSET), px(INSET)),
+                        tab.bottom_right() + point(shift - px(INSET), px(-INSET)),
                     );
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
                         window.paint_quad(quad(
@@ -1409,13 +2623,17 @@ impl RenderOnce for FolderTabs {
                     });
                 }
                 let position = -f32::from(scroll.offset().x);
+                let max = if paged {
+                    max.max(position)
+                } else {
+                    geometry.max
+                };
                 // A roda animada anda no layout, depois de as setas serem
                 // decididas: no último passo dela, falta um quadro.
-                if (position.clamp(0., geometry.max) - drawn_at).abs() > 0.01 {
+                if (position.clamp(0., max) - drawn_at).abs() > 0.01 {
                     window.request_animation_frame();
                 }
-                for (side, distance) in [position, geometry.max - position].into_iter().enumerate()
-                {
+                for (side, distance) in [position, max - position].into_iter().enumerate() {
                     let length = distance.min(fade);
                     if length > pixel {
                         folder.paint_fade(side, length, solid * length / fade, window);
@@ -1434,8 +2652,9 @@ impl RenderOnce for FolderTabs {
                         window.refresh();
                     }
                 });
-                window.on_mouse_event(move |_: &MouseExitEvent, _, window, _| {
+                window.on_mouse_event(move |_: &MouseExitEvent, _, window, cx| {
                     left_window.set(true);
+                    unfreeze(&exit_state, window, cx);
                     if held_area.is_some() {
                         window.refresh();
                     }
@@ -1451,10 +2670,17 @@ impl RenderOnce for FolderTabs {
                         window,
                     );
                     for (ix, tab) in geometry.tabs.iter().enumerate() {
+                        // Onde ela aparece, também durante um arraste.
+                        let x = match lifted_at {
+                            Some((lifted, left, _)) if lifted == ix => {
+                                scroll.bounds().left() + px(left)
+                            }
+                            _ => tab.left() + shift_of(&shifts, ix),
+                        };
                         crate::probe::record(
                             key(&format!("tab-{ix}")),
                             "folder-tab",
-                            *tab,
+                            Bounds::new(point(x, tab.top()), tab.size),
                             Some(if active == Some(ix) {
                                 1.
                             } else if hovered == Some(ix) {
@@ -1484,6 +2710,95 @@ impl RenderOnce for FolderTabs {
         .absolute()
         .inset_0();
 
+        if let Some(pages) = self.pages {
+            // A aba levantada: a forma dela e o conteúdo, por cima das outras.
+            let lifted = lifted_content
+                .zip(lifted_at)
+                .map(|(content, (ix, left, width))| {
+                    let shape = canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            let folder = lifted_folder(bounds, window);
+                            let left = bounds.left() + px(left);
+                            if active == Some(ix)
+                                && let Some(shape) = folder.shape(left, left + px(width))
+                            {
+                                folder.paint_tab(shape, None, window);
+                            }
+                        },
+                    )
+                    .absolute()
+                    .inset_0();
+                    let color = if active == Some(ix) {
+                        theme.foreground
+                    } else {
+                        muted
+                    };
+                    let content = div().absolute().inset_0().overflow_hidden().child(
+                        div()
+                            .absolute()
+                            .left(px(left))
+                            .w(px(width))
+                            .h(px(bar))
+                            .flex()
+                            .items_center()
+                            .px(px(INSET))
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(color)
+                            .child(content),
+                    );
+                    [shape.into_any_element(), content.into_any_element()]
+                });
+            let width = match &fixed {
+                Some(strip) => strip.end,
+                None => count as f32 * pages.max_width,
+            };
+            let strip = div()
+                .relative()
+                .flex_shrink(1.)
+                .min_w_0()
+                .w(px(width))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .overflow_hidden()
+                        .children(ghosts),
+                )
+                .child(rail)
+                .children(lifted.into_iter().flatten())
+                .child(over_canvas)
+                .children(arrows);
+            let add = pages.on_add.map(|on_add| {
+                // Depois do pé da última aba.
+                div().flex_shrink_0().pl(px(ADD_GAP)).pr(px(INSET)).child(
+                    Button::new((id.clone(), "add"))
+                        .variant(ButtonVariant::Ghost)
+                        .size(metrics.arrow)
+                        .radius(radius::MD)
+                        .icon(IconName::Plus)
+                        .accessibility_label(pages.add_label)
+                        .on_click(move |_, window, cx| on_add(window, cx)),
+                )
+            });
+            return div()
+                .id(id)
+                .relative()
+                .flex()
+                .flex_shrink_0()
+                .items_start()
+                .w_full()
+                // Uma linha a mais: a de baixo, que a aba ativa abre.
+                .h(px(bar + 1.))
+                .refine_style(&self.style)
+                .when(dragging, |this| this.cursor_grabbing())
+                .child(under)
+                .child(strip)
+                .children(add.map(|add| add.h(px(bar)).flex().items_center()));
+        }
+
         div()
             .id(id)
             .relative()
@@ -1504,8 +2819,10 @@ impl RenderOnce for FolderTabs {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::rc::Rc;
+    use std::time::Instant;
 
-    use super::{Metrics, device_stroke, fade_alpha, forget, keys, reveal_position};
+    use super::{Face, Ghost, Metrics, device_stroke, fade_alpha, forget, keys, reveal_position};
     use crate::kit::SharedString;
     use crate::tabs::{TabsSize, TabsTab};
 
@@ -1582,5 +2899,35 @@ mod tests {
             reveal_position((300., 900.), 0., 200., 900., 69., 0.5),
             Some(300.)
         );
+    }
+
+    /// A aba que sai nunca aparece por cima das que chegam, venham de que lado
+    /// vierem.
+    #[test]
+    fn a_closed_tab_only_fills_the_gap() {
+        let order: Rc<[SharedString]> = ["a", "b", "c"].map(SharedString::from).into();
+        let ghost = |ix: usize| Ghost {
+            face: Face::default(),
+            order: order.clone(),
+            ix,
+            left: ix as f32 * 100.,
+            width: 100.,
+            start: Instant::now(),
+        };
+        let placed = |places: &[(&str, f32)]| -> HashMap<SharedString, f32> {
+            places
+                .iter()
+                .map(|(key, left)| (SharedString::from(key.to_string()), *left))
+                .collect()
+        };
+        // A do meio: a da direita vem vindo.
+        let gap = ghost(1).gap(&placed(&[("a", 0.), ("c", 160.)]), 100.);
+        assert_eq!(gap, (100., 160.));
+        // A última: a da esquerda vem vindo.
+        let gap = ghost(2).gap(&placed(&[("a", 40.), ("b", 140.)]), 100.);
+        assert_eq!(gap, (240., 300.));
+        // Tomado: não sobra nada, nem negativo.
+        let gap = ghost(1).gap(&placed(&[("a", 0.), ("c", 90.)]), 100.);
+        assert_eq!(gap, (100., 100.));
     }
 }

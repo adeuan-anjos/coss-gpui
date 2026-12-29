@@ -28,9 +28,9 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, hsla, point, prelude::FluentBuilder as _, px,
+    AccessibleAction, AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
 };
 use std::time::Duration;
 
@@ -480,7 +480,7 @@ pub struct Button {
     background: Option<Hsla>,
     icon_color: Option<Hsla>,
     scale: f32,
-    tab_stop: bool,
+    mouse_only: bool,
 }
 
 impl Button {
@@ -512,7 +512,7 @@ impl Button {
             background: None,
             icon_color: None,
             scale: 1.,
-            tab_stop: true,
+            mouse_only: false,
         }
     }
 
@@ -523,10 +523,11 @@ impl Button {
         self
     }
 
-    /// `tabIndex={-1}`: fora da ordem do Tab, para um botão que repete o que
-    /// o teclado já faz de outro jeito.
-    pub(crate) fn tab_stop(mut self, tab_stop: bool) -> Self {
-        self.tab_stop = tab_stop;
+    /// Sem foco nenhum, nem ao clicar, para um botão que repete o que o teclado
+    /// já faz de outro jeito: o foco fica onde estava. O leitor de tela o aciona
+    /// direto, mesmo com o botão escondido por uma rolagem.
+    pub(crate) fn mouse_only(mut self) -> Self {
+        self.mouse_only = true;
         self
     }
 
@@ -1038,7 +1039,16 @@ impl RenderOnce for Button {
         crate::kit::base::Button::new(self.id)
             .disabled(disabled)
             .when(is_link, |this| this.role(Role::Link))
-            .when(!self.tab_stop, |this| this.tab_stop(false))
+            .when(self.mouse_only, |this| {
+                this.focusable(false).when_some(
+                    on_click.clone().filter(|_| !disabled),
+                    |this, on_click| {
+                        this.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                            on_click(&ClickEvent::default(), window, cx)
+                        })
+                    },
+                )
+            })
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })

@@ -43,6 +43,7 @@ pub mod media_stage;
 pub mod media_viewer;
 pub mod menu;
 pub mod page_navigator;
+pub mod page_tabs;
 pub mod photo_editor;
 pub mod popover;
 pub mod progress;

@@ -64,6 +64,7 @@ pub mod media_stage;
 pub mod media_viewer;
 pub mod menu;
 pub mod page_navigator;
+pub mod page_tabs;
 #[cfg(feature = "headless")]
 pub mod painted;
 pub mod photo_editor;
@@ -189,6 +190,7 @@ pub use menu::{
     MenuRadioItem, MenuSub,
 };
 pub use page_navigator::{PageLabels, PageNavigator};
+pub use page_tabs::{PageTab, PageTabs};
 pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEditorState};
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
