@@ -304,7 +304,7 @@ SidebarProvider::new(&sidebar)
         },
     }),
     Block::Text(
-        "The button beside the title and Ctrl+B (Cmd+B on a Mac) collapse and open it. A text field that uses Ctrl+B for bold keeps the key. Collapsed, the name of each button shows in a tooltip.",
+        "The button beside the title and Ctrl+B (Cmd+B on a Mac) collapse and open it, and every Sidebar in the window follows the keys, as in the original. A text field that uses Ctrl+B for bold keeps the key. Collapsed, the name of each button shows in a tooltip.",
     ),
     Block::Preview(Preview {
         id: "sidebar-action",
@@ -339,7 +339,7 @@ SidebarMenuAction::new("action")
     .show_on_hover(group)"#,
     ),
     Block::Text(
-        "Keep the state between sessions with `SidebarProvider::on_open_change` and `SidebarHandle::with_default_open`.",
+        "A Sidebar can have several `SidebarTrigger`s; the ones made in a loop need an `id`. Keep the state between sessions with `SidebarProvider::on_open_change` and `SidebarHandle::with_default_open`.",
     ),
     Block::H2("Examples"),
     Block::H3("Off canvas, on the right"),

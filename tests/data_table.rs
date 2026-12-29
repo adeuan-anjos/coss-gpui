@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use coss_gpui::kit::{
     AppContext as _, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollDelta,
-    Styled as _, Window, div, point, px, size,
+    MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render,
+    ScrollDelta, Styled as _, Window, div, point, px, size,
 };
 use coss_gpui::{DataTable, DataTableState, RowSet, TableColumn, TableLayout, TableSort};
 use gpui::{ScrollEvent, TestAppContext, VisualTestContext};
@@ -839,6 +839,38 @@ fn a_resize_can_be_given_up(cx: &mut TestAppContext) {
     frame(cx);
     finish(cx);
     assert_eq!(width(cx), None);
+}
+
+/// Apertar e soltar a borda sem um quadro no meio a larga.
+#[gpui::test]
+fn a_click_between_two_frames_lets_the_border_go(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| four(table).resizable(true));
+    let none = Modifiers::default();
+    cx.simulate_mouse_move(head(200.), None, none);
+    cx.update(|window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: head(200.),
+                click_count: 1,
+                ..Default::default()
+            }),
+            cx,
+        );
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: head(200.),
+                click_count: 1,
+                modifiers: none,
+            }),
+            cx,
+        );
+    });
+    frame(cx);
+    cx.simulate_mouse_move(head(260.), Some(MouseButton::Left), none);
+    frame(cx);
+    assert_eq!(state.read_with(cx, |s, _| s.layout().widths[0]), None);
 }
 
 /// Sem ordenar nem mudar de lugar, o título ainda recebe o foco.

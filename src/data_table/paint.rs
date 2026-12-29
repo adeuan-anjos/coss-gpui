@@ -10,8 +10,8 @@ use std::rc::Rc;
 use super::columns::{Place, TableColumn, place};
 use super::header::visible_titles;
 use super::{
-    DataTableState, Handlers, Options, Resize, RowCells, RowSource, Select, Shared, activate,
-    check, end_resize, open_row, select,
+    DataTableState, Handlers, Options, RowCells, RowSource, Select, Shared, activate, check,
+    end_resize, open_row, select,
 };
 use crate::checkbox::{CheckState, CheckboxMark, SIZE as CHECK_SIZE};
 use crate::kit::{
@@ -946,34 +946,43 @@ impl Painter {
                 }
             });
         }
-        if let Some(resize) = self.state.read(cx).resizing.get() {
-            self.listen_resize(resize, window, cx);
-        }
+        self.listen_resize(window, cx);
     }
 
     /// Com a borda de uma coluna na mão, o ponteiro manda nela na janela toda.
-    fn listen_resize(&self, resize: Resize, window: &mut Window, cx: &mut App) {
+    fn listen_resize(&self, window: &mut Window, cx: &mut App) {
         let (state, handlers) = (self.state.clone(), self.handlers.clone());
+        let resizing = state.read(cx).resizing.clone();
         // A opção foi desligada, ou a pessoa foi para outra janela.
         let off = !self.options.resizable || !self.options.header;
-        let away = resize.focused && !window.is_window_active();
-        if off || away {
-            window.defer(cx, move |window, cx| {
-                end_resize(&state, &handlers, !off, window, cx);
-            });
+        if let Some(resize) = resizing.get() {
+            let away = resize.focused && !window.is_window_active();
+            if off || away {
+                window.defer(cx, move |window, cx| {
+                    end_resize(&state, &handlers, !off, window, cx);
+                });
+                return;
+            }
+            window.set_window_cursor_style(CursorStyle::ResizeColumn);
+        }
+        if off {
             return;
         }
-        window.set_window_cursor_style(CursorStyle::ResizeColumn);
-        let least = self
-            .columns
-            .get(resize.column)
-            .map_or(0., |column| column.min_width);
+        // Sempre, e não só com a borda na mão: apertar e soltar antes do próximo
+        // quadro não passaria por ouvintes postos depois do aperto.
+        let columns = self.columns.clone();
         window.on_mouse_event({
-            let (state, handlers) = (state.clone(), handlers.clone());
+            let (state, handlers, resizing) = (state.clone(), handlers.clone(), resizing.clone());
             move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || state.read(cx).resizing.get().is_none() {
+                if phase != DispatchPhase::Capture {
                     return;
                 }
+                let Some(resize) = resizing.get() else {
+                    return;
+                };
+                let least = columns
+                    .get(resize.column)
+                    .map_or(0., |column| column.min_width);
                 cx.stop_propagation();
                 if event.pressed_button != Some(MouseButton::Left) {
                     end_resize(&state, &handlers, true, window, cx);
@@ -996,7 +1005,8 @@ impl Painter {
             }
         });
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-            if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+            let left = phase == DispatchPhase::Capture && event.button == MouseButton::Left;
+            if left && resizing.get().is_some() {
                 end_resize(&state, &handlers, true, window, cx);
             }
         });

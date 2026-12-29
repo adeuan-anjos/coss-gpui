@@ -60,7 +60,8 @@
 //!   com a curva do `transition` do Tailwind.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::panic::Location;
+use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
@@ -99,11 +100,15 @@ pub const MENU_ACTION_SIZE: f32 = 20.;
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type OpenChangeFn = dyn Fn(bool, &mut Window, &mut App);
+type OpenChange = Rc<OpenChangeFn>;
 
 struct SidebarState {
     open: bool,
-    on_open_change: Option<OpenChange>,
+    /// O aviso do [`SidebarProvider`], que é quem o guarda: guardado aqui, um
+    /// aviso com o [`SidebarHandle`] dentro prenderia o estado (e o atalho) na
+    /// memória para sempre.
+    on_open_change: Option<Weak<OpenChangeFn>>,
     _shortcut: Subscription,
 }
 
@@ -183,7 +188,12 @@ fn set_open(state: &Entity<SidebarState>, open: bool, window: &mut Window, cx: &
         cx.notify();
     });
     window.refresh();
-    if let Some(listener) = state.read(cx).on_open_change.clone() {
+    let listener = state
+        .read(cx)
+        .on_open_change
+        .as_ref()
+        .and_then(Weak::upgrade);
+    if let Some(listener) = listener {
         listener(open, window, cx);
     }
 }
@@ -239,11 +249,17 @@ impl ParentElement for SidebarProvider {
 }
 
 impl RenderOnce for SidebarProvider {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let listener = self.on_open_change;
-        self.handle
-            .state
-            .update(cx, |state, _| state.on_open_change = listener);
+        // Vive enquanto o provedor estiver na tela.
+        let kept =
+            window.use_keyed_state((self.handle.id.clone(), "sidebar-listener"), cx, |_, _| {
+                None::<OpenChange>
+            });
+        self.handle.state.update(cx, |state, _| {
+            state.on_open_change = listener.as_ref().map(Rc::downgrade)
+        });
+        kept.update(cx, |kept, _| *kept = listener);
         div().flex().size_full().min_h_0().children(self.children)
     }
 }
@@ -375,6 +391,8 @@ impl RenderOnce for Sidebar {
                 }
             })
             .border_color(border)
+            // Fora da vista, também fora do Tab e do leitor de tela.
+            .when(!icon && panel >= 1., |this| this.invisible())
             .children(self.children);
         div()
             .relative()
@@ -397,13 +415,24 @@ impl RenderOnce for Sidebar {
 #[derive(IntoElement)]
 pub struct SidebarTrigger {
     handle: SidebarHandle,
+    id: SharedString,
 }
 
 impl SidebarTrigger {
+    /// Uma Sidebar pode ter vários: cada lugar do código que cria um dá um
+    /// botão próprio. Criados num laço, precisam do [`Self::id`].
+    #[track_caller]
     pub fn new(handle: &SidebarHandle) -> Self {
         Self {
             handle: handle.clone(),
+            id: Location::caller().to_string().into(),
         }
+    }
+
+    /// O que o separa dos outros botões da mesma Sidebar.
+    pub fn id(mut self, id: impl Into<SharedString>) -> Self {
+        self.id = id.into();
+        self
     }
 }
 
@@ -413,7 +442,7 @@ impl RenderOnce for SidebarTrigger {
         let id = handle.id.clone();
         crate::probe::wrap(
             // `size="icon"` com `size-7`: o `icon-sm`.
-            Button::new((id.clone(), "sidebar-trigger"))
+            Button::new((id.clone(), self.id))
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::IconSm)
                 .icon(IconName::PanelLeft)

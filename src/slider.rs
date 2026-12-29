@@ -871,23 +871,19 @@ impl RenderOnce for Slider {
                 let down = shared.clone();
                 let increment = shared.clone();
                 let decrement = shared.clone();
-                this.on_key_down(move |event, window, cx| {
-                    if keys.key(event, window, cx) {
-                        cx.stop_propagation();
-                    }
-                })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    move |event: &MouseDownEvent, window, cx| {
-                        down.press(event.position, true, window, cx)
-                    },
-                )
-                .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
-                    increment.step_by(1., window, cx)
-                })
-                .on_a11y_action(AccessibleAction::Decrement, move |_, window, cx| {
-                    decrement.step_by(-1., window, cx)
-                })
+                slider_keys(this, keys)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        move |event: &MouseDownEvent, window, cx| {
+                            down.press(event.position, true, window, cx)
+                        },
+                    )
+                    .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
+                        increment.step_by(1., window, cx)
+                    })
+                    .on_a11y_action(AccessibleAction::Decrement, move |_, window, cx| {
+                        decrement.step_by(-1., window, cx)
+                    })
             });
         let thumb = crate::field::blur_on_outside_click(thumb, focus);
 
@@ -1151,35 +1147,8 @@ fn waveform_control(
             let down = shared.clone();
             let increment = shared.clone();
             let decrement = shared.clone();
-            let named = |key: &'static str| {
-                let shared = shared.clone();
-                move |window: &mut Window, cx: &mut App| shared.key_named(key, window, cx)
-            };
-            let (key_up, key_down, key_left, key_right) =
-                (named("up"), named("down"), named("left"), named("right"));
-            let (page_up, page_down) = (named("pageup"), named("pagedown"));
-            let (home, end) = (named("home"), named("end"));
-            use crate::scroll_area::{
-                ScrollLineDown, ScrollLineLeft, ScrollLineRight, ScrollLineUp, ScrollPageDown,
-                ScrollPageUp, ScrollToEnd, ScrollToStart,
-            };
             this.cursor_pointer()
-                .on_key_down(move |event, window, cx| {
-                    if keys.key(event, window, cx) {
-                        cx.stop_propagation();
-                    }
-                })
-                // Dentro de uma área rolável, as mesmas teclas chegam como as
-                // ações dela, antes do `on_key_down`: o controle as pega
-                // (sem propagar) e a área não rola.
-                .on_action(move |_: &ScrollLineUp, window, cx| key_up(window, cx))
-                .on_action(move |_: &ScrollLineDown, window, cx| key_down(window, cx))
-                .on_action(move |_: &ScrollLineLeft, window, cx| key_left(window, cx))
-                .on_action(move |_: &ScrollLineRight, window, cx| key_right(window, cx))
-                .on_action(move |_: &ScrollPageUp, window, cx| page_up(window, cx))
-                .on_action(move |_: &ScrollPageDown, window, cx| page_down(window, cx))
-                .on_action(move |_: &ScrollToStart, window, cx| home(window, cx))
-                .on_action(move |_: &ScrollToEnd, window, cx| end(window, cx))
+                .map(|this| slider_keys(this, keys))
                 .on_mouse_down(
                     MouseButton::Left,
                     move |event: &MouseDownEvent, window, cx| {
@@ -1195,6 +1164,40 @@ fn waveform_control(
         })
         .child(measure);
     crate::field::blur_on_outside_click(control, focus.clone()).into_any_element()
+}
+
+/// As teclas do controle focado (`onKeyDown` do `SliderThumb`).
+///
+/// Dentro de uma área rolável, as mesmas teclas chegam como as ações dela, antes
+/// do `on_key_down`: o controle as pega (sem propagar) e a área não rola.
+fn slider_keys<E: crate::kit::InteractiveElement>(element: E, shared: Rc<Shared>) -> E {
+    use crate::scroll_area::{
+        ScrollLineDown, ScrollLineLeft, ScrollLineRight, ScrollLineUp, ScrollPageDown,
+        ScrollPageUp, ScrollToEnd, ScrollToStart,
+    };
+    macro_rules! on {
+        ($element:expr, $($action:ty => $key:expr),* $(,)?) => {
+            $element$(.on_action({
+                let shared = shared.clone();
+                move |_: &$action, window, cx| shared.key_named($key, window, cx)
+            }))*
+        };
+    }
+    let element = on!(element,
+        ScrollLineUp => "up",
+        ScrollLineDown => "down",
+        ScrollLineLeft => "left",
+        ScrollLineRight => "right",
+        ScrollPageUp => "pageup",
+        ScrollPageDown => "pagedown",
+        ScrollToStart => "home",
+        ScrollToEnd => "end",
+    );
+    element.on_key_down(move |event, window, cx| {
+        if shared.key(event, window, cx) {
+            cx.stop_propagation();
+        }
+    })
 }
 
 /// `SliderValue`: o valor em texto, `flex justify-end text-sm`.

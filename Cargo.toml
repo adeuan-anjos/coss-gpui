@@ -92,6 +92,10 @@ name = "sortable"
 required-features = ["headless"]
 
 [[test]]
+name = "sidebar"
+required-features = ["headless"]
+
+[[test]]
 name = "composer_wrap"
 required-features = ["headless"]
 

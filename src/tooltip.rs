@@ -195,9 +195,10 @@ impl RenderOnce for Tooltip {
             .read(cx)
             .clone();
         let now = crate::clock::instant();
+        let reduce = cx.reduce_motion();
         let (opacity, fading) = {
             let mut fade = fade.borrow_mut();
-            fade.set(if open { 1. } else { 0. }, now);
+            fade.set_motion(if open { 1. } else { 0. }, now, reduce);
             (fade.value(now), fade.running(now))
         };
         if fading {

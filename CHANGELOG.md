@@ -14,6 +14,7 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - **`SortableList`, extensão nova**: lista que se reordena arrastando, com ou sem grupos. O item anda dentro do grupo, para outro grupo ou para um vazio; o grupo anda pelo título, e um clique nele o abre ou fecha. Só as linhas à vista são montadas. Página "Sortable List".
 - Mão aberta sobre o que se arrasta e fechada durante o arraste. No Windows, as duas vêm do `gpui-anjos`; com o GPUI oficial, aparece a mão de link.
 - Ícone `GripVertical`.
+- Correções: o Slider com o foco do teclado fica com as setas, Page Up/Down, Home e End também dentro de uma `ScrollArea`, que antes rolava no lugar; a dica (`Tooltip`) aparece e some sem fade com movimento reduzido.
 - Ferramentas: o `tools/dev.ps1 full` passa de 4 a 5 minutos para cerca de 30 s, com as mesmas verificações. As etapas independentes rodam juntas, cada comparação monta só o exemplo medido e uma mudança refaz só as páginas que a usam. `deliver` e `release` não aprovam mais um código sem os testes, e editar durante a rodada reprova. Passo `until TIPO` nos roteiros.
 
 ## v0.15.1 — 2026-12-28
