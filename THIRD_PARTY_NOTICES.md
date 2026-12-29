@@ -9,6 +9,7 @@ abaixo, cada um sob a própria licença.
 | [Cal Sans](https://github.com/calcom/sans) | `assets/fonts/CalSansVF.ttf` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | [Lucide](https://github.com/lucide-icons/lucide) | `src/icons/` | ISC, com partes MIT do Feather (texto abaixo) |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) (`gpui-base` 0.11) | `src/base_popup.rs`: o popup e o popover, modificados | Apache-2.0 (`licenses/Apache-2.0.txt`) |
+| [Chromium](https://source.chromium.org/chromium/chromium/src/+/main:cc/animation/scroll_offset_animation_curve.cc) | `src/smooth_wheel.rs`: a curva da rolagem suave, portada | BSD-3-Clause (texto abaixo) |
 
 As fotos de perfil nas capturas de referência (`tools/parity/pixels/`) são as
 dos exemplos do site do coss ui. Servem só à comparação visual e não entram
@@ -63,4 +64,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Chromium
+
+```text
+// Copyright 2015 The Chromium Authors
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google LLC nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```

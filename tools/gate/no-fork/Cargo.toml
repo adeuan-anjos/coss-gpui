@@ -10,6 +10,10 @@ publish = false
 [dependencies]
 coss-gpui = { path = "../../.." }
 
+# Os testes da rolagem suave, contra o GPUI que quem instala recebe.
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
+
 [features]
 engines = [
     "coss-gpui/script",

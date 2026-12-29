@@ -232,6 +232,14 @@ enum Scroller {
 }
 
 impl Scroller {
+    /// O que a rolagem suave da roda anima sem o fork.
+    fn wheel_target(&self) -> crate::WheelTarget {
+        match self {
+            Self::Handle(handle) => handle.into(),
+            Self::List(list) => (&list.state).into(),
+        }
+    }
+
     /// Posição atual (`y` negativo: quanto já rolou), como no `ScrollHandle`.
     fn offset(&self) -> Point<Pixels> {
         match self {
@@ -1114,7 +1122,9 @@ impl ScrollArea {
                 let bars = bars.clone();
                 move |_, _, _| bars.borrow_mut().user_at = Some(crate::clock::instant())
             })
-            .child(viewport)
+            .child(crate::engine::wheel_area(viewport, || {
+                handle.wheel_target()
+            }))
             .child(Overlay {
                 probe_id,
                 follows_content: self.follows_content,

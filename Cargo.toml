@@ -80,6 +80,10 @@ name = "list_scroll"
 required-features = ["headless"]
 
 [[test]]
+name = "smooth_wheel"
+required-features = ["headless"]
+
+[[test]]
 name = "composer_wrap"
 required-features = ["headless"]
 

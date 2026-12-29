@@ -77,6 +77,7 @@ pub mod separator;
 pub mod sidebar;
 pub mod skeleton;
 pub mod slider;
+pub mod smooth_wheel;
 pub mod spinner;
 pub mod sticky;
 pub mod style;
@@ -191,6 +192,7 @@ pub use sidebar::{
 };
 pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue, waveform_bars};
+pub use smooth_wheel::{SmoothWheel, WheelTarget};
 pub use spinner::Spinner;
 pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};

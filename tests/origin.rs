@@ -84,6 +84,8 @@ const SHARED: &[&str] = &[
     // A regra do espaço da barra de rolagem (portão).
     "bar_space",
     "scroll_start",
+    // A roda animada do Chrome sobre o GPUI oficial.
+    "smooth_wheel",
     // A regra do texto equilibrado nas linhas com foto (portão).
     "text_balance",
     "clock",

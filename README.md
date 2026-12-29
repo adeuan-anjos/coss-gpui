@@ -28,7 +28,7 @@ Add the crate to your `Cargo.toml`:
 coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.0" }
 ```
 
-It builds on the official GPUI. For blurred backdrops, smooth scrolling and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
+It builds on the official GPUI. For blurred backdrops and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
 
 ## Quick start
 
@@ -115,7 +115,8 @@ Each component page lists what was left out of the original under "Not ported".
 |---|---|---|
 | Components, sizes and colors | Same | Same |
 | Blurred backdrops | Solid or translucent | Blurred (Windows) |
-| Mouse wheel and keyboard scrolling | GPUI default | Smooth, as in Chrome |
+| Mouse wheel | Smooth, as in Chrome | Smooth, as in Chrome |
+| Keyboard scrolling | GPUI default | Smooth, as in Chrome |
 | Shadows, text layout and emoji | GPUI default | As in the browser |
 | Video frames | Copied through memory | Straight from the GPU (Windows) |
 | Cal Sans, the coss ui font | Tight letter spacing in small text | As on the website |

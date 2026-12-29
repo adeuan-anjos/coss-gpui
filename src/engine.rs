@@ -8,7 +8,8 @@
 //! |---|---|
 //! | ícone sem cor, sombra com o desfoque do CSS | a cor do texto e a metade do raio, dadas daqui |
 //! | `backdrop_blur` | sem desfoque; quem precisa usa um fundo mais opaco ([`BLUR`]) |
-//! | `smooth_wheel_scroll`, `animate_offset_to` | a rolagem do GPUI, sem animação |
+//! | `smooth_wheel_scroll` | a mesma animação, por fora da área ([`crate::smooth_wheel`]) |
+//! | `animate_offset_to` (teclado) | a rolagem do GPUI, sem animação |
 //! | `text_balance`, `text_min_content` | a quebra comum do texto |
 //! | `loading_delay` | o substituto do `img` aparece depois de 200 ms |
 //! | `item_top`, `measure_unmeasured*`, `anchor_cut_item_end` | só as linhas a partir do alto da tela; a barra se ajusta ao rolar |
@@ -47,6 +48,25 @@ pub(crate) fn smooth_wheel(style: &mut crate::kit::StyleRefinement) {
 #[cfg(not(feature = "gpui-anjos"))]
 pub(crate) fn smooth_wheel(_: &mut crate::kit::StyleRefinement) {}
 
+/// A área com a rolagem suave da roda por fora. Com o fork, a própria área já
+/// anima (`smooth_wheel_scroll`).
+#[cfg(feature = "gpui-anjos")]
+pub(crate) fn wheel_area(
+    area: crate::kit::AnyElement,
+    _: impl FnOnce() -> crate::WheelTarget,
+) -> crate::kit::AnyElement {
+    area
+}
+
+#[cfg(not(feature = "gpui-anjos"))]
+pub(crate) fn wheel_area(
+    area: crate::kit::AnyElement,
+    target: impl FnOnce() -> crate::WheelTarget,
+) -> crate::kit::AnyElement {
+    use crate::kit::IntoElement as _;
+    crate::SmoothWheel::new("smooth-wheel", target(), area).into_any_element()
+}
+
 #[cfg(not(feature = "gpui-anjos"))]
 pub(crate) mod prelude {
     use std::time::{Duration, Instant};
@@ -70,6 +90,7 @@ pub(crate) mod prelude {
     }
     impl<T: Styled> StyledFallback for T {}
 
+    /// Quem anima é o [`super::wheel_area`], por fora.
     pub(crate) trait SmoothWheelFallback: Sized {
         fn smooth_wheel_scroll(self) -> Self {
             self
