@@ -1,0 +1,14 @@
+#!/bin/sh
+# Antes de todo `git push`: o portão deste código e a resposta do chat na janela
+# real (`tools/dev.ps1 push`). Só apagar uma branch ou tag não testa nada.
+zero=0000000000000000000000000000000000000000
+testar=
+while read -r _ sha _ _; do
+  [ "$sha" != "$zero" ] && testar=1
+done
+[ -z "$testar" ] && exit 0
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! git diff --quiet HEAD 2>/dev/null; then
+  echo "aviso: há mudanças sem commit; o portão testa a pasta como está, e o push envia só os commits"
+fi
+exec pwsh -NoProfile -File tools/dev.ps1 push

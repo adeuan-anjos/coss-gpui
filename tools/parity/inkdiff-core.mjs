@@ -38,6 +38,9 @@ function edges(img) {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
+      // Vizinhos da mesma cor não são borda (a maior parte da imagem).
+      if ((x + 1 === w || (data[i] === data[i + 4] && data[i + 1] === data[i + 5] && data[i + 2] === data[i + 6]))
+        && (y + 1 === h || (data[i] === data[i + w * 4] && data[i + 1] === data[i + w * 4 + 1] && data[i + 2] === data[i + w * 4 + 2]))) continue;
       let e = 0;
       if (x + 1 < w) for (let c = 0; c < 3; c++) e = Math.max(e, Math.abs(data[i + c] - data[i + 4 + c]));
       if (y + 1 < h) for (let c = 0; c < 3; c++) e = Math.max(e, Math.abs(data[i + c] - data[i + w * 4 + c]));
@@ -133,6 +136,10 @@ function faint(chrome, ours, ink, known) {
   const off = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (ink[y * w + x]) continue;
+    // Pixel igual no lugar: a distância é zero nos dois sentidos.
+    const pi = (y * chrome.width + x) * 4, pj = (y * ours.width + x) * 4;
+    if (chrome.data[pi] === ours.data[pj] && chrome.data[pi + 1] === ours.data[pj + 1]
+      && chrome.data[pi + 2] === ours.data[pj + 2]) continue;
     const d = Math.max(nearest(chrome, ours, x, y), nearest(ours, chrome, x, y));
     if (d >= FAINT) off[y * w + x] = d;
   }
@@ -222,6 +229,27 @@ function cost(a, b, box, dx, dy, step = 1) {
   return sum / (n * 3);
 }
 
+/// O custo de `cost`, ou `Infinity` assim que a soma parcial mais a multa do
+/// deslocamento (`pen`) já não pode vencer `limit`: o mesmo vencedor, sem
+/// somar o resto dos que perderam.
+function bounded(a, b, box, dx, dy, step, pen, limit) {
+  if (pen >= limit) return Infinity;
+  const nx = Math.floor((box.x1 - box.x0) / step) + 1, ny = Math.floor((box.y1 - box.y0) / step) + 1;
+  const div = nx * ny * 3, A = a.data, B = b.data;
+  let sum = 0;
+  for (let y = box.y0; y <= box.y1; y += step) {
+    const by = y + dy, row = by >= 0 && by < b.height;
+    for (let x = box.x0; x <= box.x1; x += step) {
+      const bx = x + dx;
+      if (!row || bx < 0 || bx >= b.width) { sum += 765; continue; }
+      const i = (y * a.width + x) * 4, j = (by * b.width + bx) * 4;
+      sum += Math.abs(A[i] - B[j]) + Math.abs(A[i + 1] - B[j + 1]) + Math.abs(A[i + 2] - B[j + 2]);
+    }
+    if (sum / div + pen >= limit) return Infinity;
+  }
+  return sum / div;
+}
+
 function match(a, b, blob) {
   const pad = 2;
   const box = {
@@ -234,9 +262,11 @@ function match(a, b, blob) {
   const score = (c, dx, dy) => c + 0.02 * Math.hypot(dx, dy);
   let best = { dx: 0, dy: 0, c: cost(a, b, box, 0, 0, step) };
   best.s = score(best.c, 0, 0);
+  // Mancha idêntica no lugar: nenhum deslocamento custa menos que zero.
+  if (best.c === 0 && (step === 1 || cost(a, b, box, 0, 0) === 0)) return { box, dx: 0, dy: 0, cost: 0, zero: 0 };
   for (let dy = -RADIUS; dy <= RADIUS; dy += 4) {
     for (let dx = -RADIUS; dx <= RADIUS; dx += 4) {
-      const c = cost(a, b, box, dx, dy, step * 2);
+      const c = bounded(a, b, box, dx, dy, step * 2, 0.02 * Math.hypot(dx, dy), best.s);
       const s = score(c, dx, dy);
       if (s < best.s) best = { dx, dy, c, s };
     }
@@ -244,7 +274,7 @@ function match(a, b, blob) {
   const cx = best.dx, cy = best.dy;
   for (let dy = cy - 4; dy <= cy + 4; dy++) {
     for (let dx = cx - 4; dx <= cx + 4; dx++) {
-      const c = cost(a, b, box, dx, dy);
+      const c = bounded(a, b, box, dx, dy, 1, 0.02 * Math.hypot(dx, dy), best.s);
       const s = score(c, dx, dy);
       if (s < best.s || (dx === cx && dy === cy)) {
         if (s < best.s || best.c === undefined) best = { dx, dy, c, s };

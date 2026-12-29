@@ -3,3 +3,5 @@
 # (core.autocrlf) invalida todos os números.
 tools/parity/*.mjs text eol=lf
 tools/parity/*.js text eol=lf
+# O gancho do push roda no sh: com CRLF ele não abre.
+.githooks/* text eol=lf

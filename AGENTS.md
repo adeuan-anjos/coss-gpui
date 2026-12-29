@@ -18,8 +18,9 @@ o que fazer):
 | Verificar reutilização sem compilar | `tools/dev.ps1 reuse` (também no início de quick e full) |
 | Testar um componente (< 1 min, compilação aquecida) | `tools/dev.ps1 component NOME` (página do coss, tipo ou módulo: `menu`, `ChatVoice`; só a página dele contra o coss, ou os contratos numa extensão, os roteiros e testes dele; cada diferença com a causa candidata e o comando que a repete; avisa se uma peça compartilhada mudou) |
 | Fechar cada componente | `cargo test --test classes --test origin`, `tools/dev.ps1 numbers extract PÁGINA` (uma vez, lê o site local) e `numbers compare PÁGINA` |
-| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo, pixels das páginas que mudaram contra o site) |
 | Auditar igualdade exata, sem reutilizar aprovações | `tools/dev.ps1 exact` (todas as páginas) ou `tools/dev.ps1 exact button` (uma página), nos dois temas |
+| Antes de commitar ou entregar | `tools/dev.ps1 quick` (ou `component NOME`); **não** o `full` |
+| No push ou PR (o gancho `.githooks/pre-push` chama sozinho) | `tools/dev.ps1 push`: o portão completo (`full`: fmt --check, clippy, `cargo test`, GPUI oficial, comparação com o site) e a resposta do chat na janela real |
 | Entregar a documentação | `tools/dev.ps1 deliver` |
 | Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
 
@@ -29,6 +30,30 @@ comparação de pixels e o `release` (decisão do usuário de 03/12/2026: o dese
 é o mesmo com outros programas abertos, só demora mais).
 Página sem base em `tools/gate/pixels-baseline.json` reprova no `full` com o
 relatório em `target/gate/pixels-<página>.txt`.
+**O portão completo só roda no push, no PR e no lançamento** (decisão do usuário de
+29/12/2026), nunca a cada mudança, commit ou entrega. PR de fora: baixe a branch
+e rode `tools/dev.ps1 push` antes de aceitar.
+**O `full` roda em ~30 s** (pedido do usuário de 29/12/2026: no máximo 30 s sem
+perder qualidade). `tools/gate/full.mjs` roda juntas as etapas independentes;
+não edite o código enquanto ele roda (a rodada reprova). Saídas em
+`target/gate/full/`. O que não pode se perder ao mexer nele:
+- só ele grava o carimbo que `deliver` e `release` reaproveitam; o `release`
+  exige um `full -Recheck`, que não reaproveita nada;
+- o que mede tempo real (vídeo, busca, `reply-check` na janela) tem prioridade e,
+  se falhar com o computador ocupado, vale a repetição sozinho. O teste de vídeo
+  só roda quando muda algo do que ele usa (`media-key.mjs`) ou com `-Recheck`;
+- a resposta do chat na janela real (~17 s) só roda antes do push e no lançamento
+  (decisão do usuário de 29/12/2026); no `full`, os mesmos passos sem janela. Num
+  checkout novo: `git config core.hooksPath .githooks`;
+- as cenas dos números rodam em processos separados, uma linha de execução em
+  cada: com várias no mesmo processo, o DirectWrite às vezes troca a fonte de
+  reserva do `⌘`;
+- nas comparações, a documentação monta só o exemplo e o que a foto alcança
+  (`DocsApp::hidden_blocks`); os outros blocos viram espaços da mesma altura;
+- a comparação de imagens só é reaproveitada com a nossa captura, a do site, as
+  regras e o código idênticos (`compare-cache.mjs`).
+Otimização nova se prova com defeito plantado e com o mesmo resultado dos dois
+lados, nunca tirando estado, tema, amostra ou tolerância.
 **Comparação numérica** (decisão do usuário de 01/12/2026): o `quick` e o
 `full` comparam, sem navegador, a cena do GPUI com os números do coss
 guardados em `tools/parity/numbers/`. O `quick` e o `full` reaproveitam páginas

@@ -90,7 +90,7 @@ function responder(child, name) {
   };
 }
 
-export async function openDocs({ root, page, theme, outDir, exe, place }) {
+export async function openDocs({ root, page, theme, outDir, exe, place, heights }) {
   exe ??= join(process.env.CARGO_TARGET_DIR || join(root, 'target'), 'debug', 'coss-gpui-docs.exe');
   if (!existsSync(exe)) throw new Error(`Compile antes: cargo build -p coss-gpui-docs (${exe})`);
 
@@ -103,6 +103,8 @@ export async function openDocs({ root, page, theme, outDir, exe, place }) {
   for (const key of ['COSS_DOCS_SCRIPT', 'COSS_DOCS_ANCHOR', 'COSS_DOCS_REVEAL', 'COSS_DOCS_PLACE']) delete env[key];
   // `place`: o arquivo do `COSS_DOCS_PLACE` (o `reset` relê a cada vez).
   if (place) env.COSS_DOCS_PLACE = place;
+  delete env.COSS_DOCS_HEIGHTS;
+  if (heights) env.COSS_DOCS_HEIGHTS = heights;
   const child = spawn(exe, [], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   // Escrever para uma janela que já fechou não pode derrubar o Node.
   child.stdin.on('error', () => {});

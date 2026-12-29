@@ -10,6 +10,10 @@
 //! - fim, vídeo sem áudio, música (só áudio) e codec indisponível;
 //! - a reserva pela CPU funciona e conta as cópias;
 //! - ao fechar, todas as texturas do conjunto são soltas.
+//!
+//! O vídeo toca em tempo real (~20 s no total). `COSS_MF_PART=reproducao` faz
+//! os itens 1 a 8 e `COSS_MF_PART=fechar`, o 8 e o 9, que mede se a interface trava e
+//! o portão roda sozinho. Sem a variável, tudo em seguida.
 
 #[cfg(not(windows))]
 fn main() {}
@@ -154,6 +158,12 @@ mod run {
                         .unwrap()
                 };
 
+                let part = std::env::var("COSS_MF_PART").unwrap_or_default();
+                assert!(
+                    ["", "reproducao", "fechar"].contains(&part.as_str()),
+                    "COSS_MF_PART desconhecida: {part}"
+                );
+                if part != "fechar" {
                 // 1. Placa de vídeo, sincronia.
                 let session = open(cx, fixture("contador.mp4"), muted());
                 wait(1500).await;
@@ -272,7 +282,9 @@ mod run {
                         fail(&failures, format!("ffv1 devia falhar como indisponível: {:?}", state.status));
                     }
                 });
-                // 8. Reserva pela CPU.
+                }
+                // 8. Reserva pela CPU. Nas duas partes: o fechamento começa por
+                // reabrir pela placa logo depois de um player pela CPU.
                 let session = open(
                     cx,
                     fixture("contador.mp4"),
@@ -305,6 +317,9 @@ mod run {
                 if let Some(path) = std::env::var_os("COSS_MF_CLOSE_VIDEO") {
                     cases.push(("placa, COSS_MF_CLOSE_VIDEO", PathBuf::from(&path), false, 5));
                     cases.push(("CPU, COSS_MF_CLOSE_VIDEO", PathBuf::from(path), true, 3));
+                }
+                if part == "reproducao" {
+                    cases.clear();
                 }
                 for (label, path, force_cpu, runs) in cases {
                     let mut ui = Vec::new();
@@ -379,6 +394,10 @@ mod run {
         });
         let failures = result.lock().unwrap();
         if failures.is_empty() {
+            println!(
+                "parte: {}",
+                std::env::var("COSS_MF_PART").unwrap_or("tudo".into())
+            );
             println!(
                 "ok media_foundation: placa de vídeo, sincronia, busca, fim, sem áudio, música, codec indisponível, CPU e fechar"
             );

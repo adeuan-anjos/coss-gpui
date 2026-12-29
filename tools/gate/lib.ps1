@@ -18,6 +18,36 @@ function Copy-GateExe([string]$Exe, [string]$Dir) {
     @{ Path = $dst; Hash = $hash }
 }
 
+# Um programa em segundo plano com a saída guardada (as pistas do portão
+# completo rodam juntas): `Start-GateJob` abre e `Wait-GateJob` espera e devolve
+# as linhas, o código de saída e os segundos.
+function Start-GateJob([string]$File, [string[]]$Arguments, $Environment = @{}, [string]$WorkDir = '') {
+    $psi = [Diagnostics.ProcessStartInfo]::new($File)
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    if ($WorkDir) { $psi.WorkingDirectory = $WorkDir }
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+    foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
+    foreach ($k in $Environment.Keys) { $psi.Environment[$k] = [string]$Environment[$k] }
+    $p = [Diagnostics.Process]::Start($psi)
+    @{ Process = $p; Started = Get-Date; Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadToEndAsync() }
+}
+function Wait-GateJob($Job, [int]$Minutes = 15) {
+    if (-not $Job.Process.WaitForExit($Minutes * 60000)) {
+        $Job.Process.Kill($true)
+        throw "um programa do portão não terminou em $Minutes min"
+    }
+    $text = $Job.Out.Result + "`n" + $Job.Err.Result
+    @{
+        Lines = @($text -split "`r?`n" | Where-Object { $_ })
+        Code = $Job.Process.ExitCode
+        Seconds = [math]::Round(($Job.Process.ExitTime - $Job.Started).TotalSeconds, 0)
+    }
+}
+
 # Roda os roteiros: até $Jobs ao mesmo tempo, os que medem animação
 # (`Serial`) sozinhos, depois dos outros. Cada um é um processo com o próprio
 # ambiente (`Env`) e a saída guardada em $Logs. Devolve, por nome, as linhas
@@ -46,6 +76,8 @@ function Invoke-GateRuns($Runs, [string]$Exe, [string]$WorkDir, [string]$Logs, [
             $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
             foreach ($k in $next.Env.Keys) { $psi.Environment[$k] = [string]$next.Env[$k] }
             $p = [Diagnostics.Process]::Start($psi)
+            # A animação medida em tempo real não espera pelas comparações.
+            if ($next.Priority) { try { $p.PriorityClass = $next.Priority } catch {} }
             $active.Add(@{
                 Run = $next; Process = $p; Started = Get-Date
                 Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadToEndAsync()
@@ -159,12 +191,22 @@ function Get-GateScenarioList([string]$Exe, [string]$ListVar, [string[]]$Fields)
 # ou só `$Names`), que grava um registro por roteiro em `$Dir` e o resumo
 # `summary.tsv`. Devolve, por nome, as linhas, se estourou o prazo e os
 # segundos de verdade, como `Invoke-GateRuns`.
-function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, [string[]]$Names = @(), [int]$Jobs = 6, [string]$TestExe = '') {
+# Com `-TestExe` pode rodar em segundo plano: `Start-GateHeadless` abre e
+# `Invoke-GateHeadless -Job` espera e lê o resultado.
+function Start-GateHeadless([string]$Manifest, [string]$Dir, [int]$Jobs, [string]$TestExe) {
     if (Test-Path $Dir) { Remove-Item (Join-Path $Dir '*') -Force -ErrorAction SilentlyContinue }
+    Start-GateJob $TestExe @('headless::headless_gate', '--exact', '--ignored', '--nocapture') @{ GATE_SCENARIOS = ''; GATE_JOBS = "$Jobs" } (Join-Path (Split-Path $Manifest) 'docs')
+}
+function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, [string[]]$Names = @(), [int]$Jobs = 6, [string]$TestExe = '', $Job = $null) {
+    if (-not $Job -and (Test-Path $Dir)) { Remove-Item (Join-Path $Dir '*') -Force -ErrorAction SilentlyContinue }
     $env:GATE_SCENARIOS = ($Names -join ',')
     $env:GATE_JOBS = "$Jobs"
     try {
-        if ($TestExe) {
+        if ($Job) {
+            $done = Wait-GateJob $Job
+            $out = $done.Lines
+            $global:LASTEXITCODE = $done.Code
+        } elseif ($TestExe) {
             Push-Location (Join-Path (Split-Path $Manifest) 'docs')
             try { $out = & $TestExe headless::headless_gate --exact --ignored --nocapture 2>&1 | ForEach-Object { "$_" } }
             finally { Pop-Location }
@@ -196,6 +238,13 @@ function Invoke-GateHeadless([string]$Manifest, [string]$Package, [string]$Dir, 
             Seconds = [double]::Parse($f[1], [Globalization.CultureInfo]::InvariantCulture)
             Simulated = [double]::Parse($f[2], [Globalization.CultureInfo]::InvariantCulture)
         }
+    }
+    # O teste sai com erro quando um roteiro falha, e a falha está no registro
+    # dele. Erro sem nenhuma falha registrada é o próprio teste que caiu.
+    $explained = @($results.Values | Where-Object { $_.TimedOut -or @($_.Lines | Where-Object { $_ -match 'FALHOU|panicked' }).Count }).Count
+    if ($code -ne 0 -and -not $explained) {
+        $out | Select-Object -Last 15 | ForEach-Object { Write-Host "      $_" }
+        throw "o portão sem janela terminou com código $code sem nenhuma falha registrada"
     }
     $results
 }

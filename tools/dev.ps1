@@ -7,17 +7,23 @@
 #                           página dele contra o coss (ou os contratos, numa extensão),
 #                           os roteiros e testes dele; relatório com a causa candidata
 #                           de cada diferença (-Region ID, -Theme, -Known)
-#   tools/dev.ps1 full      antes de entregar ou commitar: fmt --check, clippy,
-#                           cargo test e o portão completo (sem janela, janela real e
-#                           números e pixels das páginas que mudaram; -Recheck refaz todas)
+#   tools/dev.ps1 full      o portão completo (~30 s), que o push chama: fmt --check, clippy,
+#                           cargo test, GPUI oficial e o portão completo (sem janela,
+#                           janela real, números e pixels das páginas que mudaram), tudo
+#                           ao mesmo tempo (tools/gate/full.mjs); não edite o código
+#                           enquanto roda; -Recheck refaz tudo, sem reaproveitar nada
+#   tools/dev.ps1 push      no push ou PR, e só neles: exige o `full` deste código (roda, se
+#                           faltar) e a resposta do chat na janela real (~17 s). O
+#                           gancho .githooks/pre-push o chama em todo git push; ligar
+#                           num checkout novo: git config core.hooksPath .githooks
 #   tools/dev.ps1 reuse     confere a composição Web e GPUI e os papéis, sem compilar
 #   tools/dev.ps1 exact [PÁGINA]   compara RGBA nos dois temas, sem cache de
 #                           aprovação. Código 4 se só a igualdade exata falhou.
-#   tools/dev.ps1 deliver   entregar a documentação ao usuário: reaproveita o `full`
-#                           aprovado (ou roda), build release e troca o
+#   tools/dev.ps1 deliver   entregar a documentação ao usuário: confere com o `quick`
+#                           (o completo é do push), build release e troca o
 #                           Desktop\coss-gpui-docs.exe aberto
 #   tools/dev.ps1 release   lançamento (skill coss-release): confere versão, CHANGELOG,
-#                           README e dados pessoais e reaproveita o `full`; imprime
+#                           README e dados pessoais e exige um `full -Recheck`; imprime
 #                           os comandos de tag e push (não publica nada)
 #
 # Portar um componente (skill coss-parity):
@@ -77,6 +83,15 @@ function Tool([string]$Path) {
     exit $LASTEXITCODE
 }
 function Gate { & (Join-Path $root 'tools/gate/gate.ps1') @args }
+# Reaproveita o `full` aprovado para este código; sem ele, roda o `full`
+# inteiro (o portão sozinho não passa pelos testes, pelo clippy e pelo GPUI
+# oficial).
+function Approve-Full([switch]$Recheck) {
+    & (Join-Path $root 'tools/gate/gate.ps1') -Release -Recheck:$Recheck
+    if ($LASTEXITCODE -eq 0) { return }
+    node tools/gate/full.mjs @(if ($Recheck) { '--recheck' })
+    if ($LASTEXITCODE -ne 0) { Write-Output 'FALHOU o portão completo. Corrija e rode de novo.'; exit 1 }
+}
 function Test-CossReuse {
     Write-Output '== composição Web e GPUI e papéis (anti duplicação)'
     node tools/gate/check-reuse.mjs
@@ -125,48 +140,33 @@ try {
             Step 'portão rápido' { Gate -Changed } 'Leia o FALHOU de cada roteiro; a saída completa está no caminho impresso.'
         }
         'full' {
-            Test-CossReuse
-            Step 'cargo fmt --check' { cargo fmt --all --check } 'Rode tools/dev.ps1 quick (aplica o fmt).'
-            Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima.'
-            Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima.'
-            # Quem instala o coss-gpui usa o GPUI oficial: o app de amostra
-            # compila sem o patch, com todos os motores, abre fora da tela e
-            # desenha.
-            Step 'GPUI oficial, sem o gpui-anjos' {
-                $noFork = 'tools/gate/no-fork/Cargo.toml'
-                cargo check --locked -q --bins --manifest-path $noFork --target-dir target/no-fork --features engines
-                if ($LASTEXITCODE -eq 0) { cargo test --locked -q --test smooth_wheel --test sortable --test data_table --manifest-path $noFork --target-dir target/no-fork }
-                if ($LASTEXITCODE -eq 0) {
-                    $env:NO_FORK_CHECK = '1'
-                    try { cargo run --locked -q --bin coss-gpui-no-fork --manifest-path $noFork --target-dir target/no-fork }
-                    finally { Remove-Item Env:NO_FORK_CHECK }
-                }
-            } 'Uma chamada só do fork escapou: dê a ela um caminho comum em src/engine.rs.'
-            Step 'pdfium (DLL fixada dos testes)' { & (Join-Path $root 'tools/media/fetch-pdfium.ps1') } 'Sem rede: copie a pdfium.dll fixada para target/pdfium ou defina COSS_PDFIUM.'
-            # O Cargo informa o caminho exato do teste desta compilação. O
-            # portão não procura um binário por data nem recompila sem motores.
-            $artifacts = [Collections.Generic.List[string]]::new()
-            Step 'cargo test' {
-                cargo test --workspace -q --features $engines --message-format=json-render-diagnostics 2>&1 | ForEach-Object {
-                    $line = "$_"
-                    if ($line.StartsWith('{"reason":"compiler-artifact"') -and $line.Contains('coss-gpui-docs')) {
-                        $item = $line | ConvertFrom-Json
-                        if ($item.target.name -eq 'coss-gpui-docs' -and $item.profile.test -and $item.executable) {
-                            $artifacts.Add($item.executable)
-                        }
-                    } elseif ($line -cmatch 'FAILED|panicked|^error|^failures:|^---- ') { Write-Output $line }
-                }
-            } 'Corrija o teste e rode tools/dev.ps1 full.'
-            if ($artifacts.Count -ne 1) { throw 'Cargo não informou um único executável de testes da documentação.' }
-            $recheck = $rest -contains '-Recheck'
-            Step 'portão completo' {
-                & (Join-Path $root 'tools/gate/gate.ps1') -Full -TestExe $artifacts[0] -NumbersAll:$recheck -PixelsAll:$recheck
-            } 'Corrija e rode tools/dev.ps1 full de novo.'
+            # As etapas e a ordem delas: tools/gate/full.mjs.
+            node tools/gate/full.mjs @(if ($rest -contains '-Recheck') { '--recheck' })
+            if ($LASTEXITCODE -ne 0) { exit 1 }
         }
         'deliver' {
-            Step 'portão (reaproveita o full aprovado)' { Gate -Release -AllowPending } 'Corrija e rode tools/dev.ps1 full.'
+            # O portão completo só roda no push, no PR e no lançamento (decisão do
+            # usuário de 29/12/2026). Já aprovado para este código, não repete nada.
+            & (Join-Path $root 'tools/gate/gate.ps1') -Release
+            if ($LASTEXITCODE -ne 0) { Step 'conferência rápida' { pwsh -NoProfile -File $PSCommandPath quick } 'Corrija e rode de novo.' }
             Step 'build release' { cargo build --release -p coss-gpui-docs -q } 'Corrija o erro de compilação.'
             Publish-Desktop (Join-Path $targetDir 'release/coss-gpui-docs.exe')
+        }
+        'push' {
+            $stampFile = Join-Path $root 'target/gate/extension-pass.json'
+            & (Join-Path $root 'tools/gate/gate.ps1') -Release
+            if ($LASTEXITCODE -ne 0) {
+                node tools/gate/full.mjs --push
+                if ($LASTEXITCODE -ne 0) { Write-Output 'FALHOU o portão antes do push: nada foi enviado. Corrija e rode de novo.'; exit 1 }
+                exit 0
+            }
+            $stamp = Get-Content $stampFile -Raw | ConvertFrom-Json -AsHashtable
+            if ($stamp.timedWindow) { Write-Output 'resposta na janela real: já aprovada para este código'; exit 0 }
+            # Os executáveis são os do `full` que acabou de ser conferido.
+            $testExe = (Get-Content (Join-Path $root 'target/gate/full-test-exe.txt') -Raw).Trim()
+            Step 'resposta na janela real' { Gate -Only '*-reply' -Window -Together -TestExe $testExe -ExeFile (Join-Path $root 'target/gate/full-docs-exe.txt') } 'Nada foi enviado. Leia o FALHA acima; corrija e rode de novo.'
+            $stamp.timedWindow = $true
+            $stamp | ConvertTo-Json | Set-Content $stampFile -Encoding utf8NoBOM
         }
         'release' {
             $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
@@ -182,7 +182,9 @@ try {
             $dirty = @(git status --porcelain | Where-Object { $_ -notmatch '^\?\? \.(agents|claude)/' })
             if ($dirty.Count) { $problems += "há mudanças sem commit (commite antes de lançar):`n$($dirty -join "`n")" }
             if ($problems.Count) { $problems | ForEach-Object { Write-Output "FALHA $_" }; Write-Output 'Siga a skill coss-release (.claude/skills/coss-release/SKILL.md).'; exit 1 }
-            Step 'portão (reaproveita o full aprovado)' { Gate -Release } 'Leia o FALHA acima; corrija, commite e rode tools/dev.ps1 release de novo.'
+            # O lançamento exige uma rodada que refez todas as páginas, sem
+            # confiar no que ficou aprovado de antes.
+            Approve-Full -Recheck
             Write-Output "pronto para lançar $tag. Publicar só com o pedido do usuário:"
             Write-Output "  git tag -a $tag -m `"coss-gpui $tag`""
             Write-Output "  git push origin main $tag"
@@ -239,7 +241,7 @@ try {
         'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
         'bench-table' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Rows 10000000; & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Full -Rows 10000000 }
         default {
-            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
+            Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, push, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'
             exit 2
         }

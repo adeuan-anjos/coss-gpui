@@ -140,6 +140,15 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
     let clock = executor.clone();
     crate::clock::set_source(Some(Box::new(move || clock.now())));
     let script = scenario.script.clone();
+    // Um roteiro que começa por `reset ID` constrói a página de novo antes de
+    // medir: a janela já abre nesse exemplo, em vez de montar a página inteira
+    // (0,7 s por roteiro na do Chat) para jogar fora no primeiro passo.
+    let first = script
+        .split(';')
+        .map(str::trim)
+        .find(|step| !step.is_empty() && !step.starts_with("motion "))
+        .and_then(|step| step.strip_prefix("reset "))
+        .map(|id| id.trim().to_string());
     let build = app.build.clone();
     let init = app.init.clone();
     let size = app.size;
@@ -175,7 +184,7 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
                     ..Default::default()
                 },
             );
-            let view = root(None, window, cx);
+            let view = root(first, window, cx);
             cx.new(|_| HostRoot(view))
         })
         .detach_and_log_err(cx);

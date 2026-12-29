@@ -1,8 +1,10 @@
 // Um conjunto limitado de janelas camufladas para todas as páginas e temas.
 // Cada comparador mantém seu relatório e suas verificações de cobertura.
 import { fork } from 'node:child_process';
-import { openSync, closeSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { openSync, closeSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
+import { pruneCompare } from './compare-cache.mjs';
 import { openDocs } from './docs-server.mjs';
 import { PAGES } from './regions.mjs';
 import { writePixelReport } from './pixel-report.mjs';
@@ -23,19 +25,33 @@ const summary = [];
 const measurements = [];
 const pending = pages.sort((a, b) => PAGES[b].regions.length - PAGES[a].regions.length)
   .flatMap(page => ['dark', 'light'].map(theme => ({ page, theme })));
-const parallel = Math.min(pending.length, 4, Math.max(1, Math.floor(jobs / 3)));
-const slots = Array.from({ length: Math.min(10, jobs) }, () => ({ load: 0 }));
+// A captura é quase só espera de quadro, e a janela monta só o exemplo
+// (`DocsApp::hidden_blocks`): 16 páginas em 32 janelas levam 18 s, contra 44 s de
+// 4 em 10, com os mesmos pixels (medido em 29/12/2026).
+const parallel = Math.min(pending.length, jobs);
+const slots = Array.from({ length: jobs * 2 }, () => ({ load: 0, seen: new Set() }));
 const captures = Math.min(6, Math.ceil(slots.length * 2 / parallel));
-const threads = Math.max(1, Math.floor(jobs / parallel));
+const threads = Math.max(1, Math.min(3, Math.floor(jobs * 2 / parallel)));
 let opened = 0;
+pruneCompare();
+// As alturas das páginas, divididas entre as janelas desta rodada.
+const heights = mkdtempSync(join(root, 'target/gate/heights-'));
 
 async function capture({ page, theme }, { script }) {
-  const slot = slots.reduce((a, b) => a.load <= b.load ? a : b);
+  // Entre as janelas livres, a que já desenhou esta página: ela conhece as
+  // medidas e não monta a página inteira de novo.
+  const least = Math.min(...slots.map((s) => s.load));
+  const free = slots.filter((s) => s.load === least);
+  const key = page + ' ' + theme;
+  const slot = free.find((s) => s.seen.has(key)) ?? free.find((s) => !s.docs) ?? free.reduce((a, b) => a.seen.size <= b.seen.size ? a : b);
+  slot.seen.add(key);
   slot.load++;
   try {
     if (!slot.docs) {
       opened++;
-      slot.docs = openDocs({ root, exe, page: PAGES[page].page, theme, outDir: join(root, 'target/parity') });
+      // Cada pedido diz a página e o tema dele: a janela abre na página mais
+      // leve, em vez de montar a primeira inteira para jogar fora.
+      slot.docs = openDocs({ root, exe, page: 'Separator', theme, outDir: join(root, 'target/parity'), heights });
     }
     const docs = await slot.docs;
     return await docs.run(script);
@@ -53,6 +69,8 @@ async function compare(task) {
     child = fork(new URL('./inkdiff.mjs', import.meta.url),
       [page, '--stored', '--theme', theme, '--jobs', String(captures), '--batch', String(threads), ...(exact ? ['--exact'] : [])],
       { stdio: ['ignore', fd, fd, 'ipc'], serialization: 'advanced', windowsHide: true });
+    // Comparar imagens é conta pura e tem folga: cede a vez às capturas e aos números.
+    try { setPriority(child.pid, constants.priority.PRIORITY_LOW); } catch { /* já terminou */ }
   } finally {
     closeSync(fd);
   }
@@ -102,5 +120,6 @@ try {
   console.log('RGBA do lote: ' + states + ' recortes, ' + different + ' diferentes, ' + changed + ' pixels divergentes. ' + output);
 } finally {
   await Promise.all(slots.map(async slot => (await slot.docs)?.close()));
+  rmSync(heights, { recursive: true, force: true });
   console.log('lote de pixels: ' + opened + ' janelas para ' + pages.length + ' páginas em dois temas');
 }

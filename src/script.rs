@@ -16,6 +16,9 @@
 //! - `key TECLA`: uma tecla no formato do GPUI (`escape`, `down`, `enter`...);
 //! - `type TEXTO`: digita o texto (o resto do passo, com espaços);
 //! - `wait MS`: espera;
+//! - `until TIPO`: espera uma parte do tipo aparecer, no tempo de verdade também
+//!   sem janela, onde o relógio é simulado: para o que uma linha de execução
+//!   própria faz (a busca do `chat-search`). Reprova depois de 10 s;
 //! - `shot NOME`: captura a janela ([`ScriptConfig::capture`]) ou pede a
 //!   captura a quem rodou o roteiro (cria `MARCADOR/.shot-NOME` e espera o
 //!   arquivo sumir);
@@ -451,6 +454,7 @@ thread_local! {
     /// Caixas registradas por [`measured`] no último quadro.
     static BOUNDS: RefCell<BTreeMap<String, Bounds<Pixels>>> = const { RefCell::new(BTreeMap::new()) };
     static BOUNDS_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BOUNDS_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A página vazia do `reset` já foi desenhada.
     static BLANK_DRAWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -459,6 +463,18 @@ thread_local! {
 /// arquivos `.bounds`).
 pub fn enable_bounds() {
     BOUNDS_ON.with(|on| on.set(true));
+}
+
+/// Enquanto `hold`, os elementos continuam envolvidos, mas nenhuma caixa é
+/// registrada: a página ainda não está no lugar, e o `reset` espera por ela.
+pub fn hold_bounds(hold: bool) {
+    BOUNDS_HELD.with(|held| held.set(hold));
+}
+
+fn record_bounds(id: &str, bounds: Bounds<Pixels>) {
+    if !BOUNDS_HELD.with(std::cell::Cell::get) {
+        BOUNDS.with(|map| map.borrow_mut().insert(id.to_string(), bounds));
+    }
 }
 
 /// Envolve um elemento para registrar a caixa dele a cada quadro com o nome
@@ -476,7 +492,7 @@ pub fn measured(id: impl Into<String>, element: AnyElement) -> AnyElement {
         .child(
             canvas(
                 move |bounds, _, _| {
-                    BOUNDS.with(|map| map.borrow_mut().insert(id.clone(), bounds));
+                    record_bounds(&id, bounds);
                 },
                 |_, _, _, _| {},
             )
@@ -499,7 +515,7 @@ pub fn mark(id: impl Into<String>) -> Option<AnyElement> {
     Some(
         canvas(
             move |bounds, _, _| {
-                BOUNDS.with(|map| map.borrow_mut().insert(id.clone(), bounds));
+                record_bounds(&id, bounds);
             },
             |_, _, _, _| {},
         )
@@ -552,6 +568,7 @@ impl Step {
             Step::Move(_)
                 | Step::Type(_)
                 | Step::Wait(_)
+                | Step::Until(_)
                 | Step::Shot(_)
                 | Step::HoverPart(..)
                 | Step::Expect(..)
@@ -585,6 +602,7 @@ enum Step {
     /// `roll-steady`: a parte, os entalhes, quantas vezes e a cada quantos ms.
     RollSteady(String, f32, u32, u64),
     Wait(u64),
+    Until(String),
     Shot(String),
     Focus,
     /// O `key_context` em que o foco tem de estar.
@@ -755,6 +773,7 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 opt(3, 50.).max(1.) as u64,
             )),
             "wait" => steps.push(Step::Wait(num(0).max(0.) as u64)),
+            "until" if !args.is_empty() => steps.push(Step::Until(args[0].to_string())),
             "shot" => steps.push(Step::Shot(args.join("-"))),
             "focus" if args.len() >= 2 => steps.push(Step::FocusAt(at(0))),
             "focus" => steps.push(Step::Focus),
@@ -1171,6 +1190,7 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                     }
                     // O lote reutiliza a janela. Cada pedido começa com reset e
                     // recebe seu próprio contexto, sem mudar o ambiente global.
+                    let batch = line.starts_with("@rgba\t");
                     let script = if let Some(request) = line.strip_prefix("@rgba\t") {
                         let fields: Vec<_> = request.splitn(7, '\t').collect();
                         let [page, theme, place, elapsed, padding, region, script] =
@@ -1215,6 +1235,15 @@ pub fn start(window: &mut Window, cx: &mut App, config: ScriptConfig) {
                             break;
                         }
                         next_frame(cx).await;
+                    }
+                    // Até o próximo pedido, a página vazia: fora da tela nada
+                    // limita os quadros, e um exemplo com animação (o Spinner)
+                    // redesenhava sem parar, tomando um núcleo por janela.
+                    if batch {
+                        cx.update(|window, cx| {
+                            window.replace_root(cx, |_, _| Blank);
+                        })
+                        .ok();
                     }
                     match failed {
                         Some(error) => say(&format!("error {error}")),
@@ -2618,6 +2647,19 @@ impl Runner {
                     .await?
             }
             Step::Wait(ms) => self.pause(cx, ms).await,
+            Step::Until(kind) => {
+                let start = std::time::Instant::now();
+                while !self.parts().iter().any(|p| p.kind == kind) {
+                    if start.elapsed() > Duration::from_secs(10) {
+                        return Err(format!("until: `{kind}` não apareceu em 10 s"));
+                    }
+                    // Sem janela, o tempo do roteiro não passa sozinho.
+                    if self.config.headless {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    next_frame(cx).await;
+                }
+            }
             Step::Shot(name) => self.shot(cx, &name).await?,
             Step::FocusAt(at) => {
                 let at = self.at(at);

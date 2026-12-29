@@ -10,6 +10,35 @@ mod offscreen;
 use coss_gpui::kit::*;
 use coss_gpui::*;
 
+thread_local! {
+    /// As peças pintadas com tamanho: a janela que abre vazia reprova.
+    static PAINTED: std::cell::RefCell<std::collections::BTreeSet<&'static str>> =
+        const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+}
+const PIECES: [&str; 5] = [
+    "botão",
+    "popover",
+    "conteúdo do popover",
+    "campo",
+    "rolagem",
+];
+
+/// Envolve uma peça e anota quando ela é pintada.
+fn piece(name: &'static str, element: impl IntoElement) -> Div {
+    div().relative().child(element).child(
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, _, _| {
+                if bounds.size.width > px(8.) && bounds.size.height > px(8.) {
+                    PAINTED.with(|seen| seen.borrow_mut().insert(name));
+                }
+            },
+        )
+        .absolute()
+        .inset_0(),
+    )
+}
+
 struct Sample {
     text: Entity<TextareaState>,
 }
@@ -27,7 +56,8 @@ impl Render for Sample {
             .bg(theme.background)
             .text_color(theme.foreground)
             .font_family("Segoe UI")
-            .child(
+            .child(piece(
+                "botão",
                 Tooltip::new(
                     "tip",
                     Button::new("download")
@@ -36,16 +66,18 @@ impl Render for Sample {
                         .label("Download"),
                 )
                 .content("Save the file"),
-            )
-            .child(
+            ))
+            .child(piece(
+                "popover",
                 Popover::new("popover", Button::new("open").label("Popover"))
                     .default_open(true)
-                    .content(|_, _, _| "Popover content"),
-            )
-            .child(Textarea::new(&self.text))
+                    .content(|_, _, _| piece("conteúdo do popover", "Popover content")),
+            ))
+            .child(piece("campo", Textarea::new(&self.text)))
             .child(
                 div().h(px(160.)).child(
                     ScrollArea::new("scroll")
+                        .child(piece("rolagem", "First row"))
                         .children((0..40).map(|ix| div().child(format!("Row {ix}")))),
                 ),
             )
@@ -57,6 +89,7 @@ fn main() {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
         let check = std::env::var_os("NO_FORK_CHECK").is_some();
+
         let title = format!("coss-gpui-no-fork-{}", std::process::id());
         let options = WindowOptions {
             focus: !check,
@@ -82,6 +115,14 @@ fn main() {
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(3))
                     .await;
+                let missing: Vec<_> = PAINTED.with(|seen| {
+                    let seen = seen.borrow();
+                    PIECES.into_iter().filter(|p| !seen.contains(p)).collect()
+                });
+                if !missing.is_empty() {
+                    eprintln!("no-fork: FALHOU, peças que não foram desenhadas: {missing:?}");
+                    std::process::exit(1);
+                }
                 println!("no-fork: ok");
                 cx.update(|cx| cx.quit());
             })

@@ -39,6 +39,39 @@ export function rustCode(source, onString) {
   return code + source.slice(pos);
 }
 
+// Os nomes que não apontam para outro arquivo, apagados antes de procurar
+// dependências (sem isso, `IconName::Crop` ligava quase toda página ao editor
+// de fotos, que define o tipo `Crop`):
+// - o que vem depois de um tipo (`IconName::Crop`, `Self::Label`) é variante ou
+//   item associado dele, e o próprio tipo já é a dependência;
+// - a declaração das variantes de um `enum` (os tipos que elas guardam ficam).
+export function dependencyText(code) {
+  let out = code.replace(/\b([A-Z]\w*)(\s*::\s*)([A-Za-z_]\w*)/g, (_, type, sep, name) => type + sep + ' '.repeat(name.length));
+  const start = /\benum\s+\w+[^{;]*\{/g;
+  let m;
+  while ((m = start.exec(out))) {
+    let depth = 1, fresh = true, i = start.lastIndex;
+    const chars = [...out.slice(0, i)];
+    for (; i < out.length && depth; i++) {
+      const c = out[i];
+      if ('{(['.includes(c)) { depth++; chars.push(c); continue; }
+      if ('})]'.includes(c)) { depth--; chars.push(c); continue; }
+      if (depth === 1 && c === ',') { fresh = true; chars.push(c); continue; }
+      if (depth === 1 && fresh && /[A-Za-z_]/.test(c)) {
+        const name = /^\w+/.exec(out.slice(i))[0];
+        chars.push(' '.repeat(name.length));
+        i += name.length - 1;
+        fresh = false;
+        continue;
+      }
+      chars.push(c);
+    }
+    out = chars.join('') + out.slice(i);
+    start.lastIndex = i;
+  }
+  return out;
+}
+
 export function dependencyGraph(root, map) {
   // Os arquivos Rust da biblioteca e da documentação.
   function walk(dir, out = []) {
@@ -54,9 +87,9 @@ export function dependencyGraph(root, map) {
     files.map((f) => [
       f,
       rustCode(readFileSync(join(root, f), 'utf8'))
-        // Nem `use`/`mod` (o `mod.rs` reexporta tudo): conta o nome usado no
-        // código.
-        .replace(/^\s*(?:pub(?:\([a-z]+\))?\s+)?(?:use|mod)\s[^;]*;/gms, ''),
+        // Nem `mod` nem `pub use` (o `mod.rs` reexporta tudo). O `use` privado
+        // conta: é o que diz de onde vem uma função de nome curto.
+        .replace(/^\s*(?:pub(?:\([a-z]+\))?\s+(?:use|mod)|mod)\s[^;{]*(?:\{[^;]*\})?;/gms, ''),
     ]),
   );
 
@@ -82,13 +115,18 @@ export function dependencyGraph(root, map) {
 
   // As arestas: o arquivo cita um nome ou um módulo de outro.
   const uses = new Map();
-  for (const [file, src] of text) {
+  for (const [file, full] of text) {
+    const src = dependencyText(full);
+    // Um nome que o próprio arquivo define é o dele (a constante privada
+    // `ICON_OPACITY` do Button não é a do Segmented Control).
+    const own = new Set([...src.matchAll(/^(?:struct|enum|trait|type|const|static|fn)\s+([A-Za-z_]\w*)/gm)].map((m) => m[1]));
     const deps = new Set();
     // A biblioteca (`src/`) não usa a documentação (`docs/`).
     const allowed = (def) => def !== file && (file.startsWith('docs/') || def.startsWith('src/'));
     for (const m of src.matchAll(/\b[A-Za-z_]\w*\b/g)) {
       // O tipo associado de Iterator não é o componente Item.
       if (m[0] === 'Item' && /^\s*=/.test(src.slice(m.index + 4))) continue;
+      if (own.has(m[0])) continue;
       for (const def of defines.get(m[0]) ?? []) if (allowed(def)) deps.add(def);
     }
     for (const m of src.matchAll(/\b([a-z_]\w*)::/g)) {

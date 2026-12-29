@@ -424,6 +424,11 @@ function place(region, rect) {
   placed.set(key, `${key}\t${region.id}\t${rect.y + (region.inflate ?? 0)}\t${rect.x + (region.inflate ?? 0)}`);
   writeFileSync(placeFile, [...placed.values()].join('\n'));
 }
+// Com as imagens guardadas, todos os lugares já são conhecidos: o arquivo fica
+// pronto antes da primeira janela. Reescrito a cada trecho, uma janela às vezes o
+// lia no meio da escrita, não achava o lugar e deixava o exemplo no topo: o
+// Dialog ou o Drawer saía fora do recorte e reprovava sem defeito.
+if (stored) for (const r of regions) if (index.regions[r.id]) place(r, index.regions[r.id].rect);
 
 async function runUnit(worker, unit) {
   const result = results.get(unit.region.id);

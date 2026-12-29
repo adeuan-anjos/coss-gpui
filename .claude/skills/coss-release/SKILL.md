@@ -48,7 +48,7 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
 3. **Exemplos de instalação** com a tag nova: `README.md` ("Installation") e as páginas
    `docs/src/pages/introduction.rs` e `docs/src/pages/button.rs`
    (`rg 'tag = "v' README.md docs/src` mostra todos).
-4. **Validar**: `tools/dev.ps1 full`. O carimbo vale para o conteúdo dos
+4. **Validar**: `tools/dev.ps1 full -Recheck` (o `release` exige a rodada que refez tudo). O carimbo vale para o conteúdo dos
    arquivos, não para o commit: rodar antes ou depois do commit dá no mesmo (depois da troca de versão: o carimbo vale
    para o código exato da tag). Mudança visual ou de comportamento conferida pela
    skill `coss-parity`.

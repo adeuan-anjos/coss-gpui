@@ -1,13 +1,17 @@
 //! Janela da documentação: cabeçalho, navegação à esquerda, página no meio e
 //! "On This Page" à direita — o layout de coss.com/ui/docs em tela larga.
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use coss_gpui::kit::{
     AnyElement, Context, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
     ParentElement, Render, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, StyledText, Subscription, Window, div, prelude::FluentBuilder as _, px, relative,
+    Styled, StyledText, Subscription, Window, canvas, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 use coss_gpui::theme::radius;
 use coss_gpui::{ActiveTheme, Button, ButtonSize, ButtonVariant, IconName, Theme};
@@ -32,6 +36,9 @@ mod layout {
     pub const CARD_RADIUS: f32 = 16.;
     /// `h-[450px]` da área de preview.
     pub const PREVIEW_HEIGHT: f32 = 450.;
+    /// A folga em volta da tela para um bloco contar como à vista (a foto de
+    /// um exemplo leva 96 px de margem).
+    pub const NEAR: f32 = 160.;
     /// `--top-spacing` (`--spacing(4)`).
     pub const TOP_SPACING: f32 = 16.;
 }
@@ -66,7 +73,53 @@ pub struct DocsApp {
     /// na margem dele (o título de outro bloco, a navegação) virava sobra
     /// (pendência (f) das ferramentas, 01/12/2026).
     alone: Option<usize>,
+    /// O bloco do exemplo do `reset`, também quando ele deixa de ficar sozinho.
+    target: Option<usize>,
+    /// Com `alone`, o topo e a altura de cada bloco no último quadro montado
+    /// inteiro, as alturas do anterior e as que valem ([`Self::hidden_blocks`]).
+    tops: Rc<RefCell<BTreeMap<usize, (f32, f32)>>>,
+    last_heights: BTreeMap<usize, f32>,
+    hidden: Option<Heights>,
     _appearance: Subscription,
+}
+
+/// A altura de cada bloco de uma página, para não montar de novo os que a
+/// comparação esconde: página, tema e largura da janela. Vale para o processo
+/// inteiro (um binário tem uma só versão da página).
+type HeightsKey = (&'static str, bool, u32);
+type Heights = Rc<BTreeMap<usize, f32>>;
+static HEIGHTS: LazyLock<Mutex<HashMap<HeightsKey, BTreeMap<usize, f32>>>> =
+    LazyLock::new(Mutex::default);
+
+/// `COSS_DOCS_HEIGHTS`: pasta em que os processos de uma mesma comparação
+/// dividem [`HEIGHTS`] (`pixel-batch.mjs` e `numbers.mjs` a criam vazia a cada
+/// rodada: uma medida nunca sobrevive à versão da página).
+fn heights_file(key: &HeightsKey) -> Option<std::path::PathBuf> {
+    let dir = std::env::var_os("COSS_DOCS_HEIGHTS")?;
+    let (page, dark, width) = key;
+    Some(std::path::Path::new(&dir).join(format!("{page}-{dark}-{width}.txt")))
+}
+
+fn read_heights(key: &HeightsKey, blocks: usize) -> Option<BTreeMap<usize, f32>> {
+    let text = std::fs::read_to_string(heights_file(key)?).ok()?;
+    let heights: Option<BTreeMap<_, _>> = text
+        .split_whitespace()
+        .enumerate()
+        .map(|(ix, bits)| Some((ix, f32::from_bits(bits.parse().ok()?))))
+        .collect();
+    heights.filter(|heights| heights.len() == blocks)
+}
+
+/// Escreve à parte e troca o nome: outro processo nunca lê pela metade.
+fn write_heights(key: &HeightsKey, heights: &BTreeMap<usize, f32>) {
+    let Some(file) = heights_file(key) else {
+        return;
+    };
+    let text: Vec<String> = heights.values().map(|h| h.to_bits().to_string()).collect();
+    let part = file.with_extension(format!("{}.tmp", std::process::id()));
+    if std::fs::write(&part, text.join(" ")).is_ok() {
+        std::fs::rename(&part, &file).ok();
+    }
 }
 
 /// `COSS_DOCS_PLACE`: arquivo da comparação numérica (`numbers.mjs`) com uma
@@ -112,6 +165,10 @@ impl DocsApp {
             place_x: None,
             shift_x: 0.,
             alone: None,
+            target: None,
+            tops: Rc::default(),
+            last_heights: BTreeMap::new(),
+            hidden: None,
             _appearance: appearance,
         };
         app.apply_dev_env(cx);
@@ -161,6 +218,7 @@ impl DocsApp {
             self.shift_x = 0.;
             self.place = found.map(|(region, y, _)| (region, y, 0));
             self.alone = self.place.is_some().then_some(ix);
+            self.target = self.alone;
         }
     }
 
@@ -212,6 +270,57 @@ impl DocsApp {
             .set_offset(coss_gpui::kit::point(offset.x, px(wanted)));
         self.place = Some((region, y, tries + 1));
         cx.notify();
+    }
+
+    /// A altura de cada bloco da página com um exemplo sozinho (`alone`),
+    /// quando já é conhecida: os escondidos viram um espaço do mesmo tamanho,
+    /// sem serem montados. A comparação desenha milhares de quadros de um
+    /// exemplo só, e montar a página do Chat inteira em cada um levava mais da
+    /// metade do tempo dela.
+    ///
+    /// A primeira janela de cada página monta tudo até as alturas se repetirem
+    /// em dois quadros, e só então põe o exemplo no lugar. Até lá nenhuma caixa
+    /// é registrada (`hold_bounds`): quem espera o exemplo parar não o fotografa
+    /// antes da hora.
+    fn hidden_blocks(&mut self, blocks: usize, window: &Window) -> Option<Heights> {
+        let target = self.target?;
+        if self.hidden.is_some() {
+            return self.hidden.clone();
+        }
+        let key = (
+            self.page.name(),
+            self.dark,
+            f32::from(window.viewport_size().width).to_bits(),
+        );
+        let mut known = HEIGHTS.lock().unwrap();
+        if !known.contains_key(&key)
+            && let Some(heights) = read_heights(&key, blocks)
+        {
+            known.insert(key, heights);
+        }
+        if let Some(heights) = known.get(&key) {
+            self.hidden = Some(Rc::new(heights.clone()));
+            return self.hidden.clone();
+        }
+        // De um topo ao seguinte, não a altura medida: o GPUI arredonda cada
+        // caixa ao pixel, e a soma das alturas erraria o lugar do exemplo.
+        let tops = std::mem::take(&mut *self.tops.borrow_mut());
+        let heights: BTreeMap<usize, f32> = tops
+            .iter()
+            .map(|(ix, (top, height))| {
+                let next = tops.get(&(ix + 1)).map(|(next, _)| next - top);
+                (*ix, next.unwrap_or(*height))
+            })
+            .collect();
+        if heights.len() != blocks || heights != self.last_heights {
+            self.last_heights = heights;
+            return None;
+        }
+        write_heights(&key, &heights);
+        known.insert(key, heights.clone());
+        self.hidden = Some(Rc::new(heights));
+        self.scroll.scroll_to_top_of_item(target + LEADING_ROWS);
+        self.hidden.clone()
     }
 
     /// Clique do exemplo de carregamento: carrega por 1 segundo.
@@ -832,7 +941,15 @@ impl Render for DocsApp {
         // As medidas das partes valem para o quadro que começa agora (uma
         // parte que não for mais desenhada some delas).
         coss_gpui::probe::clear();
-        self.follow_place(cx);
+        let blocks = self.page.blocks();
+        let known = self.hidden_blocks(blocks.len(), window);
+        let measuring = self.target.is_some() && known.is_none();
+        coss_gpui::script::hold_bounds(measuring);
+        if measuring {
+            window.request_animation_frame();
+        } else {
+            self.follow_place(cx);
+        }
         // `COSS_DOCS_TRACE_SCROLL=1`: a posição da coluna principal a cada
         // quadro, para conferir a curva da rolagem.
         if std::env::var_os("COSS_DOCS_TRACE_SCROLL").is_some() {
@@ -850,7 +967,6 @@ impl Render for DocsApp {
             }
         }
         let theme = *cx.theme();
-        let blocks = self.page.blocks();
         let entries = toc(blocks);
         // `not-dark:bg-card` / `dark:bg-background` dentro da moldura `bg-sidebar`.
         // A página Chat é a vitrine `coss.com/ui/chat`, que fica direto no
@@ -880,9 +996,61 @@ impl Render for DocsApp {
         );
         let alone = self.alone;
         let hidden = |ix: usize| alone.is_some_and(|a| a != ix);
+        // Os blocos da grade do Chat pegam a altura uns dos outros
+        // (`chat_demo::tile_row_height`): com um sozinho, os vizinhos
+        // continuam montados.
+        let in_grid = |ix: usize| {
+            matches!(blocks[ix], Block::Preview(p) | Block::Showcase(p)
+                if p.id.starts_with("chat-feature-"))
+        };
+        let coupled = |ix: usize| in_grid(ix) && alone.is_some_and(in_grid);
+        // Os blocos que não precisam ser montados. Sozinho: todos os outros. Se
+        // o exemplo está noutra coluna no site, a página aparece em volta dele
+        // (`follow_place`): só os que a tela não alcança, com folga, e nunca os
+        // vizinhos do exemplo (a rolagem até ele só vale no quadro seguinte).
+        let mut skip = vec![false; blocks.len()];
+        if let (Some(known), Some(target)) = (&known, self.target) {
+            let view = f32::from(window.viewport_size().height);
+            let top = -f32::from(self.scroll.offset().y);
+            let mut y = layout::CARD_MARGIN_Y + layout::CARD_PADDING;
+            for (ix, skip) in skip.iter_mut().enumerate() {
+                let end = y + known[&ix];
+                *skip = if alone.is_some() {
+                    hidden(ix) && !coupled(ix)
+                } else {
+                    ix.abs_diff(target) > 1
+                        && (end < top - layout::NEAR || y > top + view + layout::NEAR)
+                };
+                y = end;
+            }
+        }
         let shift_x = self.shift_x;
+
         for (ix, item) in blocks.iter().enumerate() {
+            if let Some(height) = known.as_ref().filter(|_| skip[ix]).map(|h| h[&ix]) {
+                rows.push(
+                    card_row(&theme, card_bg)
+                        .child(div().w_full().max_w(px(layout::CONTENT_MAX)).h(px(height)))
+                        .into_any_element(),
+                );
+                continue;
+            }
             let content = block(self, *item, &theme, window, cx);
+            let measure = measuring.then(|| {
+                let tops = self.tops.clone();
+                canvas(
+                    move |bounds, _, _| {
+                        let (top, height) = (bounds.origin.y, bounds.size.height);
+                        tops.borrow_mut()
+                            .insert(ix, (f32::from(top), f32::from(height)));
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+            });
             rows.push(
                 card_row(&theme, card_bg)
                     .child(
@@ -893,7 +1061,9 @@ impl Render for DocsApp {
                             .when(alone == Some(ix) && shift_x != 0., |this| {
                                 this.relative().left(px(shift_x))
                             })
-                            .child(content),
+                            .when(measure.is_some(), |this| this.relative())
+                            .child(content)
+                            .children(measure),
                     )
                     .into_any_element(),
             );
@@ -912,10 +1082,37 @@ impl Render for DocsApp {
                 .into_any_element(),
         );
 
-        let sidebar = sidebar(self, &theme, cx).when(alone.is_some(), |this| this.invisible());
-        let toc_panel = table_of_contents(self, &entries, &theme, cx)
-            .when(alone.is_some(), |this| this.invisible());
-        let header = header(self, &theme, cx).when(alone.is_some(), |this| this.invisible());
+        // Com o exemplo sozinho, a moldura só ocupa o lugar dela, sem pintar.
+        // A navegação fica longe de todo exemplo, então também nas comparações em
+        // que a página aparece em volta dele.
+        let frame = |full: &dyn Fn(&mut Context<Self>) -> AnyElement,
+                     space: Div,
+                     empty: bool,
+                     cx: &mut Context<Self>| {
+            if empty {
+                space.flex_shrink_0().into_any_element()
+            } else {
+                full(cx)
+            }
+        };
+        let sidebar = frame(
+            &|cx| sidebar(self, &theme, cx).into_any_element(),
+            div().w(px(layout::SIDEBAR)).h_full(),
+            self.target.is_some(),
+            cx,
+        );
+        let toc_panel = frame(
+            &|cx| table_of_contents(self, &entries, &theme, cx).into_any_element(),
+            div().w(px(layout::TOC)).h_full(),
+            alone.is_some(),
+            cx,
+        );
+        let header = frame(
+            &|cx| header(self, &theme, cx).into_any_element(),
+            div().h(px(layout::HEADER)).w_full(),
+            alone.is_some(),
+            cx,
+        );
 
         div()
             .size_full()

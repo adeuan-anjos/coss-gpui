@@ -12,7 +12,7 @@
 //   `chat_media::`); os de `shared` (a base de toda conversa) contam, mas o que
 //   eles usam não é seguido (senão tudo dependeria de tudo pela conversa de
 //   exemplo); o portão completo no fim cobre o resto;
-// - roteiro sem entrada no mapa: tudo (o mapa precisa ser mantido).
+// - roteiro sem entrada no mapa: roda sempre (não se sabe do que ele depende).
 //
 // Uso: node select.mjs RAIZ_DO_COSS < entrada.json
 import { readFileSync } from 'node:fs';
@@ -33,6 +33,7 @@ const { closure } = dependencyGraph(root, map);
 
 const selected = [];
 for (const scenario of input.scenarios) {
+  if (!scenario.files.length) { selected.push(scenario.name); continue; }
   const roots = [];
   let shared = false;
   let unknown = false;

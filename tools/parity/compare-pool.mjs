@@ -9,11 +9,12 @@
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { compareState, resetDrift } from './compare-state.mjs';
+import { cachedCompare } from './compare-cache.mjs';
 
 if (!isMainThread) {
   parentPort.on('message', ({ id, job }) => {
     try {
-      const result = job.checkPath ? resetDrift(job) : compareState(job);
+      const result = job.checkPath ? resetDrift(job) : cachedCompare(job, () => compareState(job));
       parentPort.postMessage({ id, result });
     } catch (error) {
       parentPort.postMessage({ id, error: String(error?.stack ?? error) });

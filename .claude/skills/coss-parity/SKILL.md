@@ -26,7 +26,8 @@ Tudo por `tools/dev.ps1` (sem argumentos mostra a ajuda):
 | Durante o trabalho | `tools/dev.ps1 quick` (fmt, clippy, portão sem janela do que o diff afeta) |
 | A cada mudança num componente (< 1 min) | `tools/dev.ps1 component NOME [-Region ID] [-Theme T] [-Known]`: só a página dele contra o coss (um tipo: só os trechos em que a peça aparece), os roteiros e testes dele; extensão roda os contratos. Cada diferença sai com a peça, o valor do coss, o nosso, a diferença, a causa candidata (`arquivo:linha`; a linha que você mudou vem primeiro) e o comando que repete só aquele exemplo; a caixa que cresceu vem antes das peças que ela empurra. Peça compartilhada mudada (tema, estilo, Scroll Area): o aviso diz quais componentes conferir no `full`. Relatório em `target/component/NOME.md` |
 | Fechar cada componente, antes do próximo | `cargo test --test classes --test origin`, `tools/dev.ps1 pixels PÁGINA` (roda também com jogo aberto), `crop` dos estados que mudaram |
-| Antes de entregar ou commitar | `tools/dev.ps1 full` (fmt --check, clippy, `cargo test`, portão completo e pixels das páginas que mudaram contra o site) |
+| Antes de commitar ou entregar | `tools/dev.ps1 quick` (ou `component NOME`) |
+| No push ou PR (o gancho do Git chama sozinho) | `tools/dev.ps1 push` (portão completo: fmt --check, clippy, `cargo test`, comparação com o site das páginas que mudaram) |
 | Entregar a documentação ao usuário | `tools/dev.ps1 deliver` (troca o `Desktop\coss-gpui-docs.exe`) |
 | Lançar uma versão | `tools/dev.ps1 release` (skill `coss-release`) |
 | Capturar e medir | `shot`, `sheet`, `run`, `crop`, `measure`, `bench` |
@@ -186,8 +187,8 @@ contexto é o que o agente escreve e relê, não a saída dos comandos.
    [references/gpui-pitfalls.md](references/gpui-pitfalls.md); leia antes de entregar.
 6. **GPUI modificado**: correções no próprio GPUI vão para o fork
    `adeuan-anjos/gpui-anjos` (skill `gpui-anjos`); nada de PR para o Zed.
-7. **Antes de entregar**: `tools/dev.ps1 full` sem falha (pixels das páginas que
-   mudaram contra a base de `tools/gate/pixels-baseline.json`), folhas claro e
+7. **Antes de entregar**: `tools/dev.ps1 quick` sem falha (o portão completo, com os
+   pixels contra `tools/gate/pixels-baseline.json`, roda no push), folhas claro e
    escuro, "Browser vs GPUI", `docs/components.md` e README em dia.
 
 ## Extensões e portão de comportamento
