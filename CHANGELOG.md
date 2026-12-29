@@ -5,7 +5,9 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.15.1 — 2026-12-28
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `2082f50`, como na v0.15.0. Sem quebra de API.
 
 - **Rolagem suave da roda também no GPUI oficial.** Sem o recurso `gpui-anjos`, a `ScrollArea` (e as listas, menus e conversas sobre ela) anima cada clique da roda com a curva do Chrome, em vez de pular. O touchpad continua direto, e nada anima com `App::reduce_motion`. Com o recurso, nada muda.
 - `SmoothWheel`: a mesma animação para uma área com rolagem do próprio app.
