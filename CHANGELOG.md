@@ -5,7 +5,9 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.15.2 — 2026-12-29
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`. Sem quebra de API. Quem usa o recurso `gpui-anjos` troca o `rev` dos seis pacotes no `[patch.crates-io]` pelo do README.
 
 - **`DataTable`, extensão nova**: a Table para milhões de linhas. Só as linhas à vista existem: o texto de cada uma é pedido quando ela entra na tela e esquecido quando sai. Linha ativa, teclado, caixas de seleção com Shift e Ctrl+A, seleção de várias linhas pelo clique com Ctrl e Shift ou pelas setas (`multi_select`), e avisos só com o número da linha. As colunas podem ordenar, mudar de largura e de lugar, rolar para os lados e ter uma linha entre elas, e as bordas podem desbotar onde ainda há o que rolar (`scroll_fade` em cima e embaixo, `scroll_fade_x` nos lados), cada coisa ligada à parte. A barra de rolagem tem 4 px de folga dos dois lados. O leitor de tela recebe o texto das linhas à vista. Página "Data Table".
 - **`Resizable`, extensão nova**: painéis lado a lado ou um sobre o outro com uma divisória que se arrasta. Cada painel tem tamanho em px (que fica quando a janela muda) ou uma parte do que sobra, com mínimo, máximo e recolher (`collapsible`). Esc desfaz o arraste, dois cliques voltam ao começo, e o teclado faz tudo. `on_change` entrega o arranjo para guardar. Grupos podem ficar um dentro do outro. Página "Resizable".
