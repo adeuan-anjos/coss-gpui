@@ -109,15 +109,15 @@ mod run {
                 focus: false,
                 ..Default::default()
             };
-            let handle = cx
+            let opening = cx
                 .open_window(options, |_, cx| {
                     cx.new(|_| Harness {
                         session: None,
                         token: 0,
                     })
-                })
-                .expect("abrir a janela");
+                });
             cx.spawn(async move |cx| {
+                let handle = opening.await.expect("abrir a janela");
                 let executor = cx.background_executor().clone();
                 let wait = |ms: u64| executor.timer(Duration::from_millis(ms));
                 // Abre um arquivo; devolve a sessão.

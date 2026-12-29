@@ -66,7 +66,7 @@ fn main() {
             let text = cx.new(|cx| TextareaState::new(window, cx));
             cx.new(|_| Sample { text })
         })
-        .expect("failed to open the window");
+        .detach_and_log_err(cx);
         if check {
             cx.spawn(async move |cx| {
                 cx.background_executor()

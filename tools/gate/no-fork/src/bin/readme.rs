@@ -29,6 +29,6 @@ fn main() {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
         coss_gpui::kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Hello))
-            .expect("failed to open the window");
+            .detach_and_log_err(cx);
     });
 }

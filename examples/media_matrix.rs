@@ -335,10 +335,10 @@ mod run {
                 focus: false,
                 ..Default::default()
             };
-            let handle = cx
-                .open_window(options, |_, cx| cx.new(|_| Harness { session: None, token: 0 }))
-                .expect("abrir a janela");
+            let opening = cx
+                .open_window(options, |_, cx| cx.new(|_| Harness { session: None, token: 0 }));
             cx.spawn(async move |cx| {
+                let handle = opening.await.expect("abrir a janela");
                 let executor = cx.background_executor().clone();
                 let wait = |d: Duration| executor.timer(d);
                 let mut rows = Vec::new();

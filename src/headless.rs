@@ -36,6 +36,7 @@ pub fn set_focus_at(focus_at: Option<crate::script::FocusAt>) {
     FOCUS_AT.with(|f| *f.borrow_mut() = focus_at);
 }
 
+use crate::kit::TaskExt as _;
 use crate::kit::{
     AnyView, App, AppContext as _, Bounds, Context, IntoElement, Pixels, Render, Size, Window,
     WindowBounds, WindowOptions, point, px,
@@ -142,7 +143,10 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
     let build = app.build.clone();
     let init = app.init.clone();
     let size = app.size;
-    let window = cx.update(|cx| {
+    // A janela abre numa tarefa: o construtor dela guarda o identificador.
+    let opened = Rc::new(std::cell::Cell::new(None));
+    let handle = opened.clone();
+    cx.update(|cx| {
         crate::kit::init(cx);
         crate::init(cx);
         init(cx);
@@ -156,6 +160,7 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
         };
         let root = build.clone();
         crate::kit::open_window(options, cx, move |window, cx| {
+            handle.set(Some(window.window_handle()));
             crate::script::start(
                 window,
                 cx,
@@ -173,12 +178,13 @@ pub fn run(app: &Host, scenario: &Scenario, seed: u64) -> Run {
             let view = root(None, window, cx);
             cx.new(|_| HostRoot(view))
         })
-        .map(|(window, _)| window)
+        .detach_and_log_err(cx);
     });
+    cx.run_until_parked();
     let mut frames = 0;
     let mut simulated = Duration::ZERO;
     let mut timed_out = true;
-    if let Ok(window) = window {
+    if let Some(window) = opened.get() {
         let start_clock = executor.now();
         while simulated < Duration::from_secs(180) {
             // Um prazo de amostra ([`crate::painted::schedule`]) que chegou:
@@ -377,7 +383,7 @@ pub fn selection(all: Vec<Scenario>) -> (Vec<Scenario>, usize) {
 /// teste.
 #[cfg(windows)]
 fn text_system() -> std::sync::Arc<dyn gpui::PlatformTextSystem> {
-    gpui_windows::WindowsPlatform::new(false)
+    gpui_platform_windows::WindowsPlatform::new(false)
         .expect("DirectWrite")
         .text_system()
 }

@@ -20,12 +20,16 @@ nesse fork**. Não abra PR, issue nem discussão no Zed.
 
   ```toml
   [patch.crates-io]
-  gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-  gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-  gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+  gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "<commit>" }
+  gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "<commit>" }
+  gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "<commit>" }
+  gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "<commit>" }
+  gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "<commit>" }
+  gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "<commit>" }
   ```
 
-  O commit exato fica no `Cargo.lock`. Repositório público: o Cargo baixa sem credenciais.
+  O commit é o do branch `gpui-0.3` (o mesmo do `Cargo.toml` e do README do
+  coss-gpui). Os apps na v0.14.x ainda usam o bloco antigo (`gpui-pre*`, `main`). Repositório público: o Cargo baixa sem credenciais.
   O histórico até 28/12/2026, com os commits de antes da abertura, está em
   `gpui-anjos-arquivo` (privado).
 - Não existe cópia fixa no computador. Clone numa pasta temporária quando
@@ -70,6 +74,12 @@ depois (skill `coss-parity`: probe no Chrome, `COSS_DOCS_MEASURE`,
    fork (coss-gpui e `zapzap/frontend`) e apague o clone.
 
 ## Atualizar o GPUI (merge de uma versão nova)
+
+Desde 28/12/2026 a base é o GPUI oficial 0.3.0, no branch `gpui-0.3` (pastas
+`gpui`, `gpui_platform_windows`, `gpui_renderer_d3d11`, `gpui_platform_apple`,
+`gpui_renderer_wgpu` e `gpui-base`), e o coss-gpui fixa o commit por `rev`. A
+`main` ficou no `gpui-pre` 0.3.14 e não muda: atende até a v0.14.1. Os passos
+abaixo valem para o branch novo, com esses nomes no lugar de `gpui-pre*`.
 
 Quando o GPUI Kit pedir outra versão do `gpui-pre` ou do `gpui-base` (o Cargo
 acusa que o patch não serve mais):

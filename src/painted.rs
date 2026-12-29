@@ -621,6 +621,10 @@ impl PlatformAtlas for TaggingAtlas {
     fn texture_bytes(&self, texture_id: gpui::AtlasTextureId) -> usize {
         self.inner.texture_bytes(texture_id)
     }
+
+    fn take_glyphs_invalidated(&self) -> bool {
+        self.inner.take_glyphs_invalidated()
+    }
 }
 
 /// O renderizador do laço sem janela: não desenha nada, só copia a cena

@@ -39,12 +39,12 @@ que mudou: se algo deixa de compilar ou muda de comportamento, é quebra.
    limitada. Não pare para esperar o PC ficar ocioso.
 1. **Fork do GPUI primeiro**, se a mudança tocar o GPUI: siga a skill
    `gpui-anjos` até o fim (commits, `git push`, `[patch]` de volta para
-   `git = ...` e `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base`).
+   `git = ...` e `cargo update -p gpui -p gpui_platform_windows -p gpui_renderer_d3d11 -p gpui-base`).
    Nenhum `[patch]` com `path` pode estar no `Cargo.toml` da tag.
 2. **Versão**: `version` no `Cargo.toml` (`cargo update --workspace --offline`
    atualiza o `Cargo.lock`) e uma entrada `## vX.Y.Z` no topo do `CHANGELOG.md` com data, o
    que mudou por componente, quebras de API com o que fazer e o commit do fork do
-   GPUI que a versão fixa (`grep -A2 'name = "gpui-pre"$' Cargo.lock`).
+   GPUI que a versão fixa (`grep -A2 'name = "gpui"$' Cargo.lock`).
 3. **Exemplos de instalação** com a tag nova: `README.md` ("Installation") e as páginas
    `docs/src/pages/introduction.rs` e `docs/src/pages/button.rs`
    (`rg 'tag = "v' README.md docs/src` mostra todos).
@@ -77,9 +77,9 @@ pronta e espere o pedido.
    `[patch.crates-io]` do GPUI ali deve ser o mesmo do coss-gpui (`git` do
    `gpui-anjos`, branch `main`).
 2. `cargo update -p coss-gpui` e, se o fork mudou,
-   `cargo update -p gpui-pre -p gpui-pre-windows -p gpui-base`, em `frontend/`.
+   `cargo update -p gpui -p gpui_platform_windows -p gpui_renderer_d3d11 -p gpui-base`, em `frontend/`.
 3. Confira no `frontend/Cargo.lock` que `coss-gpui` está em
-   `?tag=vX.Y.Z#<commit da tag>` e o `gpui-pre` no mesmo commit do
+   `?tag=vX.Y.Z#<commit da tag>` e o `gpui` no mesmo commit do
    `Cargo.lock` do coss-gpui. Duas versões do GPUI no mesmo app não compilam
    juntas.
 4. `cargo check` em `frontend/`, depois `scripts/frontend.ps1 full` e, para

@@ -104,13 +104,16 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
-            coss_gpui::kit::open_window(options, cx, |_, cx| {
+            let window = coss_gpui::kit::open_window(options, cx, move |_, cx| {
                 cx.new(|cx| bench::Bench::new(frames, cx))
+            });
+            cx.spawn(async move |_| {
+                window.await.expect("não foi possível abrir a janela");
+                if let Some(title) = &test_title {
+                    offscreen::park(title, 720., 900.);
+                }
             })
-            .expect("não foi possível abrir a janela");
-            if let Some(title) = &test_title {
-                offscreen::park(title, 720., 900.);
-            }
+            .detach();
             return;
         }
         let options = WindowOptions {
@@ -141,18 +144,21 @@ fn main() {
             inactive_frame_interval: None,
             ..Default::default()
         };
-        coss_gpui::kit::open_window(options, cx, |window, cx| {
+        let window = coss_gpui::kit::open_window(options, cx, |window, cx| {
             script::start(
                 window,
                 cx,
                 std::rc::Rc::new(|window, cx| cx.new(|cx| app::DocsApp::new(window, cx)).into()),
             );
             cx.new(|cx| app::DocsApp::new(window, cx))
+        });
+        cx.spawn(async move |cx| {
+            window.await.expect("não foi possível abrir a janela");
+            match &test_title {
+                Some(title) => offscreen::park(title, 1440., 900.),
+                None => cx.update(|cx| cx.activate(true)),
+            }
         })
-        .expect("não foi possível abrir a janela");
-        match &test_title {
-            Some(title) => offscreen::park(title, 1440., 900.),
-            None => cx.activate(true),
-        }
+        .detach();
     });
 }

@@ -65,7 +65,7 @@ fn main() {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
         coss_gpui::kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Hello))
-            .expect("failed to open the window");
+            .detach_and_log_err(cx);
     });
 }
 ```
@@ -127,11 +127,12 @@ To use it, enable the feature and patch GPUI in your app. Cargo only applies pat
 coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.0", features = ["gpui-anjos"] }
 
 [patch.crates-io]
-gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
 ```
 
 With the feature on, `coss_gpui::FONT_SANS` and `coss_gpui::font_variations()` give you the coss ui font at the root of the window.

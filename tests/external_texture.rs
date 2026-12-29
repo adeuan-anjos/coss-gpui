@@ -245,17 +245,16 @@ mod windows_test {
                 show: true,
                 ..Default::default()
             };
-            let handle = cx
-                .open_window(options, |_, cx| {
-                    cx.new(|_| Probe {
-                        current: None,
-                        texture: None,
-                        padded: None,
-                        hidden: false,
-                    })
+            let opening = cx.open_window(options, |_, cx| {
+                cx.new(|_| Probe {
+                    current: None,
+                    texture: None,
+                    padded: None,
+                    hidden: false,
                 })
-                .expect("abrir a janela de teste");
+            });
             cx.spawn(async move |cx| {
+                let handle = opening.await.expect("abrir a janela");
                 let executor = cx.background_executor().clone();
                 let wait = |ms| executor.timer(Duration::from_millis(ms));
                 wait(400).await;

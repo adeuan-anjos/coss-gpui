@@ -145,7 +145,8 @@ Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
   passa por `src/engine.rs`, com um caminho comum ao lado; nenhum outro módulo
   chama o fork direto. O `full` compila e abre `tools/gate/no-fork`, um app sem
   o patch. A documentação e os portões rodam com o recurso ligado.
-- O GPUI deles vem do fork público `adeuan-anjos/gpui-anjos` (`[patch.crates-io]`).
+- O GPUI deles vem do fork público `adeuan-anjos/gpui-anjos`, branch `gpui-0.3`, com o commit
+  fixado por `rev` no `[patch.crates-io]` e no README (os dois mudam juntos).
   Correções no GPUI e atualizações dele seguem a skill `gpui-anjos`
   (`.claude/skills/gpui-anjos/SKILL.md`); nada de PR para o Zed.
 - Cópias temporárias (clone do fork, worktree de agente) compilam com

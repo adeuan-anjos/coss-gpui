@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 # Re-exportado como `coss_gpui::kit`: o app usa o mesmo GPUI que os componentes.
-gpui-kit = { version = "=0.11.0", default-features = false }
+gpui-kit = { version = "=1.2.0", default-features = false, features = ["gpui-pre"] }
 # A mesma versão que o GPUI usa (sem crate novo): fotos da conversa
 # decodificadas no tamanho de exibição (`chat_media::MediaImageCache`).
 image = { version = "0.25", default-features = false }
@@ -23,11 +23,11 @@ unicode-segmentation = "1"
 # `ChatLinkPreview`; a mesma versão que o GPUI já traz.
 url = "2"
 # O portão sem janela (recurso `headless`): o `TestAppContext` do GPUI.
-gpui-pre = { version = "=0.3.14", optional = true, features = ["test-support"] }
+gpui = { version = "=0.3.0", optional = true, features = ["test-support"] }
 
 [target.'cfg(windows)'.dependencies]
 # O texto do DirectWrite no portão sem janela (`headless`).
-gpui-pre-windows = { version = "=0.3.14", optional = true }
+gpui_platform_windows = { version = "=0.3.0", optional = true }
 # Motores de mídia (recursos `media-foundation`, `pdfium`, `wic`, `shell`):
 # a mesma versão que o GPUI usa, sem crate novo no grafo.
 windows = { version = "0.62", optional = true, features = [
@@ -55,8 +55,8 @@ windows-core = { version = "0.62", optional = true }
 # Prova da textura externa do fork (`tests/external_texture.rs`): uma janela
 # real fora da tela, desenhada pelo WARP e lida de volta pela CPU.
 [target.'cfg(windows)'.dev-dependencies]
-gpui-pre = { version = "=0.3.14", features = ["render-to-image"] }
-gpui-pre-windows = { version = "=0.3.14", features = ["render-to-image"] }
+gpui = { version = "=0.3.0", features = ["render-to-image"] }
+gpui_platform_windows = { version = "=0.3.0", features = ["render-to-image"] }
 # Esperar as respostas dos motores nos testes (`block_on`); já no grafo pelo GPUI.
 futures = "0.3"
 windows = { version = "0.62", features = [
@@ -120,7 +120,7 @@ gpui-anjos = []
 script = []
 # Portão sem janela (`coss_gpui::headless`): os roteiros num `TestAppContext`
 # com o relógio simulado e o texto do DirectWrite. Só em testes.
-headless = ["script", "gpui-anjos", "dep:gpui-pre", "dep:gpui-pre-windows"]
+headless = ["script", "gpui-anjos", "dep:gpui", "dep:gpui_platform_windows"]
 # Motores de mídia do visualizador (`coss_gpui::media`). Desligados, nada do
 # Media Foundation nem do PDFium entra no binário.
 media-foundation = ["dep:windows", "dep:windows-core"]
@@ -152,8 +152,9 @@ opt-level = 1
 
 # GPUI modificado (eixos de fonte variável etc.): ver README, "Modified GPUI".
 [patch.crates-io]
-gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }

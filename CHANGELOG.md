@@ -7,6 +7,9 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `2082f50` (branch `gpui-0.3`).
+
+- **GPUI 0.3.0 e GPUI Kit 1.2.0.** Quebra para quem usa: `coss_gpui::kit::open_window` devolve uma `Task` (acrescente `.detach_and_log_err(cx)`, com `use coss_gpui::kit::*`), e o bloco do `gpui-anjos` tem pacotes e nomes novos, com o commit fixado (veja o README). O branch `main` do fork continua servindo até a v0.14.1.
 - **O `gpui-anjos` passa a ser opcional.** O crate compila com o GPUI oficial, sem `[patch.crates-io]`. Quem quer o desfoque, a rolagem suave, o vídeo direto na placa e a paridade com o site liga o recurso `gpui-anjos` e mantém o bloco do README. Quebra para quem já usa: acrescente `features = ["gpui-anjos"]` na dependência; sem isso, `font_variations()` e `VideoFrame::Gpu` não existem.
 - Quebra de API: o `PopupReference` passa a ser o do coss-gpui. Troque `coss_gpui::kit::base::PopupReference` por `coss_gpui::PopupReference`.
 - Popover, Menu e Tooltip usam um popup próprio (`src/base_popup.rs`), nos dois casos: a margem de 5 px, o posicionamento contra outro elemento, a roda que passa pela dica e o gatilho no clique não dependem mais do fork.
