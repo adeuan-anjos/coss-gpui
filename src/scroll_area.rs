@@ -1283,6 +1283,68 @@ fn offset_for(track: &Track, handle: &Scroller, thumb_start: Pixels) -> Point<Pi
     offset
 }
 
+/// O desbotado do `scrollFade`: um degradê da superfície em cada lado (alto,
+/// pé, esquerda, direita), do tamanho do que falta rolar até ele, no máximo
+/// [`FADE_SIZE`].
+pub(crate) fn paint_fade(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    distances: [Pixels; 4],
+    surface: Hsla,
+    corners: crate::kit::Corners<Pixels>,
+) {
+    for (side, (distance, angle)) in distances.into_iter().zip([180., 0., 90., 270.]).enumerate() {
+        let length = distance.min(px(FADE_SIZE));
+        if length <= px(0.) {
+            continue;
+        }
+        let area = match side {
+            0 => Bounds::new(bounds.origin, size(bounds.size.width, length)),
+            1 => Bounds::new(
+                point(bounds.left(), bounds.bottom() - length),
+                size(bounds.size.width, length),
+            ),
+            2 => Bounds::new(bounds.origin, size(length, bounds.size.height)),
+            _ => Bounds::new(
+                point(bounds.right() - length, bounds.top()),
+                size(length, bounds.size.height),
+            ),
+        };
+        let mut quad = fill(
+            area,
+            linear_gradient(
+                angle,
+                linear_color_stop(surface, 0.),
+                linear_color_stop(with_alpha(surface, 0.), 1.),
+            ),
+        );
+        let r = corners;
+        quad.corner_radii = match side {
+            0 => crate::kit::Corners {
+                top_left: r.top_left,
+                top_right: r.top_right,
+                ..Default::default()
+            },
+            1 => crate::kit::Corners {
+                bottom_left: r.bottom_left,
+                bottom_right: r.bottom_right,
+                ..Default::default()
+            },
+            2 => crate::kit::Corners {
+                top_left: r.top_left,
+                bottom_left: r.bottom_left,
+                ..Default::default()
+            },
+            _ => crate::kit::Corners {
+                top_right: r.top_right,
+                bottom_right: r.bottom_right,
+                ..Default::default()
+            },
+        };
+        window.paint_quad(quad);
+    }
+}
+
 impl Element for Overlay {
     type RequestLayoutState = ();
     /// A área e as trilhas, com as áreas de clique registradas no prepaint.
@@ -1363,63 +1425,8 @@ impl Element for Overlay {
         // Desbotado: `mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))]`
         // e os demais lados, como degradê da superfície por cima do conteúdo.
         if let Some(surface) = self.fade {
-            let fades = [
-                // (lado, distância rolada até a borda, ângulo do degradê)
-                (0, -offset.y, 180.),
-                (1, max.y + offset.y, 0.),
-                (2, -offset.x, 90.),
-                (3, max.x + offset.x, 270.),
-            ];
-            for (side, distance, angle) in fades {
-                let length = distance.min(px(FADE_SIZE));
-                if length <= px(0.) {
-                    continue;
-                }
-                let area = match side {
-                    0 => Bounds::new(bounds.origin, size(bounds.size.width, length)),
-                    1 => Bounds::new(
-                        point(bounds.left(), bounds.bottom() - length),
-                        size(bounds.size.width, length),
-                    ),
-                    2 => Bounds::new(bounds.origin, size(length, bounds.size.height)),
-                    _ => Bounds::new(
-                        point(bounds.right() - length, bounds.top()),
-                        size(length, bounds.size.height),
-                    ),
-                };
-                let mut quad = fill(
-                    area,
-                    linear_gradient(
-                        angle,
-                        linear_color_stop(surface, 0.),
-                        linear_color_stop(with_alpha(surface, 0.), 1.),
-                    ),
-                );
-                let r = self.corners;
-                quad.corner_radii = match side {
-                    0 => crate::kit::Corners {
-                        top_left: r.top_left,
-                        top_right: r.top_right,
-                        ..Default::default()
-                    },
-                    1 => crate::kit::Corners {
-                        bottom_left: r.bottom_left,
-                        bottom_right: r.bottom_right,
-                        ..Default::default()
-                    },
-                    2 => crate::kit::Corners {
-                        top_left: r.top_left,
-                        bottom_left: r.bottom_left,
-                        ..Default::default()
-                    },
-                    _ => crate::kit::Corners {
-                        top_right: r.top_right,
-                        bottom_right: r.bottom_right,
-                        ..Default::default()
-                    },
-                };
-                window.paint_quad(quad);
-            }
+            let distances = [-offset.y, max.y + offset.y, -offset.x, max.x + offset.x];
+            paint_fade(window, bounds, distances, surface, self.corners);
         }
 
         let tracks = std::mem::take(tracks);

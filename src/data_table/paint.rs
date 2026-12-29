@@ -10,8 +10,8 @@ use std::rc::Rc;
 use super::columns::{Place, TableColumn, place};
 use super::header::visible_titles;
 use super::{
-    DataTableState, Handlers, Options, Resize, RowCells, RowSource, Shared, activate, check,
-    end_resize, open_row,
+    DataTableState, Handlers, Options, Resize, RowCells, RowSource, Select, Shared, activate,
+    check, end_resize, open_row, select,
 };
 use crate::checkbox::{CheckState, CheckboxMark, SIZE as CHECK_SIZE};
 use crate::kit::{
@@ -21,7 +21,7 @@ use crate::kit::{
     Pixels, Point, Role, ScrollEvent, ShapedLine, SharedString, Style, TextAlign, TextStyle,
     Window, accesskit, point, px, relative, size,
 };
-use crate::scroll_area::GUTTER;
+use crate::scroll_area::{FADE_SIZE, GUTTER, paint_fade};
 use crate::table::{
     CELL_PADDING, HEAD_HEIGHT, RowLook, TEXT_SIZE, paint_column_line, paint_divider, paint_row,
 };
@@ -29,6 +29,11 @@ use crate::theme::{ActiveTheme, with_alpha};
 
 /// A coluna das caixas: `p-2.5` à esquerda e nada à direita, como no coss.
 const CHECK_COLUMN: f32 = CELL_PADDING + CHECK_SIZE;
+
+/// O que as linhas deixam livre para a barra: o espaço dela no coss e, do lado
+/// de dentro, a mesma folga de 4 px (`m-1`) que ela tem até a borda. Lá o
+/// conteúdo traz o próprio respiro; aqui uma coluna pode ser cortada no limite.
+const BAR_ROOM: f32 = GUTTER + 4.;
 
 /// Se a coluna aparece numa área de `width` px rolada `left` px.
 pub(super) fn shown(place: &Place, left: f32, width: f32) -> bool {
@@ -167,6 +172,7 @@ pub(super) struct Painter {
     pub source: RowSource,
     pub height: f32,
     pub options: Options,
+    pub surface: Option<Hsla>,
     pub part: Part,
     pub shared: Rc<Shared>,
     pub handlers: Handlers,
@@ -329,7 +335,8 @@ impl Painter {
             let check_label = format!("Select row {}", ix.saturating_add(1));
             let mut node = build(Role::Row, area, label);
             node.set_row_index(ix);
-            node.set_selected(active);
+            let multi = self.options.multi_select;
+            node.set_selected(if multi { checked } else { active });
             let id = name("row", ix);
             if active {
                 out.active = Some(id);
@@ -341,6 +348,9 @@ impl Painter {
                 window.on_a11y_action(id, action, move |_, window, cx| {
                     let focus = state.read(cx).focus.clone();
                     focus.focus(window, cx);
+                    if multi && action == accesskit::Action::Click {
+                        select(&state, &handlers, ix, Select::Only, window, cx);
+                    }
                     activate(&state, &handlers, ix, window, cx);
                 });
             }
@@ -452,7 +462,7 @@ impl Element for Painter {
         };
         // O espaço da barra fica livre, com ou sem rolagem: as colunas não
         // andam quando ela aparece.
-        let wide = bounds.size.width - px(GUTTER);
+        let wide = bounds.size.width - px(BAR_ROOM);
         let start = if self.options.selectable {
             CHECK_COLUMN
         } else {
@@ -527,7 +537,10 @@ impl Element for Painter {
         let bar = content > f64::from(f32::from(wide)) + 0.5;
         let area = Bounds::new(
             bounds.origin,
-            size(wide, bounds.size.height - px(if bar { GUTTER } else { 0. })),
+            size(
+                wide,
+                bounds.size.height - px(if bar { BAR_ROOM } else { 0. }),
+            ),
         );
         scroll.measure(len as f64 * height, content, area.size);
         self.state.read(cx).reveal_now(height);
@@ -624,17 +637,16 @@ impl Element for Painter {
             // ordenar cada letra.
             window.paint_layer(|window| {
                 let state = self.state.read(cx);
+                let base = self.surface.unwrap_or(theme.background);
                 for row in &cache.rows {
                     let bounds = Bounds::new(origin(row), size(area.size.width, px(height)));
-                    if row.ix.saturating_add(1) < len {
-                        paint_divider(window, bounds, &theme);
-                    }
                     let look = RowLook {
                         hovered: hovered == Some(row.ix),
                         selected: state.checked.contains(row.ix),
                         active: state.active == Some(row.ix),
+                        divider: row.ix.saturating_add(1) < len,
                     };
-                    paint_row(window, bounds, &theme, look);
+                    paint_row(window, bounds, &theme, base, look);
                 }
             });
             if self.options.column_lines
@@ -678,6 +690,9 @@ impl Element for Painter {
                 });
             }
         });
+        let above = first as f64 * f64::from(height) + f64::from(f32::from(area.top() - top));
+        let below = len as f64 * f64::from(height) - above - f64::from(f32::from(area.size.height));
+        self.paint_fade(area, frame, [above, below], window, cx);
         if crate::probe::enabled() {
             let state = self.state.read(cx);
             let record = |part: String, kind, bounds, value: usize, window: &Window| {
@@ -722,7 +737,7 @@ impl Painter {
         cx: &mut App,
     ) {
         let theme = *cx.theme();
-        let wide = f32::from(bounds.size.width) - GUTTER;
+        let wide = f32::from(bounds.size.width) - BAR_ROOM;
         let view = (frame.left, wide);
         let area = Bounds::new(bounds.origin, size(px(wide), bounds.size.height));
         window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
@@ -754,11 +769,55 @@ impl Painter {
                 );
             }
         });
-        paint_divider(window, bounds, &theme);
+        paint_divider(window, area, &theme);
         if let Some(header) = &mut frame.header {
             window.with_content_mask(Some(ContentMask { bounds: area }), |window| {
                 header.paint(window, cx)
             });
+        }
+        // Os títulos somem nos lados junto com as linhas.
+        self.paint_fade(area, frame, [0., 0.], window, cx);
+    }
+
+    /// [`DataTable::scroll_fade`](super::DataTable::scroll_fade) e
+    /// [`scroll_fade_x`](super::DataTable::scroll_fade_x): por cima do
+    /// conteúdo, a partir de onde ele acaba, e não da borda da área, onde o
+    /// espaço da barra esconderia metade. `ends`: o que falta rolar para cima
+    /// e para baixo.
+    fn paint_fade(
+        &self,
+        area: Bounds<Pixels>,
+        frame: &Frame,
+        ends: [f64; 2],
+        window: &mut Window,
+        cx: &App,
+    ) {
+        let Options {
+            scroll_fade,
+            scroll_fade_x,
+            scroll_x,
+            ..
+        } = self.options;
+        if !scroll_fade && !scroll_fade_x {
+            return;
+        }
+        let ends = if scroll_fade { ends } else { [0., 0.] };
+        let sides = match frame.places.last() {
+            Some(last) if scroll_x && scroll_fade_x => {
+                let rest = last.right() - f32::from(area.size.width) - frame.left;
+                [frame.left, rest]
+            }
+            _ => [0., 0.],
+        };
+        let distances = [ends[0] as f32, ends[1] as f32, sides[0], sides[1]].map(px);
+        let surface = self.surface.unwrap_or(cx.theme().background);
+        paint_fade(window, area, distances, surface, Default::default());
+        if self.part == Part::Rows && crate::probe::enabled() {
+            for (side, distance) in ["top", "bottom", "left", "right"].iter().zip(distances) {
+                let key = format!("{}/fade-{side}", self.id);
+                let length = f32::from(distance).clamp(0., FADE_SIZE);
+                crate::probe::record(key, "data-table-fade", area, Some(length), false, window);
+            }
         }
     }
 
@@ -797,6 +856,7 @@ impl Painter {
         let row_at = move |y: Pixels| row_at(area, (first, top), height, len, y);
         // A área da caixa vai até a metade do espaço antes do texto.
         let selectable = self.options.selectable;
+        let multi = self.options.multi_select;
         let on_box = move |x: Pixels| {
             selectable && x < area.left() + px(CHECK_COLUMN + CELL_PADDING / 2. - left)
         };
@@ -852,8 +912,19 @@ impl Painter {
                     pressed.set(Some(ix));
                     return;
                 }
+                let how = if event.modifiers.shift {
+                    Select::Extend
+                } else if event.modifiers.secondary(cx) {
+                    Select::Toggle
+                } else {
+                    Select::Only
+                };
+                if multi {
+                    select(&state, &handlers, ix, how, window, cx);
+                }
                 activate(&state, &handlers, ix, window, cx);
-                if event.click_count == 2 {
+                // Dois cliques com Ctrl ou Shift ainda são de seleção.
+                if event.click_count == 2 && !(multi && how != Select::Only) {
                     open_row(&state, &handlers, ix, window, cx);
                 }
             }

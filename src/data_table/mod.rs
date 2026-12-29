@@ -57,8 +57,8 @@ pub use rows::RowSet;
 
 use crate::dnd::Dnd;
 use crate::kit::{
-    App, Context, ElementId, Entity, FocusHandle, Focusable, InteractiveElement as _, IntoElement,
-    KeyBinding, ParentElement as _, RenderOnce, Role, SharedString,
+    App, Context, ElementId, Entity, FocusHandle, Focusable, Hsla, InteractiveElement as _,
+    IntoElement, KeyBinding, ParentElement as _, RenderOnce, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 use crate::scroll_area::ScrollArea;
@@ -85,6 +85,12 @@ crate::kit::actions!(
         PageDown,
         FirstRow,
         LastRow,
+        ExtendUp,
+        ExtendDown,
+        ExtendPageUp,
+        ExtendPageDown,
+        ExtendFirst,
+        ExtendLast,
         OpenRow,
         CheckRow,
         CheckAll,
@@ -103,6 +109,12 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("pagedown", PageDown, context),
         KeyBinding::new("home", FirstRow, context),
         KeyBinding::new("end", LastRow, context),
+        KeyBinding::new("shift-up", ExtendUp, context),
+        KeyBinding::new("shift-down", ExtendDown, context),
+        KeyBinding::new("shift-pageup", ExtendPageUp, context),
+        KeyBinding::new("shift-pagedown", ExtendPageDown, context),
+        KeyBinding::new("shift-home", ExtendFirst, context),
+        KeyBinding::new("shift-end", ExtendLast, context),
         KeyBinding::new("enter", OpenRow, context),
         KeyBinding::new("space", CheckRow, context),
         KeyBinding::new(ALL_KEY, CheckAll, context),
@@ -345,10 +357,13 @@ struct Handlers {
 struct Options {
     header: bool,
     selectable: bool,
+    multi_select: bool,
     resizable: bool,
     reorderable: bool,
     scroll_x: bool,
     column_lines: bool,
+    scroll_fade: bool,
+    scroll_fade_x: bool,
 }
 
 #[derive(IntoElement)]
@@ -359,6 +374,7 @@ pub struct DataTable {
     source: RowSource,
     row_height: f32,
     options: Options,
+    surface: Option<Hsla>,
     header: bool,
     label: Option<SharedString>,
     handlers: Handlers,
@@ -373,6 +389,7 @@ impl DataTable {
             source: Rc::new(|_, _, _| {}),
             row_height: ROW_HEIGHT,
             options: Options::default(),
+            surface: None,
             header: true,
             label: None,
             handlers: Handlers::default(),
@@ -406,6 +423,15 @@ impl DataTable {
         self
     }
 
+    /// As linhas se selecionam como no Explorador de Arquivos, com ou sem as
+    /// caixas: um clique ou uma seta deixa só aquela, Ctrl (Cmd no macOS) com o
+    /// clique soma ou tira, e Shift estende desde a última. É o mesmo conjunto
+    /// das caixas, [`DataTableState::checked`] (padrão: não).
+    pub fn multi_select(mut self, multi: bool) -> Self {
+        self.options.multi_select = multi;
+        self
+    }
+
     /// Arrastar a borda de um título muda a largura da coluna; um clique duplo
     /// nela volta à original (padrão: não).
     pub fn resizable(mut self, resizable: bool) -> Self {
@@ -429,6 +455,27 @@ impl DataTable {
     /// Uma linha entre as colunas (padrão: não).
     pub fn column_lines(mut self, lines: bool) -> Self {
         self.options.column_lines = lines;
+        self
+    }
+
+    /// Desbota em cima e embaixo onde ainda há linhas para rolar, como o
+    /// `scrollFade` da [`ScrollArea`] (padrão: não).
+    pub fn scroll_fade(mut self, fade: bool) -> Self {
+        self.options.scroll_fade = fade;
+        self
+    }
+
+    /// Desbota também os lados, com os títulos, onde ainda há colunas para
+    /// rolar com o [`scroll_x`](Self::scroll_x) (padrão: não).
+    pub fn scroll_fade_x(mut self, fade: bool) -> Self {
+        self.options.scroll_fade_x = fade;
+        self
+    }
+
+    /// A cor por trás da tabela: o desbotado termina nela, e o hover e a
+    /// seleção partem dela (padrão: `--background`).
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
         self
     }
 
@@ -586,6 +633,54 @@ fn check(
     }
 }
 
+/// O que um gesto numa linha faz com as marcas
+/// ([`DataTable::multi_select`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Select {
+    /// Só ela.
+    Only,
+    /// Soma ou tira.
+    Toggle,
+    /// Da última até ela, e nada mais.
+    Extend,
+}
+
+/// Seleciona antes de [`activate`]: sem marca nenhuma, o Shift estende da linha
+/// que estava ativa.
+fn select(
+    state: &Entity<DataTableState>,
+    handlers: &Handlers,
+    ix: usize,
+    how: Select,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if how == Select::Toggle {
+        return check(state, handlers, ix, false, window, cx);
+    }
+    let rows = state.update(cx, |state, cx| {
+        if ix >= state.len {
+            return None;
+        }
+        let from = match how {
+            Select::Extend => state.anchor.or(state.active).unwrap_or(ix),
+            _ => ix,
+        };
+        state.anchor = Some(from);
+        let mut rows = RowSet::new();
+        rows.insert(from.min(ix)..from.max(ix) + 1);
+        if *state.checked == rows {
+            return None;
+        }
+        state.checked = Rc::new(rows);
+        cx.notify();
+        Some(state.checked.clone())
+    });
+    if let (Some(rows), Some(check)) = (rows, &handlers.check) {
+        check(&rows, window, cx);
+    }
+}
+
 fn check_all(
     state: &Entity<DataTableState>,
     handlers: &Handlers,
@@ -608,7 +703,7 @@ fn check_all(
 }
 
 impl RenderOnce for DataTable {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let state = self.state.clone();
         let count = self.columns.len();
@@ -621,6 +716,11 @@ impl RenderOnce for DataTable {
                 state.focus.clone(),
             )
         };
+        // O foco do teclado: com uma linha ativa, o contorno dela já o mostra.
+        // Sem ela, o anel em volta, por cima das linhas, que o cobririam.
+        let ring = state.read(cx).active.is_none()
+            && focus.is_focused(window)
+            && window.last_input_was_keyboard();
         // Sem avisar: quem desenha já é este quadro.
         state.update(cx, |state, _| state.layout.fit(count));
         let handlers = self.handlers;
@@ -643,7 +743,7 @@ impl RenderOnce for DataTable {
             }
         };
         // Para onde uma tecla leva a linha ativa.
-        let go = |target: fn(Option<usize>, usize, usize) -> usize| {
+        let go = |target: fn(Option<usize>, usize, usize) -> usize, how: Select| {
             let (state, handlers, scroll) = (state.clone(), handlers.clone(), scroll.clone());
             let own = own.clone();
             move |window: &mut Window, cx: &mut App| {
@@ -660,16 +760,23 @@ impl RenderOnce for DataTable {
                     scroll.moved_by_key();
                     let page = (f32::from(scroll.view().height) / height) as usize;
                     let ix = target(active, page.max(2) - 1, len).min(len - 1);
+                    if options.multi_select {
+                        select(&state, &handlers, ix, how, window, cx);
+                    }
                     activate(&state, &handlers, ix, window, cx);
                 }
             }
         };
-        let up = go(|at, _, _| at.map_or(0, |ix| ix.saturating_sub(1)));
-        let down = go(|at, _, _| at.map_or(0, |ix| ix.saturating_add(1)));
-        let page_up = go(|at, page, _| at.map_or(0, |ix| ix.saturating_sub(page)));
-        let page_down = go(|at, page, _| at.map_or(0, |ix| ix.saturating_add(page)));
-        let first = go(|_, _, _| 0);
-        let last = go(|_, _, len| len - 1);
+        // Em cada par, a tecla sozinha e com o Shift.
+        let keys = |target| (go(target, Select::Only), go(target, Select::Extend));
+        let (up, more_up) = keys(|at, _, _| at.map_or(0, |ix| ix.saturating_sub(1)));
+        let (down, more_down) = keys(|at, _, _| at.map_or(0, |ix| ix.saturating_add(1)));
+        let (page_up, more_page_up) =
+            keys(|at, page, _| at.map_or(0, |ix| ix.saturating_sub(page)));
+        let (page_down, more_page_down) =
+            keys(|at, page, _| at.map_or(0, |ix| ix.saturating_add(page)));
+        let (first, more_first) = keys(|_, _, _| 0);
+        let (last, more_last) = keys(|_, _, len| len - 1);
         let side = |by: f64| {
             let (own, scroll) = (own.clone(), scroll.clone());
             let (wheel, state) = (wheel.clone(), state.clone());
@@ -694,6 +801,7 @@ impl RenderOnce for DataTable {
             source: self.source.clone(),
             height,
             options,
+            surface: self.surface,
             part,
             shared: shared.clone(),
             handlers: handlers.clone(),
@@ -751,7 +859,15 @@ impl RenderOnce for DataTable {
                     }
                 }
             })
-            .when(options.selectable, |this| {
+            .when(options.multi_select, |this| {
+                this.on_action(move |_: &ExtendUp, window, cx| more_up(window, cx))
+                    .on_action(move |_: &ExtendDown, window, cx| more_down(window, cx))
+                    .on_action(move |_: &ExtendPageUp, window, cx| more_page_up(window, cx))
+                    .on_action(move |_: &ExtendPageDown, window, cx| more_page_down(window, cx))
+                    .on_action(move |_: &ExtendFirst, window, cx| more_first(window, cx))
+                    .on_action(move |_: &ExtendLast, window, cx| more_last(window, cx))
+            })
+            .when(options.selectable || options.multi_select, |this| {
                 let (state, handlers) = (state.clone(), handlers.clone());
                 let (all_state, all_handlers) = (state.clone(), handlers.clone());
                 let all_own = own.clone();
@@ -783,6 +899,19 @@ impl RenderOnce for DataTable {
                         .rows(&scroll, part(Part::Rows)),
                 ),
             );
-        crate::style::focus_visible_shadows(table, crate::style::ring_2_inset(theme.ring))
+        table.when(ring, |this| {
+            this.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .shadow(crate::style::ring_2_inset(theme.ring))
+                    .children(crate::probe::here(
+                        || format!("{}/focus-ring", self.id),
+                        "data-table-focus-ring",
+                        crate::probe::square(),
+                        None,
+                    )),
+            )
+        })
     }
 }

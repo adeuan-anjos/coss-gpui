@@ -73,15 +73,28 @@ pub(crate) struct RowLook {
     pub selected: bool,
     /// A linha em foco na lista.
     pub active: bool,
+    /// Com o `border-b`: todas menos a última.
+    pub divider: bool,
 }
 
 /// O fundo de uma linha da [`crate::DataTable`], pintado direto na janela: as
 /// cores do `TableRow` e, na linha ativa, as do cartão marcado dos exemplos
 /// "Card Style" (`has-data-checked:border-primary/48
 /// has-data-checked:bg-accent/50`).
-pub(crate) fn paint_row(window: &mut Window, bounds: Bounds<Pixels>, theme: &Theme, look: RowLook) {
-    if let Some(color) = row_tint(theme, theme.background, look.hovered, look.selected) {
+/// `base`: a cor por trás da tabela, `--background` no original.
+pub(crate) fn paint_row(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    theme: &Theme,
+    base: Hsla,
+    look: RowLook,
+) {
+    if let Some(color) = row_tint(theme, base, look.hovered, look.selected) {
         window.paint_quad(crate::kit::fill(bounds, color));
+    }
+    // A borda vai por cima do fundo, como no CSS: ele é opaco.
+    if look.divider {
+        paint_divider(window, bounds, theme);
     }
     if look.active {
         paint_box(

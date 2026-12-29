@@ -38,6 +38,8 @@ impl Render for Bench {
                     .resizable(self.full)
                     .reorderable(self.full)
                     .scroll_x(self.full)
+                    .scroll_fade(self.full)
+                    .scroll_fade_x(self.full)
                     .column_lines(self.full),
             )
     }

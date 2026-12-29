@@ -38,7 +38,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Slider, SliderValue | `ui/slider.tsx` | feito: um polegar horizontal, `thumbAlignment="edge"`, controlado ou não, arrasto, teclado, `step`/`largeStep`; sem faixa nem vertical; extensão `waveform` (forma de onda do áudio do chat) |
 | Spinner | `ui/spinner.tsx` | feito |
 | Switch | `ui/switch.tsx` | feito: estado próprio ou controlado, tamanho do polegar |
-| DataTable, DataTableState, RowSet | não existe no coss (extensão) | feito: a Table para milhões de linhas; só as visíveis existem, posição em `f64`, linha ativa, teclado, marcas em intervalos, leitor de tela; opções de ordenar, redimensionar, reorganizar, rolar para os lados e linha entre colunas; medido com 10 milhões de linhas (`tools/dev.ps1 bench-table`) |
+| DataTable, DataTableState, RowSet | não existe no coss (extensão) | feito: a Table para milhões de linhas; só as visíveis existem, posição em `f64`, linha ativa, teclado, marcas em intervalos, leitor de tela; opções de selecionar várias linhas, ordenar, redimensionar, reorganizar, rolar para os lados, linha entre colunas e bordas desbotadas; medido com 10 milhões de linhas (`tools/dev.ps1 bench-table`) |
 | Table | `ui/table.tsx` | feito: variantes comum e `card`, larguras como no navegador, seleção, rodapé, legenda, no Frame e no CardFrame; sem rolagem horizontal própria |
 | Tabs, TabsList, TabsTab, TabsPanel | `ui/tabs.tsx` | feito: 2 variantes, 3 tamanhos, horizontal/vertical, indicador deslizante, teclado, ícones, badges, tooltips |
 | Textarea | `ui/textarea.tsx` | feito: 3 tamanhos, cresce com o texto |

@@ -1,11 +1,11 @@
 //! Data Table — extensão do coss-gpui: a Table para milhões de linhas.
 
 use coss_gpui::kit::{
-    AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, SharedString,
+    AnyElement, App, AppContext as _, Entity, Hsla, IntoElement, ParentElement as _, SharedString,
     Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    ActiveTheme as _, DataTable, DataTableState, RowCells, Switch, TableColumn, TableSort,
+    ActiveTheme as _, DataTable, DataTableState, RowCells, RowSet, Switch, TableColumn, TableSort,
 };
 
 use crate::page::{Block, Preview};
@@ -96,14 +96,24 @@ fn state(
         .clone()
 }
 
+/// O fundo de uma vitrine da documentação, atrás da tabela.
+fn behind(cx: &App) -> Hsla {
+    let theme = cx.theme();
+    if theme.is_dark {
+        theme.background
+    } else {
+        theme.sidebar
+    }
+}
+
 fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
     let table = state("data-table-games", 10_000_000, window, cx);
     let opened = window.use_keyed_state("data-table-opened", cx, |_, _| None::<usize>);
     let muted = cx.theme().muted_foreground;
     let checked = table.read(cx).checked().len();
     let status: SharedString = match *opened.read(cx) {
-        Some(ix) => format!("Opened game {}. {checked} checked.", ix + 1).into(),
-        None => format!("Double-click or press Enter to open a game. {checked} checked.").into(),
+        Some(ix) => format!("Opened game {}. {checked} selected.", ix + 1).into(),
+        None => format!("Double-click or press Enter to open a game. {checked} selected.").into(),
     };
     div()
         .w_full()
@@ -115,7 +125,10 @@ fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
                 games("data-table", &table)
                     .resizable(true)
                     .reorderable(true)
+                    .multi_select(true)
                     .scroll_x(true)
+                    .scroll_fade(true)
+                    .surface(behind(cx))
                     .on_open(move |ix, _, cx| {
                         opened.update(cx, |opened, cx| {
                             *opened = Some(ix);
@@ -138,12 +151,14 @@ fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
 /// lista com a partida de cada linha.
 const SOME: usize = 10_000;
 
-const OPTIONS: [(&str, &str); 5] = [
+const OPTIONS: [(&str, &str); 7] = [
     ("sort", "Sort"),
     ("resize", "Resize"),
     ("reorder", "Reorder"),
-    ("scroll", "Scroll sideways"),
-    ("lines", "Column lines"),
+    ("scroll", "Side scroll"),
+    ("lines", "Lines"),
+    ("fade", "Fade"),
+    ("fade-x", "Side fade"),
 ];
 
 fn sorted(sort: Option<TableSort>, cx: &mut App) -> Vec<u32> {
@@ -171,9 +186,11 @@ fn sorted(sort: Option<TableSort>, cx: &mut App) -> Vec<u32> {
 
 fn options(window: &mut Window, cx: &mut App) -> AnyElement {
     let table = state("data-table-options-state", SOME, window, cx);
-    let on = window.use_keyed_state("data-table-options-on", cx, |_, _| [true; OPTIONS.len()]);
+    let on = window.use_keyed_state("data-table-options-on", cx, |_, _| {
+        OPTIONS.map(|(id, _)| id != "fade-x")
+    });
     let order = window.use_keyed_state("data-table-options-order", cx, |_, cx| sorted(None, cx));
-    let [sort, resize, reorder, scroll, lines] = *on.read(cx);
+    let [sort, resize, reorder, scroll, lines, fade, fade_x] = *on.read(cx);
     let switches = OPTIONS.iter().enumerate().map(|(ix, (id, label))| {
         let on = on.clone();
         Switch::new(format!("data-table-option-{id}"))
@@ -194,10 +211,15 @@ fn options(window: &mut Window, cx: &mut App) -> AnyElement {
         .fold(
             DataTable::new("data-table-options", &table)
                 .accessibility_label("Games")
+                .selectable(true)
+                .multi_select(true)
                 .resizable(resize)
                 .reorderable(reorder)
                 .scroll_x(scroll)
                 .column_lines(lines)
+                .scroll_fade(fade)
+                .scroll_fade_x(fade_x)
+                .surface(behind(cx))
                 .rows(move |ix, row, cx| {
                     let ix = rows.read(cx)[ix] as usize;
                     game(ix, row, cx)
@@ -209,7 +231,12 @@ fn options(window: &mut Window, cx: &mut App) -> AnyElement {
             move |sort, _, cx| {
                 let next = sorted(sort, cx);
                 order.update(cx, |order, _| *order = next);
-                table.update(cx, |table, cx| table.reload(cx));
+                // As marcas são números de linha, e as linhas mudaram.
+                table.update(cx, |table, cx| {
+                    table.set_checked(RowSet::new(), cx);
+                    table.set_active(None, cx);
+                    table.reload(cx)
+                });
             }
         });
     div()
@@ -217,7 +244,7 @@ fn options(window: &mut Window, cx: &mut App) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(16.))
-        .child(div().flex().flex_wrap().gap(px(16.)).children(switches))
+        .child(div().flex().flex_wrap().gap(px(12.)).children(switches))
         .child(div().h(px(390.)).child(grid))
         .into_any_element()
 }
@@ -251,6 +278,8 @@ const HERO_CODE: &str = r##"let table = cx.new(|cx| DataTableState::new(10_000_0
 
 DataTable::new("games", &table)
     .selectable(true)
+    .multi_select(true)
+    .scroll_fade(true)
     .column(TableColumn::new("#").width(90.).text_right().muted())
     .column(TableColumn::new("White"))
     .column(TableColumn::new("Elo").width(56.).text_right().muted().font_family(MONO))
@@ -268,6 +297,7 @@ const OPTIONS_CODE: &str = r##"DataTable::new("games", &table)
     .reorderable(true)
     .scroll_x(true)
     .column_lines(true)
+    .scroll_fade(true)
     .column(TableColumn::new("White").min_width(120.).sortable())
     .column(TableColumn::new("Elo").width(56.).text_right().sortable())
     // …
@@ -314,13 +344,15 @@ pub const BLOCKS: &[Block] = &[
         "A title can be dragged to another place. Space picks it up from the keyboard, the arrows move it, and Escape puts it back.",
         "The wheel with Shift, a touchpad, the bar and the left and right arrows scroll sideways.",
         "A screen reader gets the rows in view, each with its texts, its number and its check, and follows the active one.",
+        "With `multi_select`, rows are selected as in a file manager: a click or an arrow key selects one, Ctrl (Cmd on macOS) and a click adds or removes one, and Shift extends from the last one, with a click or the keys. The checkboxes show the same selection.",
+        "Checks are row numbers. When the order changes, clear them or set them again (`set_checked`).",
         "Space checks the active row, Shift extends the checks from the last one, and Ctrl+A checks everything.",
         "Checks are kept as ranges: checking ten million rows takes one.",
         "A text that does not fit its column ends in an ellipsis.",
     ]),
     Block::H2("Layout rules"),
     Block::Text(
-        "The measures of Table: a 40 px header, 35 px rows with the 1 px divider, 14 px text and 10 px on each side of a cell. The 10 px of the scrollbar stay free at the right. Columns with a width keep it, and the others share what is left.",
+        "The measures of Table: a 40 px header, 35 px rows with the 1 px divider, 14 px text and 10 px on each side of a cell. The scrollbar has 4 px on each side, so 14 px stay free at the right, and at the bottom when the table scrolls sideways. Columns with a width keep it, and the others share what is left.",
     ),
     Block::Text(
         "Follow the W3C table guide: text on the left and numbers on the right (`text_right`). The title takes the alignment of its column.",
@@ -328,7 +360,7 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Examples"),
     Block::H3("Sorting and arranging columns"),
     Block::Text(
-        "Everything about the columns is an option, off until you ask for it. Click a title to sort, drag it to move the column, and drag its edge to change the width.",
+        "Everything about the columns is an option, off until you ask for it. Click a title to sort, drag it to move the column, and drag its edge to change the width. `scroll_fade` fades the top and the bottom where there are more rows, and `scroll_fade_x` the sides; give them the color behind the table (`surface`) when that is not the background.",
     ),
     Block::Showcase(Preview {
         id: "data_table-options",
@@ -383,6 +415,12 @@ pub const BLOCKS: &[Block] = &[
                 "false",
                 "A checkbox per row and one for all",
             ],
+            &[
+                "multi_select",
+                "bool",
+                "false",
+                "Clicks and keys select rows, with Ctrl and Shift for more than one",
+            ],
             &["header", "bool", "true", "Shows the column titles"],
             &[
                 "resizable",
@@ -407,6 +445,24 @@ pub const BLOCKS: &[Block] = &[
                 "bool",
                 "false",
                 "A line between the columns",
+            ],
+            &[
+                "scroll_fade",
+                "bool",
+                "false",
+                "Fades the top and the bottom while there are rows to scroll to",
+            ],
+            &[
+                "scroll_fade_x",
+                "bool",
+                "false",
+                "Fades the sides too, titles included, while there are columns to scroll to",
+            ],
+            &[
+                "surface",
+                "Hsla",
+                "background",
+                "Color behind the table, for the fades, the hover and the selection",
             ],
             &[
                 "on_sort",

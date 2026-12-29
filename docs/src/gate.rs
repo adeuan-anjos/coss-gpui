@@ -506,16 +506,21 @@ pub fn scenarios() -> Vec<DocsScenario> {
     let table = Some("Data Table");
     list.push(scenario(
         "data-table-rows", "Data Table", "dark", None, table,
-        "click-part data-table/row-3 0.6 0.5; expect data-table/active == 3; key down; key down; expect data-table/active == 5; key home; expect data-table/active == 0; click-part data-table/check-1; expect data-table/check-1 == 1; expect data-table/active == 0; key space; expect data-table/check-0 == 1; click-part data-table/all; expect data-table/check-4 == 1; click-part data-table/all; expect data-table/check-4 == 0; contracts".into(),
+        "click-part data-table/row-3 0.6 0.5; expect data-table/active == 3; key down; key down; expect data-table/active == 5; key home; expect data-table/active == 0; click-part data-table/check-1; expect data-table/check-0 == 1; expect data-table/check-1 == 1; expect data-table/active == 0; key space; expect data-table/check-0 == 0; key shift-down; key shift-down; expect data-table/check-2 == 1; expect data-table/check-3 == 0; click-part data-table/all; expect data-table/check-4 == 1; click-part data-table/all; expect data-table/check-4 == 0; contracts".into(),
     ));
     list.push(scenario(
         "data-table-end", "Data Table", "light", None, table,
-        "drag-thumb data-table-area/scroll-viewport 1 400; expect data-table/row-9999999 present; click-part data-table/row-9999998 0.6 0.5; expect data-table/active present; drag-thumb data-table-area/scroll-viewport 0 400; expect data-table/row-0 present; contracts".into(),
+        "expect data-table/fade-top == 0; expect data-table/fade-bottom == 24; drag-thumb data-table-area/scroll-viewport 1 400; expect data-table/row-9999999 present; expect data-table/fade-top == 24; expect data-table/fade-bottom == 0; click-part data-table/row-9999998 0.6 0.5; expect data-table/active present; drag-thumb data-table-area/scroll-viewport 0 400; expect data-table/row-0 present; contracts".into(),
+    ));
+    // O anel do foco só sem linha ativa: com ela, o contorno já o mostra.
+    list.push(scenario(
+        "data-table-focus", "Data Table", "light", None, table,
+        "origin-part data-table/row-0; focus 300 17; key ctrl-a; expect data-table/check-3 == 1; expect data-table/focus-ring present; key down; expect data-table/active == 0; expect data-table/focus-ring absent; key ctrl-a; expect data-table/check-3 == 1; expect data-table/focus-ring absent; contracts".into(),
     ));
     // As colunas: ordenar, mudar a largura e o lugar, e rolar para os lados.
     list.push(scenario(
         "data-table-columns", "Data Table", "dark", Some("Sorting and arranging columns"), table,
-        "expect data-table-options/title-1 == 0; click-part data-table-options/title-1; expect data-table-options/title-1 == 1; click-part data-table-options/title-1; expect data-table-options/title-1 == 2; click-part data-table-options/title-1; expect data-table-options/title-1 == 0; expect data-table-options/grip-0 == 90; drag-part data-table-options/grip-0 0.5 4.5; expect data-table-options/grip-0 == 130; expect data-table-options/title-0 == 0; expect 1/item == 1; down-part 1/item 0.5 0.5; up-part 3/item 0.5 0.5; wait 400; expect 1/item == 3; expect data-table-options/title-1 == 0; contracts".into(),
+        "expect data-table-options/title-1 == 0; click-part data-table-options/title-1; expect data-table-options/title-1 == 1; click-part data-table-options/title-1; expect data-table-options/title-1 == 2; click-part data-table-options/title-1; expect data-table-options/title-1 == 0; expect data-table-options/grip-0 == 90; drag-part data-table-options/grip-0 0.5 4.5; expect data-table-options/grip-0 == 130; expect data-table-options/title-0 == 0; expect 1/item == 1; down-part 1/item 0.5 0.5; up-part 3/item 0.5 0.5; wait 400; expect 1/item == 3; expect data-table-options/title-1 == 0; expect data-table-options/fade-left == 0; expect data-table-options/fade-right == 0; expect data-table-options/fade-bottom == 24; contracts".into(),
     ));
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.

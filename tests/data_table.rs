@@ -274,6 +274,73 @@ fn checks_are_ranges(cx: &mut TestAppContext) {
     assert_eq!(checked(cx), RowSet::all(MILLIONS));
 }
 
+/// Como no Explorador de Arquivos, com e sem as caixas.
+#[gpui::test]
+fn many_rows_are_selected_with_ctrl_and_shift(cx: &mut TestAppContext) {
+    let (state, log, cx) = open_with(MILLIONS, cx, |table| {
+        table
+            .multi_select(true)
+            .column(TableColumn::new("Row").width(100.))
+            .column(TableColumn::new("Text"))
+    });
+    let rows =
+        |cx: &VisualTestContext| state.read_with(cx, |s, _| s.checked().iter().collect::<Vec<_>>());
+    let ctrl = |cx: &mut VisualTestContext, n: usize, clicks: usize| {
+        let modifiers = cx.update(|_, cx| Modifiers::secondary_key(cx));
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: row(n),
+            modifiers,
+            click_count: clicks,
+            ..Default::default()
+        });
+        frame(cx);
+    };
+    click(cx, row(1), 1, false);
+    assert_eq!(rows(cx), [1]);
+    ctrl(cx, 4, 1);
+    ctrl(cx, 6, 1);
+    assert_eq!(rows(cx), [1, 4, 6]);
+    ctrl(cx, 4, 1);
+    assert_eq!(rows(cx), [1, 6]);
+    // Desde a última em que se clicou, e sem as outras.
+    click(cx, row(2), 1, true);
+    assert_eq!(rows(cx), [2, 3, 4]);
+    click(cx, row(5), 1, true);
+    assert_eq!(rows(cx), [4, 5]);
+    cx.simulate_keystrokes("shift-down shift-down");
+    assert_eq!(rows(cx), [4, 5, 6, 7]);
+    cx.simulate_keystrokes("shift-up");
+    assert_eq!(rows(cx), [4, 5, 6]);
+    cx.simulate_keystrokes("down");
+    assert_eq!(rows(cx), [7]);
+    // O mesmo clique de novo não muda nada, e não avisa.
+    let told = log.checks.get();
+    click(cx, row(7), 1, false);
+    assert_eq!(log.checks.get(), told);
+    // Dois cliques com Ctrl não abrem; sem ele, sim.
+    ctrl(cx, 8, 2);
+    assert!(log.opened.borrow().is_empty());
+    click(cx, row(2), 2, false);
+    assert_eq!(*log.opened.borrow(), [2]);
+    assert_eq!(rows(cx), [2]);
+    // Até o fim: um intervalo só.
+    cx.simulate_keystrokes("shift-end");
+    state.read_with(cx, |s, _| {
+        assert_eq!(s.checked().ranges(), std::slice::from_ref(&(2..MILLIONS)))
+    });
+}
+
+/// Sem a opção, um clique só ativa.
+#[gpui::test]
+fn a_click_alone_selects_nothing(cx: &mut TestAppContext) {
+    let (state, _, cx) = open(MILLIONS, cx);
+    click(cx, row(1), 1, false);
+    click(cx, row(4), 1, true);
+    cx.simulate_keystrokes("shift-down down");
+    assert!(state.read_with(cx, |s, _| s.checked().is_empty()));
+}
+
 #[gpui::test]
 fn another_length_drops_what_is_gone(cx: &mut TestAppContext) {
     let (state, _, cx) = open(MILLIONS, cx);
@@ -313,7 +380,7 @@ fn pending_rows_are_asked_again_when_the_data_comes(cx: &mut TestAppContext) {
     assert_eq!(*log.asked.borrow(), (0..10).collect::<Vec<_>>());
 }
 
-/// Quatro colunas de 200 px: 800 numa área de 590.
+/// Quatro colunas de 200 px: 800 numa área de 586.
 fn four(table: DataTable) -> DataTable {
     ["A", "B", "C", "D"]
         .into_iter()
@@ -476,12 +543,12 @@ fn a_title_moves_its_column(cx: &mut TestAppContext) {
 #[gpui::test]
 fn columns_that_do_not_fit_scroll(cx: &mut TestAppContext) {
     let (state, _, cx) = open_with(MILLIONS, cx, |table| four(table).scroll_x(true));
-    // A barra de baixo tira 10 px: a última linha para antes dela.
+    // A barra de baixo tira 14 px: a última linha para antes dela.
     state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
     frame(cx);
     assert_eq!(visible(&state, cx), (MILLIONS - 10, MILLIONS));
     let sorted = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.sort()).map(|s| s.column);
-    // A 500 px está a terceira; rolada até o fim (210 px), a quarta.
+    // A 500 px está a terceira; rolada até o fim (214 px), a quarta.
     click(cx, head(500.), 1, false);
     assert_eq!(sorted(cx), Some(2));
     wheel(cx, ScrollDelta::Pixels(point(px(-1000.), px(0.))));
@@ -508,6 +575,17 @@ fn columns_that_do_not_fit_scroll(cx: &mut TestAppContext) {
     frame(cx);
     click(cx, head(485.), 1, false);
     assert_eq!(sorted(cx), Some(3));
+}
+
+/// As linhas acabam 14 px antes da borda: 4 de folga, 6 da barra e 4 até ela.
+#[gpui::test]
+fn the_bar_has_room_on_both_sides(cx: &mut TestAppContext) {
+    let (state, _, cx) = open(MILLIONS, cx);
+    let active = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.active());
+    click(cx, point(px(588.), row(2).y), 1, false);
+    assert_eq!(active(cx), None);
+    click(cx, point(px(585.), row(2).y), 1, false);
+    assert_eq!(active(cx), Some(2));
 }
 
 /// Sem as opções, o cabeçalho não responde a nada.
