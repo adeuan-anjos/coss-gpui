@@ -5,7 +5,7 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.15.0 — 2026-12-28
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `2082f50` (branch `gpui-0.3`).
 
