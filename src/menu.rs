@@ -761,6 +761,7 @@ pub struct Menu {
     /// O gatilho é o de um [`crate::ContextMenu`]: abre com o botão direito,
     /// no ponto do clique.
     context: bool,
+    full_width: bool,
 }
 
 type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -783,7 +784,15 @@ impl Menu {
             on_open_change: Vec::new(),
             anchor_to: None,
             context: false,
+            full_width: false,
         }
+    }
+
+    /// O gatilho ocupa a largura do pai (um `SidebarMenuButton`, `w-full`): no
+    /// coss o gatilho é o próprio botão, sem elemento em volta.
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
     }
 
     /// O gatilho do `ContextMenu.Trigger` do Base UI ([`crate::ContextMenu`]).
@@ -1849,6 +1858,7 @@ impl RenderOnce for Menu {
             })
         });
         let trigger_id = self.id.clone();
+        let full_width = self.full_width;
         let context_point = self.context.then(|| {
             window
                 .use_keyed_state((self.id.clone(), "context-point"), cx, |_, _| {
@@ -1862,6 +1872,7 @@ impl RenderOnce for Menu {
             // O `ContextMenu.Trigger` do Base UI é um `<div>` (bloco) em volta
             // do conteúdo; o `Menu.Trigger` é o próprio botão.
             .when(!self.context, |this| this.flex())
+            .when(full_width, |this| this.w_full())
             .when_some(self.anchor_to, |this, reference| this.reference(reference))
             // `contextmenu` (botão direito): abre no ponto do clique, contra
             // uma caixa de tamanho zero ali (o `anchor` virtual do
@@ -1932,6 +1943,9 @@ impl RenderOnce for Menu {
                 // menu e nada por baixo reage ou rola. Aberto pelo hover, não.
                 div()
                     .flex()
+                    // Cresce em vez de `w-full`: com largura dada, a caixa não
+                    // acompanharia um botão maior que o espaço.
+                    .when(full_width, |this| this.flex_grow(1.))
                     .key_context(TRIGGER_CONTEXT)
                     .on_action({
                         let level = trigger_level.clone();

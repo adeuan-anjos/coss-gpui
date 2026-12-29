@@ -374,6 +374,13 @@ pub fn scenarios() -> Vec<DocsScenario> {
         // DialogPage::action: o campo no cabeçalho recebe o texto digitado.
         scenario("dialog-navigation-action", "Dialog Navigation", "dark", Some("Header action"), None,
             "expect-any modal-popup absent; click-part dialog-navigation-action-open; wait 300; expect-any modal-popup present; contracts; key escape; wait 300; expect-any modal-popup absent".into()),
+        // Sidebar recolhível: o botão e o Ctrl+B a levam a 48 px e de volta; o
+        // botão escolhido continua ativo recolhida, e o menu do usuário abre
+        // nos dois estados.
+        scenario("sidebar-collapse", "Sidebar", "dark", None, None,
+            "expect sidebar-app/sidebar == 256; click-part sidebar-app/sidebar-trigger; wait 100; expect sidebar-app/sidebar < 250; expect sidebar-app/sidebar > 60; wait 400; expect sidebar-app/sidebar == 48; click-part sidebar-app-screen-3/sidebar-menu-button; expect sidebar-app-screen-3/sidebar-menu-button == 1; expect sidebar-app-screen-0/sidebar-menu-button == 0; expect-height sidebar-app-user/sidebar-menu-button == 32; click-part sidebar-app-user/sidebar-menu-button 0.99 0.5; wait 300; expect-any menu-item present; key escape; wait 300; expect-any menu-item absent; key ctrl-b; wait 400; expect sidebar-app/sidebar == 256; expect-height sidebar-app-user/sidebar-menu-button == 48; key ctrl-b; wait 400; expect sidebar-app/sidebar == 48".into()),
+        scenario("sidebar-offcanvas", "Sidebar", "light", Some("Off canvas, on the right"), None,
+            "expect sidebar-offcanvas/sidebar == 256; click-part sidebar-offcanvas/sidebar-trigger; wait 400; expect sidebar-offcanvas/sidebar == 0; click-part sidebar-offcanvas/sidebar-trigger; wait 400; expect sidebar-offcanvas/sidebar == 256".into()),
         // Sidebar: o botão escolhido fica ativo e o anterior deixa de ser.
         scenario("sidebar-menu", "Sidebar", "dark", Some("Menu"), None,
             "expect sidebar-menu-0/sidebar-menu-button == 1; expect sidebar-menu-1/sidebar-menu-button == 0; click-part sidebar-menu-1/sidebar-menu-button; expect sidebar-menu-1/sidebar-menu-button == 1; expect sidebar-menu-0/sidebar-menu-button == 0; contracts".into()),

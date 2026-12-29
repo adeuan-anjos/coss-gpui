@@ -32,7 +32,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Popover | `ui/popover.tsx` | feito: clique ou hover, `tooltipStyle`, título, descrição, fechar |
 | Progress, ProgressLabel, ProgressTrack, ProgressIndicator, ProgressValue | `ui/progress.tsx` | feito: indeterminado, `min`/`max`, largura animada (500 ms), valor em porcentagem ou formatado |
 | Scroll Area | `ui/scroll-area.tsx` | feito: barras do Base UI, arrasto, clique na trilha, fade, gutter, dois eixos |
-| Sidebar | `ui/sidebar.tsx` | em porte: `SidebarGroup`, `SidebarGroupLabel`, `SidebarMenu`, `SidebarMenuButton` (variante `default`, 3 tamanhos, `isActive`), `SidebarMenuAction`; extensão `DialogPopup::sidebar` (coluna da Sidebar no Dialog, para telas de configurações) |
+| Sidebar | `ui/sidebar.tsx` | em porte: `SidebarProvider`, `Sidebar` (variante `sidebar`, `offcanvas`/`icon`/`none`, dois lados), `SidebarTrigger`, `SidebarInset`, `SidebarHeader`, `SidebarContent`, `SidebarFooter`, `SidebarSeparator`, `SidebarGroup`, `SidebarGroupLabel`, `SidebarMenu`, `SidebarMenuButton` (variante `default`, 3 tamanhos, `isActive`, `tooltip`), `SidebarMenuAction`; extensão `DialogPopup::sidebar` (coluna da Sidebar no Dialog, para telas de configurações) |
 | Separator | `ui/separator.tsx` | feito |
 | Skeleton | `ui/skeleton.tsx` | feito: brilho de 120° fixo na janela, ciclo de 2 s |
 | Slider, SliderValue | `ui/slider.tsx` | feito: um polegar horizontal, `thumbAlignment="edge"`, controlado ou não, arrasto, teclado, `step`/`largeStep`; sem faixa nem vertical; extensão `waveform` (forma de onda do áudio do chat) |

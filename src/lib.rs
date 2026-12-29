@@ -197,8 +197,9 @@ pub use segmented_control::{
 };
 pub use separator::{Orientation, Separator};
 pub use sidebar::{
-    SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
-    SidebarMenuButtonSize,
+    Sidebar, SidebarCollapsible, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel,
+    SidebarHandle, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
+    SidebarMenuButtonSize, SidebarProvider, SidebarSeparator, SidebarSide, SidebarTrigger,
 };
 pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue, waveform_bars};

@@ -138,6 +138,8 @@
     "chat-text-menu": ["src/chat/chat_message_text.rs", "src/context_menu.rs", "src/menu.rs", "docs/src/pages/chat_text.rs"],
     "chat-text-preview": ["src/chat_media.rs", "src/chat/chat_message_text.rs", "docs/src/pages/chat_text.rs"],
     "chat-album": ["src/chat_album.rs", "src/chat_media.rs", "src/drawer.rs", "docs/src/pages/chat_album.rs"],
+    "sidebar-collapse": ["src/sidebar.rs", "src/tooltip.rs", "docs/src/pages/sidebar.rs"],
+    "sidebar-offcanvas": ["src/sidebar.rs", "docs/src/pages/sidebar.rs"],
     "sidebar-menu": ["src/sidebar.rs", "docs/src/pages/sidebar.rs"],
     "sidebar-dialog": ["src/sidebar.rs", "src/dialog.rs", "docs/src/pages/sidebar.rs"],
     "dialog-navigation-action": ["src/dialog_navigation.rs", "src/dialog.rs", "docs/src/pages/dialog_navigation.rs"],

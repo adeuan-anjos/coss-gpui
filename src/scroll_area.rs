@@ -605,6 +605,7 @@ pub struct ScrollArea {
     follows_content: bool,
     gutter_size: f32,
     bar_top: f32,
+    no_bar: bool,
 }
 
 impl ScrollArea {
@@ -632,7 +633,15 @@ impl ScrollArea {
             follows_content: false,
             gutter_size: GUTTER,
             bar_top: SCROLLBAR_MARGIN,
+            no_bar: false,
         }
+    }
+
+    /// Rola sem mostrar a barra nem reservar lugar para ela: a Sidebar
+    /// recolhida em ícones, onde a barra ficaria por cima dos botões.
+    pub(crate) fn no_bar(mut self, no_bar: bool) -> Self {
+        self.no_bar = no_bar;
+        self
     }
 
     /// O espaço da barra com rolagem: `pe-2.5` ([`GUTTER`]) por padrão; o
@@ -944,7 +953,7 @@ impl RenderOnce for ScrollArea {
         let max = scroller.max_offset();
         let overflow_x = max.x > px(0.5);
         let overflow_y = max.y > px(0.5);
-        let gutter = self.scrollbar_gutter;
+        let gutter = self.scrollbar_gutter && !self.no_bar;
         let gutter_size = px(self.gutter_size);
         let radius = self
             .style
@@ -1166,6 +1175,7 @@ impl ScrollArea {
                 bars,
                 thumb: with_alpha(theme.foreground, 0.2),
                 bar_top: self.bar_top,
+                no_bar: self.no_bar,
                 fade: self
                     .scroll_fade
                     .then(|| self.surface.unwrap_or(theme.background)),
@@ -1198,6 +1208,8 @@ struct Overlay {
     corners: crate::kit::Corners<Pixels>,
     /// A margem de cima da barra vertical ([`ScrollArea::scrollbar_top`]).
     bar_top: f32,
+    /// [`ScrollArea::no_bar`].
+    no_bar: bool,
 }
 
 /// Trilha e polegar de um eixo, em coordenadas da janela.
@@ -1388,7 +1400,11 @@ impl Element for Overlay {
         // Por onde o ponteiro passa de fato: um popup por cima ou um pai que
         // recorta a área tiram a área do teste, como no navegador.
         let area = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        let tracks = tracks(bounds, &self.handle, self.bar_top);
+        let tracks = if self.no_bar {
+            Vec::new()
+        } else {
+            tracks(bounds, &self.handle, self.bar_top)
+        };
         let track_hitboxes = tracks
             .iter()
             .map(|track| window.insert_hitbox(track.track, HitboxBehavior::Normal))

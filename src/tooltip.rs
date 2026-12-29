@@ -66,6 +66,7 @@ pub struct Tooltip {
     max_width: Option<f32>,
     disabled: bool,
     default_open: bool,
+    full_width: bool,
 }
 
 impl Tooltip {
@@ -80,6 +81,7 @@ impl Tooltip {
             delay: DEFAULT_DELAY,
             max_width: None,
             disabled: false,
+            full_width: false,
             default_open: false,
         }
     }
@@ -130,6 +132,13 @@ impl Tooltip {
         self
     }
 
+    /// O gatilho ocupa a largura do pai (o `w-full` do `SidebarMenuButton`:
+    /// no coss o gatilho é o próprio botão, sem elemento em volta).
+    pub(crate) fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
+    }
+
     /// Desliga o tooltip sem mudar o gatilho.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -151,6 +160,7 @@ impl RenderOnce for Tooltip {
             .id((self.id.clone(), "trigger"))
             .track_focus(&focus)
             .flex()
+            .when(self.full_width, |this| this.w_full())
             .on_hover({
                 let state = state.clone();
                 move |hovered, _, cx| {
@@ -205,6 +215,7 @@ impl RenderOnce for Tooltip {
         let popup = Popup::new(self.id.clone(), trigger)
             .pass_scroll()
             .flex()
+            .when(self.full_width, |this| this.w_full())
             .anchor(anchor(side, self.align))
             .offset(px(self.side_offset))
             .margin(px(crate::popup::COLLISION_PADDING))

@@ -1,8 +1,38 @@
 //! Sidebar — `apps/ui/registry/default/ui/sidebar.tsx` do coss ui.
 //!
-//! Por enquanto só o `SidebarMenuAction`: o botão de ação de uma linha de
-//! menu (o "…" ou a seta que abre o menu da linha). O resto do Sidebar
-//! (provider, painel recolhível, menu, grupos) ainda não foi portado.
+//! A coluna na extremidade do app: aberta (`w-64`, ícone e texto) ou recolhida,
+//! numa faixa de ícones de 48 px (`collapsible="icon"`) ou fora da vista
+//! (`"offcanvas"`). O [`SidebarHandle`] é o `useSidebar`: guarda o estado e
+//! abre ou fecha de qualquer lugar.
+//!
+//! ```ignore
+//! let sidebar = SidebarHandle::new("app", window, cx);
+//! SidebarProvider::new(&sidebar)
+//!     .child(
+//!         Sidebar::new(&sidebar)
+//!             .collapsible(SidebarCollapsible::Icon)
+//!             .child(SidebarHeader::new().child(/* logo */))
+//!             .child(SidebarContent::new("nav").child(SidebarGroup::new().child(/* menu */)))
+//!             .child(SidebarFooter::new().child(/* usuário */)),
+//!     )
+//!     .child(SidebarInset::new().child(SidebarTrigger::new(&sidebar)));
+//! ```
+//!
+//! | Classe do original | Aqui |
+//! |---|---|
+//! | `fixed inset-y-0 z-10 h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear` e o vão `sidebar-gap` (`relative w-(--sidebar-width) bg-transparent transition-[width]`) | uma caixa só na linha do [`SidebarProvider`]: a largura do vão e a da coluna andam juntas (200 ms, linear) |
+//! | `left-[calc(var(--sidebar-width)*-1)]` / `right-[calc(var(--sidebar-width)*-1)]` | `offcanvas`: a coluna continua com a largura inteira e sai pela borda |
+//! | `group-data-[collapsible=icon]:w-(--sidebar-width-icon)` | 48 px |
+//! | `transition-[width,height,padding]` do botão | 150 ms com a curva do Tailwind, até `size-8! p-2!` (`lg`: `p-0!`) |
+//! | `event.key === "b" && (metaKey \|\| ctrlKey)` na janela | o mesmo, depois das ações: um campo que use Ctrl+B (negrito) fica com a tecla |
+//!
+//! Recolhida em ícones, o `SidebarContent` do original corta o que passa da
+//! altura (`overflow-hidden`) e os últimos botões somem; aqui ele rola, sem
+//! barra. Aberta, com rolagem, as linhas deixam livre o espaço da barra.
+//!
+//! ## SidebarMenuAction
+//!
+//! O botão de ação de uma linha de menu (o "…" ou a seta que abre o menu).
 //!
 //! `flex aspect-square w-5 items-center justify-center rounded-lg p-0
 //! text-sidebar-foreground ring-sidebar-ring transition-transform
@@ -29,27 +59,543 @@
 //!   empurrando o que está antes dele (o horário de uma conversa), em 150 ms
 //!   com a curva do `transition` do Tailwind.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::button::{Button, ButtonSize, ButtonVariant};
+use crate::context::{Provider, current};
 use crate::hover_group::HoverGroup;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AbsoluteLength, AnyElement, App, ClickEvent, DefiniteLength, Div, ElementId,
+    AbsoluteLength, AnyElement, App, ClickEvent, DefiniteLength, Div, ElementId, Entity,
     InteractiveElement as _, IntoElement, Length, ParentElement, RenderOnce, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, base::StyledExt as _, div,
-    prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, WeakEntity, Window,
+    base::StyledExt as _, div, prelude::FluentBuilder as _, px,
 };
+use crate::popup::{Align, Side};
+use crate::scroll_area::ScrollArea;
+use crate::separator::Separator;
 use crate::style::{TRANSITION, Transition, ease, focus_visible_shadows, ring_2};
 use crate::theme::{ActiveTheme, radius};
+use crate::tooltip::Tooltip;
 
 /// `SIDEBAR_WIDTH` (`16rem`).
 pub const SIDEBAR_WIDTH: f32 = 256.;
+
+/// `SIDEBAR_WIDTH_ICON` (`3rem`).
+pub const SIDEBAR_WIDTH_ICON: f32 = 48.;
+
+/// `duration-200` da largura e do rótulo dos grupos.
+const PANEL_TRANSITION: Duration = Duration::from_millis(200);
+
+/// `ease-linear`.
+fn linear(t: f32) -> f32 {
+    t
+}
 
 /// Lado do botão (`w-5`).
 pub const MENU_ACTION_SIZE: f32 = 20.;
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+
+struct SidebarState {
+    open: bool,
+    on_open_change: Option<OpenChange>,
+    _shortcut: Subscription,
+}
+
+/// O estado da Sidebar (`useSidebar`): aberta ou recolhida. Enquanto existe,
+/// Ctrl+B (Cmd+B no Mac) a abre ou recolhe.
+#[derive(Clone)]
+pub struct SidebarHandle {
+    id: ElementId,
+    state: Entity<SidebarState>,
+}
+
+impl SidebarHandle {
+    /// O estado guardado com este id; começa aberta (`defaultOpen`).
+    pub fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        Self::with_default_open(id, true, window, cx)
+    }
+
+    /// `defaultOpen`: o estado da primeira vez (por exemplo, o que o app
+    /// guardou em [`SidebarProvider::on_open_change`], o cookie do original).
+    pub fn with_default_open(
+        id: impl Into<ElementId>,
+        open: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let id: ElementId = id.into();
+        let own = window.window_handle();
+        let state = window.use_keyed_state((id.clone(), "sidebar"), cx, |_, cx| {
+            let weak: WeakEntity<SidebarState> = cx.weak_entity();
+            let app: &mut App = cx;
+            // Depois das ações, e só sem nenhuma: o negrito de um campo de
+            // texto fica com o Ctrl+B dele.
+            let shortcut = app.observe_keystrokes(move |event, window, cx| {
+                let keys = &event.keystroke.modifiers;
+                if event.action.is_none()
+                    && window.window_handle() == own
+                    && event.keystroke.key == "b"
+                    && (keys.control || keys.platform)
+                    && !keys.shift
+                    && !keys.alt
+                    && let Some(state) = weak.upgrade()
+                {
+                    let open = !state.read(cx).open;
+                    set_open(&state, open, window, cx);
+                }
+            });
+            SidebarState {
+                open,
+                on_open_change: None,
+                _shortcut: shortcut,
+            }
+        });
+        Self { id, state }
+    }
+
+    pub fn is_open(&self, cx: &App) -> bool {
+        self.state.read(cx).open
+    }
+
+    /// `setOpen`.
+    pub fn set_open(&self, open: bool, window: &mut Window, cx: &mut App) {
+        set_open(&self.state, open, window, cx);
+    }
+
+    /// `toggleSidebar`.
+    pub fn toggle(&self, window: &mut Window, cx: &mut App) {
+        self.set_open(!self.is_open(cx), window, cx);
+    }
+}
+
+fn set_open(state: &Entity<SidebarState>, open: bool, window: &mut Window, cx: &mut App) {
+    if state.read(cx).open == open {
+        return;
+    }
+    state.update(cx, |state, cx| {
+        state.open = open;
+        cx.notify();
+    });
+    window.refresh();
+    if let Some(listener) = state.read(cx).on_open_change.clone() {
+        listener(open, window, cx);
+    }
+}
+
+/// O que as peças leem da Sidebar em volta (`group-data-[collapsible=icon]:`).
+/// Fora de uma, valem os da Sidebar aberta.
+#[derive(Clone, Copy, Default)]
+struct Scope {
+    /// Recolhida em ícones.
+    icon: bool,
+    /// 0 aberta, 1 recolhida: 200 ms linear (o rótulo dos grupos).
+    panel: f32,
+    /// O mesmo em 150 ms com a curva do Tailwind (os botões).
+    button: f32,
+}
+
+fn scope() -> Scope {
+    current::<Scope>().map(|scope| *scope).unwrap_or_default()
+}
+
+/// SidebarProvider: a linha com a Sidebar e o conteúdo (`flex min-h-svh
+/// w-full`; aqui, a altura do pai).
+#[derive(IntoElement)]
+pub struct SidebarProvider {
+    handle: SidebarHandle,
+    on_open_change: Option<OpenChange>,
+    children: Vec<AnyElement>,
+}
+
+impl SidebarProvider {
+    pub fn new(handle: &SidebarHandle) -> Self {
+        Self {
+            handle: handle.clone(),
+            on_open_change: None,
+            children: Vec::new(),
+        }
+    }
+
+    /// `onOpenChange`: avisa ao abrir e ao recolher (para guardar o estado).
+    pub fn on_open_change(
+        mut self,
+        listener: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_change = Some(Rc::new(listener));
+        self
+    }
+}
+
+impl ParentElement for SidebarProvider {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarProvider {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let listener = self.on_open_change;
+        self.handle
+            .state
+            .update(cx, |state, _| state.on_open_change = listener);
+        div().flex().size_full().min_h_0().children(self.children)
+    }
+}
+
+/// `side` da Sidebar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidebarSide {
+    #[default]
+    Left,
+    Right,
+}
+
+/// `collapsible` da Sidebar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SidebarCollapsible {
+    /// Recolhida, sai pela borda.
+    #[default]
+    Offcanvas,
+    /// Recolhida, vira a faixa de ícones de 48 px.
+    Icon,
+    /// Não recolhe.
+    None,
+}
+
+/// Sidebar, variante `sidebar`.
+#[derive(IntoElement)]
+pub struct Sidebar {
+    handle: SidebarHandle,
+    side: SidebarSide,
+    collapsible: SidebarCollapsible,
+    width: f32,
+    children: Vec<AnyElement>,
+}
+
+impl Sidebar {
+    pub fn new(handle: &SidebarHandle) -> Self {
+        Self {
+            handle: handle.clone(),
+            side: SidebarSide::Left,
+            collapsible: SidebarCollapsible::Offcanvas,
+            width: SIDEBAR_WIDTH,
+            children: Vec::new(),
+        }
+    }
+
+    pub fn side(mut self, side: SidebarSide) -> Self {
+        self.side = side;
+        self
+    }
+
+    pub fn collapsible(mut self, collapsible: SidebarCollapsible) -> Self {
+        self.collapsible = collapsible;
+        self
+    }
+
+    /// `--sidebar-width`: a largura aberta (padrão [`SIDEBAR_WIDTH`]).
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+}
+
+impl ParentElement for Sidebar {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for Sidebar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.handle.id.clone();
+        if self.collapsible == SidebarCollapsible::None {
+            return surface(div(), cx)
+                .h_full()
+                .flex_none()
+                .w(px(self.width))
+                .children(self.children);
+        }
+        let collapsed = !self.handle.is_open(cx);
+        let target = if collapsed { 1. } else { 0. };
+        let motion = window
+            .use_keyed_state((id.clone(), "sidebar-motion"), cx, move |_, _| {
+                Rc::new(RefCell::new([
+                    Transition::at(target, PANEL_TRANSITION, Duration::ZERO, linear),
+                    Transition::at(target, TRANSITION, Duration::ZERO, ease),
+                ]))
+            })
+            .read(cx)
+            .clone();
+        let now = crate::clock::instant();
+        let reduce = cx.reduce_motion();
+        let [panel, button] = {
+            let mut motion = motion.borrow_mut();
+            for part in motion.iter_mut() {
+                part.set_motion(target, now, reduce);
+            }
+            if motion.iter().any(|part| part.running(now)) {
+                window.request_animation_frame();
+            }
+            [motion[0].value(now), motion[1].value(now)]
+        };
+        let icon = self.collapsible == SidebarCollapsible::Icon;
+        let closed = if icon { SIDEBAR_WIDTH_ICON } else { 0. };
+        // A largura na linha; a coluna em si só encolhe em ícones.
+        let width = self.width + (closed - self.width) * panel;
+        let column = if icon { width } else { self.width };
+        let scope = if icon {
+            Scope {
+                icon: collapsed,
+                panel,
+                button,
+            }
+        } else {
+            Scope::default()
+        };
+        let border = cx.theme().border;
+        let left = self.side == SidebarSide::Left;
+        let inner = surface(div(), cx)
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(column))
+            // Fora da vista, a coluna sai pela borda do lado dela.
+            .map(|this| {
+                if left {
+                    this.right_0().border_r_1()
+                } else {
+                    this.left_0().border_l_1()
+                }
+            })
+            .border_color(border)
+            .children(self.children);
+        div()
+            .relative()
+            .h_full()
+            .flex_none()
+            .w(px(width))
+            .overflow_hidden()
+            .child(Provider::new(scope, inner.into_any_element()))
+            .children(crate::probe::here(
+                || crate::probe::key(&id, "sidebar"),
+                "sidebar",
+                crate::probe::square(),
+                Some(width),
+            ))
+    }
+}
+
+/// SidebarTrigger: o botão que abre e recolhe (`Button` `ghost` de 28 px com
+/// o `PanelLeftIcon`).
+#[derive(IntoElement)]
+pub struct SidebarTrigger {
+    handle: SidebarHandle,
+}
+
+impl SidebarTrigger {
+    pub fn new(handle: &SidebarHandle) -> Self {
+        Self {
+            handle: handle.clone(),
+        }
+    }
+}
+
+impl RenderOnce for SidebarTrigger {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let handle = self.handle;
+        let id = handle.id.clone();
+        crate::probe::wrap(
+            // `size="icon"` com `size-7`: o `icon-sm`.
+            Button::new((id.clone(), "sidebar-trigger"))
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::IconSm)
+                .icon(IconName::PanelLeft)
+                .accessibility_label("Toggle Sidebar")
+                .on_click(move |_, window, cx| handle.toggle(window, cx)),
+            move || crate::probe::key(&id, "sidebar-trigger"),
+            "sidebar-trigger",
+            None,
+            true,
+        )
+    }
+}
+
+/// SidebarInset: o conteúdo ao lado (`relative flex w-full flex-1 flex-col
+/// bg-background`).
+#[derive(IntoElement, Default)]
+pub struct SidebarInset {
+    children: Vec<AnyElement>,
+}
+
+impl SidebarInset {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl ParentElement for SidebarInset {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarInset {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div()
+            .relative()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex_col()
+            .bg(cx.theme().background)
+            .children(self.children)
+    }
+}
+
+/// `flex flex-col gap-2 p-2`, do SidebarHeader e do SidebarFooter.
+fn bar(children: Vec<AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_shrink_0()
+        .gap(px(8.))
+        .p(px(8.))
+        .children(children)
+}
+
+/// SidebarHeader: o alto, fora da rolagem (`flex flex-col gap-2 p-2`).
+#[derive(IntoElement, Default)]
+pub struct SidebarHeader {
+    children: Vec<AnyElement>,
+}
+
+impl SidebarHeader {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl ParentElement for SidebarHeader {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarHeader {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        bar(self.children)
+    }
+}
+
+/// SidebarFooter: o pé, fora da rolagem (`flex flex-col gap-2 p-2`).
+#[derive(IntoElement, Default)]
+pub struct SidebarFooter {
+    children: Vec<AnyElement>,
+}
+
+impl SidebarFooter {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl ParentElement for SidebarFooter {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarFooter {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        bar(self.children)
+    }
+}
+
+/// SidebarSeparator (`mx-2 w-auto bg-sidebar-border`). Os métodos de estilo
+/// fazem o papel do `className`: `mx(px(0.))` leva a linha às bordas.
+#[derive(IntoElement, Default)]
+pub struct SidebarSeparator {
+    style: StyleRefinement,
+}
+
+impl SidebarSeparator {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl Styled for SidebarSeparator {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for SidebarSeparator {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        Separator::horizontal()
+            .color(cx.theme().sidebar_border)
+            .w_auto()
+            .mx(px(8.))
+            .refine_style(&self.style)
+    }
+}
+
+/// SidebarContent: os grupos, na área que rola entre o alto e o pé
+/// (`ScrollArea` `min-h-0 flex-1 fill scrollFade` com `flex h-full flex-col
+/// gap-2`).
+#[derive(IntoElement)]
+pub struct SidebarContent {
+    id: ElementId,
+    children: Vec<AnyElement>,
+}
+
+impl SidebarContent {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            children: Vec::new(),
+        }
+    }
+}
+
+impl ParentElement for SidebarContent {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for SidebarContent {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        // O `p-2` dos grupos já deixa 8 dos 10 px do espaço da barra.
+        const GUTTER_LEFT: f32 = crate::scroll_area::GUTTER - 8.;
+        div().flex_1().min_h_0().w_full().child(
+            ScrollArea::new(self.id)
+                .vertical(true)
+                .fill(true)
+                .scroll_fade(true)
+                .surface(cx.theme().sidebar)
+                .scrollbar_gutter(true)
+                .gutter_size(GUTTER_LEFT)
+                .no_bar(scope().icon)
+                .child(
+                    div()
+                        .flex()
+                        .flex_grow(1.)
+                        .flex_col()
+                        .gap(px(8.))
+                        .children(self.children),
+                ),
+        )
+    }
+}
 
 /// SidebarMenuAction.
 #[derive(IntoElement)]
@@ -132,6 +678,10 @@ fn margin_px(length: Option<Length>) -> f32 {
 
 impl RenderOnce for SidebarMenuAction {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // `group-data-[collapsible=icon]:hidden`.
+        if scope().icon {
+            return div().into_any_element();
+        }
         let theme = *cx.theme();
         let hover_bg = theme.sidebar_accent;
         let hover_fg = theme.sidebar_accent_foreground;
@@ -213,10 +763,10 @@ impl RenderOnce for SidebarMenuAction {
 
 /// SidebarGroupLabel: o título de um grupo de linhas
 /// (`flex h-8 shrink-0 items-center rounded-lg px-2 font-medium
-/// text-sidebar-foreground text-xs`).
+/// text-sidebar-foreground text-xs`). Na Sidebar recolhida em ícones, some e
+/// o grupo sobe para o lugar dele (`-mt-8 opacity-0`, 200 ms linear).
 ///
-/// Não portados: `group-data-[collapsible=icon]:` (não há Sidebar
-/// recolhível), o anel de foco (o rótulo do original não é focável sem
+/// Não portados: o anel de foco (o rótulo do original não é focável sem
 /// `render`) e `[&>svg]:size-4` (o texto vem de fora, sem ícone).
 #[derive(IntoElement)]
 pub struct SidebarGroupLabel {
@@ -235,7 +785,10 @@ impl SidebarGroupLabel {
 impl RenderOnce for SidebarGroupLabel {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
+        let t = scope().panel;
         div()
+            .mt(px(-Self::HEIGHT * t))
+            .opacity(1. - t)
             .flex()
             .h(px(Self::HEIGHT))
             .flex_shrink_0()
@@ -263,15 +816,24 @@ pub(crate) fn surface(element: Div, cx: &App) -> Div {
         .text_color(theme.sidebar_foreground)
 }
 
-/// SidebarGroup (`relative flex w-full min-w-0 flex-col p-2`).
+/// SidebarGroup (`relative flex w-full min-w-0 flex-col p-2`). Os métodos de
+/// estilo fazem o papel do `className`: `mt_auto()` leva o grupo ao pé do
+/// [`SidebarContent`].
 #[derive(IntoElement, Default)]
 pub struct SidebarGroup {
+    style: StyleRefinement,
     children: Vec<AnyElement>,
 }
 
 impl SidebarGroup {
     pub fn new() -> Self {
         Self::default()
+    }
+}
+
+impl Styled for SidebarGroup {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
     }
 }
 
@@ -290,6 +852,7 @@ impl RenderOnce for SidebarGroup {
             .min_w_0()
             .flex_col()
             .p(px(8.))
+            .refine_style(&self.style)
             .children(self.children)
     }
 }
@@ -350,15 +913,19 @@ pub enum SidebarMenuButtonSize {
 /// data-[active=true]:text-sidebar-accent-foreground [&>span:last-child]:truncate
 /// [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0`.
 ///
-/// Não portados: a variante `outline`, o `tooltip` (só aparece com a Sidebar
-/// recolhida, que não existe aqui), `group-data-[collapsible=icon]:`,
-/// `group-has-data-[sidebar=menu-action]/menu-item:pe-8` e
-/// `transition-[width,height,padding]` (sem Sidebar recolhível).
+/// Na Sidebar recolhida em ícones, encolhe até 32 × 32 (`size-8! p-2!`;
+/// `lg`: `p-0!`) em 150 ms, e o texto fica cortado.
+///
+/// Não portados: a variante `outline` e
+/// `group-has-data-[sidebar=menu-action]/menu-item:pe-8`.
 #[derive(IntoElement)]
 pub struct SidebarMenuButton {
     id: ElementId,
     icon: Option<IconName>,
+    leading: Option<AnyElement>,
     label: SharedString,
+    content: Option<AnyElement>,
+    tooltip: Option<SharedString>,
     active: bool,
     size: SidebarMenuButtonSize,
     on_click: Option<ClickHandler>,
@@ -369,7 +936,10 @@ impl SidebarMenuButton {
         Self {
             id: id.into(),
             icon: None,
+            leading: None,
             label: label.into(),
+            content: None,
+            tooltip: None,
             active: false,
             size: SidebarMenuButtonSize::Default,
             on_click: None,
@@ -379,6 +949,27 @@ impl SidebarMenuButton {
     /// Ícone de 16 px antes do texto.
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Outro elemento no lugar do ícone (a logo ou o avatar de 32 px de um
+    /// botão `lg`): o que fica à vista com a Sidebar recolhida.
+    pub fn leading(mut self, element: impl IntoElement) -> Self {
+        self.leading = Some(element.into_any_element());
+        self
+    }
+
+    /// Outro conteúdo no lugar do texto (nome e e-mail em duas linhas). O
+    /// `label` continua sendo o nome para o leitor de tela.
+    pub fn content(mut self, element: impl IntoElement) -> Self {
+        self.content = Some(element.into_any_element());
+        self
+    }
+
+    /// `tooltip`: a dica ao lado do botão, só com a Sidebar recolhida em
+    /// ícones.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -412,10 +1003,22 @@ impl RenderOnce for SidebarMenuButton {
             SidebarMenuButtonSize::Lg => (48., 14., 20.),
             SidebarMenuButtonSize::Sm => (28., 12., 16.),
         };
+        // `group-data-[collapsible=icon]:size-8! p-2!` (`lg`: `p-0!`).
+        let scope = scope();
+        let t = scope.button;
+        let height = height + (32. - height) * t;
+        let padding = match self.size {
+            SidebarMenuButtonSize::Lg => 8. * (1. - t),
+            _ => 8.,
+        };
         let on_click = self.on_click;
         let id = self.id.clone();
         let active = self.active;
+        // Gatilho de um Menu aberto (`data-[state=open]:hover:bg-sidebar-accent`):
+        // o fundo do menu tira o hover, e o botão o mantém.
+        let open = crate::button::take_trigger_pressed();
         let button = crate::kit::base::Button::new(self.id)
+            .accessibility_label(self.label.clone())
             .relative()
             .children(crate::probe::here_interactive(
                 || crate::probe::key(&id, "sidebar-menu-button"),
@@ -431,7 +1034,7 @@ impl RenderOnce for SidebarMenuButton {
             .gap(px(8.))
             .overflow_hidden()
             .rounded(px(radius::LG))
-            .p(px(8.))
+            .p(px(padding))
             .text_size(px(text))
             .line_height(px(line))
             .cursor_pointer()
@@ -440,15 +1043,46 @@ impl RenderOnce for SidebarMenuButton {
                     .font_weight(crate::kit::FontWeight::MEDIUM)
                     .text_color(accent_fg)
             })
+            .when(open, |this| this.bg(accent).text_color(accent_fg))
             .hover(move |s| s.bg(accent).text_color(accent_fg))
             .active(move |s| s.bg(accent).text_color(accent_fg))
             .when_some(on_click, |this, on_click| {
                 this.on_click(move |event, window, cx| on_click(event, window, cx))
             })
-            .when_some(self.icon, |this, icon| {
-                this.child(div().flex_shrink_0().child(Icon::new(icon).size(16.)))
+            .when_some(
+                self.icon.filter(|_| self.leading.is_none()),
+                |this, icon| this.child(div().flex_shrink_0().child(Icon::new(icon).size(16.))),
+            )
+            .when_some(self.leading, |this, leading| {
+                this.child(div().flex_shrink_0().child(leading))
             })
-            .child(div().flex_1().min_w_0().truncate().child(self.label));
-        focus_visible_shadows(button, ring_2(theme.sidebar_ring))
+            .child(match self.content {
+                Some(content) => div().flex_1().min_w_0().overflow_hidden().child(content),
+                None => div().flex_1().min_w_0().truncate().child(self.label),
+            });
+        let button = focus_visible_shadows(button, ring_2(theme.sidebar_ring));
+        let button = match self.tooltip {
+            Some(tooltip) => Tooltip::new((id, "sidebar-tooltip"), button)
+                .content(tooltip)
+                .side(Side::Right)
+                .align(Align::Center)
+                .full_width()
+                // `hidden={state !== "collapsed"}`.
+                .disabled(!scope.icon)
+                .into_any_element(),
+            None => button.into_any_element(),
+        };
+        // Da largura do pai (`w-full`) até 32 px: com base de 32 e
+        // `flex-grow` abaixo de 1, o botão leva essa fração do que sobra.
+        // Recolhida, a borda da coluna deixa 31 px para os 32 do botão: a largura
+        // mínima leva junto quem o embrulha (o gatilho do Menu).
+        div().flex().w_full().min_w(px(32.)).child(
+            div()
+                .flex_basis(px(32.))
+                .flex_grow(1. - t)
+                .flex_shrink(0.)
+                .min_w_0()
+                .child(button),
+        )
     }
 }

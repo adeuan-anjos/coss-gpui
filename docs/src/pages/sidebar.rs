@@ -1,15 +1,17 @@
-//! Página Sidebar — por enquanto só o `SidebarMenuAction` de
-//! `registry/default/ui/sidebar.tsx` (o coss ui não tem página do Sidebar).
+//! Página Sidebar — `registry/default/ui/sidebar.tsx` (o coss ui não tem
+//! página nem exemplos do Sidebar; os daqui são nossos).
 
 use coss_gpui::kit::{
     AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
     div, px,
 };
 use coss_gpui::{
-    Align, Button, ButtonVariant, Dialog, DialogClose, DialogFooter, DialogHandle, DialogHeader,
-    DialogPanel, DialogPopup, DialogTitle, DialogTrigger, IconName, Item, ItemContent, Menu,
-    MenuItem, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuAction, SidebarMenuButton,
-    Switch,
+    ActiveTheme as _, Align, Avatar, Button, ButtonVariant, Dialog, DialogClose, DialogFooter,
+    DialogHandle, DialogHeader, DialogPanel, DialogPopup, DialogTitle, DialogTrigger, IconName,
+    Item, ItemContent, Menu, MenuItem, Side, Sidebar, SidebarCollapsible, SidebarContent,
+    SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHandle, SidebarHeader, SidebarInset,
+    SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuButtonSize, SidebarProvider,
+    SidebarSeparator, SidebarSide, SidebarTrigger, Switch,
 };
 
 use crate::page::{Block, Preview};
@@ -67,6 +69,144 @@ fn menu(id: &'static str, active: &Entity<usize>, cx: &App) -> SidebarGroup {
     )))
 }
 
+/// As telas do aplicativo de exemplo: as cinco de cima e as duas do pé.
+const SCREENS: [(&str, IconName); 7] = [
+    ("Dashboard", IconName::LayoutGrid),
+    ("Databases", IconName::Database),
+    ("Players", IconName::Users),
+    ("Matches", IconName::Swords),
+    ("Boards", IconName::Monitor),
+    ("Assistant", IconName::Sparkles),
+    ("Settings", IconName::Settings),
+];
+
+/// Nome e uma linha menor embaixo, ao lado da logo e do avatar.
+fn two_lines(title: &'static str, text: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .child(div().truncate().child(title))
+        .child(
+            div()
+                .truncate()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .child(text),
+        )
+}
+
+/// O aplicativo: a Sidebar com logo, telas, configurações e usuário.
+fn app_demo(
+    id: &'static str,
+    side: SidebarSide,
+    collapsible: SidebarCollapsible,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = *cx.theme();
+    let sidebar = SidebarHandle::new(id, window, cx);
+    let active = window.use_keyed_state(SharedString::from(format!("{id}-active")), cx, |_, _| {
+        0usize
+    });
+    let current = *active.read(cx);
+    let screens = |range: std::ops::Range<usize>| {
+        SidebarMenu::new().children(range.map(|ix| {
+            let (label, icon) = SCREENS[ix];
+            let active = active.clone();
+            SidebarMenuButton::new(SharedString::from(format!("{id}-screen-{ix}")), label)
+                .icon(icon)
+                .tooltip(label)
+                .active(ix == current)
+                .on_click(move |_, _, cx| {
+                    active.update(cx, |active, cx| {
+                        *active = ix;
+                        cx.notify();
+                    })
+                })
+        }))
+    };
+    let panel = Sidebar::new(&sidebar)
+        .side(side)
+        .collapsible(collapsible)
+        .child(
+            SidebarHeader::new().child(
+                SidebarMenuButton::new(SharedString::from(format!("{id}-logo")), "Knight Club")
+                    .size(SidebarMenuButtonSize::Lg)
+                    .leading(
+                        Avatar::new()
+                            .radius(10.)
+                            .fallback("K")
+                            .fallback_background(theme.primary)
+                            .fallback_color(theme.primary_foreground),
+                    )
+                    .content(two_lines("Knight Club", "Chess manager"))
+                    .tooltip("Knight Club")
+                    .on_click({
+                        let active = active.clone();
+                        move |_, _, cx| {
+                            active.update(cx, |active, cx| {
+                                *active = 0;
+                                cx.notify();
+                            })
+                        }
+                    }),
+            ),
+        )
+        .child(SidebarSeparator::new().mx(px(0.)))
+        .child(
+            SidebarContent::new(SharedString::from(format!("{id}-content")))
+                .child(SidebarGroup::new().child(screens(0..5)))
+                .child(SidebarGroup::new().mt_auto().child(screens(5..7))),
+        )
+        .child(SidebarSeparator::new().mx(px(0.)))
+        .child(
+            SidebarFooter::new().child(
+                Menu::new(
+                    SharedString::from(format!("{id}-user-menu")),
+                    SidebarMenuButton::new(SharedString::from(format!("{id}-user")), "Alex Rook")
+                        .size(SidebarMenuButtonSize::Lg)
+                        .leading(Avatar::new().radius(10.).fallback("AR"))
+                        .content(two_lines("Alex Rook", "alex@example.com")),
+                )
+                .full_width()
+                .side(if side == SidebarSide::Left {
+                    Side::Right
+                } else {
+                    Side::Left
+                })
+                .align(Align::End)
+                .item(MenuItem::new("Account").icon(IconName::User))
+                .item(MenuItem::new("Log out").icon(IconName::LogOut)),
+            ),
+        );
+    let inset = SidebarInset::new().child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .p(px(12.))
+            .child(SidebarTrigger::new(&sidebar))
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .child(SCREENS[current].0),
+            ),
+    );
+    div()
+        .w_full()
+        .h(px(480.))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(theme.border)
+        .overflow_hidden()
+        .child(match side {
+            SidebarSide::Left => SidebarProvider::new(&sidebar).child(panel).child(inset),
+            SidebarSide::Right => SidebarProvider::new(&sidebar).child(inset).child(panel),
+        })
+        .into_any_element()
+}
+
 fn menu_demo(window: &mut Window, cx: &mut App) -> AnyElement {
     let active = window.use_keyed_state("sidebar-menu-active", cx, |_, _| 0usize);
     div()
@@ -117,8 +257,55 @@ fn settings_demo(window: &mut Window, cx: &mut App) -> AnyElement {
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Sidebar",
-        description: "Ported so far: SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton and SidebarMenuAction.",
+        description: "A column at the edge of the app that collapses to a strip of icons.",
     },
+    Block::Showcase(Preview {
+        id: "sidebar-app",
+        width: None,
+        code: r#"let sidebar = SidebarHandle::new("app", window, cx);
+
+SidebarProvider::new(&sidebar)
+    .child(
+        Sidebar::new(&sidebar)
+            .collapsible(SidebarCollapsible::Icon)
+            .child(SidebarHeader::new().child(
+                SidebarMenuButton::new("logo", "Knight Club")
+                    .size(SidebarMenuButtonSize::Lg)
+                    .leading(logo), // 32 px, stays when collapsed
+            ))
+            .child(SidebarSeparator::new().mx(px(0.)))
+            .child(
+                SidebarContent::new("nav")
+                    .child(SidebarGroup::new().child(
+                        SidebarMenu::new().child(
+                            SidebarMenuButton::new("dashboard", "Dashboard")
+                                .icon(IconName::LayoutGrid)
+                                .tooltip("Dashboard") // only when collapsed
+                                .active(true),
+                        ), /* … */
+                    ))
+                    // mt_auto() sends the group to the bottom.
+                    .child(SidebarGroup::new().mt_auto().child(/* Settings */)),
+            )
+            .child(SidebarSeparator::new().mx(px(0.)))
+            .child(SidebarFooter::new().child(
+                Menu::new("user-menu", user_button).full_width(), /* … */
+            )),
+    )
+    .child(SidebarInset::new().child(SidebarTrigger::new(&sidebar)) /* the screen */)"#,
+        render: |_, window, cx| {
+            app_demo(
+                "sidebar-app",
+                SidebarSide::Left,
+                SidebarCollapsible::Icon,
+                window,
+                cx,
+            )
+        },
+    }),
+    Block::Text(
+        "The button beside the title and Ctrl+B (Cmd+B on a Mac) collapse and open it. A text field that uses Ctrl+B for bold keeps the key. Collapsed, the name of each button shows in a tooltip.",
+    ),
     Block::Preview(Preview {
         id: "sidebar-action",
         width: None,
@@ -141,7 +328,9 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),
     Block::H2("Usage"),
-    Block::Code("use coss_gpui::{HoverGroup, SidebarMenuAction};"),
+    Block::Code(
+        "use coss_gpui::{Sidebar, SidebarContent, SidebarFooter, SidebarHandle, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider, SidebarTrigger};",
+    ),
     Block::Code(
         r#"// Inside a row that owns a HoverGroup (Item::title_action hands it over):
 SidebarMenuAction::new("action")
@@ -149,7 +338,30 @@ SidebarMenuAction::new("action")
     .accessibility_label("Options")
     .show_on_hover(group)"#,
     ),
+    Block::Text(
+        "Keep the state between sessions with `SidebarProvider::on_open_change` and `SidebarHandle::with_default_open`.",
+    ),
     Block::H2("Examples"),
+    Block::H3("Off canvas, on the right"),
+    Block::Text(
+        "`SidebarCollapsible::Offcanvas` (the default, like the original) hides the whole column; `SidebarSide::Right` puts it on the other edge.",
+    ),
+    Block::Showcase(Preview {
+        id: "sidebar-offcanvas",
+        width: None,
+        code: r#"SidebarProvider::new(&sidebar)
+    .child(SidebarInset::new() /* the screen */)
+    .child(Sidebar::new(&sidebar).side(SidebarSide::Right) /* … */)"#,
+        render: |_, window, cx| {
+            app_demo(
+                "sidebar-offcanvas",
+                SidebarSide::Right,
+                SidebarCollapsible::Offcanvas,
+                window,
+                cx,
+            )
+        },
+    }),
     Block::H3("Show on hover"),
     Block::Text(
         "`show_on_hover(group)` is coss's `showOnHover`: the button shows while its row is hovered, while the row has keyboard focus, or while its menu is open (`group.on_open_change()`), with no transition, like the original.",
@@ -194,6 +406,57 @@ SidebarMenuAction::new("action")
         render: |_, _, _| SidebarGroupLabel::new("Projects").into_any_element(),
     }),
     Block::H2("API Reference"),
+    Block::H3("Sidebar"),
+    Block::Table {
+        head: &["Method", "Type", "Default", "Description"],
+        rows: &[
+            &[
+                "collapsible",
+                "SidebarCollapsible",
+                "Offcanvas",
+                "`Icon` (48 px strip), `Offcanvas` or `None`",
+            ],
+            &["side", "SidebarSide", "Left", "The edge it sits on"],
+            &["width", "f32", "256", "Width when open (`--sidebar-width`)"],
+        ],
+    },
+    Block::H3("SidebarMenuButton"),
+    Block::Table {
+        head: &["Method", "Type", "Default", "Description"],
+        rows: &[
+            &[
+                "icon",
+                "IconName",
+                "-",
+                "16 px icon, what stays when collapsed",
+            ],
+            &[
+                "leading",
+                "impl IntoElement",
+                "-",
+                "An element in place of the icon (logo, avatar)",
+            ],
+            &[
+                "content",
+                "impl IntoElement",
+                "-",
+                "An element in place of the label text",
+            ],
+            &[
+                "tooltip",
+                "SharedString",
+                "-",
+                "Name beside the button, only when collapsed",
+            ],
+            &["active", "bool", "false", "Coss's `isActive`"],
+            &[
+                "size",
+                "SidebarMenuButtonSize",
+                "Default",
+                "`Default` 32 px, `Lg` 48 px, `Sm` 28 px",
+            ],
+        ],
+    },
     Block::H3("SidebarMenuAction"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
@@ -270,11 +533,13 @@ SidebarMenuAction::new("action")
     ),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The rest of the Sidebar: SidebarProvider, Sidebar (collapsible panel), SidebarTrigger, SidebarRail, SidebarInset, SidebarHeader/Footer/Content, SidebarGroupAction, SidebarGroupContent, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
+        "SidebarRail (the clickable edge), SidebarInput, SidebarGroupAction, SidebarGroupContent, SidebarMenuBadge, SidebarMenuSkeleton and SidebarMenuSub.",
+        "Sidebar: the `floating` and `inset` variants, and the mobile version (a Sheet over the page).",
+        "Collapsed to icons, the original cuts the buttons that do not fit in height (`overflow-hidden`); here they scroll, with no scrollbar.",
         "The menu action's `absolute top-1.5 right-1` placement inside SidebarMenuItem: the caller places it.",
-        "SidebarGroupLabel: `group-data-[collapsible=icon]:-mt-8 opacity-0` (no collapsible Sidebar), the focus ring and `[&>svg]:size-4` (the text comes from outside, without `render`).",
-        "The mobile hit area (`after:-inset-2 md:after:hidden`) and `group-data-[collapsible=icon]:hidden`.",
+        "SidebarGroupLabel: the focus ring and `[&>svg]:size-4` (the text comes from outside, without `render`).",
+        "The mobile hit area (`after:-inset-2 md:after:hidden`).",
         "`peer-hover/menu-button:` and `peer-data-[active=true]/menu-button:` text colors of the menu action.",
-        "SidebarMenuButton: the `outline` variant, `tooltip` (only shown with a collapsed Sidebar), `group-data-[collapsible=icon]:`, `group-has-data-[sidebar=menu-action]/menu-item:pe-8` and `transition-[width,height,padding]`.",
+        "SidebarMenuButton: the `outline` variant and `group-has-data-[sidebar=menu-action]/menu-item:pe-8`.",
     ]),
 ];
