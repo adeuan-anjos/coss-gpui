@@ -9,6 +9,7 @@ abaixo, cada um sob a própria licença.
 | [Cal Sans](https://github.com/calcom/sans) | `assets/fonts/CalSansVF.ttf` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | [Lucide](https://github.com/lucide-icons/lucide) | `src/icons/` | ISC, com partes MIT do Feather (texto abaixo) |
 | [GPUI Kit](https://github.com/longbridge/gpui-kit) (`gpui-base` 0.11) | `src/base_popup.rs`: o popup e o popover, modificados | Apache-2.0 (`licenses/Apache-2.0.txt`) |
+| [dnd kit](https://github.com/clauderic/dnd-kit) | `src/dnd/`: o comportamento de arrastar e soltar, convertido para Rust | MIT (texto abaixo) |
 | [Chromium](https://source.chromium.org/chromium/chromium/src/+/main:cc/animation/scroll_offset_animation_curve.cc) | `src/smooth_wheel.rs`: a curva da rolagem suave, portada | BSD-3-Clause (texto abaixo) |
 
 As fotos de perfil nas capturas de referência (`tools/parity/pixels/`) são as
@@ -96,4 +97,30 @@ SOFTWARE.
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## dnd kit
+
+```text
+MIT License
+
+Copyright (c) 2021, Claudéric Demers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```

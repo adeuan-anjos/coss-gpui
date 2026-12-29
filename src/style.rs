@@ -302,6 +302,19 @@ pub fn popup_surface(theme: &Theme, radius: f32, shadows: Vec<BoxShadow>) -> Div
         .child(edge_highlight(theme, radius, 0.04))
 }
 
+/// A superfície do Menu (`rounded-lg border bg-popover shadow-lg/5`), sem o
+/// menu: o título de um grupo enquanto é arrastado.
+pub(crate) fn menu_surface(theme: &Theme) -> Div {
+    popup_surface(theme, crate::theme::radius::LG, shadow_lg(0.05))
+}
+
+/// A sombra das superfícies flutuantes do coss (`shadow-lg/5` do Menu e do
+/// Popover) em volta de um elemento que já tem a superfície dele: o cartão de
+/// uma lista enquanto é arrastado.
+pub(crate) fn lifted(radius: f32) -> Div {
+    div().w_full().rounded(px(radius)).shadow(shadow_lg(0.05))
+}
+
 /// O anel de foco do Button (`ring-2 ring-ring ring-offset-1
 /// ring-offset-background`): 2 px de `ring` afastados 1 px. Única cópia; o
 /// Item usa a mesma.

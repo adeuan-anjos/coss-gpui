@@ -227,7 +227,38 @@ impl Place {
     }
 }
 
+/// Para que lados a área ainda rola, em cada eixo: (para trás, para a frente).
+pub(crate) struct Room {
+    pub x: (bool, bool),
+    pub y: (bool, bool),
+}
+
 impl WheelTarget {
+    /// Rola em `by` (positivo desce), sem animar. Devolve se andou.
+    pub(crate) fn nudge(&self, by: Point<Pixels>) -> bool {
+        let before = self.place();
+        match self {
+            Self::Handle(_) => {
+                let (at, max) = (self.scrolled(), self.max());
+                self.scroll_to(point(
+                    (at.x + by.x).max(px(0.)).min(max.x),
+                    (at.y + by.y).max(px(0.)).min(max.y),
+                ));
+            }
+            Self::List(list) => crate::scroll_area::scroll_list_by(list, by.y),
+        }
+        self.place() != before
+    }
+
+    pub(crate) fn room(&self) -> Room {
+        const EDGE: Pixels = px(0.5);
+        let (at, max) = (self.scrolled(), self.max());
+        Room {
+            x: (at.x > EDGE, at.x < max.x - EDGE),
+            y: (at.y > EDGE, at.y < max.y - EDGE),
+        }
+    }
+
     fn place(&self) -> Place {
         match self {
             Self::Handle(handle) => Place::Offset(handle.offset()),
@@ -254,7 +285,7 @@ impl WheelTarget {
     }
 
     /// A distância até o começo, dentro dos limites.
-    fn scrolled(&self) -> Point<Pixels> {
+    pub(crate) fn scrolled(&self) -> Point<Pixels> {
         let offset = match self {
             Self::Handle(handle) => handle.offset(),
             Self::List(list) => list.scroll_px_offset_for_scrollbar(),

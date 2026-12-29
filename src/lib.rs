@@ -34,6 +34,7 @@ pub mod contracts;
 pub mod conversation_row;
 pub mod dialog;
 pub mod dialog_navigation;
+pub mod dnd;
 pub mod drawer;
 pub mod empty;
 mod engine;
@@ -78,6 +79,7 @@ pub mod sidebar;
 pub mod skeleton;
 pub mod slider;
 pub mod smooth_wheel;
+pub mod sortable_list;
 pub mod spinner;
 pub mod sticky;
 pub mod style;
@@ -145,6 +147,7 @@ pub use dialog::{
     DialogTrigger,
 };
 pub use dialog_navigation::{DialogNavigation, DialogPage};
+pub use dnd::{Dnd, DndArea, DndEvent, DndId};
 pub use drawer::{
     Drawer, DrawerBar, DrawerChangeReason, DrawerClose, DrawerDescription, DrawerFooter,
     DrawerFooterVariant, DrawerHandle, DrawerHeader, DrawerOpenChange, DrawerPanel, DrawerPopup,
@@ -193,6 +196,9 @@ pub use sidebar::{
 pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue, waveform_bars};
 pub use smooth_wheel::{SmoothWheel, WheelTarget};
+pub use sortable_list::{
+    SortableChange, SortableGroup, SortableList, SortableListState, SortableRow,
+};
 pub use spinner::Spinner;
 pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};

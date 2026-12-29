@@ -9,6 +9,7 @@
 
 mod app;
 mod bench;
+mod bench_sort;
 mod gate;
 #[cfg(test)]
 mod headless;
@@ -81,7 +82,7 @@ fn main() {
         let test_title = offscreen::title();
 
         // Medida da conversa grande (`bench`): só a conversa, e fecha no fim.
-        if let Some(frames) = bench::frames() {
+        if bench::frames().is_some() || bench_sort::rows().is_some() {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
@@ -104,6 +105,11 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if let Some(rows) = bench_sort::rows() {
+                bench_sort::open(rows, options, test_title, cx);
+                return;
+            }
+            let frames = bench::frames().unwrap_or(300);
             let window = coss_gpui::kit::open_window(options, cx, move |_, cx| {
                 cx.new(|cx| bench::Bench::new(frames, cx))
             });

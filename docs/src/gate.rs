@@ -476,6 +476,31 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "wait 900; expect chat-demo-pinned present; park; wait 300; expect kind:message:=1 absent; click-part chat-demo-pinned; expect-any message == 1; wait 1200; expect kind:message:=1 absent".into(),
         )
     });
+    // Sortable List: a linha entra no grupo vazio pela alça; o clique no
+    // título fecha e abre o grupo; o teclado pega, move, solta e desiste.
+    let sortable = Some("Sortable List");
+    list.push(scenario(
+        "sortable-groups", "Sortable List", "dark", None, sortable,
+        "expect mine/empty present; expect articles/row == 2; down-part articles/handle; up-part mine/empty; wait 600; expect mine/empty absent; expect articles/row == 5; expect photos/row == 2; contracts; click-part system/toggle; expect system/toggle == 0; expect archive/row absent; expect articles/row == 2; click-part system/toggle; expect archive/row == 1; contracts".into(),
+    ));
+    // Dez mil linhas: a barra vai ao fim e volta, e a linha solta mais abaixo
+    // fica lá.
+    list.push(scenario(
+        "sortable-long",
+        "Sortable List",
+        "dark",
+        Some("Ten thousand rows"),
+        sortable,
+        "drag-thumb sortable-long/scroll-viewport 1 400; drag-thumb sortable-long/scroll-viewport 0 400; expect 1/row == 1; down-part 1/handle; up-part 3/row 0.5 0.6; wait 600; expect 1/row == 3; expect 2/row == 1; contracts".into(),
+    ));
+    list.push(scenario(
+        "sortable-keys", "Sortable List", "light", None, sortable,
+        "click-part archive/handle; wait 600; key space; wait 100; key down; wait 400; expect archive/row == 2; key down; wait 400; expect archive/row == 3; key space; wait 600; expect archive/row == 3; key space; wait 100; key up; wait 400; expect archive/row == 2; key escape; wait 600; expect archive/row == 3; contracts".into(),
+    ));
+    list.push(scenario(
+        "drag-and-drop", "Drag and Drop", "dark", None, None,
+        "expect brief/item == 0; expect review/item == 0; down-part brief/item; up-part review/item 0.5 0.9; wait 600; expect brief/item == 1; expect feedback/item == 0; drag-part feedback/item 0.5 1.7 y; wait 600; expect feedback/item == 1; expect plan/item == 0; contracts".into(),
+    ));
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.
     for (name, _) in CONVERSATION_SUITE {
@@ -500,6 +525,12 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "Item List",
             None,
             "bar-sweep item-list-uniform/scroll-viewport",
+        ),
+        (
+            "bar-sortable-list",
+            "Sortable List",
+            Some("Ten thousand rows"),
+            "bar-sweep sortable-long/scroll-viewport",
         ),
         (
             "bar-item-list-variable",

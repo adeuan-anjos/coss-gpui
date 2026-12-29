@@ -41,7 +41,7 @@
 #   shot     captura uma página da documentação     sheet   folha de várias âncoras
 #   run      roteiro de entrada simulada com capturas (janela camuflada)
 #   crop     recorte de uma captura na escala original (olhe o recorte, não a tela)
-#   measure  medidas numa captura                    bench   bancada da conversa
+#   measure  medidas numa captura                    bench   bancada da conversa (bench-sort: a do arraste)
 #   pdfium   baixa o PDFium fixado (SHA-256 conferido) para target/pdfium: a DLL
 #            do recurso `pdfium` nos testes, exemplos e no app (-Into PASTA)
 #   mode     modo de CPU agora (com jogo aberto: CPU limitada; tudo roda igual,
@@ -135,7 +135,7 @@ try {
             Step 'GPUI oficial, sem o gpui-anjos' {
                 $noFork = 'tools/gate/no-fork/Cargo.toml'
                 cargo check --locked -q --bins --manifest-path $noFork --target-dir target/no-fork --features engines
-                if ($LASTEXITCODE -eq 0) { cargo test --locked -q --test smooth_wheel --manifest-path $noFork --target-dir target/no-fork }
+                if ($LASTEXITCODE -eq 0) { cargo test --locked -q --test smooth_wheel --test sortable --manifest-path $noFork --target-dir target/no-fork }
                 if ($LASTEXITCODE -eq 0) {
                     $env:NO_FORK_CHECK = '1'
                     try { cargo run --locked -q --bin coss-gpui-no-fork --manifest-path $noFork --target-dir target/no-fork }
@@ -236,6 +236,7 @@ try {
         'run' { Tool 'tools/parity/run-script.ps1' }
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
+        'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
         default {
             Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'

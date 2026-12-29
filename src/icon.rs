@@ -45,6 +45,8 @@ pub enum IconName {
     Film,
     Forward,
     GitFork,
+    /// A alça de arrastar uma linha.
+    GripVertical,
     House,
     Image,
     Inbox,
@@ -154,6 +156,7 @@ impl IconName {
             Self::Film => include_str!("icons/film.svg"),
             Self::Forward => include_str!("icons/forward.svg"),
             Self::GitFork => include_str!("icons/git-fork.svg"),
+            Self::GripVertical => include_str!("icons/grip-vertical.svg"),
             Self::Image => include_str!("icons/image.svg"),
             Self::Inbox => include_str!("icons/inbox.svg"),
             Self::House => include_str!("icons/house.svg"),
