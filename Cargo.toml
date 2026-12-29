@@ -92,6 +92,10 @@ name = "sortable"
 required-features = ["headless"]
 
 [[test]]
+name = "resizable"
+required-features = ["headless"]
+
+[[test]]
 name = "sidebar"
 required-features = ["headless"]
 

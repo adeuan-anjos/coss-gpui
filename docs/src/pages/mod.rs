@@ -46,6 +46,7 @@ pub mod photo_editor;
 pub mod popover;
 pub mod progress;
 pub mod rendering;
+pub mod resizable;
 pub mod scroll_area;
 pub mod search_results;
 pub mod segmented_control;

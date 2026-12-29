@@ -70,6 +70,7 @@ pub mod popover;
 mod popup;
 pub mod probe;
 pub mod progress;
+pub mod resizable;
 #[cfg(feature = "script")]
 pub mod script;
 pub mod scroll_area;
@@ -190,6 +191,9 @@ pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEd
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
+pub use resizable::{
+    Resizable, ResizableLayout, ResizablePanel, ResizablePanelLayout, ResizableState,
+};
 pub use scroll_area::ScrollArea;
 pub use search_results::{HighlightedText, SearchResultList, SearchResultRow};
 pub use segmented_control::{
@@ -272,6 +276,7 @@ pub fn init(cx: &mut kit::App) {
     scroll_area::init(cx);
     composite::init(cx);
     data_table::init(cx);
+    resizable::init(cx);
     media_viewer::init(cx);
     photo_editor::init(cx);
     media_composer::init(cx);
