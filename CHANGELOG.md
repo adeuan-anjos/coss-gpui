@@ -7,6 +7,8 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- **`DataTable`, extensão nova**: a Table para milhões de linhas. Só as linhas à vista existem: o texto de cada uma é pedido quando ela entra na tela e esquecido quando sai. Linha ativa, teclado, caixas de seleção com Shift e Ctrl+A, e avisos só com o número da linha. As colunas podem ordenar, mudar de largura e de lugar, rolar para os lados e ter uma linha entre elas, cada coisa ligada à parte. O leitor de tela recebe o texto das linhas à vista. Página "Data Table".
+- **Table e Checkbox**: portes do coss ui, com todos os exemplos. `CardFrame::table` põe a tabela na moldura e `Badge::dot`, a bolinha de estado.
 - **Arrastar e soltar (`dnd`), extensão nova**: o comportamento do dnd kit convertido para o GPUI. `Dnd` e `DndArea` com itens, alvos, itens de lista (`Dnd::sortable`), alça, cartão flutuante, sete formas de achar o alvo, limites de movimento, rolagem automática perto das bordas, teclado, toque e avisos para leitor de tela. `SortableGroups` faz a conta de mover entre listas, grades e colunas. Funciona com o GPUI oficial. Página "Drag and Drop".
 - **`SortableList`, extensão nova**: lista que se reordena arrastando, com ou sem grupos. O item anda dentro do grupo, para outro grupo ou para um vazio; o grupo anda pelo título, e um clique nele o abre ou fecha. Só as linhas à vista são montadas. Página "Sortable List".
 - Mão aberta sobre o que se arrasta e fechada durante o arraste. No Windows, as duas vêm do `gpui-anjos`; com o GPUI oficial, aparece a mão de link.

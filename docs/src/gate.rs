@@ -501,6 +501,22 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "drag-and-drop", "Drag and Drop", "dark", None, None,
         "expect brief/item == 0; expect review/item == 0; down-part brief/item; up-part review/item 0.5 0.9; wait 600; expect brief/item == 1; expect feedback/item == 0; drag-part feedback/item 0.5 1.7 y; wait 600; expect feedback/item == 1; expect plan/item == 0; contracts".into(),
     ));
+    // Data Table: clique, teclado, marcas com Shift, a barra até o fim de dez
+    // milhões de linhas e a caixa de todas.
+    let table = Some("Data Table");
+    list.push(scenario(
+        "data-table-rows", "Data Table", "dark", None, table,
+        "click-part data-table/row-3 0.6 0.5; expect data-table/active == 3; key down; key down; expect data-table/active == 5; key home; expect data-table/active == 0; click-part data-table/check-1; expect data-table/check-1 == 1; expect data-table/active == 0; key space; expect data-table/check-0 == 1; click-part data-table/all; expect data-table/check-4 == 1; click-part data-table/all; expect data-table/check-4 == 0; contracts".into(),
+    ));
+    list.push(scenario(
+        "data-table-end", "Data Table", "light", None, table,
+        "drag-thumb data-table-area/scroll-viewport 1 400; expect data-table/row-9999999 present; click-part data-table/row-9999998 0.6 0.5; expect data-table/active present; drag-thumb data-table-area/scroll-viewport 0 400; expect data-table/row-0 present; contracts".into(),
+    ));
+    // As colunas: ordenar, mudar a largura e o lugar, e rolar para os lados.
+    list.push(scenario(
+        "data-table-columns", "Data Table", "dark", Some("Sorting and arranging columns"), table,
+        "expect data-table-options/title-1 == 0; click-part data-table-options/title-1; expect data-table-options/title-1 == 1; click-part data-table-options/title-1; expect data-table-options/title-1 == 2; click-part data-table-options/title-1; expect data-table-options/title-1 == 0; expect data-table-options/grip-0 == 90; drag-part data-table-options/grip-0 0.5 4.5; expect data-table-options/grip-0 == 130; expect data-table-options/title-0 == 0; expect 1/item == 1; down-part 1/item 0.5 0.5; up-part 3/item 0.5 0.5; wait 400; expect 1/item == 3; expect data-table-options/title-1 == 0; contracts".into(),
+    ));
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.
     for (name, _) in CONVERSATION_SUITE {
@@ -531,6 +547,12 @@ pub fn scenarios() -> Vec<DocsScenario> {
             "Sortable List",
             Some("Ten thousand rows"),
             "bar-sweep sortable-long/scroll-viewport",
+        ),
+        (
+            "bar-data-table",
+            "Data Table",
+            None,
+            "bar-sweep data-table-area/scroll-viewport",
         ),
         (
             "bar-item-list-variable",

@@ -1,0 +1,111 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "e18b1f7c11d64c9d"
+ },
+ "regions": {
+  "checkbox-hero": {
+   "rect": {
+    "x": 587.5078125,
+    "y": 442,
+    "width": 216.984375,
+    "height": 16
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "checkbox-disabled": {
+   "rect": {
+    "x": 587.5078125,
+    "y": 442,
+    "width": 216.984375,
+    "height": 16
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "checkbox-with-description": {
+   "rect": {
+    "x": 500.421875,
+    "y": 432,
+    "width": 391.15625,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "checkbox-card-style": {
+   "rect": {
+    "x": 525.7265625,
+    "y": 419,
+    "width": 340.546875,
+    "height": 62
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "checkbox-form-integration": {
+   "rect": {
+    "x": 587.5078125,
+    "y": 418,
+    "width": 216.984375,
+    "height": 64
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  }
+ }
+}

@@ -108,6 +108,42 @@ pub fn edge_highlight(theme: &Theme, radius: f32, light_alpha: f32) -> Div {
     }
 }
 
+/// Fundo e borda de uma caixa pintada direto na janela, na ordem e nas camadas
+/// em que o GPUI pinta os de um elemento.
+pub(crate) fn paint_box(
+    window: &mut crate::kit::Window,
+    bounds: crate::kit::Bounds<crate::kit::Pixels>,
+    corners: crate::kit::Corners<crate::kit::Pixels>,
+    background: Option<Hsla>,
+    edges: crate::kit::Edges<crate::kit::Pixels>,
+    border: Hsla,
+) {
+    if let Some(background) = background {
+        window.paint_quad(crate::kit::fill(bounds, background).corner_radii(corners));
+    }
+    if edges != Default::default() {
+        window.paint_quad(crate::kit::quad(
+            bounds,
+            corners,
+            Hsla { a: 0., ..border },
+            edges,
+            border,
+            crate::kit::BorderStyle::default(),
+        ));
+    }
+}
+
+/// A sombra do reflexo ([`edge_highlight`]), para quem pinta direto na janela:
+/// `0 1px black/<light>` no claro e `0 -1px white/<dark>` no escuro. A caixa
+/// é a do `::before`.
+pub(crate) fn edge_shadows(theme: &Theme, light: f32, dark: f32) -> Vec<BoxShadow> {
+    if theme.is_dark {
+        vec![drop(-1., 0., 0., hsla(0., 0., 1., dark))]
+    } else {
+        vec![drop(1., 0., 0., black(light))]
+    }
+}
+
 /// Só a sombra de baixo do reflexo, nos dois temas: o
 /// `before:shadow-[0_1px_--theme(--color-black/<alpha>)]` sem o
 /// `dark:before:shadow-[…white…]` (o polegar do Slider, `before:rounded-full`:

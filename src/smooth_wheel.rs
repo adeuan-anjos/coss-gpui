@@ -21,7 +21,7 @@ use std::time::Instant;
 use crate::kit::{
     AnyElement, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId,
     InspectorElementId, IntoElement, LayoutId, ListOffset, ListState, Pixels, Point, ScrollDelta,
-    ScrollEvent, ScrollHandle, Window, point, px,
+    ScrollEvent, ScrollHandle, Size, Window, point, px,
 };
 
 /// Uma linha da roda no Chrome para Windows: as três de um clique dão 100 px.
@@ -185,6 +185,119 @@ impl Glide {
 pub enum WheelTarget {
     Handle(ScrollHandle),
     List(ListState),
+    /// As linhas de uma [`crate::DataTable`].
+    Rows(RowScroll),
+    /// Só o eixo horizontal delas: o cabeçalho, enquanto uma coluna é
+    /// arrastada.
+    Columns(RowScroll),
+}
+
+/// A posição de uma área de muitas linhas da mesma altura, em `f64`.
+/// O GPUI guarda a rolagem em `f32`: com dez milhões de linhas, o menor passo
+/// dela perto do fim seria de 32 px.
+#[derive(Clone, Default)]
+pub struct RowScroll(Rc<RowScrollState>);
+
+#[derive(Default)]
+struct RowScrollState {
+    top: Cell<f64>,
+    left: Cell<f64>,
+    content: Cell<f64>,
+    width: Cell<f64>,
+    /// Andou por uma tecla desde o último quadro: a barra aparece.
+    by_key: Cell<bool>,
+    view: Cell<Size<Pixels>>,
+}
+
+impl RowScroll {
+    /// Quanto já passou do alto, em px.
+    pub fn top(&self) -> f64 {
+        self.0.top.get()
+    }
+
+    /// Até onde se rola.
+    pub fn max(&self) -> f64 {
+        (self.0.content.get() - f64::from(f32::from(self.0.view.get().height))).max(0.)
+    }
+
+    /// Quanto já passou da esquerda, em px.
+    pub fn left(&self) -> f64 {
+        self.0.left.get()
+    }
+
+    /// Até onde se rola para a direita.
+    pub fn max_left(&self) -> f64 {
+        (self.0.width.get() - f64::from(f32::from(self.0.view.get().width))).max(0.)
+    }
+
+    /// Vai a `left`, dentro dos limites; devolve se andou.
+    pub fn scroll_to_left(&self, left: f64) -> bool {
+        let left = left.clamp(0., self.max_left());
+        self.0.left.replace(left) != left
+    }
+
+    pub(crate) fn view(&self) -> Size<Pixels> {
+        self.0.view.get()
+    }
+
+    /// Vai a `top`, dentro dos limites; devolve se andou.
+    pub fn scroll_to(&self, top: f64) -> bool {
+        let top = top.clamp(0., self.max());
+        self.0.top.replace(top) != top
+    }
+
+    /// A altura das linhas todas, a largura das colunas e a área, a cada
+    /// layout.
+    pub(crate) fn measure(&self, content: f64, width: f64, view: Size<Pixels>) {
+        self.0.content.set(content);
+        self.0.width.set(width);
+        self.0.view.set(view);
+        self.scroll_to(self.top());
+        self.scroll_to_left(self.left());
+    }
+
+    /// No formato do `ScrollHandle`, para a barra.
+    pub(crate) fn offset(&self) -> Point<Pixels> {
+        point(px(-self.left() as f32), px(-self.top() as f32))
+    }
+
+    pub(crate) fn max_offset(&self) -> Point<Pixels> {
+        point(px(self.max_left() as f32), px(self.max() as f32))
+    }
+
+    /// Da barra. Só o eixo que ela mudou: o outro volta dela arredondado para
+    /// `f32`, e a tabela pularia de linha. O fim dela é o fim de verdade: o
+    /// `f32` do máximo pode cair antes ou depois dele.
+    pub(crate) fn set_offset(&self, offset: Point<Pixels>) {
+        let (now, max) = (self.offset(), self.max_offset());
+        let goal = |to: Pixels, max: Pixels| {
+            if -to >= max {
+                f64::INFINITY
+            } else {
+                f64::from(-f32::from(to))
+            }
+        };
+        if offset.y != now.y {
+            self.scroll_to(goal(offset.y, max.y));
+        }
+        if offset.x != now.x {
+            self.scroll_to_left(goal(offset.x, max.x));
+        }
+    }
+
+    pub(crate) fn moved_by_key(&self) {
+        self.0.by_key.set(true);
+    }
+
+    pub(crate) fn take_by_key(&self) -> bool {
+        self.0.by_key.take()
+    }
+}
+
+impl From<&RowScroll> for WheelTarget {
+    fn from(rows: &RowScroll) -> Self {
+        Self::Rows(rows.clone())
+    }
 }
 
 impl From<&ScrollHandle> for WheelTarget {
@@ -205,6 +318,7 @@ impl From<&ListState> for WheelTarget {
 enum Place {
     Offset(Point<Pixels>),
     Row { at: ListOffset, count: usize },
+    Rows { top: f64, left: f64 },
 }
 
 impl Place {
@@ -246,6 +360,13 @@ impl WheelTarget {
                 ));
             }
             Self::List(list) => crate::scroll_area::scroll_list_by(list, by.y),
+            Self::Rows(rows) => {
+                rows.scroll_to(rows.top() + f64::from(f32::from(by.y)));
+                rows.scroll_to_left(rows.left() + f64::from(f32::from(by.x)));
+            }
+            Self::Columns(rows) => {
+                rows.scroll_to_left(rows.left() + f64::from(f32::from(by.x)));
+            }
         }
         self.place() != before
     }
@@ -253,9 +374,10 @@ impl WheelTarget {
     pub(crate) fn room(&self) -> Room {
         const EDGE: Pixels = px(0.5);
         let (at, max) = (self.scrolled(), self.max());
+        let y = !matches!(self, Self::Columns(_));
         Room {
             x: (at.x > EDGE, at.x < max.x - EDGE),
-            y: (at.y > EDGE, at.y < max.y - EDGE),
+            y: (y && at.y > EDGE, y && at.y < max.y - EDGE),
         }
     }
 
@@ -266,6 +388,10 @@ impl WheelTarget {
                 at: list.logical_scroll_top(),
                 count: list.item_count(),
             },
+            Self::Rows(rows) | Self::Columns(rows) => Place::Rows {
+                top: rows.top(),
+                left: rows.left(),
+            },
         }
     }
 
@@ -273,6 +399,10 @@ impl WheelTarget {
         match (self, place) {
             (Self::Handle(handle), Place::Offset(offset)) => handle.set_offset(offset),
             (Self::List(list), Place::Row { at, .. }) => list.scroll_to(at),
+            (Self::Rows(rows) | Self::Columns(rows), Place::Rows { top, left }) => {
+                rows.scroll_to(top);
+                rows.scroll_to_left(left);
+            }
             _ => {}
         }
     }
@@ -281,7 +411,45 @@ impl WheelTarget {
         match self {
             Self::Handle(handle) => handle.max_offset(),
             Self::List(list) => list.max_offset_for_scrollbar(),
+            Self::Rows(rows) | Self::Columns(rows) => rows.max_offset(),
         }
+    }
+
+    /// O mesmo que [`Self::max`] num eixo, sem perder precisão.
+    fn max_along(&self, axis: Axis) -> f64 {
+        match self {
+            Self::Rows(rows) | Self::Columns(rows) => match axis {
+                Axis::X => rows.max_left(),
+                Axis::Y => rows.max(),
+            },
+            _ => along(axis, self.max()).max(0.),
+        }
+    }
+
+    fn scrolled_along(&self, axis: Axis) -> f64 {
+        match self {
+            Self::Rows(rows) | Self::Columns(rows) => match axis {
+                Axis::X => rows.left(),
+                Axis::Y => rows.top(),
+            },
+            _ => along(axis, self.scrolled()),
+        }
+    }
+
+    fn scroll_along(&self, axis: Axis, to: f64) {
+        if let Self::Rows(rows) | Self::Columns(rows) = self {
+            match axis {
+                Axis::X => rows.scroll_to_left(to),
+                Axis::Y => rows.scroll_to(to),
+            };
+            return;
+        }
+        let mut scrolled = self.scrolled();
+        match axis {
+            Axis::X => scrolled.x = px(to as f32),
+            Axis::Y => scrolled.y = px(to as f32),
+        }
+        self.scroll_to(scrolled);
     }
 
     /// A distância até o começo, dentro dos limites.
@@ -289,6 +457,7 @@ impl WheelTarget {
         let offset = match self {
             Self::Handle(handle) => handle.offset(),
             Self::List(list) => list.scroll_px_offset_for_scrollbar(),
+            Self::Rows(rows) | Self::Columns(rows) => rows.offset(),
         };
         let max = self.max();
         point(
@@ -302,6 +471,7 @@ impl WheelTarget {
         match self {
             Self::Handle(handle) => handle.set_offset(offset),
             Self::List(list) => list.set_offset_from_scrollbar(offset),
+            Self::Rows(rows) | Self::Columns(rows) => rows.set_offset(offset),
         }
     }
 }
@@ -372,18 +542,32 @@ fn notch(
         Axis::Y if lines.y != 0. => lines.y,
         Axis::Y => lines.x,
     };
+    if let Some(moved) = glide(target, motion, before, axis, lines, now) {
+        TAKEN.set(true);
+        return moved;
+    }
+    false
+}
+
+/// Começa ou estende a animação de `lines` linhas da roda a partir de
+/// `before`. `None`: não há para onde ir nem animação em curso; `Some(false)`:
+/// o clique é desta área, mas o destino não muda.
+fn glide(
+    target: &WheelTarget,
+    motion: &mut Option<Motion>,
+    before: Place,
+    axis: Axis,
+    lines: f32,
+    now: Instant,
+) -> Option<bool> {
     let running = motion.filter(|motion| motion.axis == axis && motion.place.still(&before));
-    let top = along(axis, target.scrolled());
+    let top = target.scrolled_along(axis);
     // O clique soma ao destino da animação, não ao ponto em que ela está.
     let base = top + running.map_or(0., |motion| motion.remaining());
-    let goal = (base - f64::from(lines * WHEEL_LINE)).clamp(0., along(axis, target.max()).max(0.));
+    let goal = (base - f64::from(lines * WHEEL_LINE)).clamp(0., target.max_along(axis));
     if (goal - base).abs() < EPSILON {
-        if running.is_some() {
-            TAKEN.set(true);
-        }
-        return false;
+        return running.map(|_| false);
     }
-    TAKEN.set(true);
     *motion = Some(match running {
         Some(mut motion) => {
             motion.glide.retarget(motion.applied + goal - top, now);
@@ -397,7 +581,7 @@ fn notch(
             place: before,
         },
     });
-    true
+    Some(true)
 }
 
 /// Anda a animação até `now`; devolve se ainda falta.
@@ -413,18 +597,13 @@ fn step(target: &WheelTarget, motion: &mut Option<Motion>, now: Instant) -> bool
     current.applied = position;
     let running = current.glide.progress(now) < 1.;
     if step != 0. {
-        let mut scrolled = target.scrolled();
-        let top = along(current.axis, scrolled);
-        let next = (top + step).clamp(0., along(current.axis, target.max()).max(0.));
+        let top = target.scrolled_along(current.axis);
+        let next = (top + step).clamp(0., target.max_along(current.axis));
         if next == top {
             // Encostou no fim antes do previsto.
             return false;
         }
-        match current.axis {
-            Axis::X => scrolled.x = px(next as f32),
-            Axis::Y => scrolled.y = px(next as f32),
-        }
-        target.scroll_to(scrolled);
+        target.scroll_along(current.axis, next);
     }
     if running {
         current.place = target.place();
@@ -436,6 +615,50 @@ fn step(target: &WheelTarget, motion: &mut Option<Motion>, now: Instant) -> bool
 /// A animação da área, guardada de um quadro para o outro.
 #[derive(Clone, Default)]
 pub struct Running(Rc<RefCell<Option<Motion>>>);
+
+impl Running {
+    /// A roda sobre uma área que não é do GPUI: não há pulo a desfazer.
+    /// Devolve se o clique era para ela.
+    pub(crate) fn wheel(&self, rows: &RowScroll, event: &ScrollEvent, cx: &App) -> bool {
+        let target = WheelTarget::from(rows);
+        match event.delta {
+            ScrollDelta::Lines(lines) if !cx.reduce_motion() => {
+                // Shift deita a roda, como no navegador. Uma roda deitada numa
+                // área que só sobe e desce é da área de fora.
+                let (axis, lines) = match (lines.x, lines.y) {
+                    (0., y) if event.modifiers.shift => (Axis::X, y),
+                    (x, 0.) => (Axis::X, x),
+                    (_, y) => (Axis::Y, y),
+                };
+                let now = cx.background_executor().now();
+                let place = target.place();
+                let motion = &mut self.0.borrow_mut();
+                glide(&target, motion, place, axis, lines, now).is_some()
+            }
+            delta => {
+                let by = delta.pixel_delta(px(WHEEL_LINE));
+                // Com "reduzir movimento", a roda também cai aqui.
+                let lines = matches!(delta, ScrollDelta::Lines(_));
+                let by = if lines && event.modifiers.shift && by.x == px(0.) {
+                    point(by.y, px(0.))
+                } else {
+                    by
+                };
+                target.nudge(point(-by.x, -by.y))
+            }
+        }
+    }
+
+    /// Anda a animação até agora; devolve se ainda falta.
+    pub(crate) fn advance(&self, rows: &RowScroll, cx: &App) -> bool {
+        let now = cx.background_executor().now();
+        step(&WheelTarget::from(rows), &mut self.0.borrow_mut(), now)
+    }
+
+    pub(crate) fn stop(&self) {
+        self.0.borrow_mut().take();
+    }
+}
 
 /// Anima a roda do mouse na área com rolagem que envolve, como o Chrome.
 ///

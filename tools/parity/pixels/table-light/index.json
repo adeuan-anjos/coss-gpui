@@ -1,0 +1,111 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "b6298d2dbbd626dc"
+ },
+ "regions": {
+  "table-hero": {
+   "rect": {
+    "x": 353,
+    "y": 272.25,
+    "width": 686,
+    "height": 355.5
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "table-card-style-table": {
+   "rect": {
+    "x": 353,
+    "y": 290.1328125,
+    "width": 686,
+    "height": 320
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "table-table-in-cardframe": {
+   "rect": {
+    "x": 353,
+    "y": 290.1328125,
+    "width": 686,
+    "height": 320
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "table-table-in-frame": {
+   "rect": {
+    "x": 353,
+    "y": 286.1328125,
+    "width": 686,
+    "height": 328
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "table-data-table-with-tanstack": {
+   "rect": {
+    "x": 353,
+    "y": 290.1328125,
+    "width": 686,
+    "height": 320
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  }
+ }
+}

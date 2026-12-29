@@ -135,7 +135,7 @@ try {
             Step 'GPUI oficial, sem o gpui-anjos' {
                 $noFork = 'tools/gate/no-fork/Cargo.toml'
                 cargo check --locked -q --bins --manifest-path $noFork --target-dir target/no-fork --features engines
-                if ($LASTEXITCODE -eq 0) { cargo test --locked -q --test smooth_wheel --test sortable --manifest-path $noFork --target-dir target/no-fork }
+                if ($LASTEXITCODE -eq 0) { cargo test --locked -q --test smooth_wheel --test sortable --test data_table --manifest-path $noFork --target-dir target/no-fork }
                 if ($LASTEXITCODE -eq 0) {
                     $env:NO_FORK_CHECK = '1'
                     try { cargo run --locked -q --bin coss-gpui-no-fork --manifest-path $noFork --target-dir target/no-fork }
@@ -237,6 +237,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
+        'bench-table' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Rows 10000000; & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Full -Rows 10000000 }
         default {
             Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
             Write-Output 'Rode tools/dev.ps1 sem argumentos para a ajuda.'

@@ -10,6 +10,7 @@
 mod app;
 mod bench;
 mod bench_sort;
+mod bench_table;
 mod gate;
 #[cfg(test)]
 mod headless;
@@ -82,7 +83,10 @@ fn main() {
         let test_title = offscreen::title();
 
         // Medida da conversa grande (`bench`): só a conversa, e fecha no fim.
-        if bench::frames().is_some() || bench_sort::rows().is_some() {
+        if bench::frames().is_some()
+            || bench_sort::rows().is_some()
+            || bench_table::rows().is_some()
+        {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
@@ -105,6 +109,10 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if let Some(rows) = bench_table::rows() {
+                bench_table::open(rows, options, test_title, cx);
+                return;
+            }
             if let Some(rows) = bench_sort::rows() {
                 bench_sort::open(rows, options, test_title, cx);
                 return;

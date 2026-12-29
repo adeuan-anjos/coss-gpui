@@ -1,0 +1,486 @@
+//! Data Table — extensão do coss-gpui: a Table para milhões de linhas.
+
+use coss_gpui::kit::{
+    AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, SharedString,
+    Styled as _, Window, div, px,
+};
+use coss_gpui::{
+    ActiveTheme as _, DataTable, DataTableState, RowCells, Switch, TableColumn, TableSort,
+};
+
+use crate::page::{Block, Preview};
+use crate::pages::util::MONO;
+
+const FAMILY: &[&str] = &[
+    "Almeida", "Bauer", "Castro", "Dvorak", "Eriksen", "Farias", "Galli", "Horvat", "Ibarra",
+    "Jansen", "Klein", "Lopes", "Moreau", "Nunes", "Olsen", "Prado", "Quintana", "Ricci", "Sousa",
+    "Toth",
+];
+const GIVEN: &[&str] = &[
+    "Ada", "Bruno", "Clara", "Davi", "Elisa", "Felix", "Greta", "Hugo", "Ivo", "Júlia", "Karl",
+    "Lia", "Marta", "Nils", "Olga", "Paulo",
+];
+const EVENTS: &[&str] = &[
+    "Winter Open",
+    "City Team League",
+    "Riverside Masters",
+    "Club Championship",
+    "Rapid Weekend, group B",
+];
+const RESULTS: &[&str] = &["1-0", "½-½", "0-1"];
+
+/// O texto da linha `ix`, inventado a partir do número dela: nada fica
+/// guardado, como num banco de dados em disco.
+pub fn game(ix: usize, row: &mut RowCells, _: &mut App) {
+    let mut seed = ix as u64 ^ 0x9e37_79b9_7f4a_7c15;
+    let mut next = |count: usize| {
+        seed = (seed ^ (seed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        seed ^= seed >> 27;
+        (seed >> 8) as usize % count
+    };
+    row.push((ix + 1).to_string());
+    for _ in 0..2 {
+        let (family, given) = (FAMILY[next(FAMILY.len())], GIVEN[next(GIVEN.len())]);
+        row.push(format!("{family}, {given}"));
+        row.push((1900 + next(800)).to_string());
+    }
+    row.push(RESULTS[next(RESULTS.len())]);
+    row.push(format!(
+        "{}{:02}",
+        (b'A' + next(5) as u8) as char,
+        next(100)
+    ));
+    row.push(EVENTS[next(EVENTS.len())]);
+}
+
+/// As colunas do exemplo, também na bancada (`bench_table.rs`).
+pub fn games(id: &'static str, state: &Entity<DataTableState>) -> DataTable {
+    columns(0.).into_iter().fold(
+        DataTable::new(id, state)
+            .accessibility_label("Games")
+            .selectable(true)
+            .rows(game),
+        DataTable::column,
+    )
+}
+
+/// `room`: a mais nas estreitas, para o chevron da ordem ao lado do título.
+fn columns(room: f32) -> [TableColumn; 8] {
+    let number = |title, width| {
+        TableColumn::new(title)
+            .width(width)
+            .muted()
+            .font_family(MONO)
+    };
+    [
+        number("#", 90.).text_right().opacity(0.72),
+        TableColumn::new("White").min_width(120.),
+        number("Elo", 56. + room).text_right(),
+        TableColumn::new("Black").min_width(120.),
+        number("Elo", 56. + room).text_right(),
+        number("Result", 64. + room),
+        number("ECO", 52. + room),
+        TableColumn::new("Event").flex(1.2).min_width(180.),
+    ]
+}
+
+fn state(
+    id: &'static str,
+    rows: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<DataTableState> {
+    window
+        .use_keyed_state(id, cx, |_, cx| cx.new(|cx| DataTableState::new(rows, cx)))
+        .read(cx)
+        .clone()
+}
+
+fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-games", 10_000_000, window, cx);
+    let opened = window.use_keyed_state("data-table-opened", cx, |_, _| None::<usize>);
+    let muted = cx.theme().muted_foreground;
+    let checked = table.read(cx).checked().len();
+    let status: SharedString = match *opened.read(cx) {
+        Some(ix) => format!("Opened game {}. {checked} checked.", ix + 1).into(),
+        None => format!("Double-click or press Enter to open a game. {checked} checked.").into(),
+    };
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(
+            div().h(px(460.)).child(
+                games("data-table", &table)
+                    .resizable(true)
+                    .reorderable(true)
+                    .scroll_x(true)
+                    .on_open(move |ix, _, cx| {
+                        opened.update(cx, |opened, cx| {
+                            *opened = Some(ix);
+                            cx.notify();
+                        })
+                    }),
+            ),
+        )
+        .child(
+            div()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(muted)
+                .child(status),
+        )
+        .into_any_element()
+}
+
+/// Dez mil partidas com cada opção num interruptor. A ordem é da página: uma
+/// lista com a partida de cada linha.
+const SOME: usize = 10_000;
+
+const OPTIONS: [(&str, &str); 5] = [
+    ("sort", "Sort"),
+    ("resize", "Resize"),
+    ("reorder", "Reorder"),
+    ("scroll", "Scroll sideways"),
+    ("lines", "Column lines"),
+];
+
+fn sorted(sort: Option<TableSort>, cx: &mut App) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..SOME as u32).collect();
+    let Some(TableSort { column, descending }) = sort else {
+        return order;
+    };
+    let mut row = RowCells::default();
+    let texts: Vec<SharedString> = (0..SOME)
+        .map(|ix| {
+            row.clear();
+            game(ix, &mut row, cx);
+            row.texts()[column].clone()
+        })
+        .collect();
+    let number = |ix: &u32| texts[*ix as usize].parse::<u32>().ok();
+    order.sort_by(|a, b| {
+        let by = number(a)
+            .cmp(&number(b))
+            .then_with(|| texts[*a as usize].cmp(&texts[*b as usize]));
+        if descending { by.reverse() } else { by }
+    });
+    order
+}
+
+fn options(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-options-state", SOME, window, cx);
+    let on = window.use_keyed_state("data-table-options-on", cx, |_, _| [true; OPTIONS.len()]);
+    let order = window.use_keyed_state("data-table-options-order", cx, |_, cx| sorted(None, cx));
+    let [sort, resize, reorder, scroll, lines] = *on.read(cx);
+    let switches = OPTIONS.iter().enumerate().map(|(ix, (id, label))| {
+        let on = on.clone();
+        Switch::new(format!("data-table-option-{id}"))
+            .label(*label)
+            .checked(on.read(cx)[ix])
+            .on_change(move |value, _, cx| {
+                on.update(cx, |on, cx| {
+                    on[ix] = value;
+                    cx.notify();
+                })
+            })
+    });
+    let switches: Vec<_> = switches.collect();
+    let rows = order.clone();
+    let grid = columns(if sort { 24. } else { 0. })
+        .into_iter()
+        .map(|column| if sort { column.sortable() } else { column })
+        .fold(
+            DataTable::new("data-table-options", &table)
+                .accessibility_label("Games")
+                .resizable(resize)
+                .reorderable(reorder)
+                .scroll_x(scroll)
+                .column_lines(lines)
+                .rows(move |ix, row, cx| {
+                    let ix = rows.read(cx)[ix] as usize;
+                    game(ix, row, cx)
+                }),
+            DataTable::column,
+        )
+        .on_sort({
+            let table = table.clone();
+            move |sort, _, cx| {
+                let next = sorted(sort, cx);
+                order.update(cx, |order, _| *order = next);
+                table.update(cx, |table, cx| table.reload(cx));
+            }
+        });
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .child(div().flex().flex_wrap().gap(px(16.)).children(switches))
+        .child(div().h(px(390.)).child(grid))
+        .into_any_element()
+}
+
+fn plain(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-plain-state", 40, window, cx);
+    div()
+        .w_full()
+        .h(px(240.))
+        .child(
+            DataTable::new("data-table-plain", &table)
+                .accessibility_label("Log")
+                .header(false)
+                .row_height(28.)
+                .column(
+                    TableColumn::new("Time")
+                        .width(96.)
+                        .muted()
+                        .font_family(MONO),
+                )
+                .column(TableColumn::new("Message"))
+                .rows(|ix, row, _| {
+                    row.push(format!("12:{:02}:{:02}", ix / 60, ix % 60));
+                    row.push(format!("Step {} finished without errors", ix + 1));
+                }),
+        )
+        .into_any_element()
+}
+
+const HERO_CODE: &str = r##"let table = cx.new(|cx| DataTableState::new(10_000_000, cx));
+
+DataTable::new("games", &table)
+    .selectable(true)
+    .column(TableColumn::new("#").width(90.).text_right().muted())
+    .column(TableColumn::new("White"))
+    .column(TableColumn::new("Elo").width(56.).text_right().muted().font_family(MONO))
+    // …
+    .rows(move |ix, row, _| {
+        // Called once, when the row comes into view.
+        row.push((ix + 1).to_string());
+        row.push(games.white(ix));
+        row.push(games.white_elo(ix));
+    })
+    .on_open(|ix, window, cx| open_game(ix, window, cx))"##;
+
+const OPTIONS_CODE: &str = r##"DataTable::new("games", &table)
+    .resizable(true)
+    .reorderable(true)
+    .scroll_x(true)
+    .column_lines(true)
+    .column(TableColumn::new("White").min_width(120.).sortable())
+    .column(TableColumn::new("Elo").width(56.).text_right().sortable())
+    // …
+    .rows(move |ix, row, cx| write_game(order.read(cx)[ix], row))
+    .on_sort(move |sort, _, cx| {
+        // The table has no data to sort: put yours in the new order.
+        order.update(cx, |order, _| *order = sorted(sort));
+        table.update(cx, |table, cx| table.reload(cx));
+    })
+    .on_layout(|layout, _, cx| save(layout, cx))"##;
+
+const PENDING_CODE: &str = r#"DataTable::new("games", &table)
+    .rows(move |ix, row, _| match cache.get(ix) {
+        Some(game) => row.push(game.white.clone()),
+        None => row.pending(),
+    })
+    .on_visible(move |rows, _, cx| fetch(rows, cx))
+
+// When the data arrives:
+table.update(cx, |table, cx| table.reload_rows(rows, cx));"#;
+
+pub const BLOCKS: &[Block] = &[
+    Block::Title {
+        title: "Data Table",
+        description: "Not part of coss ui. The Table for lists of millions of rows: it only ever handles the ones in view.",
+    },
+    Block::Showcase(Preview {
+        id: "data_table-hero",
+        width: Some(960.),
+        code: HERO_CODE,
+        render: |_, window, cx| hero(window, cx),
+    }),
+    Block::H2("Usage"),
+    Block::Code("use coss_gpui::{DataTable, DataTableState, TableColumn};"),
+    Block::Text(
+        "The table knows how many rows there are, and nothing about what they stand for. It asks for the text of a row when the row comes into view and forgets it when it leaves. Clicks, keys and checks report the row number; load the rest at that moment.",
+    ),
+    Block::H2("Behavior"),
+    Block::Bullets(&[
+        "A click or the arrow keys make a row active. Page Up, Page Down, Home and End move it further.",
+        "A double click or Enter opens the active row (`on_open`).",
+        "A click on the title of a sortable column asks for ascending, descending and no order. The table reports it (`on_sort`), and the app reorders the data.",
+        "The edge of a title changes the width of the column, down to its minimum. A double click on the edge restores it, and Shift with the left and right arrows changes it from a focused title. Escape during the drag gives up.",
+        "A title can be dragged to another place. Space picks it up from the keyboard, the arrows move it, and Escape puts it back.",
+        "The wheel with Shift, a touchpad, the bar and the left and right arrows scroll sideways.",
+        "A screen reader gets the rows in view, each with its texts, its number and its check, and follows the active one.",
+        "Space checks the active row, Shift extends the checks from the last one, and Ctrl+A checks everything.",
+        "Checks are kept as ranges: checking ten million rows takes one.",
+        "A text that does not fit its column ends in an ellipsis.",
+    ]),
+    Block::H2("Layout rules"),
+    Block::Text(
+        "The measures of Table: a 40 px header, 35 px rows with the 1 px divider, 14 px text and 10 px on each side of a cell. The 10 px of the scrollbar stay free at the right. Columns with a width keep it, and the others share what is left.",
+    ),
+    Block::Text(
+        "Follow the W3C table guide: text on the left and numbers on the right (`text_right`). The title takes the alignment of its column.",
+    ),
+    Block::H2("Examples"),
+    Block::H3("Sorting and arranging columns"),
+    Block::Text(
+        "Everything about the columns is an option, off until you ask for it. Click a title to sort, drag it to move the column, and drag its edge to change the width.",
+    ),
+    Block::Showcase(Preview {
+        id: "data_table-options",
+        width: Some(960.),
+        code: OPTIONS_CODE,
+        render: |_, window, cx| options(window, cx),
+    }),
+    Block::H3("Without a header"),
+    Block::Preview(Preview {
+        id: "data_table-plain",
+        width: Some(480.),
+        code: r#"DataTable::new("log", &table)
+    .header(false)
+    .row_height(28.)
+    .column(TableColumn::new("Time").width(96.).muted())
+    .column(TableColumn::new("Message"))
+    .rows(|ix, row, _| { /* … */ })"#,
+        render: |_, window, cx| plain(window, cx),
+    }),
+    Block::H3("Data that takes time"),
+    Block::Text(
+        "The frame waits for `rows`. If the data comes from a disk or a server, answer `pending`: the row stays empty until `reload_rows`.",
+    ),
+    Block::Code(PENDING_CODE),
+    Block::H2("API Reference"),
+    Block::H3("DataTable"),
+    Block::Table {
+        head: &["Method", "Type", "Default", "Description"],
+        rows: &[
+            &[
+                "new",
+                "ElementId, &Entity<DataTableState>",
+                "-",
+                "The table; it fills its parent",
+            ],
+            &["column", "TableColumn", "-", "Adds a column"],
+            &[
+                "rows",
+                "Fn(usize, &mut RowCells, &mut App)",
+                "-",
+                "Pushes one text per column",
+            ],
+            &[
+                "row_height",
+                "f32",
+                "35",
+                "Height of a row, divider included",
+            ],
+            &[
+                "selectable",
+                "bool",
+                "false",
+                "A checkbox per row and one for all",
+            ],
+            &["header", "bool", "true", "Shows the column titles"],
+            &[
+                "resizable",
+                "bool",
+                "false",
+                "The edge of a title changes the width of the column",
+            ],
+            &[
+                "reorderable",
+                "bool",
+                "false",
+                "Dragging a title moves the column",
+            ],
+            &[
+                "scroll_x",
+                "bool",
+                "false",
+                "Columns that do not fit scroll instead of being cut",
+            ],
+            &[
+                "column_lines",
+                "bool",
+                "false",
+                "A line between the columns",
+            ],
+            &[
+                "on_sort",
+                "Fn(Option<TableSort>, ..)",
+                "-",
+                "A title asked for another order",
+            ],
+            &[
+                "on_layout",
+                "Fn(&TableLayout, ..)",
+                "-",
+                "The widths or the order of the columns changed: time to save them",
+            ],
+            &[
+                "on_active",
+                "Fn(usize, ..)",
+                "-",
+                "Another row became active",
+            ],
+            &["on_open", "Fn(usize, ..)", "-", "Double click or Enter"],
+            &["on_check", "Fn(&RowSet, ..)", "-", "The checks changed"],
+            &[
+                "on_visible",
+                "Fn(Range<usize>, ..)",
+                "-",
+                "Other rows are in view: time to fetch ahead",
+            ],
+        ],
+    },
+    Block::H3("TableColumn"),
+    Block::Table {
+        head: &["Method", "Description"],
+        rows: &[
+            &[
+                "width, flex",
+                "A fixed width, or a share of what is left (1 by default)",
+            ],
+            &[
+                "min_width",
+                "The narrowest it gets when resized, or when the table scrolls sideways (48 by default)",
+            ],
+            &["sortable", "A click on the title asks for an order"],
+            &["text_right, muted, medium, opacity", "How the text looks"],
+            &[
+                "font_family",
+                "Another font, such as a monospaced one for numbers",
+            ],
+        ],
+    },
+    Block::H3("DataTableState"),
+    Block::Table {
+        head: &["Method", "Description"],
+        rows: &[
+            &[
+                "set_len",
+                "Another number of rows, after a filter or more data",
+            ],
+            &[
+                "reload, reload_rows",
+                "The data changed: asks for the text in view again",
+            ],
+            &["active, set_active", "The active row"],
+            &["checked, set_checked", "The checked rows, a RowSet"],
+            &["scroll_to_row, visible_rows", "The scroll position"],
+            &["sort, set_sort", "The order shown in the titles"],
+            &[
+                "layout, set_layout",
+                "The order and widths of the columns, to save and restore",
+            ],
+        ],
+    },
+    Block::H2("Not ported"),
+    Block::Bullets(&[
+        "Columns that stay in place while the others scroll.",
+        "Hiding columns, sorting by more than one, and fitting a width to the content.",
+    ]),
+];

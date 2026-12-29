@@ -702,7 +702,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/avatar.tsx", 32),
     ("apps/ui/registry/default/ui/badge.tsx", 19),
     ("apps/ui/registry/default/ui/button.tsx", 64),
-    ("apps/ui/registry/default/ui/card.tsx", 16),
+    ("apps/ui/registry/default/ui/card.tsx", 13),
     ("apps/ui/registry/default/ui/frame.tsx", 8),
     ("apps/ui/registry/default/ui/group.tsx", 32),
     ("apps/ui/registry/default/ui/input-group.tsx", 59),

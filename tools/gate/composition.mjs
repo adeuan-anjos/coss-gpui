@@ -39,7 +39,7 @@ function rendered(out) {
     const add = id => list.push({ ...piece, id, left: piece.times });
     if (['Button', 'InputGroupAddon'].includes(piece.id) && 'spinner' in piece.props) add('Spinner');
     if (piece.id === 'ToggleGroupItem' && 'tooltip' in piece.props) add('Tooltip');
-    if (piece.id === 'Switch' && 'label' in piece.props) add('Label');
+    if (['Switch', 'Checkbox'].includes(piece.id) && 'label' in piece.props) add('Label');
   }
   return list;
 }
@@ -219,7 +219,7 @@ export function audit(root, pages, src, read = path => readFileSync(join(root, p
       requireUse(path, type, file + ':' + item.line, ok, describe(item));
     }
   }
-  for (const [module, type] of [['switch', 'Label'], ['input_group', 'Spinner'], ['toggle_group', 'Tooltip']]) {
+  for (const [module, type] of [['switch', 'Label'], ['checkbox', 'Label'], ['input_group', 'Spinner'], ['toggle_group', 'Tooltip']]) {
     requireUse('src/' + module + '.rs', type, 'delegação de método');
   }
   requireUse('src/composer.rs', 'Button', 'ComposerSubmit', rust('src/composer.rs').rendersSubmit());

@@ -163,6 +163,7 @@ impl BadgeVariant {
 
 enum Part {
     Icon(IconName),
+    Dot(Hsla),
     Label(SharedString),
 }
 
@@ -249,6 +250,13 @@ impl Badge {
         self
     }
 
+    /// A bolinha de estado antes do texto, o `<span className="size-1.5
+    /// rounded-full bg-*" />` dos exemplos do coss.
+    pub fn dot(mut self, color: Hsla) -> Self {
+        self.parts.push(Part::Dot(color));
+        self
+    }
+
     /// Faz o Badge funcionar como link (`render={<a />}`).
     pub fn href(mut self, href: impl Into<SharedString>) -> Self {
         self.href = Some(href.into());
@@ -300,6 +308,13 @@ impl RenderOnce for Badge {
                 Part::Icon(name) => Icon::new(name)
                     .size(metrics.icon_size)
                     .color(icon_color)
+                    .into_any_element(),
+                Part::Dot(color) => div()
+                    .flex_shrink_0()
+                    // gpui: `size-1.5` dos exemplos (`p-table-1`)
+                    .size(px(6.))
+                    .rounded_full()
+                    .bg(color)
                     .into_any_element(),
                 Part::Label(text) => div()
                     .when(text_only, |this| this.flex_grow(1.).text_center())

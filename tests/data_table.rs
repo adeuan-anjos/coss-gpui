@@ -1,0 +1,831 @@
+//! A [`DataTable`] com o mouse, a roda e o teclado de verdade numa janela de
+//! teste de 600 × 390: 40 px de cabeçalho e dez linhas de 35.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use coss_gpui::kit::{
+    AppContext as _, Context, Entity, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollDelta,
+    Styled as _, Window, div, point, px, size,
+};
+use coss_gpui::{DataTable, DataTableState, RowSet, TableColumn, TableLayout, TableSort};
+use gpui::{ScrollEvent, TestAppContext, VisualTestContext};
+
+const MILLIONS: usize = 10_000_000;
+
+#[derive(Clone, Default)]
+struct Log {
+    active: Rc<RefCell<Vec<usize>>>,
+    opened: Rc<RefCell<Vec<usize>>>,
+    /// As linhas cujo texto foi pedido.
+    asked: Rc<RefCell<Vec<usize>>>,
+    visible: Rc<RefCell<Vec<(usize, usize)>>>,
+    checks: Rc<Cell<usize>>,
+    pending: Rc<Cell<bool>>,
+}
+
+/// O que cada teste põe na tabela.
+type Config = Rc<dyn Fn(DataTable) -> DataTable>;
+
+struct View {
+    state: Entity<DataTableState>,
+    log: Log,
+    config: Config,
+}
+
+impl Render for View {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let log = &self.log;
+        let (active, opened) = (log.active.clone(), log.opened.clone());
+        let (asked, pending) = (log.asked.clone(), log.pending.clone());
+        let (visible, checks) = (log.visible.clone(), log.checks.clone());
+        let state = self.state.clone();
+        div().size_full().child((self.config)(
+            DataTable::new("table", &self.state)
+                .rows(move |ix, row, cx| {
+                    // Quem dá o texto pode consultar o estado.
+                    assert!(ix < state.read(cx).len());
+                    asked.borrow_mut().push(ix);
+                    if pending.get() {
+                        return row.pending();
+                    }
+                    row.push(ix.to_string());
+                    row.push("a text too long for the column ".repeat(6));
+                })
+                .on_active(move |ix, _, _| active.borrow_mut().push(ix))
+                .on_open(move |ix, _, _| opened.borrow_mut().push(ix))
+                .on_check(move |_, _, _| checks.set(checks.get() + 1))
+                .on_visible(move |rows, _, _| visible.borrow_mut().push((rows.start, rows.end))),
+        ))
+    }
+}
+
+fn open(
+    rows: usize,
+    cx: &mut TestAppContext,
+) -> (Entity<DataTableState>, Log, &mut VisualTestContext) {
+    open_with(rows, cx, |table| {
+        table
+            .selectable(true)
+            .column(TableColumn::new("Row").width(100.))
+            .column(TableColumn::new("Text"))
+    })
+}
+
+fn open_with(
+    rows: usize,
+    cx: &mut TestAppContext,
+    config: impl Fn(DataTable) -> DataTable + 'static,
+) -> (Entity<DataTableState>, Log, &mut VisualTestContext) {
+    cx.update(coss_gpui::init);
+    let executor = cx.executor();
+    coss_gpui::clock::set_source(Some(Box::new(move || executor.now())));
+    let log = Log::default();
+    let state = cx.new(|cx| DataTableState::new(rows, cx));
+    let (_, cx) = cx.add_window_view({
+        let (state, log) = (state.clone(), log.clone());
+        move |_, _| View {
+            state,
+            log,
+            config: Rc::new(config),
+        }
+    });
+    cx.simulate_resize(size(px(600.), px(390.)));
+    frame(cx);
+    (state, log, cx)
+}
+
+fn frame(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_millis(16));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.run_until_parked();
+}
+
+/// O meio da linha `n` à vista, contada do alto.
+fn row(n: usize) -> Point<Pixels> {
+    point(px(300.), px(40. + 35. * n as f32 + 17.))
+}
+
+fn click(cx: &mut VisualTestContext, at: Point<Pixels>, clicks: usize, shift: bool) {
+    let modifiers = Modifiers {
+        shift,
+        ..Default::default()
+    };
+    cx.simulate_mouse_move(at, None, modifiers);
+    cx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers,
+        click_count: clicks,
+        ..Default::default()
+    });
+    cx.simulate_event(MouseUpEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers,
+        click_count: clicks,
+    });
+    frame(cx);
+}
+
+fn wheel(cx: &mut VisualTestContext, delta: ScrollDelta) {
+    cx.simulate_event(ScrollEvent {
+        position: row(3),
+        delta,
+        ..Default::default()
+    });
+    frame(cx);
+}
+
+fn pixels(y: f32) -> ScrollDelta {
+    ScrollDelta::Pixels(point(px(0.), px(y)))
+}
+
+fn visible(state: &Entity<DataTableState>, cx: &VisualTestContext) -> (usize, usize) {
+    state.read_with(cx, |state, _| {
+        let rows = state.visible_rows();
+        (rows.start, rows.end)
+    })
+}
+
+#[gpui::test]
+fn clicks_and_keys_report_the_row(cx: &mut TestAppContext) {
+    let (state, log, cx) = open(MILLIONS, cx);
+    click(cx, row(2), 1, false);
+    assert_eq!(*log.active.borrow(), [2]);
+    assert!(log.opened.borrow().is_empty());
+    click(cx, row(2), 2, false);
+    assert_eq!(*log.opened.borrow(), [2]);
+    cx.simulate_keystrokes("down down enter");
+    frame(cx);
+    assert_eq!(*log.active.borrow(), [2, 3, 4]);
+    assert_eq!(*log.opened.borrow(), [2, 4]);
+    // Fim e começo: a linha ativa fica inteira à vista.
+    cx.simulate_keystrokes("end");
+    frame(cx);
+    assert_eq!(visible(&state, cx), (MILLIONS - 10, MILLIONS));
+    cx.simulate_keystrokes("up pageup");
+    frame(cx);
+    assert_eq!(state.read_with(cx, |s, _| s.active()), Some(MILLIONS - 11));
+    assert_eq!(visible(&state, cx), (MILLIONS - 11, MILLIONS - 1));
+    cx.simulate_keystrokes("home up");
+    frame(cx);
+    assert_eq!(visible(&state, cx), (0, 10));
+}
+
+/// O `f32` do GPUI anda de 32 em 32 px perto do fim de dez milhões de linhas.
+#[gpui::test]
+fn a_pixel_is_a_pixel_at_the_end(cx: &mut TestAppContext) {
+    let (state, log, cx) = open(MILLIONS, cx);
+    state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
+    frame(cx);
+    assert_eq!(visible(&state, cx), (MILLIONS - 10, MILLIONS));
+    for step in 1..=35 {
+        wheel(cx, pixels(1.));
+        assert_eq!(visible(&state, cx).0, MILLIONS - 11, "{step} px");
+    }
+    wheel(cx, pixels(1.));
+    assert_eq!(visible(&state, cx).0, MILLIONS - 12);
+    // A linha clicada é a que está debaixo do ponteiro: 1 px da de cima.
+    click(cx, point(px(300.), px(40.5)), 1, false);
+    assert_eq!(log.active.borrow().last(), Some(&(MILLIONS - 12)));
+}
+
+#[gpui::test]
+fn the_text_is_asked_once(cx: &mut TestAppContext) {
+    let (state, log, cx) = open(MILLIONS, cx);
+    log.asked.borrow_mut().clear();
+    state.update(cx, |state, cx| state.reload(cx));
+    frame(cx);
+    assert_eq!(*log.asked.borrow(), (0..10).collect::<Vec<_>>());
+    log.asked.borrow_mut().clear();
+    // Redesenhar, passar o ponteiro e marcar não pedem nada de novo.
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    click(cx, row(4), 1, false);
+    assert!(log.asked.borrow().is_empty());
+    // Uma linha a mais entra: só ela.
+    wheel(cx, pixels(-35.));
+    assert_eq!(*log.asked.borrow(), [10]);
+    assert_eq!(log.visible.borrow().last(), Some(&(1, 11)));
+    log.asked.borrow_mut().clear();
+    // A que saiu foi esquecida.
+    wheel(cx, pixels(35.));
+    assert_eq!(*log.asked.borrow(), [0]);
+    log.asked.borrow_mut().clear();
+    state.update(cx, |state, cx| state.reload_rows(500..600, cx));
+    frame(cx);
+    assert!(log.asked.borrow().is_empty());
+    state.update(cx, |state, cx| state.reload_rows(3..4, cx));
+    frame(cx);
+    assert_eq!(log.asked.borrow().len(), 10);
+}
+
+#[gpui::test]
+fn the_wheel_glides_like_the_browser(cx: &mut TestAppContext) {
+    let (state, _, cx) = open(MILLIONS, cx);
+    wheel(cx, ScrollDelta::Lines(point(0., -3.)));
+    assert_eq!(visible(&state, cx).0, 0);
+    for _ in 0..20 {
+        frame(cx);
+    }
+    // 100 px por clique: duas linhas e 30 px da terceira.
+    assert_eq!(visible(&state, cx), (2, 13));
+    // Contra o começo, para nele.
+    wheel(cx, ScrollDelta::Lines(point(0., 9.)));
+    for _ in 0..20 {
+        frame(cx);
+    }
+    assert_eq!(visible(&state, cx), (0, 10));
+}
+
+#[gpui::test]
+fn checks_are_ranges(cx: &mut TestAppContext) {
+    let (state, log, cx) = open(MILLIONS, cx);
+    let at = |n: usize| point(px(18.), row(n).y);
+    let checked = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.checked().clone());
+    click(cx, at(1), 1, false);
+    click(cx, at(6), 1, true);
+    assert_eq!(checked(cx).iter().collect::<Vec<_>>(), [1, 2, 3, 4, 5, 6]);
+    // A caixa não muda a linha ativa; o Espaço marca a ativa.
+    assert!(log.active.borrow().is_empty());
+    click(cx, row(3), 1, false);
+    cx.simulate_keystrokes("space");
+    assert_eq!(checked(cx).ranges().len(), 2);
+    assert_eq!(log.checks.get(), 3);
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
+    assert_eq!(checked(cx), RowSet::all(MILLIONS));
+    // A do cabeçalho desmarca tudo, também pelo Espaço, que ali é dela.
+    click(cx, point(px(18.), px(20.)), 1, false);
+    assert!(checked(cx).is_empty());
+    cx.update(|window, cx| window.focus_next(cx));
+    cx.update(|window, cx| window.focus_prev(cx));
+    frame(cx);
+    press(cx, "space");
+    assert_eq!(checked(cx), RowSet::all(MILLIONS));
+    // O Enter não alterna um Checkbox.
+    press(cx, "enter");
+    assert_eq!(checked(cx), RowSet::all(MILLIONS));
+}
+
+#[gpui::test]
+fn another_length_drops_what_is_gone(cx: &mut TestAppContext) {
+    let (state, _, cx) = open(MILLIONS, cx);
+    state.update(cx, |state, cx| {
+        state.set_checked(RowSet::all(MILLIONS), cx);
+        state.set_active(Some(MILLIONS - 1), cx);
+        state.scroll_to_row(MILLIONS - 1, cx);
+    });
+    frame(cx);
+    state.update(cx, |state, cx| state.set_len(4, cx));
+    frame(cx);
+    assert_eq!(visible(&state, cx), (0, 4));
+    state.read_with(cx, |state, _| {
+        assert_eq!(state.active(), None);
+        assert_eq!(state.checked(), &RowSet::all(4));
+    });
+    // Abaixo da última linha não há o que clicar.
+    click(cx, row(7), 1, false);
+    assert_eq!(state.read_with(cx, |s, _| s.active()), None);
+    state.update(cx, |state, cx| state.set_len(0, cx));
+    frame(cx);
+    cx.simulate_keystrokes("down end space");
+    frame(cx);
+    assert_eq!(visible(&state, cx), (0, 0));
+}
+
+#[gpui::test]
+fn pending_rows_are_asked_again_when_the_data_comes(cx: &mut TestAppContext) {
+    let (state, log, cx) = open(20, cx);
+    log.pending.set(true);
+    state.update(cx, |state, cx| state.reload(cx));
+    frame(cx);
+    log.asked.borrow_mut().clear();
+    log.pending.set(false);
+    state.update(cx, |state, cx| state.reload_rows(0..20, cx));
+    frame(cx);
+    assert_eq!(*log.asked.borrow(), (0..10).collect::<Vec<_>>());
+}
+
+/// Quatro colunas de 200 px: 800 numa área de 590.
+fn four(table: DataTable) -> DataTable {
+    ["A", "B", "C", "D"]
+        .into_iter()
+        .fold(table, |table, title| {
+            table.column(TableColumn::new(title).width(200.).sortable())
+        })
+}
+
+/// No cabeçalho, a `x` da esquerda.
+fn head(x: f32) -> Point<Pixels> {
+    point(px(x), px(20.))
+}
+
+/// Uma tecla que desce e sobe: um botão só conta quando ela sobe.
+fn press(cx: &mut VisualTestContext, key: &'static str) {
+    cx.simulate_keystrokes(key);
+    cx.simulate_event(KeyUpEvent {
+        keystroke: Keystroke::parse(key).unwrap(),
+    });
+    frame(cx);
+}
+
+/// Aperta em `from`, anda até `to` aos poucos e solta.
+fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
+    let none = Modifiers::default();
+    cx.simulate_mouse_move(from, None, none);
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    frame(cx);
+    for i in 1..=40 {
+        let at = from + (to - from) * (i as f32 / 40.);
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), none);
+        frame(cx);
+    }
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    for _ in 0..20 {
+        frame(cx);
+    }
+}
+
+#[gpui::test]
+fn a_title_asks_for_an_order(cx: &mut TestAppContext) {
+    let sorts = Rc::new(RefCell::new(Vec::new()));
+    let (state, _, cx) = open_with(MILLIONS, cx, {
+        let sorts = sorts.clone();
+        move |table| {
+            let sorts = sorts.clone();
+            table
+                .column(TableColumn::new("A").width(200.).sortable())
+                .column(TableColumn::new("B").width(200.))
+                .on_sort(move |sort, _, _| sorts.borrow_mut().push(sort))
+        }
+    });
+    let by = |descending| {
+        Some(TableSort {
+            column: 0,
+            descending,
+        })
+    };
+    for _ in 0..3 {
+        click(cx, head(50.), 1, false);
+    }
+    assert_eq!(*sorts.borrow(), [by(false), by(true), None]);
+    // A outra coluna não ordena.
+    click(cx, head(250.), 1, false);
+    assert_eq!(sorts.borrow().len(), 3);
+    // Pelo teclado: o Enter é do título em foco, não da linha ativa.
+    click(cx, row(1), 1, false);
+    // O Tab é do app; aqui, direto.
+    cx.update(|window, cx| window.focus_next(cx));
+    frame(cx);
+    press(cx, "enter");
+    assert_eq!(sorts.borrow().last(), Some(&by(false)));
+    press(cx, "space");
+    assert_eq!(sorts.borrow().last(), Some(&by(true)));
+    assert_eq!(state.read_with(cx, |s, _| s.active()), Some(1));
+}
+
+#[gpui::test]
+fn an_edge_changes_the_width(cx: &mut TestAppContext) {
+    let saved = Rc::new(RefCell::new(Vec::<TableLayout>::new()));
+    let (state, log, cx) = open_with(MILLIONS, cx, {
+        let saved = saved.clone();
+        move |table| {
+            let saved = saved.clone();
+            four(table)
+                .resizable(true)
+                .reorderable(true)
+                .on_layout(move |layout, _, _| saved.borrow_mut().push(layout.clone()))
+        }
+    });
+    let width = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.layout().widths[0]);
+    log.asked.borrow_mut().clear();
+    drag(cx, head(200.), head(260.));
+    assert_eq!(width(cx), Some(260.));
+    // Um aviso só, no fim, sem ordenar nem mudar a coluna de lugar.
+    assert_eq!(saved.borrow().len(), 1);
+    state.read_with(cx, |state, _| {
+        assert_eq!(state.sort(), None);
+        assert_eq!(state.layout().order, [0, 1, 2, 3]);
+    });
+    // Os textos são os mesmos: nada é pedido de novo.
+    assert!(log.asked.borrow().is_empty());
+    // Até o mínimo, e nada além.
+    drag(cx, head(260.), head(5.));
+    assert_eq!(width(cx), Some(48.));
+    // O clique duplo volta à largura da coluna.
+    click(cx, head(48.), 1, false);
+    click(cx, head(48.), 2, false);
+    assert_eq!(width(cx), None);
+    // Pelo teclado, num título em foco.
+    click(cx, head(50.), 1, false);
+    cx.simulate_keystrokes("shift-right shift-right shift-left");
+    frame(cx);
+    assert_eq!(width(cx), Some(210.));
+}
+
+#[gpui::test]
+fn a_title_moves_its_column(cx: &mut TestAppContext) {
+    let saved = Rc::new(Cell::new(0));
+    let (state, log, cx) = open_with(MILLIONS, cx, {
+        let saved = saved.clone();
+        move |table| {
+            let saved = saved.clone();
+            four(table)
+                .reorderable(true)
+                .on_layout(move |_, _, _| saved.set(saved.get() + 1))
+        }
+    });
+    let order = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.layout().order.clone());
+    log.asked.borrow_mut().clear();
+    drag(cx, head(50.), head(270.));
+    assert_eq!(order(cx), [1, 0, 2, 3]);
+    assert_eq!(saved.get(), 1);
+    assert!(log.asked.borrow().is_empty());
+    // Arrastar não é clicar.
+    assert_eq!(state.read_with(cx, |s, _| s.sort()), None);
+    // O clique ainda ordena a que está embaixo dele agora.
+    click(cx, head(50.), 1, false);
+    assert_eq!(
+        state.read_with(cx, |s, _| s.sort()).map(|s| s.column),
+        Some(1)
+    );
+    // Esc no meio do caminho: tudo volta.
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(head(50.), MouseButton::Left, none);
+    for x in [60., 120., 200., 270.] {
+        cx.simulate_mouse_move(head(x), Some(MouseButton::Left), none);
+        frame(cx);
+    }
+    assert_eq!(order(cx), [0, 1, 2, 3]);
+    cx.simulate_keystrokes("escape");
+    cx.simulate_mouse_up(head(270.), MouseButton::Left, none);
+    for _ in 0..20 {
+        frame(cx);
+    }
+    assert_eq!(order(cx), [1, 0, 2, 3]);
+    assert_eq!(saved.get(), 1);
+}
+
+#[gpui::test]
+fn columns_that_do_not_fit_scroll(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| four(table).scroll_x(true));
+    // A barra de baixo tira 10 px: a última linha para antes dela.
+    state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
+    frame(cx);
+    assert_eq!(visible(&state, cx), (MILLIONS - 10, MILLIONS));
+    let sorted = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.sort()).map(|s| s.column);
+    // A 500 px está a terceira; rolada até o fim (210 px), a quarta.
+    click(cx, head(500.), 1, false);
+    assert_eq!(sorted(cx), Some(2));
+    wheel(cx, ScrollDelta::Pixels(point(px(-1000.), px(0.))));
+    click(cx, head(500.), 1, false);
+    assert_eq!(sorted(cx), Some(3));
+    // Shift deita a roda de um mouse comum; de volta ao começo.
+    cx.simulate_event(ScrollEvent {
+        position: row(3),
+        delta: ScrollDelta::Lines(point(0., 9.)),
+        modifiers: Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    for _ in 0..20 {
+        frame(cx);
+    }
+    click(cx, head(500.), 1, false);
+    assert_eq!(sorted(cx), Some(2));
+    // As setas, 40 px por vez: 480 + 120 = 600, o começo da quarta.
+    click(cx, row(1), 1, false);
+    cx.simulate_keystrokes("right right right");
+    frame(cx);
+    click(cx, head(485.), 1, false);
+    assert_eq!(sorted(cx), Some(3));
+}
+
+/// Sem as opções, o cabeçalho não responde a nada.
+#[gpui::test]
+fn everything_is_off_by_default(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| {
+        table
+            .column(TableColumn::new("A").width(400.))
+            .column(TableColumn::new("B").width(400.))
+    });
+    click(cx, head(50.), 1, false);
+    drag(cx, head(400.), head(300.));
+    drag(cx, head(50.), head(500.));
+    wheel(cx, ScrollDelta::Pixels(point(px(-100.), px(0.))));
+    cx.simulate_keystrokes("space ctrl-a");
+    frame(cx);
+    state.read_with(cx, |state, _| {
+        assert_eq!(state.sort(), None);
+        assert_eq!(state.layout().order, [0, 1]);
+        assert_eq!(state.layout().widths, [None, None]);
+        assert!(state.checked().is_empty());
+    });
+}
+
+/// O leitor de tela recebe as linhas à vista, e só elas.
+#[gpui::test]
+fn a_screen_reader_hears_the_rows(cx: &mut TestAppContext) {
+    let (state, _, cx) = open(MILLIONS, cx);
+    let tree = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        frame(cx);
+        cx.update(|window, _| window.debug_a11y_tree_json())
+            .unwrap_or_default()
+    };
+    cx.simulate_accessibility_activation();
+    let first = tree(cx);
+    assert!(first.contains("Row: 0, Text: a text too long"), "{first}");
+    assert!(first.contains("Row: 9, "));
+    assert!(!first.contains("Row: 10, "));
+    assert!(first.contains("ColumnHeader"));
+    // A linha ativa é a que o leitor lê, com a marca dela.
+    click(cx, row(2), 1, false);
+    cx.simulate_keystrokes("space");
+    let second = tree(cx);
+    assert!(second.to_lowercase().contains("active"), "{second}");
+    state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
+    let last = tree(cx);
+    assert!(last.contains("Row: 9999999, "));
+    assert!(!last.contains("Row: 9, "));
+}
+
+/// O que vem de um arquivo do app pode ser de outra versão, ou estar errado.
+#[gpui::test]
+fn a_saved_layout_may_be_wrong(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| four(table).resizable(true));
+    let layout = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.layout().clone());
+    for (order, widths) in [
+        (vec![0, 1, 2, 3], vec![]),
+        (vec![0, 0, 9, 1], vec![None; 4]),
+        (
+            vec![3, 2, 1, 0],
+            vec![Some(f32::NAN), Some(-9.), Some(f32::INFINITY), None],
+        ),
+    ] {
+        state.update(cx, |state, cx| {
+            state.set_layout(TableLayout { order, widths }, cx)
+        });
+        // Antes do quadro e depois dele.
+        click(cx, head(400.), 1, false);
+        click(cx, head(400.), 2, false);
+        let mut order = layout(cx).order;
+        order.sort_unstable();
+        assert_eq!(order, [0, 1, 2, 3]);
+        assert_eq!(layout(cx).widths.len(), 4);
+    }
+}
+
+/// Duas tabelas de alturas diferentes mostram o mesmo estado.
+#[gpui::test]
+fn two_tables_share_a_state(cx: &mut TestAppContext) {
+    cx.update(coss_gpui::init);
+    let state = cx.new(|cx| DataTableState::new(MILLIONS, cx));
+    struct Two(Entity<DataTableState>);
+    impl Render for Two {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let table = |id: &'static str, height: f32| {
+                DataTable::new(id, &self.0)
+                    .row_height(height)
+                    .column(TableColumn::new("A"))
+                    .rows(|ix, row, _| row.push(ix.to_string()))
+            };
+            div()
+                .size_full()
+                .child(div().h(px(150.)).child(table("one", 35.)))
+                .child(div().h(px(240.)).child(table("two", 70.)))
+        }
+    }
+    let (_, cx) = cx.add_window_view({
+        let state = state.clone();
+        move |_, _| Two(state)
+    });
+    cx.simulate_resize(size(px(600.), px(390.)));
+    frame(cx);
+    for ix in [200, MILLIONS - 1, 0] {
+        state.update(cx, |state, cx| state.scroll_to_row(ix, cx));
+        frame(cx);
+        frame(cx);
+    }
+    wheel(cx, pixels(-500.));
+}
+
+#[gpui::test]
+fn the_rows_may_shrink_while_they_are_asked(cx: &mut TestAppContext) {
+    cx.update(coss_gpui::init);
+    let data = Rc::new(RefCell::new((0..50).collect::<Vec<usize>>()));
+    let state = cx.new(|cx| DataTableState::new(50, cx));
+    struct Shrinks(Entity<DataTableState>, Rc<RefCell<Vec<usize>>>);
+    impl Render for Shrinks {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (state, data) = (self.0.clone(), self.1.clone());
+            DataTable::new("table", &self.0)
+                .column(TableColumn::new("A"))
+                .rows(move |ix, row, cx| {
+                    row.push(data.borrow()[ix].to_string());
+                    if data.borrow().len() > 1 {
+                        data.borrow_mut().truncate(1);
+                        state.update(cx, |state, cx| state.set_len(1, cx));
+                    }
+                })
+        }
+    }
+    let (_, cx) = cx.add_window_view({
+        let state = state.clone();
+        move |_, _| Shrinks(state, data)
+    });
+    frame(cx);
+    frame(cx);
+    assert_eq!(visible(&state, cx), (0, 1));
+}
+
+#[gpui::test]
+fn as_many_rows_as_there_can_be(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(usize::MAX, cx, |table| {
+        table.selectable(true).column(TableColumn::new("A"))
+    });
+    click(cx, row(1), 1, false);
+    cx.simulate_keystrokes("end pagedown down space ctrl-a");
+    frame(cx);
+    click(cx, row(3), 1, false);
+    cx.simulate_keystrokes("pageup home");
+    frame(cx);
+    assert_eq!(state.read_with(cx, |s, _| s.active()), Some(0));
+}
+
+/// Um clique pode chegar antes do quadro que mostra a lista menor.
+#[gpui::test]
+fn a_click_on_a_row_that_is_gone(cx: &mut TestAppContext) {
+    let (state, log, cx) = open(100, cx);
+    let at = row(8);
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.update(|window, cx| {
+        // No mesmo passo: a janela ainda mostra as cem linhas.
+        state.update(cx, |state, cx| state.set_len(3, cx));
+        for clicks in [1, 2] {
+            let event = MouseDownEvent {
+                button: MouseButton::Left,
+                position: at,
+                click_count: clicks,
+                ..Default::default()
+            };
+            window.dispatch_event(gpui::PlatformInput::MouseDown(event), cx);
+        }
+    });
+    frame(cx);
+    assert_eq!(state.read_with(cx, |s, _| s.active()), None);
+    assert!(log.active.borrow().is_empty() && log.opened.borrow().is_empty());
+}
+
+/// A barra de baixo devolve a altura arredondada para `f32`: ela não pode mover
+/// as linhas.
+#[gpui::test]
+fn the_bottom_bar_keeps_the_rows(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| four(table).scroll_x(true));
+    state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
+    frame(cx);
+    // 15 px antes do fim: em `f32`, já seria o fim.
+    wheel(cx, pixels(15.));
+    let before = visible(&state, cx);
+    let bar = |x: f32| point(px(x), px(383.));
+    drag(cx, bar(60.), bar(560.));
+    assert_eq!(visible(&state, cx), before);
+    wheel(cx, pixels(-14.));
+    let near = visible(&state, cx);
+    wheel(cx, pixels(-1.));
+    // E a barra andou: a 500 px está a última coluna.
+    click(cx, head(500.), 1, false);
+    assert_eq!(
+        state.read_with(cx, |s, _| s.sort()).map(|s| s.column),
+        Some(3)
+    );
+    assert_eq!(near.1, MILLIONS);
+}
+
+#[gpui::test]
+fn a_resize_can_be_given_up(cx: &mut TestAppContext) {
+    let (on, saved) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(0)));
+    let (state, _, cx) = open_with(MILLIONS, cx, {
+        let (on, saved) = (on.clone(), saved.clone());
+        move |table| {
+            let saved = saved.clone();
+            four(table)
+                .resizable(on.get())
+                .on_layout(move |_, _, _| saved.set(saved.get() + 1))
+        }
+    });
+    let width = |cx: &VisualTestContext| state.read_with(cx, |s, _| s.layout().widths[0]);
+    let none = Modifiers::default();
+    let grab = |cx: &mut VisualTestContext| {
+        cx.simulate_mouse_move(head(200.), None, none);
+        cx.simulate_mouse_down(head(200.), MouseButton::Left, none);
+        frame(cx);
+        cx.simulate_mouse_move(head(260.), Some(MouseButton::Left), none);
+        frame(cx);
+        assert_eq!(width(cx), Some(260.));
+    };
+    let finish = |cx: &mut VisualTestContext| {
+        cx.simulate_mouse_move(head(300.), Some(MouseButton::Left), none);
+        cx.simulate_mouse_up(head(300.), MouseButton::Left, none);
+        frame(cx);
+    };
+    // Esc.
+    grab(cx);
+    cx.simulate_keystrokes("escape");
+    finish(cx);
+    assert_eq!(width(cx), None);
+    // A opção desligada no meio.
+    grab(cx);
+    on.set(false);
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    frame(cx);
+    finish(cx);
+    assert_eq!(width(cx), None);
+    assert_eq!(saved.get(), 0);
+    // Outro arranjo no meio.
+    on.set(true);
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    grab(cx);
+    state.update(cx, |state, cx| state.set_layout(TableLayout::default(), cx));
+    frame(cx);
+    finish(cx);
+    assert_eq!(width(cx), None);
+}
+
+/// Sem ordenar nem mudar de lugar, o título ainda recebe o foco.
+#[gpui::test]
+fn the_keyboard_resizes_any_column(cx: &mut TestAppContext) {
+    for reorderable in [false, true] {
+        let (state, _, cx) = open_with(MILLIONS, cx, move |table| {
+            table
+                .resizable(true)
+                .reorderable(reorderable)
+                .column(TableColumn::new("A").width(200.))
+        });
+        click(cx, row(1), 1, false);
+        cx.update(|window, cx| window.focus_next(cx));
+        frame(cx);
+        cx.simulate_keystrokes("shift-right");
+        frame(cx);
+        let width = state.read_with(cx, |s, _| s.layout().widths[0]);
+        assert_eq!(width, Some(210.), "reorderable: {reorderable}");
+    }
+}
+
+#[gpui::test]
+fn shift_turns_the_wheel_without_motion_too(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| four(table).scroll_x(true));
+    cx.update(|_, cx| {
+        coss_gpui::kit::base::set_reduce_motion_preference(
+            coss_gpui::kit::base::ReduceMotionPreference::Reduce,
+            cx,
+        )
+    });
+    cx.simulate_event(ScrollEvent {
+        position: row(3),
+        delta: ScrollDelta::Lines(point(0., -9.)),
+        modifiers: Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    frame(cx);
+    assert_eq!(visible(&state, cx).0, 0);
+    click(cx, head(500.), 1, false);
+    assert_eq!(
+        state.read_with(cx, |s, _| s.sort()).map(|s| s.column),
+        Some(3)
+    );
+}
+
+#[gpui::test]
+fn a_screen_reader_hears_no_hidden_title(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(MILLIONS, cx, |table| {
+        table
+            .header(false)
+            .selectable(true)
+            .column(TableColumn::new("Row"))
+    });
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    frame(cx);
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap();
+    assert!(!tree.contains("ColumnHeader"), "{tree}");
+    assert!(tree.contains("Select row 1\""), "{tree}");
+    assert!(state.read_with(cx, |s, _| s.checked().is_empty()));
+}

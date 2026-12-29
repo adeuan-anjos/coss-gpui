@@ -27,6 +27,8 @@ pub enum IconName {
     /// O traço de confirmação do próprio coss ui (Checkbox, Menu, Select),
     /// não o `check` da Lucide.
     CheckMark,
+    /// O mesmo traço com 3 px, como no Checkbox.
+    CheckMarkBold,
     ChevronDown,
     ChevronRight,
     ChevronUp,
@@ -61,6 +63,8 @@ pub enum IconName {
     MessageSquareDot,
     Mic,
     Minus,
+    /// O traço do Checkbox indeterminado, com 3 px.
+    MinusMarkBold,
     Moon,
     PanelsTopLeft,
     Paperclip,
@@ -124,7 +128,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    fn svg(self) -> &'static str {
+    pub(crate) fn svg(self) -> &'static str {
         match self {
             Self::Archive => include_str!("icons/archive.svg"),
             Self::ArrowDown => include_str!("icons/arrow-down.svg"),
@@ -138,6 +142,7 @@ impl IconName {
             Self::Check => include_str!("icons/check.svg"),
             Self::CheckCheck => include_str!("icons/check-check.svg"),
             Self::CheckMark => include_str!("icons/check-mark.svg"),
+            Self::CheckMarkBold => include_str!("icons/check-mark-bold.svg"),
             Self::ChevronDown => include_str!("icons/chevron-down.svg"),
             Self::ChevronRight => include_str!("icons/chevron-right.svg"),
             Self::ChevronUp => include_str!("icons/chevron-up.svg"),
@@ -173,6 +178,7 @@ impl IconName {
             Self::MessageSquareDot => include_str!("icons/message-square-dot.svg"),
             Self::Mic => include_str!("icons/mic.svg"),
             Self::Minus => include_str!("icons/minus.svg"),
+            Self::MinusMarkBold => include_str!("icons/minus-mark-bold.svg"),
             Self::Moon => include_str!("icons/moon.svg"),
             Self::Paperclip => include_str!("icons/paperclip.svg"),
             Self::Pause => include_str!("icons/pause.svg"),

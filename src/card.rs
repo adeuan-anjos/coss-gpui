@@ -548,6 +548,19 @@ impl CardFrame {
         self
     }
 
+    /// Uma tabela, que cobre a borda da moldura:
+    /// `*:data-[slot=table-container]:-m-px
+    /// *:data-[slot=table-container]:w-[calc(100%+2px)]`. O
+    /// `has-data-[slot=table-container]:overflow-hidden` não tem o que cortar:
+    /// o corpo da tabela já arredonda os próprios cantos.
+    pub fn table(mut self, table: crate::table::Table) -> Self {
+        self.parts.push(FramePart::Other(
+            // gpui: `-m-px` dos quatro lados; a largura cresce com a margem.
+            div().m(px(-1.)).child(table).into_any_element(),
+        ));
+        self
+    }
+
     /// CardFrameFooter.
     pub fn footer(mut self, footer: CardFrameFooter) -> Self {
         self.parts.push(FramePart::Footer(footer));

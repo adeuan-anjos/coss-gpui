@@ -87,7 +87,7 @@ fn step(at: Point<Pixels>, window: &mut Window, cx: &mut App) {
     window.dispatch_event(PlatformInput::MouseMove(event), cx);
 }
 
-fn stats(name: &str, mut values: Vec<f64>) -> String {
+pub fn stats(name: &str, mut values: Vec<f64>) -> String {
     values.sort_by(f64::total_cmp);
     let at = |p: f64| values[((values.len() - 1) as f64 * p) as usize];
     let mean = values.iter().sum::<f64>() / values.len() as f64;

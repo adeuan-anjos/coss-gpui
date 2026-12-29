@@ -22,6 +22,7 @@ pub mod chat_composer;
 pub mod chat_history;
 pub mod chat_media;
 pub mod chat_reply;
+pub mod checkbox;
 pub mod clock;
 pub mod collapsible;
 pub mod command;
@@ -32,6 +33,7 @@ pub mod context_menu;
 #[cfg(feature = "script")]
 pub mod contracts;
 pub mod conversation_row;
+pub mod data_table;
 pub mod dialog;
 pub mod dialog_navigation;
 pub mod dnd;
@@ -84,6 +86,7 @@ pub mod spinner;
 pub mod sticky;
 pub mod style;
 pub mod switch;
+pub mod table;
 pub mod tabs;
 #[cfg(feature = "headless")]
 pub mod text_balance;
@@ -126,6 +129,7 @@ pub use chat_media::{
     media_size, next_voice_speed,
 };
 pub use chat_reply::ChatReplyState;
+pub use checkbox::Checkbox;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
 pub use command::{
     Command, CommandDialog, CommandDialogHandle, CommandDialogPopup, CommandDialogTrigger,
@@ -141,6 +145,9 @@ pub use composer::{
 };
 pub use context_menu::ContextMenu;
 pub use conversation_row::{ConversationRow, ConversationStatus};
+pub use data_table::{
+    DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout, TableSort,
+};
 pub use dialog::{
     Dialog, DialogChangeReason, DialogClose, DialogDescription, DialogFooter, DialogFooterVariant,
     DialogHandle, DialogHeader, DialogOpenChange, DialogPanel, DialogPopup, DialogTitle,
@@ -202,6 +209,7 @@ pub use sortable_list::{
 pub use spinner::Spinner;
 pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};
+pub use table::Table;
 pub use tabs::{TabState, Tabs, TabsList, TabsPanel, TabsSize, TabsTab, TabsVariant};
 pub use textarea::{Textarea, TextareaSize, textarea_state};
 pub use theme::{ActiveTheme, Theme};
@@ -262,6 +270,7 @@ pub fn init(cx: &mut kit::App) {
     dialog::init(cx);
     scroll_area::init(cx);
     composite::init(cx);
+    data_table::init(cx);
     media_viewer::init(cx);
     photo_editor::init(cx);
     media_composer::init(cx);

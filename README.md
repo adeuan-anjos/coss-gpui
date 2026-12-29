@@ -89,11 +89,11 @@ These do not exist in coss ui. They are built from the same parts and follow the
 
 - **Chat:** virtualized history, text selection, link previews, photos, albums, videos, stickers, voice messages, documents, locations, attachments
 - **Media:** Media Viewer, Photo Editor, player controls, thumbnail strip, page navigator, zoom controls
-- **App:** Item, Item List, Sortable List, Drag and Drop, Conversation Row, Expandable Search, Search Results, Dialog Navigation, Window Controls
+- **App:** Item, Item List, Sortable List, Data Table (millions of rows), Drag and Drop, Conversation Row, Expandable Search, Search Results, Dialog Navigation, Window Controls
 
 ### Not ported yet
 
-Accordion, Alert, Breadcrumb, Calendar, Checkbox, Combobox, Fieldset, Form, Meter, Number Field, OTP Field, Pagination, Preview Card, Radio Group, Select, Sheet and Table. Dialog and Sidebar are partial.
+Accordion, Alert, Breadcrumb, Calendar, Combobox, Fieldset, Form, Meter, Number Field, OTP Field, Pagination, Preview Card, Radio Group, Select and Sheet. Dialog and Sidebar are partial.
 
 ## Documentation
 

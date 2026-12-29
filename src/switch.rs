@@ -51,7 +51,7 @@ pub struct Switch {
 }
 
 type LabelLayout = Box<dyn FnOnce(AnyElement, SwitchLabel, bool) -> AnyElement>;
-type Toggle = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(crate) type Toggle = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// As transições do switch, guardadas entre os quadros.
 pub(crate) struct Motion {
@@ -114,13 +114,13 @@ pub(crate) fn press<E: InteractiveElement>(element: E, motion: MotionState) -> E
 /// alterna o switch. Recebido por [`Switch::label_layout`].
 #[derive(Clone)]
 pub struct SwitchLabel {
-    id: ElementId,
-    toggle: Option<Toggle>,
-    focus: FocusHandle,
+    pub(crate) id: ElementId,
+    pub(crate) toggle: Option<Toggle>,
+    pub(crate) focus: FocusHandle,
     /// Caixa do controle no último quadro: um clique nele já alternou.
-    control: Rc<Cell<Option<Bounds<Pixels>>>>,
-    motion: Option<MotionState>,
-    count: Rc<Cell<usize>>,
+    pub(crate) control: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(crate) motion: Option<MotionState>,
+    pub(crate) count: Rc<Cell<usize>>,
 }
 
 impl SwitchLabel {

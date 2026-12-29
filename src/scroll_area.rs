@@ -55,6 +55,7 @@ use crate::kit::{
     StyleRefinement, Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop,
     linear_gradient, list, point, prelude::FluentBuilder as _, px, relative, size, uniform_list,
 };
+use crate::smooth_wheel::RowScroll;
 use crate::style::ease;
 use crate::theme::{ActiveTheme, with_alpha};
 
@@ -229,6 +230,7 @@ impl ListPlace {
 enum Scroller {
     Handle(ScrollHandle),
     List(ListScroll),
+    Rows(RowScroll),
 }
 
 impl Scroller {
@@ -237,6 +239,7 @@ impl Scroller {
         match self {
             Self::Handle(handle) => handle.into(),
             Self::List(list) => (&list.state).into(),
+            Self::Rows(rows) => rows.into(),
         }
     }
 
@@ -245,6 +248,7 @@ impl Scroller {
         match self {
             Self::Handle(handle) => handle.offset(),
             Self::List(list) => list.scroll_px_offset_for_scrollbar(),
+            Self::Rows(rows) => rows.offset(),
         }
     }
 
@@ -252,6 +256,7 @@ impl Scroller {
         match self {
             Self::Handle(handle) => handle.max_offset(),
             Self::List(list) => list.max_offset_for_scrollbar(),
+            Self::Rows(rows) => rows.max_offset(),
         }
     }
 
@@ -260,6 +265,7 @@ impl Scroller {
         match self {
             Self::Handle(handle) => handle.bounds().size,
             Self::List(list) => list.viewport_bounds().size,
+            Self::Rows(rows) => rows.view(),
         }
     }
 
@@ -267,6 +273,7 @@ impl Scroller {
         match self {
             Self::Handle(handle) => handle.set_offset(offset),
             Self::List(list) => list.set_offset_from_scrollbar(offset),
+            Self::Rows(rows) => rows.set_offset(offset),
         }
     }
 
@@ -336,6 +343,8 @@ impl Scroller {
                 }
                 moved
             }
+            // O teclado é de quem desenha as linhas.
+            Self::Rows(_) => false,
         }
     }
 
@@ -366,6 +375,7 @@ impl Scroller {
                     -before.y < max
                 }
             }
+            Self::Rows(_) => false,
         }
     }
 }
@@ -579,6 +589,7 @@ pub struct ScrollArea {
     handle: Option<ScrollHandle>,
     virtual_list: Option<VirtualList>,
     variable_list: Option<VariableList>,
+    rows: Option<(RowScroll, AnyElement)>,
     known_heights: bool,
     list_handle: Option<UniformListScrollHandle>,
     scroll_fade: bool,
@@ -605,6 +616,7 @@ impl ScrollArea {
             handle: None,
             virtual_list: None,
             variable_list: None,
+            rows: None,
             known_heights: false,
             list_handle: None,
             scroll_fade: false,
@@ -767,6 +779,13 @@ impl ScrollArea {
         self
     }
 
+    /// A [`crate::DataTable`]: `rows` desenha as linhas e cuida da roda e do
+    /// teclado; a área põe a barra, que lê e muda a posição de `scroll`.
+    pub(crate) fn rows(mut self, scroll: &RowScroll, rows: impl IntoElement) -> Self {
+        self.rows = Some((scroll.clone(), rows.into_any_element()));
+        self
+    }
+
     /// Com [`Self::variable_list`]: as alturas que o `ListState` recebeu
     /// (`reset_with_uniform_height`) já são as finais. As linhas fora da tela
     /// não são montadas em segundo plano só para acertar a barra.
@@ -879,7 +898,9 @@ impl RenderOnce for ScrollArea {
             .take()
             .unwrap_or_else(|| crate::style::focus_ring(&theme));
         let virtual_list = self.virtual_list.is_some();
-        let handle_offset = if let Some(variable) = &self.variable_list {
+        let handle_offset = if let Some((rows, _)) = &self.rows {
+            Some(rows.offset())
+        } else if let Some(variable) = &self.variable_list {
             Some(variable.state.scroll_px_offset_for_scrollbar())
         } else if virtual_list {
             self.list_handle
@@ -958,6 +979,17 @@ impl RenderOnce for ScrollArea {
         // (`tabIndex=0` do Base UI), com o anel de foco do original. Numa
         // lista (menus), quem cuida do teclado é o dono da lista.
         let keys = (overflow_x || overflow_y) && !self.list;
+
+        if let Some((rows, viewport)) = self.rows.take() {
+            return self.root(
+                viewport,
+                Scroller::Rows(rows),
+                bars,
+                &theme,
+                corners,
+                border,
+            );
+        }
 
         if let Some(variable) = self.variable_list.take() {
             // A lista do GPUI não é interativa: o foco, o anel e as teclas
@@ -1122,9 +1154,10 @@ impl ScrollArea {
                 let bars = bars.clone();
                 move |_, _, _| bars.borrow_mut().user_at = Some(crate::clock::instant())
             })
-            .child(crate::engine::wheel_area(viewport, || {
-                handle.wheel_target()
-            }))
+            .child(match &handle {
+                Scroller::Rows(_) => viewport,
+                _ => crate::engine::wheel_area(viewport, || handle.wheel_target()),
+            })
             .child(Overlay {
                 probe_id,
                 follows_content: self.follows_content,
@@ -1435,6 +1468,12 @@ impl Element for Overlay {
         }
         let opacity = {
             let mut bars = self.bars.borrow_mut();
+            if let Scroller::Rows(rows) = &self.handle
+                && rows.take_by_key()
+            {
+                // O foco está em volta da área: a tecla não passou por ela.
+                bars.user_at = Some(now);
+            }
             if bars.last_offset != offset {
                 bars.last_offset = offset;
                 bars.moved(now);

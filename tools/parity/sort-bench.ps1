@@ -1,6 +1,7 @@
-# Mede o arraste na SortableList (docs/src/bench_sort.rs) numa janela
+# Mede o arraste na SortableList (docs/src/bench_sort.rs) ou, com -Table, a
+# DataTable (docs/src/bench_table.rs) e a memória do processo, numa janela
 # camuflada: nunca aparece na tela, não toca no mouse nem em outras janelas.
-# Uso: tools/parity/sort-bench.ps1 [-Rows 10000] [-Debug]
+# Uso: tools/parity/sort-bench.ps1 [-Rows 10000] [-Table [-Full]] [-Debug]
 #
 # A bancada roda em prioridade Normal, como o app aberto pela pessoa. Quem a
 # chama pelos scripts de compilação herda BelowNormal, e aí qualquer outro
@@ -9,6 +10,8 @@
 # durante a medida sai no relatório; acima de 50% o número não vale.
 param(
     [int]$Rows = 10000,
+    [switch]$Table,
+    [switch]$Full,
     [switch]$Debug
 )
 $ErrorActionPreference = 'Stop'
@@ -19,11 +22,13 @@ $exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
-$log = Join-Path $out 'sort-bench.txt'
+$log = Join-Path $out ($Table ? 'table-bench.txt' : 'sort-bench.txt')
+$rowsVar = $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
 $env:COSS_DOCS_OFFSCREEN = '1'
 $env:GPUI_WINDOWS_CLOAKED = '1'
-$env:COSS_DOCS_BENCH_SORT = "$Rows"
+Set-Item "Env:$rowsVar" "$Rows"
 $env:COSS_DOCS_BENCH_OUT = $log
+if ($Full) { $env:COSS_DOCS_BENCH_FULL = '1' }
 Remove-Item $log -ErrorAction SilentlyContinue
 try {
     $cpu = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Utility', '_Total')
@@ -33,9 +38,17 @@ try {
     $load = @()
     while (-not $p.WaitForExit(1000)) {
         $load += $cpu.NextValue()
-        if ($load.Count -ge 300) { Stop-Process -Id $p.Id -Force; Write-Warning 'não terminou no prazo'; break }
+        if ($Table -and (Test-Path $log)) {
+            # Medida pronta: a janela fica parada uns segundos para isto.
+            $p.Refresh()
+            $ram = $p.PrivateMemorySize64
+            $gpu = (Get-Counter "\GPU Process Memory(pid_$($p.Id)_*)\Dedicated Usage" -ErrorAction SilentlyContinue).CounterSamples | Measure-Object CookedValue -Sum
+            $vram = $gpu.Sum
+        }
+        if ($load.Count -ge ($Table ? 90 : 300)) { Stop-Process -Id $p.Id -Force; Write-Warning 'não terminou no prazo'; break }
     }
     if (Test-Path $log) { Get-Content $log } else { Write-Warning "sem relatório (código $($p.ExitCode))" }
+    if ($ram) { Write-Output ('memória do processo: {0:N1} MB; memória de vídeo: {1:N1} MB' -f ($ram / 1MB), ($vram / 1MB)) }
     if ($load.Count -gt 0) {
         # A bancada sozinha usa um núcleo; o resto é de outros processos.
         $mean = ($load | Measure-Object -Average).Average
@@ -43,5 +56,5 @@ try {
         if ($mean -gt 50) { Write-Warning 'CPU ocupada por outros processos: os tempos desta medida não valem; repita com a máquina livre' }
     }
 } finally {
-    Remove-Item Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_CLOAKED, Env:COSS_DOCS_BENCH_SORT, Env:COSS_DOCS_BENCH_OUT -ErrorAction SilentlyContinue
+    Remove-Item Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_CLOAKED, "Env:$rowsVar", Env:COSS_DOCS_BENCH_FULL, Env:COSS_DOCS_BENCH_OUT -ErrorAction SilentlyContinue
 }
