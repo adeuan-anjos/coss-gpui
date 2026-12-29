@@ -7,8 +7,8 @@
 //!
 //! | Parte | Peça portada |
 //! |---|---|
-//! | faixa, painel, borda e texto | as cores do `TabsList` e do indicador ([`crate::tabs::folder_colors`]) |
-//! | aba e painel | [`TabsTab`] e [`TabsPanel`] |
+//! | faixa, painel e borda | as cores do `Frame` e do `FramePanel` ([`crate::frame::folder_colors`]) |
+//! | aba, texto e painel | [`TabsTab`] e [`TabsPanel`], com as cores de texto da `Tabs` |
 //! | setas | [`Button`] `outline`, `size="icon"` |
 //! | linha entre abas | [`Separator`] |
 //! | teclado | `composite` (o `CompositeRoot` do Base UI) |
@@ -43,6 +43,7 @@ use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::composite::{self, Items};
 #[allow(unused_imports)]
 use crate::engine::prelude::*;
+use crate::frame::{FolderColors, folder_colors};
 use crate::icon::IconName;
 use crate::kit::{
     AccessibleAction, AnyElement, App, BorderStyle, Bounds, ContentMask, Corners, Edges, ElementId,
@@ -54,7 +55,7 @@ use crate::kit::{
 use crate::segmented_control::{ColorTransition, DISABLED_OPACITY, ITEM_GAP};
 use crate::separator::{Orientation, Separator};
 use crate::style::cubic_bezier;
-use crate::tabs::{FolderColors, TabState, TabsPanel, TabsSize, TabsTab, folder_colors, tab_parts};
+use crate::tabs::{TabState, TabsPanel, TabsSize, TabsTab, tab_parts};
 use crate::theme::{ActiveTheme, over, radius, with_alpha};
 
 /// Do realce de hover (e da seta) até a borda da faixa.

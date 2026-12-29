@@ -19,7 +19,7 @@ use crate::kit::{
     prelude::FluentBuilder as _, px,
 };
 use crate::style::{raised_surface, shadow_xs};
-use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
+use crate::theme::{ActiveTheme, Theme, over, radius, with_alpha};
 
 /// `rounded-2xl` (padrão do Tailwind: o coss não redefine `--radius-2xl`).
 pub const FRAME_RADIUS: f32 = 16.;
@@ -48,6 +48,23 @@ pub fn panel_focus_ring(theme: &Theme) -> Vec<crate::kit::BoxShadow> {
     let mut shadows = crate::style::focus_ring(theme);
     shadows.extend(shadow_xs(0.05));
     shadows
+}
+
+/// As cores da moldura e do painel para a [`crate::FolderTabs`], já sobre o
+/// fundo da tela: a faixa das abas é a moldura, e a aba ativa, o painel.
+#[derive(Clone, Copy)]
+pub(crate) struct FolderColors {
+    pub bar: Hsla,
+    pub panel: Hsla,
+    pub border: Hsla,
+}
+
+pub(crate) fn folder_colors(theme: &Theme) -> FolderColors {
+    FolderColors {
+        bar: over(frame_background(theme), theme.background),
+        panel: theme.background,
+        border: theme.border,
+    }
 }
 
 enum Part {

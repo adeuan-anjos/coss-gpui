@@ -80,7 +80,7 @@ pub const BLOCKS: &[Block] = &[
         render: |_, _, _| sized(tabs("folder-tabs", TABS.len()), 448.),
     }),
     Block::Text(
-        "Not part of coss ui: a coss-gpui extension, made of the ported Tabs, Button and Separator.",
+        "Not part of coss ui: a coss-gpui extension, made of the ported Tabs, Frame, Button and Separator.",
     ),
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),

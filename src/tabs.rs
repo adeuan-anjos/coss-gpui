@@ -57,7 +57,7 @@ use crate::segmented_control::{
 };
 use crate::separator::Orientation;
 use crate::style::{Transition, ease, ring_2_at};
-use crate::theme::{ActiveTheme, over, radius, with_alpha};
+use crate::theme::{ActiveTheme, radius, with_alpha};
 
 /// `TabsSize`: os tamanhos do Segmented Control.
 pub type TabsSize = SegmentedControlSize;
@@ -302,29 +302,6 @@ pub(crate) fn tab_parts(
             Part::Child(child) => child(state),
         })
         .collect()
-}
-
-/// As cores do `TabsList` para a [`crate::FolderTabs`], já sobre o fundo da
-/// tela: a faixa é o `bg-muted` da lista e o painel, a superfície do indicador
-/// (`bg-background dark:bg-input`).
-#[derive(Clone, Copy)]
-pub(crate) struct FolderColors {
-    pub bar: crate::kit::Hsla,
-    pub panel: crate::kit::Hsla,
-    pub border: crate::kit::Hsla,
-}
-
-pub(crate) fn folder_colors(theme: &crate::Theme) -> FolderColors {
-    let bar = over(theme.muted, theme.background);
-    FolderColors {
-        bar,
-        panel: if theme.is_dark {
-            over(theme.input, bar)
-        } else {
-            theme.background
-        },
-        border: theme.border,
-    }
 }
 
 type ChangeHandler = Rc<dyn Fn(SharedString, &mut Window, &mut App)>;
