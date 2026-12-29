@@ -2142,7 +2142,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=2082f500796fed6c85991949fbd685f078a27192#2082f500796fed6c85991949fbd685f078a27192"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=6e23cba5858f48668383bae156d0227814eea519#6e23cba5858f48668383bae156d0227814eea519"
 dependencies = [
  "accesskit 0.24.1",
  "anyhow",
@@ -2212,7 +2212,7 @@ dependencies = [
 [[package]]
 name = "gpui-base"
 version = "1.2.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=2082f500796fed6c85991949fbd685f078a27192#2082f500796fed6c85991949fbd685f078a27192"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=6e23cba5858f48668383bae156d0227814eea519#6e23cba5858f48668383bae156d0227814eea519"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -2779,7 +2779,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_apple"
 version = "0.3.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=2082f500796fed6c85991949fbd685f078a27192#2082f500796fed6c85991949fbd685f078a27192"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=6e23cba5858f48668383bae156d0227814eea519#6e23cba5858f48668383bae156d0227814eea519"
 dependencies = [
  "anyhow",
  "async-task",
@@ -2950,7 +2950,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_windows"
 version = "0.3.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=2082f500796fed6c85991949fbd685f078a27192#2082f500796fed6c85991949fbd685f078a27192"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=6e23cba5858f48668383bae156d0227814eea519#6e23cba5858f48668383bae156d0227814eea519"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_windows 0.34.0",
@@ -2987,7 +2987,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_d3d11"
 version = "0.3.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=2082f500796fed6c85991949fbd685f078a27192#2082f500796fed6c85991949fbd685f078a27192"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=6e23cba5858f48668383bae156d0227814eea519#6e23cba5858f48668383bae156d0227814eea519"
 dependencies = [
  "anyhow",
  "etagere 0.2.15",
@@ -3004,7 +3004,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=2082f500796fed6c85991949fbd685f078a27192#2082f500796fed6c85991949fbd685f078a27192"
+source = "git+https://github.com/adeuan-anjos/gpui-anjos?rev=6e23cba5858f48668383bae156d0227814eea519#6e23cba5858f48668383bae156d0227814eea519"
 dependencies = [
  "anyhow",
  "bytemuck",

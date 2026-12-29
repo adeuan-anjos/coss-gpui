@@ -118,6 +118,7 @@ Each component page lists what was left out of the original under "Not ported".
 | Mouse wheel | Smooth, as in Chrome | Smooth, as in Chrome |
 | Keyboard scrolling | GPUI default | Smooth, as in Chrome |
 | Shadows, text layout and emoji | GPUI default | As in the browser |
+| Grab cursors on Windows | Link hand | Open and closed hands |
 | Video frames | Copied through memory | Straight from the GPU (Windows) |
 | Cal Sans, the coss ui font | Tight letter spacing in small text | As on the website |
 
@@ -128,12 +129,12 @@ To use it, enable the feature and patch GPUI in your app. Cargo only applies pat
 coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.1", features = ["gpui-anjos"] }
 
 [patch.crates-io]
-gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
 ```
 
 With the feature on, `coss_gpui::FONT_SANS` and `coss_gpui::font_variations()` give you the coss ui font at the root of the window.

@@ -14,13 +14,30 @@
 //! | `loading_delay` | o substituto do `img` aparece depois de 200 ms |
 //! | `item_top`, `measure_unmeasured*`, `anchor_cut_item_end` | só as linhas a partir do alto da tela; a barra se ajusta ao rolar |
 //! | `frame_time` | a hora de agora, no lugar do relógio do monitor |
+//! | mãos aberta e fechada no Windows | a mão de link ([`GRAB`], [`GRABBING`]) |
 //! | `set_caret_height`, `set_dim_when_disabled`, `rewrap` | os padrões do GPUI Kit |
 //!
 //! Os métodos têm os mesmos nomes nos dois casos: um componente importa
 //! `crate::engine::prelude::*` e não sabe qual GPUI está por baixo.
 
+use crate::kit::CursorStyle;
+
 /// Se o desfoque de fundo existe.
 pub(crate) const BLUR: bool = cfg!(feature = "gpui-anjos");
+
+/// O `cursor: grab` e o `grabbing`. No Windows, o GPUI oficial mostra a seta no
+/// lugar das duas mãos; sem o fork, vai a de link.
+pub(crate) const GRAB: CursorStyle = if HANDS {
+    CursorStyle::OpenHand
+} else {
+    CursorStyle::PointingHand
+};
+pub(crate) const GRABBING: CursorStyle = if HANDS {
+    CursorStyle::ClosedHand
+} else {
+    CursorStyle::PointingHand
+};
+const HANDS: bool = cfg!(any(feature = "gpui-anjos", not(target_os = "windows")));
 
 /// O raio de desfoque de uma sombra, dado em pixels do CSS. O GPUI oficial o usa
 /// como desvio padrão, que no CSS é a metade dele: sem o fork, a sombra sairia

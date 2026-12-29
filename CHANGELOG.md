@@ -9,6 +9,7 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 - **Arrastar e soltar (`dnd`), extensão nova**: o comportamento do dnd kit convertido para o GPUI. `Dnd` e `DndArea` com itens, alvos, itens de lista (`Dnd::sortable`), alça, cartão flutuante, sete formas de achar o alvo, limites de movimento, rolagem automática perto das bordas, teclado, toque e avisos para leitor de tela. `SortableGroups` faz a conta de mover entre listas, grades e colunas. Funciona com o GPUI oficial. Página "Drag and Drop".
 - **`SortableList`, extensão nova**: lista que se reordena arrastando, com ou sem grupos. O item anda dentro do grupo, para outro grupo ou para um vazio; o grupo anda pelo título, e um clique nele o abre ou fecha. Só as linhas à vista são montadas. Página "Sortable List".
+- Mão aberta sobre o que se arrasta e fechada durante o arraste. No Windows, as duas vêm do `gpui-anjos`; com o GPUI oficial, aparece a mão de link.
 - Ícone `GripVertical`.
 
 ## v0.15.1 — 2026-12-28

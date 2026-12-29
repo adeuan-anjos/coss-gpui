@@ -688,6 +688,46 @@ fn hold(cx: &mut VisualTestContext, to: Point<Pixels>) {
     cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
 }
 
+/// O cursor que a janela pede.
+fn cursor(cx: &mut VisualTestContext) -> String {
+    let state = cx.cx.update(|cx| cx.debug_state());
+    state["windows"][0]["cursor_style"]
+        .as_str()
+        .unwrap_or("Arrow")
+        .to_owned()
+}
+
+/// A mão aberta em cima do que se pega, a fechada em todo o arraste e a seta no
+/// resto. Sem o fork, no Windows, a de link no lugar das duas.
+#[gpui::test]
+fn the_hand_shows_what_can_be_grabbed(cx: &mut TestAppContext) {
+    // O arquivo também roda no crate do portão sem o fork.
+    let (open, closed) = if cfg!(windows) && env!("CARGO_PKG_NAME") != "coss-gpui" {
+        ("PointingHand", "PointingHand")
+    } else {
+        ("OpenHand", "ClosedHand")
+    };
+    let (pad, cx) = pad(cx);
+    let (card, away) = (point(px(25.), px(25.)), point(px(200.), px(25.)));
+    let point_at = |cx: &mut VisualTestContext, at| {
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        frame(cx);
+        cursor(cx)
+    };
+    assert_eq!(point_at(cx, away), "Arrow");
+    assert_eq!(point_at(cx, card), open);
+    press(cx, card);
+    hold(cx, away);
+    frame(cx);
+    assert_eq!(cursor(cx), closed);
+    release(cx, away);
+    assert_eq!(cursor(cx), "Arrow");
+    pad.enabled.set(false);
+    cx.update(|window, _| window.refresh());
+    settle(cx);
+    assert_eq!(point_at(cx, card), "Arrow");
+}
+
 /// Entrar em um alvo, passar ao outro e soltar, tudo entre dois quadros.
 #[gpui::test]
 fn a_quick_drop_lands_on_the_last_target(cx: &mut TestAppContext) {

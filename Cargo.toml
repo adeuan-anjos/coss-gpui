@@ -160,9 +160,9 @@ opt-level = 1
 
 # GPUI modificado (eixos de fonte variável etc.): ver README, "Modified GPUI".
 [patch.crates-io]
-gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "2082f500796fed6c85991949fbd685f078a27192" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }

@@ -321,6 +321,7 @@ pub const BLOCKS: &[Block] = &[
         "Outside a scroll area, auto-scroll keeps the speed of its edge instead of growing with the distance.",
         "Disabling an item, or removing the `DndArea`, while it is being dragged cancels the drag.",
         "A child control does not start a drag when wrapped in `Dnd::no_drag`; dnd kit detects buttons and fields on its own.",
+        "What can be dragged shows the open hand, and the drag shows the closed one. Windows has neither: they come with the `gpui-anjos` feature, and the official GPUI shows the link hand there.",
     ]),
     Block::H2("Not ported"),
     Block::Bullets(&[

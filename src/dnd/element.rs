@@ -10,9 +10,10 @@ use super::state::{
     Activation, Announcement, AutoScroll, Dnd, DndEvent, DndId, DndInput, DndRef, Feedback,
     Handlers, Look, Mount, Node, SORT_DURATION, ScrollNode, Spec,
 };
+use crate::engine;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AnyElement, App, AvailableSpace, Bounds, CursorStyle, DispatchPhase, Div, Element, ElementId,
+    AnyElement, App, AvailableSpace, Bounds, DispatchPhase, Div, Element, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, InteractiveElement as _,
     IntoElement, KeyDownEvent, KeyUpEvent, LayoutId, LongPressEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString,
@@ -439,6 +440,7 @@ impl Element for ItemElement {
             && (!layout.node.has_handle.get() || layout.node.spec.borrow().anywhere)
         {
             listen(&self.dnd, &self.id, hitbox, false, window);
+            window.set_cursor_style(engine::GRAB, hitbox);
         }
         if let Some(child) = &mut layout.child {
             child.paint(window, cx);
@@ -592,7 +594,7 @@ impl Element for HandleElement {
     ) {
         if self.grips {
             listen(&self.dnd, &self.id, hitbox, true, window);
-            window.set_cursor_style(CursorStyle::OpenHand, hitbox);
+            window.set_cursor_style(engine::GRAB, hitbox);
         }
         self.child.paint(window, cx);
     }
@@ -959,7 +961,7 @@ impl Element for Cover {
         window: &mut Window,
         _: &mut App,
     ) {
-        window.set_window_cursor_style(CursorStyle::ClosedHand);
+        window.set_window_cursor_style(engine::GRABBING);
     }
 }
 
