@@ -129,6 +129,18 @@ try {
             Step 'cargo fmt --check' { cargo fmt --all --check } 'Rode tools/dev.ps1 quick (aplica o fmt).'
             Step 'clippy' { cargo clippy --workspace --all-targets -q -- -D warnings } 'Corrija os avisos acima.'
             Step 'clippy com os motores' { cargo clippy --workspace --all-targets -q --features $engines -- -D warnings } 'Corrija os avisos acima.'
+            # Quem instala o coss-gpui usa o GPUI oficial: o app de amostra
+            # compila sem o patch, com todos os motores, abre fora da tela e
+            # desenha.
+            Step 'GPUI oficial, sem o gpui-anjos' {
+                $noFork = 'tools/gate/no-fork/Cargo.toml'
+                cargo check --locked -q --bins --manifest-path $noFork --target-dir target/no-fork --features engines
+                if ($LASTEXITCODE -eq 0) {
+                    $env:NO_FORK_CHECK = '1'
+                    try { cargo run --locked -q --bin coss-gpui-no-fork --manifest-path $noFork --target-dir target/no-fork }
+                    finally { Remove-Item Env:NO_FORK_CHECK }
+                }
+            } 'Uma chamada só do fork escapou: dê a ela um caminho comum em src/engine.rs.'
             Step 'pdfium (DLL fixada dos testes)' { & (Join-Path $root 'tools/media/fetch-pdfium.ps1') } 'Sem rede: copie a pdfium.dll fixada para target/pdfium ou defina COSS_PDFIUM.'
             # O Cargo informa o caminho exato do teste desta compilação. O
             # portão não procura um binário por data nem recompila sem motores.

@@ -23,10 +23,10 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::base_popup::PopupReference;
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::hover_group::HoverGroup;
 use crate::icon::IconName;
-use crate::kit::base::PopupReference;
 use crate::kit::{
     App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, px, transparent_black,

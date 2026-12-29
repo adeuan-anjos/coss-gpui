@@ -44,6 +44,8 @@ use crate::drawer::{
     BUILDING, DrawerFooterVariant, LayerScope, OpenChange, OpenChangeComplete, PRIORITY, Timing,
     backdrop_color, edge,
 };
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::icon::IconName;
 use crate::kit::base::FocusTrapElement as _;
 use crate::kit::base::actions::Cancel;

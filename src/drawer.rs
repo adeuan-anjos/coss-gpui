@@ -101,6 +101,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::icon::IconName;
 use crate::kit::base::FocusTrapElement as _;
 use crate::kit::base::actions::Cancel;

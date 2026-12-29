@@ -57,7 +57,7 @@ pub struct ChatReactionPicker {
     popup_align: Align,
     on_select: Option<SelectHandler>,
     on_open_change: Vec<OpenChange>,
-    popup_anchor: Option<crate::kit::base::PopupReference>,
+    popup_anchor: Option<crate::base_popup::PopupReference>,
 }
 
 impl ChatReactionPicker {
@@ -83,7 +83,7 @@ impl ChatReactionPicker {
     /// `popupAnchor`: a caixa contra a qual o seletor abre (no coss, a barra
     /// de ações inteira: `ChatMessageActionToolbar::reaction_picker` entrega
     /// ela); sem isso, o gatilho.
-    pub fn popup_anchor(mut self, anchor: crate::kit::base::PopupReference) -> Self {
+    pub fn popup_anchor(mut self, anchor: crate::base_popup::PopupReference) -> Self {
         self.popup_anchor = Some(anchor);
         self
     }

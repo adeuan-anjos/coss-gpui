@@ -58,7 +58,7 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
         "Cal Sans is a variable font. Chrome sets its axes from CSS: `opsz` follows the text size in pixels (8 to 32), the other axes stay at their defaults and `wght` is the requested weight. Stock GPUI cannot set axes, so DirectWrite picked one of the named instances by itself: the default button label measured 40.06 px instead of 46.11 px.",
     ),
     Block::Text(
-        "coss-gpui currently builds against a modified GPUI (see the README) that adds `FontVariations`, the counterpart of `font-variation-settings` and `font-optical-sizing`. Apply `coss_gpui::font_variations()` at the root with `FONT_SANS`. Three fixes were needed on Windows, each measured against Chrome:",
+        "With the `gpui-anjos` feature, coss-gpui builds against a modified GPUI (see the README) that adds `FontVariations`, the counterpart of `font-variation-settings` and `font-optical-sizing`. Apply `coss_gpui::font_variations()` at the root with `FONT_SANS`. Three fixes were needed on Windows, each measured against Chrome:",
     ),
     Block::Bullets(&[
         "Instantiate the variable font like CSS: every axis at its default, `wght` from the weight, then explicit values.",

@@ -109,13 +109,18 @@ name = "media_matrix"
 required-features = ["media-foundation"]
 
 [features]
+# O GPUI modificado (https://github.com/adeuan-anjos/gpui-anjos): desfoque de
+# fundo, rolagem suave, sombras e texto como no navegador, vídeo direto na
+# placa. Exige o bloco `[patch.crates-io]` do README no `Cargo.toml` do app. Sem
+# este recurso, o crate compila com o GPUI oficial (`src/engine.rs`).
+gpui-anjos = []
 # Roteiros de interação e contratos de geometria (`coss_gpui::script`,
 # `coss_gpui::contracts`): os portões da documentação e dos aplicativos.
 # Sem efeito sem um roteiro (`script::start` com `ScriptConfig`).
 script = []
 # Portão sem janela (`coss_gpui::headless`): os roteiros num `TestAppContext`
 # com o relógio simulado e o texto do DirectWrite. Só em testes.
-headless = ["script", "dep:gpui-pre", "dep:gpui-pre-windows"]
+headless = ["script", "gpui-anjos", "dep:gpui-pre", "dep:gpui-pre-windows"]
 # Motores de mídia do visualizador (`coss_gpui::media`). Desligados, nada do
 # Media Foundation nem do PDFium entra no binário.
 media-foundation = ["dep:windows", "dep:windows-core"]

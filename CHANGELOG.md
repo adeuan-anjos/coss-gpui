@@ -5,6 +5,12 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- **O `gpui-anjos` passa a ser opcional.** O crate compila com o GPUI oficial, sem `[patch.crates-io]`. Quem quer o desfoque, a rolagem suave, o vídeo direto na placa e a paridade com o site liga o recurso `gpui-anjos` e mantém o bloco do README. Quebra para quem já usa: acrescente `features = ["gpui-anjos"]` na dependência; sem isso, `font_variations()` e `VideoFrame::Gpu` não existem.
+- Quebra de API: o `PopupReference` passa a ser o do coss-gpui. Troque `coss_gpui::kit::base::PopupReference` por `coss_gpui::PopupReference`.
+- Popover, Menu e Tooltip usam um popup próprio (`src/base_popup.rs`), nos dois casos: a margem de 5 px, o posicionamento contra outro elemento, a roda que passa pela dica e o gatilho no clique não dependem mais do fork.
+
 ## v0.14.1 — 2026-12-28
 
 GPUI: `gpui-anjos` `be67f29` (as mesmas correções da v0.14.0, com avisos de licença nos arquivos). Sem quebra de API.

@@ -1,0 +1,22 @@
+# Um app como o de quem instala o coss-gpui: GPUI oficial, sem
+# `[patch.crates-io]` e sem o recurso `gpui-anjos`. Fica fora do workspace,
+# porque o patch de lá valeria aqui também.
+[package]
+name = "coss-gpui-no-fork"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+coss-gpui = { path = "../../.." }
+
+[features]
+engines = [
+    "coss-gpui/script",
+    "coss-gpui/media-foundation",
+    "coss-gpui/pdfium",
+    "coss-gpui/wic",
+    "coss-gpui/shell",
+]
+
+[workspace]

@@ -36,8 +36,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
 
+use crate::base_popup::PopupReference;
 use crate::chat::{ChatReplyDismissal, ChatReplyPreview, ChatReplyTarget, ChatSide};
-use crate::kit::base::PopupReference;
 use crate::kit::{AnyElement, Context, ElementId, Entity, ParentElement as _, SharedString};
 
 /// Quantas caixas de balão ficam guardadas (as linhas que passaram pela

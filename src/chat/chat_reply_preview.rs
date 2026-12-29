@@ -67,9 +67,11 @@
 use std::rc::Rc;
 use std::time::Instant;
 
+use crate::base_popup::PopupReference;
 use crate::button::{Button, ButtonSize, ButtonVariant};
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::icon::IconName;
-use crate::kit::base::PopupReference;
 use crate::kit::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement as _, IntoElement,
     MouseButton, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement as _, Styled,
@@ -418,7 +420,12 @@ impl RenderOnce for ChatReplyPreview {
             .absolute()
             .inset_0()
             .opacity(overlay_opacity)
-            .bg(with_alpha(surface, 0.32))
+            // Sem o desfoque, a conversa nítida atrás disputaria com a
+            // resposta: o fundo cobre mais.
+            .bg(with_alpha(
+                surface,
+                if crate::engine::BLUR { 0.32 } else { 0.8 },
+            ))
             .backdrop_blur(px(8.)) // backdrop-blur-sm
             .occlude()
             .on_mouse_down(MouseButton::Left, prevent)

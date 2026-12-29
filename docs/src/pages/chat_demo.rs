@@ -52,7 +52,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use coss_gpui::kit::base::PopupReference;
+use coss_gpui::PopupReference;
 use coss_gpui::kit::{
     AnyElement, App, BoxShadow, Context, ElementId, Entity, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _, Window,

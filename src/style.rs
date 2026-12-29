@@ -18,7 +18,7 @@ fn drop(y: f32, blur: f32, spread: f32, color: Hsla) -> BoxShadow {
     BoxShadow {
         color,
         offset: point(px(0.), px(y)),
-        blur_radius: px(blur),
+        blur_radius: crate::engine::blur(blur),
         spread_radius: px(spread),
         inset: false,
     }

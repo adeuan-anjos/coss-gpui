@@ -283,14 +283,17 @@ impl Icon {
 }
 
 impl RenderOnce for Icon {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         // Sem `color`, o `currentColor` do SVG: a cor do texto em volta (o
         // ícone num botão segue a cor do botão, num texto apagado fica apagado).
         let mut icon: Svg = svg()
             .data(self.name.svg().as_bytes())
             .size(px(self.size))
             .flex_shrink_0()
-            .when_some(self.color, |this, color| this.text_color(color));
+            .when_some(
+                self.color.or_else(|| crate::engine::icon_color(window)),
+                |this, color| this.text_color(color),
+            );
         if let Some(timed) = self.timed {
             icon = icon.with_timed_transformation(timed);
         } else if let Some(transformation) = self.transformation {

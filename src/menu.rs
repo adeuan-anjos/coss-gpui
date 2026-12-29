@@ -20,15 +20,14 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::base_popup::{NestedPopup, Popover as BasePopover};
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, Bounds, Context, DispatchPhase, ElementId, Entity, FocusHandle, FontWeight,
     Hsla, InteractiveElement, IntoElement, KeyBinding, MouseButton, MouseUpEvent, ParentElement,
     Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _,
     Styled, Task, WeakEntity, Window,
-    base::{
-        DeferredPopover, GlobalState, Popover as BasePopover, PopoverState, TestSupportExt as _,
-    },
+    base::{PopoverState, TestSupportExt as _},
     canvas, div,
     prelude::FluentBuilder as _,
     px,
@@ -486,7 +485,7 @@ struct Level {
     /// Só no nível raiz (os submenus usam o dele, como o
     /// `allowMouseUpTriggerRef` do Base UI): o aperto que abriu o menu.
     press: PressGesture,
-    _registration: Option<DeferredPopover>,
+    _registration: Option<NestedPopup>,
 }
 
 /// Menos que isto entre apertar o gatilho e soltar sobre um item não o ativa
@@ -643,7 +642,7 @@ impl Level {
                 });
             }
             self.open_sub = row;
-            self._registration = row.map(|_| GlobalState::register_deferred_popover(cx));
+            self._registration = row.map(|_| NestedPopup::register(cx));
             cx.notify();
         }
     }
@@ -758,7 +757,7 @@ pub struct Menu {
     open_on_hover: bool,
     default_open: bool,
     on_open_change: Vec<OpenChangeHandler>,
-    anchor_to: Option<crate::kit::base::PopupReference>,
+    anchor_to: Option<crate::base_popup::PopupReference>,
     /// O gatilho é o de um [`crate::ContextMenu`]: abre com o botão direito,
     /// no ponto do clique.
     context: bool,
@@ -794,9 +793,9 @@ impl Menu {
     }
 
     /// `anchor` do `MenuPopup`: o menu se posiciona contra a caixa de outro
-    /// elemento (registrada com [`crate::kit::base::PopupReference::measure`]).
+    /// elemento (registrada com [`crate::base_popup::PopupReference::measure`]).
     /// O menu "mais" da barra de ações do chat usa a barra inteira.
-    pub fn anchor(mut self, reference: crate::kit::base::PopupReference) -> Self {
+    pub fn anchor(mut self, reference: crate::base_popup::PopupReference) -> Self {
         self.anchor_to = Some(reference);
         self
     }
@@ -1697,7 +1696,7 @@ struct ContextPoint {
     at: Rc<Cell<Option<Point<Pixels>>>>,
     /// O canto do gatilho no último quadro (para tornar o clique relativo).
     origin: Rc<Cell<Point<Pixels>>>,
-    reference: crate::kit::base::PopupReference,
+    reference: crate::base_popup::PopupReference,
 }
 
 /// O `ContextMenuTrigger`: um bloco em volta do conteúdo que guarda o ponto do

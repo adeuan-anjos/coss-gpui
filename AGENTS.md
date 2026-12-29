@@ -140,7 +140,12 @@ Investigar: `tools/dev.ps1 gate -Only NOME [-Script 'passos']` (roteiros em
   componentes já portados (amplie o componente em vez de desenhar à mão);
   "Not ported" de cada página sempre em dia. Nunca recriar olhando o site.
 - Use sempre o GPUI re-exportado em `coss_gpui::kit`. GPUI Kit fixado com `=`.
-- O GPUI vem do fork público `adeuan-anjos/gpui-anjos` (`[patch.crates-io]`).
+- **O gpui-anjos é opcional** (decisão do usuário de 28/12/2026): sem o recurso
+  `gpui-anjos`, o crate compila com o GPUI oficial. Tudo o que só existe no fork
+  passa por `src/engine.rs`, com um caminho comum ao lado; nenhum outro módulo
+  chama o fork direto. O `full` compila e abre `tools/gate/no-fork`, um app sem
+  o patch. A documentação e os portões rodam com o recurso ligado.
+- O GPUI deles vem do fork público `adeuan-anjos/gpui-anjos` (`[patch.crates-io]`).
   Correções no GPUI e atualizações dele seguem a skill `gpui-anjos`
   (`.claude/skills/gpui-anjos/SKILL.md`); nada de PR para o Zed.
 - Cópias temporárias (clone do fork, worktree de agente) compilam com

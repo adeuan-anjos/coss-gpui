@@ -79,6 +79,8 @@ const COSS_UI: &[&str] = &[
 
 /// Infraestrutura compartilhada (não é componente).
 const SHARED: &[&str] = &[
+    "base_popup",
+    "engine",
     // A regra do espaço da barra de rolagem (portão).
     "bar_space",
     "scroll_start",

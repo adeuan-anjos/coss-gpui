@@ -16,12 +16,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::base_popup::{Popover as BasePopover, Popup};
 use crate::kit::base::actions::{Cancel, Confirm};
 use crate::kit::{
     Animation, AnimationExt as _, AnyElement, App, ElementId, Entity, FocusHandle, Focusable as _,
     FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce,
     SharedString, StatefulInteractiveElement as _, Styled, Window,
-    base::{Popover as BasePopover, PopoverState, Popup, TestSupportExt as _},
+    base::{PopoverState, TestSupportExt as _},
     div,
     prelude::FluentBuilder as _,
     px,
@@ -78,7 +79,7 @@ pub struct Popover {
     padding: Option<f32>,
     pin_on_click: bool,
     on_open_change: Vec<OpenChange>,
-    anchor_to: Option<crate::kit::base::PopupReference>,
+    anchor_to: Option<crate::base_popup::PopupReference>,
 }
 
 type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -107,9 +108,9 @@ impl Popover {
     }
 
     /// `anchor` do Base UI: o popup se posiciona contra a caixa de outro
-    /// elemento (registrada com [`crate::kit::base::PopupReference::measure`]),
+    /// elemento (registrada com [`crate::base_popup::PopupReference::measure`]),
     /// não contra o gatilho. O seletor de reação usa a barra de ações inteira.
-    pub fn anchor(mut self, reference: crate::kit::base::PopupReference) -> Self {
+    pub fn anchor(mut self, reference: crate::base_popup::PopupReference) -> Self {
         self.anchor_to = Some(reference);
         self
     }

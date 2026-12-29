@@ -20,8 +20,8 @@
 //! num balão de texto: 4 + 10 = 14 px dos lados e 10 px em cima e embaixo
 //! (o `p-1` ou o `gap-1` até a mídia, mais 6), centrado no espaço dele.
 
+use crate::base_popup::PopupReference;
 use crate::hover_group::HoverGroup;
-use crate::kit::base::PopupReference;
 use crate::kit::{
     AnyElement, App, Corners, ElementId, FocusHandle, Hsla, IntoElement, ParentElement, Pixels,
     RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px, relative,

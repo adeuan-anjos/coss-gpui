@@ -13,7 +13,9 @@
 //! Só o renderer do Windows desenha o desfoque; nas outras plataformas a
 //! pílula fica com o fundo a 90% sem ele (página "Browser vs GPUI").
 
-use crate::kit::base::PopupReference;
+use crate::base_popup::PopupReference;
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::kit::{
     App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px,
 };

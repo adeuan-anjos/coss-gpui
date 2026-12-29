@@ -13,17 +13,17 @@
 //! substitui o anterior), erro de carga com mensagem clara, busca com o
 //! vídeo pausado mostrando o quadro novo, e tudo solto ao fechar.
 
-use crate::kit::{
-    App, AppContext, Context, Entity, ExternalTexture, RenderImage, Size, Task, Window,
-};
+use crate::kit::{App, AppContext, Context, Entity, RenderImage, Size, Task, Window};
 use std::{sync::Arc, time::Duration};
 
 /// O quadro a desenhar.
 #[derive(Clone, Debug)]
 pub enum VideoFrame {
     /// Uma textura da placa de vídeo, no mesmo dispositivo do renderer (sem
-    /// passar pela CPU). Desenhada pelo elemento `surface`.
-    Gpu(ExternalTexture),
+    /// passar pela CPU). Desenhada pelo elemento `surface`. Só com o recurso
+    /// `gpui-anjos`.
+    #[cfg(feature = "gpui-anjos")]
+    Gpu(crate::kit::ExternalTexture),
     /// Pixels na memória (caminho pela CPU, reserva medida).
     Cpu(Arc<RenderImage>),
 }
@@ -31,8 +31,10 @@ pub enum VideoFrame {
 impl PartialEq for VideoFrame {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
+            #[cfg(feature = "gpui-anjos")]
             (Self::Gpu(a), Self::Gpu(b)) => a == b,
             (Self::Cpu(a), Self::Cpu(b)) => Arc::ptr_eq(a, b),
+            #[cfg(feature = "gpui-anjos")]
             _ => false,
         }
     }

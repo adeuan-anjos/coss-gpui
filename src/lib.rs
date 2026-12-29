@@ -12,6 +12,7 @@ pub mod avatar;
 pub mod badge;
 #[cfg(feature = "headless")]
 pub mod bar_space;
+mod base_popup;
 pub mod button;
 pub mod card;
 pub mod chat;
@@ -35,6 +36,7 @@ pub mod dialog;
 pub mod dialog_navigation;
 pub mod drawer;
 pub mod empty;
+mod engine;
 pub mod expandable_search;
 mod field;
 pub mod form_field;
@@ -103,6 +105,7 @@ pub use autocomplete::{
 };
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
+pub use base_popup::PopupReference;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::{
     Card, CardAction, CardDescription, CardFooter, CardFrame, CardFrameAction,
@@ -214,7 +217,9 @@ pub const FONT_SANS: &str = "Cal Sans";
 /// padrão e `wght` segue o peso. Aplique na raiz junto com [`FONT_SANS`]:
 /// `div().font_family(FONT_SANS).font_variations(coss_gpui::font_variations())`.
 ///
-/// Requer o GPUI com suporte a eixos variáveis (ver README, "Modified GPUI").
+/// Só com o recurso `gpui-anjos`: o GPUI oficial não aplica eixos variáveis
+/// (ver README, "Modified GPUI").
+#[cfg(feature = "gpui-anjos")]
 pub fn font_variations() -> kit::FontVariations {
     kit::FontVariations::new().optical_sizing(true)
 }

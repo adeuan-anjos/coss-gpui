@@ -21,7 +21,7 @@
 //! O contêiner precisa vir antes no desenho (o `measure` como primeiro filho),
 //! para a caixa dele valer no mesmo quadro.
 
-use crate::kit::base::PopupReference;
+use crate::base_popup::PopupReference;
 use crate::kit::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
     LayoutId, ParentElement as _, Pixels, Position, Style, Styled as _, Window, div, point, px,

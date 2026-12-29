@@ -26,13 +26,13 @@
 
 use std::time::Duration;
 
+use crate::base_popup::Popup;
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::kit::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
     RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window,
-    base::{Popup, TestSupportExt as _},
-    div,
-    prelude::FluentBuilder as _,
-    px,
+    base::TestSupportExt as _, div, prelude::FluentBuilder as _, px,
 };
 use crate::popup::{Align, Side, anchor, focus_visible_within, hover_state};
 use crate::style::{TRANSITION, ease, popup_surface, shadow_md};

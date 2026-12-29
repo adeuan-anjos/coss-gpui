@@ -43,6 +43,8 @@
 //!     .content(EmptyContent::new().child(Button::new("create").label("Create meeting")));
 //! ```
 
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, Bounds, FontWeight, Hsla, IntoElement, ParentElement, PathBuilder, Pixels,

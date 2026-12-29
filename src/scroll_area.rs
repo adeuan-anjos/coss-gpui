@@ -43,16 +43,17 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::kit::base::{StyledExt as _, TestSupportExt as _};
 use crate::kit::{
     AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, FocusHandle,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, KeyBinding, LayoutId, ListOffset, ListSizingBehavior, ListState, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position,
-    RenderOnce, ScrollAnimationKind, ScrollEvent, ScrollHandle, Size,
-    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, UniformListScrollHandle,
-    Window, div, fill, linear_color_stop, linear_gradient, list, point,
-    prelude::FluentBuilder as _, px, relative, size, uniform_list,
+    RenderOnce, ScrollEvent, ScrollHandle, Size, StatefulInteractiveElement as _, Style,
+    StyleRefinement, Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop,
+    linear_gradient, list, point, prelude::FluentBuilder as _, px, relative, size, uniform_list,
 };
 use crate::style::ease;
 use crate::theme::{ActiveTheme, with_alpha};
@@ -1010,7 +1011,7 @@ impl RenderOnce for ScrollArea {
             .when(gutter && overflow_y, |this| this.pr(padding + gutter_size));
             // A roda anima como a da área comum (o `smooth_wheel_scroll` do
             // div, que a lista não expõe como método).
-            viewport.style().smooth_wheel_scroll = Some(true);
+            crate::engine::smooth_wheel(viewport.style());
             let viewport = viewport.when(keys, |this| {
                 scroll_keys(this, &scroller, &focus, ring.clone(), radius)
             });

@@ -23,10 +23,17 @@
 //! Todo som obedece a [`PlayerOptions::muted`]: os testes e medições tocam
 //! mudos; o relógio do engine continua andando.
 
+// Sem o GPUI modificado só existe o caminho pela CPU, e as partes comuns aos
+// dois ficam com um caso só.
+#![cfg_attr(
+    not(feature = "gpui-anjos"),
+    allow(unused_imports, unused_variables, unused_mut, irrefutable_let_patterns)
+)]
+
 use super::playback::{PlaybackEngine, PlaybackError, PlaybackState, PlaybackStatus, VideoFrame};
-use crate::kit::{
-    App, DevicePixels, ExternalTexture, ExternalTextureSource, RenderImage, Size, Window, size,
-};
+use crate::kit::{App, DevicePixels, RenderImage, Size, Window, size};
+#[cfg(feature = "gpui-anjos")]
+use crate::kit::{ExternalTexture, ExternalTextureSource};
 use std::{
     ffi::c_void,
     path::{Path, PathBuf},
@@ -49,6 +56,7 @@ use windows::{
 /// Lado maior do quadro entregue (regra do projeto: visualizador até 2048 px).
 pub const MAX_EDGE: u32 = 2048;
 /// Texturas do conjunto: uma na tela, uma na cena seguinte, uma livre.
+#[cfg(feature = "gpui-anjos")]
 const POOL: usize = 3;
 /// Prazo para a carga (o do player antigo).
 const LOAD_TIMEOUT: Duration = Duration::from_secs(20);
@@ -166,6 +174,7 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 
 /// Uma textura do conjunto. A cena do GPUI segura um `Arc` dela enquanto a
 /// desenha; o player só a reescreve quando ninguém mais a segura.
+#[cfg(feature = "gpui-anjos")]
 struct Slot {
     texture: ID3D11Texture2D,
     size: Size<u32>,
@@ -173,10 +182,13 @@ struct Slot {
 
 // SAFETY: o dispositivo é protegido para várias threads, e a textura só é
 // escrita na thread da interface.
+#[cfg(feature = "gpui-anjos")]
 unsafe impl Send for Slot {}
+#[cfg(feature = "gpui-anjos")]
 unsafe impl Sync for Slot {}
 
 // SAFETY: `texture` vive enquanto o `Slot` vive.
+#[cfg(feature = "gpui-anjos")]
 unsafe impl ExternalTextureSource for Slot {
     fn native_texture(&self) -> *mut c_void {
         self.texture.as_raw()
@@ -190,6 +202,7 @@ unsafe impl ExternalTextureSource for Slot {
 }
 
 enum Output {
+    #[cfg(feature = "gpui-anjos")]
     Gpu {
         manager: IMFDXGIDeviceManager,
         token: u32,
@@ -387,6 +400,7 @@ impl MfPlayer {
         .into();
 
         // Placa de vídeo, se o renderer oferece o dispositivo.
+        #[cfg(feature = "gpui-anjos")]
         let device = (!options.force_cpu)
             .then(|| window.external_texture_device())
             .flatten()
@@ -401,23 +415,26 @@ impl MfPlayer {
                 &MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
                 DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32,
             )?;
-            if let Some(device) = device {
-                let d3d = ID3D11Device::from_raw_borrowed(&device.native_device)
-                    .ok_or_else(|| anyhow::anyhow!("dispositivo D3D11 nulo"))?
-                    .clone();
-                let mut token = 0;
-                let mut manager = None;
-                MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-                let manager = manager.unwrap();
-                manager.ResetDevice(&d3d, token)?;
-                attributes.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &manager)?;
-                output = Some(Output::Gpu {
-                    manager,
-                    token,
-                    device: d3d,
-                    generation: device.generation,
-                    pool: Vec::new(),
-                });
+            #[cfg(feature = "gpui-anjos")]
+            {
+                if let Some(device) = device {
+                    let d3d = ID3D11Device::from_raw_borrowed(&device.native_device)
+                        .ok_or_else(|| anyhow::anyhow!("dispositivo D3D11 nulo"))?
+                        .clone();
+                    let mut token = 0;
+                    let mut manager = None;
+                    MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
+                    let manager = manager.unwrap();
+                    manager.ResetDevice(&d3d, token)?;
+                    attributes.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &manager)?;
+                    output = Some(Output::Gpu {
+                        manager,
+                        token,
+                        device: d3d,
+                        generation: device.generation,
+                        pool: Vec::new(),
+                    });
+                }
             }
             if output.is_none() {
                 // O WIC exige COM nesta thread; a do GPUI já tem (OLE).
@@ -449,7 +466,10 @@ impl MfPlayer {
                 let _ = engine.Shutdown();
                 return Err(error.into());
             }
+            #[cfg(feature = "gpui-anjos")]
             let gpu = matches!(output, Some(Output::Gpu { .. }));
+            #[cfg(not(feature = "gpui-anjos"))]
+            let gpu = false;
             Ok(Self {
                 engine: Some(engine),
                 output,
@@ -494,6 +514,7 @@ impl MfPlayer {
 
     /// As texturas do conjunto, sem segurá-las: depois de fechar, todas devem
     /// ter sido soltas.
+    #[cfg(feature = "gpui-anjos")]
     pub fn slots(&self) -> Vec<std::sync::Weak<dyn ExternalTextureSource>> {
         match &self.output {
             Some(Output::Gpu { pool, .. }) => pool
@@ -546,6 +567,7 @@ impl MfPlayer {
 
     /// Uma textura livre do conjunto (criada na primeira vez), ou `None` se
     /// todas estão em uso: o quadro fica para o próximo ciclo.
+    #[cfg(feature = "gpui-anjos")]
     fn free_slot(&mut self) -> Option<Arc<Slot>> {
         let frame_size = self.frame_size;
         let Some(Output::Gpu { device, pool, .. }) = self.output.as_mut() else {
@@ -588,6 +610,7 @@ impl MfPlayer {
 
     /// O renderer recriou o dispositivo: o engine passa ao novo e o conjunto
     /// recomeça (as texturas antigas não são mais desenhadas).
+    #[cfg(feature = "gpui-anjos")]
     fn follow_device(&mut self, window: &mut Window) {
         let Some(current) = window.external_texture_device() else {
             return;
@@ -643,6 +666,7 @@ impl MfPlayer {
             right: self.frame_size.width as i32,
             bottom: self.frame_size.height as i32,
         };
+        #[cfg(feature = "gpui-anjos")]
         if matches!(self.output, Some(Output::Gpu { .. })) {
             let slot = self.free_slot()?;
             unsafe { engine.TransferVideoFrame(&slot.texture, None, &rect, None) }.ok()?;
@@ -746,6 +770,7 @@ impl MfPlayer {
         {
             self.stepping = None;
         }
+        #[cfg(feature = "gpui-anjos")]
         self.follow_device(window);
 
         unsafe {
@@ -925,10 +950,6 @@ impl PlaybackEngine for MfPlayer {
         }) = self.output.as_mut()
         {
             let _ = window.drop_image(last.clone());
-        }
-        if let Some(Output::Gpu { manager, .. }) = &self.output {
-            // Desfaz a ligação do engine ao dispositivo do renderer.
-            let _ = manager;
         }
         self.output = None;
         let t = Instant::now();

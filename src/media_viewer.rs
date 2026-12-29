@@ -66,7 +66,7 @@ use crate::kit::{
     AnyElement, App, ElementId, FocusHandle, FontWeight, ImageSource, InteractiveElement as _,
     IntoElement, KeyBinding, ObjectFit, ParentElement as _, Pixels, RenderImage, RenderOnce, Role,
     SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
-    prelude::FluentBuilder as _, px, surface,
+    prelude::FluentBuilder as _, px,
 };
 use crate::media::playback::{PlaybackIntent, PlaybackState, PlaybackStatus, VideoFrame};
 use crate::media_controls::{MediaPlayerControls, PlayerLabels};
@@ -796,7 +796,10 @@ fn content_aspect(content: &ViewerContent, window: &mut Window, cx: &mut App) ->
             frame: Some(VideoFrame::Cpu(image)),
             ..
         } => ratio(image.size(0)),
-        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        #[cfg(all(
+            feature = "gpui-anjos",
+            not(any(target_os = "macos", target_os = "ios"))
+        ))]
         ViewerContent::Video {
             frame: Some(VideoFrame::Gpu(texture)),
             ..
@@ -963,11 +966,14 @@ fn stage(
             .into_any_element(),
         ViewerContent::Video { frame, state } => {
             let picture = match frame.clone() {
-                #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+                #[cfg(all(
+                    feature = "gpui-anjos",
+                    not(any(target_os = "macos", target_os = "ios"))
+                ))]
                 Some(VideoFrame::Gpu(texture)) => zoomed(
                     zoom,
                     Box::new(move |w, h| {
-                        surface(texture)
+                        crate::kit::surface(texture)
                             .w(w)
                             .h(h)
                             .aspect_ratio(w / h.max(px(1.)))
@@ -988,7 +994,7 @@ fn stage(
                 ),
                 // Na Apple o `surface` do GPUI só desenha `CVPixelBuffer`; um
                 // motor de lá entrega o quadro pela CPU.
-                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                #[cfg(all(feature = "gpui-anjos", any(target_os = "macos", target_os = "ios")))]
                 Some(VideoFrame::Gpu(_)) => div().into_any_element(),
                 None => div().into_any_element(),
             };

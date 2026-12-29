@@ -78,6 +78,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::button::Button;
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::field::{FrameState, frame_with_radius};
 use crate::icon::{Icon, IconName};
 use crate::input::sync_state;
@@ -1990,7 +1992,7 @@ impl RenderOnce for Composer {
             let failed = measures.failed.borrow().as_deref() == Some(text.as_str());
             match widths {
                 Some((beside, _)) if !failed => {
-                    input.update(cx, |input, cx| input.rows_at(px(beside - 1.), cx)) > 1
+                    crate::engine::rows_at(&input, px(beside - 1.), window, cx) > 1
                 }
                 _ => true,
             }

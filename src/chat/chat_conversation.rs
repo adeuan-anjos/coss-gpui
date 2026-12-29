@@ -53,10 +53,12 @@ use std::rc::Rc;
 
 use std::time::{Duration, Instant};
 
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::kit::{
     AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ListAlignment,
-    ListState, ParentElement, Pixels, RenderOnce, Role, ScrollAnimationKind, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
+    ListState, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div,
     linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
 };
 use crate::scroll_area::ScrollArea;
@@ -532,16 +534,28 @@ impl ChatScroll {
 fn freeze_top(list: &ListState) {
     let top = -list.scroll_px_offset_for_scrollbar().y;
     let count = list.item_count();
+    // O GPUI oficial só informa o lugar das linhas à vista. Parar em cada
+    // uma e ler a barra dá o mesmo número; a posição final é gravada abaixo.
+    #[cfg(not(feature = "gpui-anjos"))]
+    let item_top = |ix: usize| {
+        list.scroll_to(crate::kit::ListOffset {
+            item_ix: ix,
+            offset_in_item: px(0.),
+        });
+        Some(-list.scroll_px_offset_for_scrollbar().y)
+    };
+    #[cfg(feature = "gpui-anjos")]
+    let item_top = |ix: usize| list.item_top(ix);
     // A última linha que começa no alto da tela ou acima dele.
     let (mut lo, mut hi) = (0usize, count);
     while lo + 1 < hi {
         let mid = (lo + hi) / 2;
-        match list.item_top(mid) {
+        match item_top(mid) {
             Some(at) if at <= top => lo = mid,
             _ => hi = mid,
         }
     }
-    let Some(at) = list.item_top(lo) else {
+    let Some(at) = item_top(lo) else {
         return;
     };
     list.scroll_to(crate::kit::ListOffset {

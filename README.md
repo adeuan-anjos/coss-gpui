@@ -17,25 +17,18 @@ Buttons, menus, inputs and dialogs converted from the coss ui source, plus chat 
 - **Consistent by default.** The sizes, colors and spacing of coss ui, in light and dark themes.
 - **Behavior included.** Focus, keyboard navigation and animations, not only the looks.
 - **Chat and media.** Long conversation history, voice messages, video, documents and a media viewer.
-- **Checked against the original.** Components that come from coss ui are compared with its website, in measurements and pixels.
+- **Checked against the original.** Components that come from coss ui are compared with its website, in measurements and pixels, using the modified GPUI and the Cal Sans font.
 
 ## Installation
 
-Add the crate and the patch block to your `Cargo.toml`:
+Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.14.1" }
-
-[patch.crates-io]
-gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-pre-wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.0" }
 ```
 
-The patch block is required. Cargo only applies patches from the project being built, so each app needs its own copy. [Why a modified GPUI?](#modified-gpui)
+It builds on the official GPUI. For blurred backdrops, smooth scrolling and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
 
 ## Quick start
 
@@ -43,7 +36,7 @@ A window with one button:
 
 ```rust
 use coss_gpui::kit::*;
-use coss_gpui::{Button, ButtonVariant, FONT_SANS, IconName, Theme, font_variations};
+use coss_gpui::{Button, ButtonVariant, IconName, Theme};
 
 struct Hello;
 
@@ -55,8 +48,7 @@ impl Render for Hello {
             .flex()
             .items_center()
             .justify_center()
-            .font_family(FONT_SANS)
-            .font_variations(font_variations())
+            .font_family("Segoe UI")
             .bg(theme.background)
             .text_color(theme.foreground)
             .child(
@@ -78,7 +70,7 @@ fn main() {
 }
 ```
 
-Use the GPUI re-exported at `coss_gpui::kit`, so your app and the components share the same version.
+Use the GPUI re-exported at `coss_gpui::kit`, so your app and the components share the same version. The components follow the font you set on the window.
 
 ## Components
 
@@ -117,7 +109,32 @@ Each component page lists what was left out of the original under "Not ported".
 
 ## Modified GPUI
 
-coss-gpui uses [gpui-anjos](https://github.com/adeuan-anjos/gpui-anjos), a public GPUI fork. It adds what the components need to match the original, such as variable font axes and browser-like nested scrolling.
+[gpui-anjos](https://github.com/adeuan-anjos/gpui-anjos) is our public GPUI fork. It is optional:
+
+| | Official GPUI | gpui-anjos |
+|---|---|---|
+| Components, sizes and colors | Same | Same |
+| Blurred backdrops | Solid or translucent | Blurred (Windows) |
+| Mouse wheel and keyboard scrolling | GPUI default | Smooth, as in Chrome |
+| Shadows, text layout and emoji | GPUI default | As in the browser |
+| Video frames | Copied through memory | Straight from the GPU (Windows) |
+| Cal Sans, the coss ui font | Tight letter spacing in small text | As on the website |
+
+To use it, enable the feature and patch GPUI in your app. Cargo only applies patches from the project being built, so each app needs its own copy:
+
+```toml
+[dependencies]
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.0", features = ["gpui-anjos"] }
+
+[patch.crates-io]
+gpui-pre = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-pre-windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-pre-apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-pre-wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", branch = "main" }
+```
+
+With the feature on, `coss_gpui::FONT_SANS` and `coss_gpui::font_variations()` give you the coss ui font at the root of the window.
 
 ## Contributing
 

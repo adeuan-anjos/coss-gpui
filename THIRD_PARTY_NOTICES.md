@@ -8,13 +8,14 @@ abaixo, cada um sob a própria licença.
 | [coss ui](https://github.com/cosscom/ui) | Componentes, exemplos e tokens convertidos para Rust; medidas e capturas de referência em `tools/parity/` | MIT, © 2025 coss.com and Origin UI (texto em `LICENSE`) |
 | [Cal Sans](https://github.com/calcom/sans) | `assets/fonts/CalSansVF.ttf` | OFL-1.1 (`assets/fonts/OFL.txt`) |
 | [Lucide](https://github.com/lucide-icons/lucide) | `src/icons/` | ISC, com partes MIT do Feather (texto abaixo) |
+| [GPUI Kit](https://github.com/longbridge/gpui-kit) (`gpui-base` 0.11) | `src/base_popup.rs`: o popup e o popover, modificados | Apache-2.0 (`licenses/Apache-2.0.txt`) |
 
 As fotos de perfil nas capturas de referência (`tools/parity/pixels/`) são as
 dos exemplos do site do coss ui. Servem só à comparação visual e não entram
 no crate compilado.
 
-O GPUI, o GPUI Kit e as demais dependências não são copiados para este
-repositório: o Cargo os baixa, cada um com a sua licença.
+Fora isso, o GPUI, o GPUI Kit e as demais dependências não são copiados para
+este repositório: o Cargo os baixa, cada um com a sua licença.
 
 ## Lucide
 

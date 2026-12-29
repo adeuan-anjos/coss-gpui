@@ -40,6 +40,8 @@ use crate::avatar::image_id;
 use crate::badge::{Badge, BadgeVariant};
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::chat::{ATTACHMENT_INSET, AttachmentInset, BUBBLE_RADIUS, ChatSide, bubble_corners};
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, ClickEvent, Corners, ElementId, FocusHandle, FontWeight, Global, ImageSource,

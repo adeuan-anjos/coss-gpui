@@ -43,6 +43,8 @@ use std::time::{Duration, Instant};
 
 use crate::chat::{ChatConversation, ChatScroll};
 use crate::chat_media::MediaImageCache;
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::kit::{
     AnyElement, App, Context, ElementId, Entity, Hsla, IntoElement, ListAlignment, ListOffset,
     ListState, ParentElement, Pixels, RenderOnce, SharedString, Styled, Task, Window, canvas, div,

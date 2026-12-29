@@ -47,6 +47,7 @@
       "role": "menu-e-popup",
       "owner": "Menu, Popover, Tooltip, Drawer, Dialog ou Toast (camada por cima: deferred/anchored)",
       "files": [
+        "src/base_popup.rs",
         "src/popup.rs",
         "src/menu.rs",
         "src/popover.rs",

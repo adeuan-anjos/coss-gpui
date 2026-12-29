@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-coss-gpui = { path = "..", features = ["script"] }
+coss-gpui = { path = "..", features = ["script", "gpui-anjos"] }
 # A lógica da busca (página Search Results): a mesma que o Zapzap usa.
 chat-search = { path = "../chat-search" }
 

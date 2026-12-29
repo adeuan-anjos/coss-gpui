@@ -11,6 +11,8 @@
 //! Input::new(&email).size(InputSize::Sm);
 //! ```
 
+#[allow(unused_imports)]
+use crate::engine::prelude::*;
 use crate::field::{FrameState, frame, placeholder_color, selection_color};
 use crate::kit::base::input::{InputAccessibility, InputEditorStyle, InputState};
 use crate::kit::{
