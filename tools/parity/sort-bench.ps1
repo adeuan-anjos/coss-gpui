@@ -1,7 +1,8 @@
 # Mede o arraste na SortableList (docs/src/bench_sort.rs) ou, com -Table, a
 # DataTable (docs/src/bench_table.rs) e a memória do processo, numa janela
 # camuflada: nunca aparece na tela, não toca no mouse nem em outras janelas.
-# Uso: tools/parity/sort-bench.ps1 [-Rows 10000] [-Table [-Full]] [-Debug]
+# Uso: tools/parity/sort-bench.ps1 [-Rows 10000] [-Table [-Full]] [-Tabs] [-Debug]
+# Com -Tabs, a FolderTabs (docs/src/bench_tabs.rs) com -Rows abas.
 #
 # A bancada roda em prioridade Normal, como o app aberto pela pessoa. Quem a
 # chama pelos scripts de compilação herda BelowNormal, e aí qualquer outro
@@ -11,6 +12,7 @@
 param(
     [int]$Rows = 10000,
     [switch]$Table,
+    [switch]$Tabs,
     [switch]$Full,
     [switch]$Debug
 )
@@ -22,8 +24,8 @@ $exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
-$log = Join-Path $out ($Table ? 'table-bench.txt' : 'sort-bench.txt')
-$rowsVar = $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
+$log = Join-Path $out ($Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
+$rowsVar = $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
 $env:COSS_DOCS_OFFSCREEN = '1'
 $env:GPUI_WINDOWS_CLOAKED = '1'
 Set-Item "Env:$rowsVar" "$Rows"

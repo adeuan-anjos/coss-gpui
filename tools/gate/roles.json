@@ -101,6 +101,11 @@
       "reason": "a miniatura da faixa é a peça dona do gesto de escolher a mídia (ThumbnailStrip): a própria imagem é o alvo, sem a aparência de um Button"
     },
     {
+      "file": "src/folder_tabs.rs",
+      "role": "lista-rolavel",
+      "reason": "a faixa de abas rola só para os lados, sem barra: as setas e o desbotado (que segue a rolagem e cobre a borda do painel) fazem o papel dela; a ScrollArea entraria na ordem do Tab e tomaria as setas do teclado"
+    },
+    {
       "file": "docs/src/app.rs",
       "role": "lista-rolavel",
       "reason": "casca da documentação: imita o site coss.com (barra lateral, sumário e a rolagem nativa da página no navegador), que não é componente do coss ui; trocar mexe na régua congelada das comparações"

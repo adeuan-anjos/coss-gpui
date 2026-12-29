@@ -239,6 +239,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
+        'bench-tabs' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Tabs -Rows 9 }
         'bench-table' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Rows 10000000; & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Full -Rows 10000000 }
         default {
             Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, push, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."

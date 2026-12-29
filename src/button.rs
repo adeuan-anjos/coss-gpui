@@ -479,6 +479,8 @@ pub struct Button {
     border_color: Option<Hsla>,
     background: Option<Hsla>,
     icon_color: Option<Hsla>,
+    scale: f32,
+    tab_stop: bool,
 }
 
 impl Button {
@@ -509,7 +511,23 @@ impl Button {
             border_color: None,
             background: None,
             icon_color: None,
+            scale: 1.,
+            tab_stop: true,
         }
+    }
+
+    /// O botão e o ícone menores (`transform: scale()`), sem mudar a borda: a
+    /// seta da [`crate::FolderTabs`], que cresce com a rolagem.
+    pub(crate) fn scale(mut self, scale: f32) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    /// `tabIndex={-1}`: fora da ordem do Tab, para um botão que repete o que
+    /// o teclado já faz de outro jeito.
+    pub(crate) fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
+        self
     }
 
     /// `className="min-w-8"`: largura mínima, com o conteúdo no centro (os
@@ -853,6 +871,8 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let mut metrics = self.size.metrics();
+        metrics.height *= self.scale;
+        metrics.icon_size *= self.scale;
         if self.in_input_group && self.size == ButtonSize::IconXs {
             metrics.icon_size = 16.;
         }
@@ -1018,6 +1038,7 @@ impl RenderOnce for Button {
         crate::kit::base::Button::new(self.id)
             .disabled(disabled)
             .when(is_link, |this| this.role(Role::Link))
+            .when(!self.tab_stop, |this| this.tab_stop(false))
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })

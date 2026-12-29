@@ -138,6 +138,8 @@
     "chat-text-menu": ["src/chat/chat_message_text.rs", "src/context_menu.rs", "src/menu.rs", "docs/src/pages/chat_text.rs"],
     "chat-text-preview": ["src/chat_media.rs", "src/chat/chat_message_text.rs", "docs/src/pages/chat_text.rs"],
     "chat-album": ["src/chat_album.rs", "src/chat_media.rs", "src/drawer.rs", "docs/src/pages/chat_album.rs"],
+    "folder-tabs-arrows": ["src/folder_tabs.rs", "src/tabs.rs", "src/button.rs", "src/separator.rs", "src/composite.rs", "docs/src/pages/folder_tabs.rs"],
+    "folder-tabs-keys": ["src/folder_tabs.rs", "src/tabs.rs", "src/button.rs", "src/separator.rs", "src/composite.rs", "docs/src/pages/folder_tabs.rs"],
     "resizable-drag": ["src/resizable.rs", "src/separator.rs", "docs/src/pages/resizable.rs"],
     "resizable-collapse": ["src/resizable.rs", "src/separator.rs", "src/sidebar.rs", "docs/src/pages/resizable.rs"],
     "resizable-nested": ["src/resizable.rs", "src/separator.rs", "docs/src/pages/resizable.rs"],

@@ -57,7 +57,7 @@ use crate::segmented_control::{
 };
 use crate::separator::Orientation;
 use crate::style::{Transition, ease, ring_2_at};
-use crate::theme::{ActiveTheme, radius, with_alpha};
+use crate::theme::{ActiveTheme, over, radius, with_alpha};
 
 /// `TabsSize`: os tamanhos do Segmented Control.
 pub type TabsSize = SegmentedControlSize;
@@ -82,7 +82,7 @@ pub struct TabState {
 type StateChild = Box<dyn FnOnce(TabState) -> AnyElement>;
 type Wrap = Box<dyn FnOnce(AnyElement) -> AnyElement>;
 
-enum Part {
+pub(crate) enum Part {
     /// Ícone com a opacidade de `className="opacity-N"`, se houver.
     Icon(IconName, Option<f32>),
     Label(SharedString),
@@ -91,13 +91,13 @@ enum Part {
 
 /// Uma aba (`TabsTab`), identificada pelo valor.
 pub struct TabsTab {
-    value: SharedString,
-    parts: Vec<Part>,
-    disabled: bool,
-    size: Option<TabsSize>,
-    accessibility_label: Option<SharedString>,
-    tooltip: Option<SharedString>,
-    style: StyleRefinement,
+    pub(crate) value: SharedString,
+    pub(crate) parts: Vec<Part>,
+    pub(crate) disabled: bool,
+    pub(crate) size: Option<TabsSize>,
+    pub(crate) accessibility_label: Option<SharedString>,
+    pub(crate) tooltip: Option<SharedString>,
+    pub(crate) style: StyleRefinement,
 }
 
 impl TabsTab {
@@ -242,9 +242,9 @@ impl Styled for TabsList {
 
 /// O painel de uma aba (`TabsPanel`): `flex-1 outline-none`.
 pub struct TabsPanel {
-    value: SharedString,
-    children: Vec<AnyElement>,
-    style: StyleRefinement,
+    pub(crate) value: SharedString,
+    pub(crate) children: Vec<AnyElement>,
+    pub(crate) style: StyleRefinement,
 }
 
 impl TabsPanel {
@@ -266,6 +266,64 @@ impl ParentElement for TabsPanel {
 impl Styled for TabsPanel {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
+    }
+}
+
+impl TabsTab {
+    /// O nome para o leitor de tela: o dado, ou o texto da aba (o navegador o
+    /// tira do conteúdo do `<button>`; o GPUI, não).
+    pub(crate) fn accessible_name(&self) -> Option<SharedString> {
+        if self.accessibility_label.is_some() {
+            return self.accessibility_label.clone();
+        }
+        let text: Vec<&str> = self
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::Label(text) => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect();
+        (!text.is_empty()).then(|| text.join(" ").into())
+    }
+}
+
+/// O conteúdo de uma aba, na cor do texto dela.
+pub(crate) fn tab_parts(
+    parts: Vec<Part>,
+    state: TabState,
+    color: crate::kit::Hsla,
+) -> Vec<AnyElement> {
+    parts
+        .into_iter()
+        .map(|part| match part {
+            Part::Icon(icon, opacity) => item_icon(icon, color, opacity),
+            Part::Label(text) => div().child(text).into_any_element(),
+            Part::Child(child) => child(state),
+        })
+        .collect()
+}
+
+/// As cores do `TabsList` para a [`crate::FolderTabs`], já sobre o fundo da
+/// tela: a faixa é o `bg-muted` da lista e o painel, a superfície do indicador
+/// (`bg-background dark:bg-input`).
+#[derive(Clone, Copy)]
+pub(crate) struct FolderColors {
+    pub bar: crate::kit::Hsla,
+    pub panel: crate::kit::Hsla,
+    pub border: crate::kit::Hsla,
+}
+
+pub(crate) fn folder_colors(theme: &crate::Theme) -> FolderColors {
+    let bar = over(theme.muted, theme.background);
+    FolderColors {
+        bar,
+        panel: if theme.is_dark {
+            over(theme.input, bar)
+        } else {
+            theme.background
+        },
+        border: theme.border,
     }
 }
 
@@ -529,15 +587,8 @@ impl RenderOnce for Tabs {
                 hovered: is_hovered,
                 disabled: tab_disabled,
             };
-            let parts: Vec<AnyElement> = tab
-                .parts
-                .into_iter()
-                .map(|part| match part {
-                    Part::Icon(icon, opacity) => item_icon(icon, color, opacity),
-                    Part::Label(text) => div().child(text).into_any_element(),
-                    Part::Child(child) => child(tab_state),
-                })
-                .collect();
+            let name = tab.accessible_name();
+            let parts = tab_parts(tab.parts, tab_state, color);
             let (height, padding) = tab.size.unwrap_or(list_size).metrics();
             let value = tab.value.clone();
             let state_for_click = state.clone();
@@ -550,9 +601,7 @@ impl RenderOnce for Tabs {
                 .disabled(tab_disabled)
                 .role(Role::Tab)
                 .aria_selected(is_active)
-                .when_some(tab.accessibility_label, |this, label| {
-                    this.accessibility_label(label)
-                })
+                .when_some(name, |this, label| this.accessibility_label(label))
                 .relative()
                 .flex()
                 .flex_shrink_0()

@@ -543,6 +543,17 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "resizable-nested", "Resizable", "dark", None, None,
         "drag-part resizable-inner/handle-0 0.5 5.5 y; expect resizable-inner/panel-0 > 145; key down; expect resizable-inner/panel-0 > 155; drag-part resizable-outer/handle-0 0.5 -4.5; expect resizable-outer/panel-0 < 310; expect resizable-inner/panel-0 > 155; contracts".into(),
     ));
+    // As abas em pasta: a seta anda, para desligada sob o ponteiro na ponta (e
+    // o clique a mais não cai na aba de baixo) e sai com ele; o teclado leva a
+    // aba para fora do desbotado.
+    list.push(scenario(
+        "folder-tabs-arrows", "Folder Tabs", "dark", None, None,
+        "expect folder-tabs/previous absent; expect folder-tabs/next == 1; click-part folder-tabs/next; wait 500; expect folder-tabs/list > 200; expect folder-tabs/previous == 1; click-part folder-tabs/previous; wait 500; expect folder-tabs/list == 0; expect folder-tabs/previous == 0; expect folder-tabs/tab-0 == 1; click-part folder-tabs/tab-3; wait 200; expect folder-tabs/previous absent; expect folder-tabs/tab-3 == 1; contracts".into(),
+    ));
+    list.push(scenario(
+        "folder-tabs-keys", "Folder Tabs", "light", None, None,
+        "click-part folder-tabs/tab-3; key right; wait 500; expect folder-tabs/tab-4 == 1; expect folder-tabs/list > 20; key end; wait 500; expect folder-tabs/tab-8 == 1; expect folder-tabs/next absent; key right; wait 500; expect folder-tabs/tab-0 == 1; expect folder-tabs/list == 0; contracts".into(),
+    ));
     // A suíte de referência da conversa, com a página rolada para a conversa
     // caber inteira na janela.
     for (name, _) in CONVERSATION_SUITE {

@@ -11,6 +11,7 @@ mod app;
 mod bench;
 mod bench_sort;
 mod bench_table;
+mod bench_tabs;
 mod gate;
 #[cfg(test)]
 mod headless;
@@ -86,6 +87,7 @@ fn main() {
         if bench::frames().is_some()
             || bench_sort::rows().is_some()
             || bench_table::rows().is_some()
+            || bench_tabs::tabs().is_some()
         {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -109,6 +111,10 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if let Some(tabs) = bench_tabs::tabs() {
+                bench_tabs::open(tabs, options, test_title, cx);
+                return;
+            }
             if let Some(rows) = bench_table::rows() {
                 bench_table::open(rows, options, test_title, cx);
                 return;

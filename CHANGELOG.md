@@ -5,6 +5,11 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- **`FolderTabs`, extensão nova**: abas em forma de pasta, com a aba ativa e o painel numa peça só. Quando as abas não cabem, a faixa rola para os lados sem barra: a borda desbota e uma seta aparece onde há mais, as duas seguindo a rolagem. Na ponta, a seta fica desligada até o ponteiro sair, para um clique a mais não abrir a aba de baixo. As setas do teclado abrem a aba e a deixam fora do desbotado (`activate_on_focus(false)` só move o foco). Na janela estreita, a aba ativa ou a do foco continua à vista. Três tamanhos, também por aba (`TabsTab::size`), `arrows(false)` para telas de toque, `separators`, `arrow_labels`. Usa as mesmas `TabsTab` e `TabsPanel` da `Tabs`. Página "Folder Tabs".
+- `Tabs`: o leitor de tela anuncia o texto da aba quando ela não tem `accessibility_label`.
+
 ## v0.15.2 — 2026-12-29
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`. Sem quebra de API. Quem usa o recurso `gpui-anjos` troca o `rev` dos seis pacotes no `[patch.crates-io]` pelo do README.

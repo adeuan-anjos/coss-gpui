@@ -42,6 +42,7 @@ pub mod empty;
 mod engine;
 pub mod expandable_search;
 mod field;
+pub mod folder_tabs;
 pub mod form_field;
 pub mod frame;
 pub mod group;
@@ -162,6 +163,7 @@ pub use drawer::{
     DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
+pub use folder_tabs::FolderTabs;
 pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};
 pub use frame::{Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle};
 pub use group::{Group, GroupText, Segment};
