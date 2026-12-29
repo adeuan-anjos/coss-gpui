@@ -2,6 +2,11 @@
 //! caminho próprio sem o `gpui-anjos` (rolagem, popups, campo, aviso vazio).
 //! `NO_FORK_CHECK=1` desenha alguns quadros fora da tela e termina.
 
+// A mesma saída de cena da documentação.
+#[path = "../../../../docs/src/offscreen.rs"]
+#[allow(dead_code)]
+mod offscreen;
+
 use coss_gpui::kit::*;
 use coss_gpui::*;
 
@@ -52,23 +57,28 @@ fn main() {
         coss_gpui::kit::init(cx);
         coss_gpui::init(cx);
         let check = std::env::var_os("NO_FORK_CHECK").is_some();
+        let title = format!("coss-gpui-no-fork-{}", std::process::id());
         let options = WindowOptions {
             focus: !check,
             window_bounds: check.then(|| {
-                WindowBounds::Windowed(Bounds::new(
-                    point(px(-9000.), px(-9000.)),
-                    size(px(480.), px(560.)),
-                ))
+                // Um ponto na tela até o `park`: o GPUI oficial troca uma
+                // posição fora do monitor pela padrão, à vista de todos.
+                WindowBounds::Windowed(Bounds::new(point(px(0.), px(0.)), size(px(1.), px(1.))))
+            }),
+            titlebar: Some(TitlebarOptions {
+                title: Some(title.clone().into()),
+                ..Default::default()
             }),
             ..Default::default()
         };
-        coss_gpui::kit::open_window(options, cx, |window, cx| {
+        let window = coss_gpui::kit::open_window(options, cx, |window, cx| {
             let text = cx.new(|cx| TextareaState::new(window, cx));
             cx.new(|_| Sample { text })
-        })
-        .detach_and_log_err(cx);
+        });
         if check {
             cx.spawn(async move |cx| {
+                window.await.expect("não foi possível abrir a janela");
+                offscreen::park(&title, 480., 560.);
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(3))
                     .await;
@@ -76,6 +86,8 @@ fn main() {
                 cx.update(|cx| cx.quit());
             })
             .detach();
+        } else {
+            window.detach_and_log_err(cx);
         }
     });
 }
