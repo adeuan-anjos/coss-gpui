@@ -7,6 +7,11 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.15.13 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.
+
+- Um botão, ou outro elemento com destaque, desenhado já embaixo do ponteiro parado não fica mais aceso depois que o ponteiro sai; e um que saiu de baixo dele volta a acender quando ele o alcança. O defeito é antigo no GPUI e ficou à vista na v0.15.12.
 - **Componentes para agentes de IA, extensão nova** (módulo `ai`, grupo "AI Agents" na documentação): 33 páginas de componente e uma conversa inteira de exemplo, a página "AI Agent". Tudo montado com as peças que já existem; o app entrega o texto e o estado, e os componentes cuidam do desenho e do movimento.
   - Espera: `StatusSpinner` (o giro que se fecha num ✓ ou num ✕), `MatrixLoader` (grade de pontos com 7 padrões, ou um próprio), `Shimmer` (o brilho que corre no texto) e `ThinkingStates` (o que o agente faz agora, com o tempo).
   - Pensar e trabalhar: `Reasoning` (abre enquanto o modelo pensa e fecha sozinho), `ChainOfThought`, `Trace` (a linha de cada passo, base das outras), `ToolCall`, `AgentPlan`, `AgentQueue`, `Subagent` e `Terminal` (com as cores da saída).
