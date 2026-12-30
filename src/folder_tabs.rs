@@ -1930,6 +1930,9 @@ impl RenderOnce for FolderTabs {
         // para a tela, e a conta em px erraria a beirada. Sem ele (a seta vai
         // aparecer agora), a conta serve.
         let distances = [position, max - position];
+        // Na faixa de páginas o fim vem da conta, e a rolagem para na medida: o
+        // "+", as abas e a faixa, cada um arredondado, somam até 1,5 pixel da tela.
+        let least = if paged { 3. * pixel } else { pixel };
         let viewport = scroll.bounds();
         let arrow_box = move |side: usize, viewport: Bounds<Pixels>| {
             let item = px(metrics.item);
@@ -1952,7 +1955,7 @@ impl RenderOnce for FolderTabs {
             state.shown = [0, 1].map(|side| {
                 let held =
                     shown[side] && over[side] && (!paged || state.clicked_arrow == Some(side));
-                with_arrows && (distances[side] > pixel || held)
+                with_arrows && (distances[side] > least || held)
             });
             state.shown
         });
@@ -1961,7 +1964,7 @@ impl RenderOnce for FolderTabs {
             .into_iter()
             .filter(|side| next_shown[*side])
             .map(|side| {
-                let ended = distances[side] <= pixel;
+                let ended = distances[side] <= least;
                 let progress = (distances[side] / fade).clamp(0., 1.);
                 let (scale, opacity) = if ended {
                     (1., ARROW_HELD_OPACITY)
@@ -2083,10 +2086,11 @@ impl RenderOnce for FolderTabs {
                     let count = values.len();
                     let pointer = window.mouse_position();
                     state.update(cx, |state, cx| {
-                        let width = {
-                            let geometry = state.geometry.borrow();
-                            geometry.content.get(ix).map(|(from, to)| to - from)
-                        };
+                        // A da conta, não a medida: esta vem arredondada para a
+                        // tela, e o erro, somado em todas as abas, faria a faixa
+                        // passar do fim e a seta aparecer em cima do fechar.
+                        let now = crate::clock::instant();
+                        let width = state.width.as_ref().map(|width| width.value(now));
                         // O app pode perguntar antes, ou recusar: nada muda até a
                         // aba sair da lista.
                         state.closing = width.filter(|_| by_mouse).map(|width| Closing {
@@ -2581,7 +2585,7 @@ impl RenderOnce for FolderTabs {
         let (drag_state, on_drop, exit_state) = (state.clone(), on_reorder, state.clone());
         let drawn_at = position;
 
-        let held = [0, 1].map(|side| next_shown[side] && distances[side] <= pixel);
+        let held = [0, 1].map(|side| next_shown[side] && distances[side] <= least);
         let over_canvas = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {

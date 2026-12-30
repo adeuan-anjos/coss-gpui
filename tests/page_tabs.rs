@@ -491,6 +491,47 @@ fn the_left_side_is_straight_at_every_scale(cx: &mut TestAppContext) {
     }
 }
 
+/// Defeito de 29/12/2026, no Xadrez Digital a 150%: o arredondamento da largura
+/// somava 2 px na faixa toda ao fechar a última aba, e a seta aparecia em cima do
+/// fechar da nova última, com todas as abas à vista.
+#[gpui::test]
+fn no_arrow_covers_the_close_button_at_any_scale(cx: &mut TestAppContext) {
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    let mut cases = 0;
+    for scale in [1., 1.25, 1.5, 1.75, 2.] {
+        let (app, cx) = open(cx, &names, 1000.);
+        cx.simulate_scale_factor_change(scale);
+        for step in 0..14 {
+            let window = 703. + step as f32 * 61.3;
+            {
+                let mut app = app.borrow_mut();
+                app.pages = names.map(String::from).to_vec();
+                app.shown = "i".into();
+            }
+            cx.simulate_mouse_move(point(px(300.), px(150.)), None, Modifiers::default());
+            settle(cx);
+            cx.simulate_resize(size(px(window), px(200.)));
+            settle(cx);
+            settle(cx);
+            let x = cross(names.len() - 1);
+            hover(cx, at(x));
+            for left in (1..names.len()).rev() {
+                // A que resta ainda alcança o ponteiro.
+                if (left + 1) as f32 * 200. - 28. < x {
+                    break;
+                }
+                tap(cx, x);
+                settle(cx);
+                let what = format!("escala {scale}, janela {window}, restam {left}");
+                assert_eq!(app.borrow().pages.len(), left, "{what}");
+                assert!(part("next").is_none(), "{what}: seta sobre o fechar");
+                cases += 1;
+            }
+        }
+    }
+    assert!(cases >= 200, "{cases}");
+}
+
 /// O começo de cada aba na tela.
 fn lefts() -> Vec<f32> {
     (0..20)

@@ -5,6 +5,10 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- `PageTabs`: a seta de rolagem não aparece mais em cima do fechar da última aba quando não há mais abas à direita. O arredondamento das larguras (visto a 150%) somava até alguns pixels na faixa, e o clique caía na seta em vez de fechar.
+
 ## v0.15.3 — 2026-12-29
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.2. Sem quebra de API.
