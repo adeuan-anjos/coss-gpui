@@ -1,3 +1,4 @@
+pub mod activity_calendar;
 pub mod autocomplete;
 pub mod avatar;
 pub mod badge;
@@ -62,6 +63,7 @@ pub mod skeleton;
 pub mod slider;
 pub mod sortable_list;
 pub mod spinner;
+pub mod split_bar;
 pub mod switch;
 pub mod table;
 pub mod tabs;

@@ -113,19 +113,21 @@ fn run(bench: &Entity<Bench>, window: &mut Window, cx: &mut App) -> String {
         })
     };
     text += &stats("janela vazia", frames((LEFT + 60., 150.), window, cx));
-    for name in ["single", "lines", "area", "stacked", "dense", "donut"] {
+    for name in [
+        "single", "lines", "area", "stacked", "dense", "donut", "calendar",
+    ] {
         show(Shown::One(name), cx);
         text += &stats(name, frames((LEFT + 60., 150.), window, cx));
     }
     // O mesmo gráfico sem o ponteiro nele: o que ele pesa quando outra parte do
     // app muda.
-    for name in ["single", "lines", "stacked", "dense"] {
+    for name in ["single", "lines", "stacked", "dense", "calendar"] {
         show(Shown::One(name), cx);
         text += &stats(&format!("{name}, parado"), frames((LEFT, 800.), window, cx));
     }
     // O pior caso: o GPUI não repete nada (o app em volta também se guarda, ou
     // o gráfico muda de lugar a cada quadro).
-    for name in ["lines", "area", "dense"] {
+    for name in ["lines", "area", "dense", "calendar"] {
         show(Shown::One(name), cx);
         frames((LEFT + 60., 150.), window, cx);
         let times = (0..1000)
@@ -163,7 +165,7 @@ const LIVE: usize = 480;
 /// intervalo entre dois quadros inclui a placa de vídeo; o que passa de uma
 /// vez e meia o comum é um engasgo.
 fn live(bench: Entity<Bench>, text: String, step: usize, window: &mut Window, cx: &mut App) {
-    let names = ["lines", "stacked", "dense"];
+    let names = ["lines", "stacked", "dense", "calendar"];
     let (name, from) = match names.get(step) {
         Some(name) => {
             bench.update(cx, |bench, cx| {
