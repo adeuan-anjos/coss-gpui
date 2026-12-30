@@ -67,7 +67,10 @@ crate::kit::actions!(
         /// Seta para baixo no gatilho: abre com o primeiro item destacado.
         OpenFirst,
         /// Seta para cima no gatilho: abre com o último item destacado.
-        OpenLast
+        OpenLast,
+        /// Tecla Menu ou Shift+F10 com o foco dentro do gatilho de um
+        /// `ContextMenu`: abre com o primeiro item destacado.
+        OpenContext
     ]
 );
 
@@ -93,6 +96,8 @@ pub(crate) fn init(cx: &mut App) {
         // (uma foto, um botão) e não chegam ao `Confirm` do popover base.
         KeyBinding::new("enter", crate::kit::NoAction, Some(CONTEXT_TRIGGER_CONTEXT)),
         KeyBinding::new("space", crate::kit::NoAction, Some(CONTEXT_TRIGGER_CONTEXT)),
+        KeyBinding::new("menu", OpenContext, Some(CONTEXT_TRIGGER_CONTEXT)),
+        KeyBinding::new("shift-f10", OpenContext, Some(CONTEXT_TRIGGER_CONTEXT)),
     ]);
 }
 
@@ -1495,6 +1500,8 @@ fn menu_body(
         .test_support()
         .role(Role::Menu)
         .key_context(CONTEXT)
+        // Num menu aberto, a tecla Menu não chega ao `ContextMenu` em volta.
+        .on_action(|_: &OpenContext, _, _| {})
         .track_focus(&focus)
         // `not-[class*='w-']:min-w-32`: o mínimo só vale sem largura dada.
         .map(|this| match options.width {
@@ -1705,6 +1712,9 @@ struct ContextPoint {
     at: Rc<Cell<Option<Point<Pixels>>>>,
     /// O canto do gatilho no último quadro (para tornar o clique relativo).
     origin: Rc<Cell<Point<Pixels>>>,
+    /// O centro da parte do gatilho que está à vista, relativo ao canto dele:
+    /// onde o menu abre pelo teclado.
+    center: Rc<Cell<Option<Point<Pixels>>>>,
     reference: crate::base_popup::PopupReference,
 }
 
@@ -1713,10 +1723,15 @@ struct ContextPoint {
 /// e desenha nele a caixa de tamanho zero que o menu segue. Sem clique ainda
 /// (aberto de início), o ponto é o centro do gatilho. Aberto, o fundo modal
 /// do Base UI cobre a janela.
+///
+/// Pela tecla Menu ou Shift+F10, com o foco em algo dentro do gatilho, o ponto é
+/// o centro da parte do gatilho à vista. O Chrome usa o centro do elemento
+/// focado; o GPUI não diz a caixa dele, só quem tem o foco.
 fn context_trigger(
     id: &ElementId,
     point: ContextPoint,
     trigger: AnyElement,
+    popover: Entity<PopoverState>,
     open: bool,
     window: &Window,
 ) -> AnyElement {
@@ -1742,11 +1757,26 @@ fn context_trigger(
         .on_mouse_down(MouseButton::Right, move |event, _, _| {
             record.set(Some(event.position - origin.get()));
         })
+        .on_action({
+            let (at, center) = (point.at.clone(), point.center.clone());
+            move |_: &OpenContext, window, cx| {
+                // Aberto, a tecla é do menu e não o muda de lugar.
+                if !popover.read(cx).is_open() {
+                    at.set(center.get());
+                    popover.update(cx, |state, cx| state.show(window, cx));
+                    window.refresh();
+                }
+            }
+        })
         .child(
             canvas(
                 {
-                    let origin = point.origin.clone();
-                    move |bounds, _, _| origin.set(bounds.origin)
+                    let (origin, center) = (point.origin.clone(), point.center.clone());
+                    move |bounds, window, _| {
+                        origin.set(bounds.origin);
+                        let visible = bounds.intersect(&window.content_mask().bounds);
+                        center.set(Some(visible.center() - bounds.origin));
+                    }
                 },
                 |_, _, _, _| {},
             )
@@ -1852,11 +1882,19 @@ impl RenderOnce for Menu {
         // guarda (o componente sem estado entra na pilha de ids pelo nome do
         // tipo): o gatilho do Menu abre no `mousedown`, não no clique.
         let default_open = self.default_open;
+        // `defaultOpen`: `PopoverState::new(true)` nasceria aberto sem dar o foco
+        // ao menu nem guardar quem o tinha. Aberto pela transição comum, ele
+        // recebe o teclado e o devolve ao fechar.
+        let mut created = false;
         let popover = window.with_id(std::any::type_name::<BasePopover>(), |window| {
             window.use_keyed_state(self.id.clone(), cx, |_, cx| {
-                PopoverState::new(default_open, cx)
+                created = true;
+                PopoverState::new(false, cx)
             })
         });
+        if created && default_open {
+            popover.update(cx, |state, cx| state.sync_open(true, window, cx));
+        }
         let trigger_id = self.id.clone();
         let full_width = self.full_width;
         let context_point = self.context.then(|| {
@@ -1936,7 +1974,7 @@ impl RenderOnce for Menu {
             })
             .trigger_with(move |open, window, _| {
                 if let Some(point) = context_point {
-                    return context_trigger(&trigger_id, point, trigger, open, window);
+                    return context_trigger(&trigger_id, point, trigger, popover, open, window);
                 }
                 // `modal` do Base UI (padrão do Menu): aberto pelo clique, um
                 // fundo invisível cobre a janela; um clique fora só fecha o

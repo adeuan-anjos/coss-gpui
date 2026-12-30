@@ -454,3 +454,43 @@ fn nothing_changed_is_not_reported(cx: &mut TestAppContext) {
     frame(cx);
     assert_eq!(changes.get(), 1);
 }
+
+/// Cada divisória se distingue das outras: o nome do painel que ela controla e
+/// a orientação da linha.
+#[gpui::test]
+fn a_screen_reader_tells_the_dividers_apart(cx: &mut TestAppContext) {
+    let (outer, inner) = (state(cx), state(cx));
+    let cx = open(900., cx, move |_, _| {
+        Resizable::horizontal(&outer)
+            .panel(ResizablePanel::new().label("Players"))
+            .panel(ResizablePanel::new())
+            .panel(
+                ResizablePanel::new().child(
+                    Resizable::vertical(&inner)
+                        .panel(ResizablePanel::new().label("Board"))
+                        .panel(ResizablePanel::new().label("Moves")),
+                ),
+            )
+            .into_any_element()
+    });
+    cx.simulate_accessibility_activation();
+    frame(cx);
+    frame(cx);
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap();
+    let dividers: Vec<&str> = (tree.split("\"accesskit_id\""))
+        .filter(|node| node.contains("\"Splitter\""))
+        .collect();
+    assert_eq!(dividers.len(), 3, "{tree}");
+    for (name, orientation) in [
+        ("Players", "Vertical"),
+        ("Panel 2", "Vertical"),
+        ("Board", "Horizontal"),
+    ] {
+        let found = dividers.iter().filter(|node| {
+            node.contains(&format!("\"{name}\"")) && node.contains(&format!("\"{orientation}\""))
+        });
+        assert_eq!(found.count(), 1, "{name}: {dividers:#?}");
+    }
+}

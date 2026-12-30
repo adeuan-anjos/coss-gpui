@@ -40,16 +40,26 @@ fn nested(window: &mut Window, cx: &mut App) -> AnyElement {
     let inner = ResizableState::new("resizable-inner", window, cx);
     let right = Resizable::vertical(&inner)
         .grip(true)
-        .panel(ResizablePanel::new().min(60.).child(label("Board")))
         .panel(
             ResizablePanel::new()
+                .label("Board")
+                .min(60.)
+                .child(label("Board")),
+        )
+        .panel(
+            ResizablePanel::new()
+                .label("Moves")
                 .weight(2.)
                 .min(60.)
                 .child(label("Moves")),
         );
     let group = Resizable::horizontal(&outer)
         .grip(true)
-        .panel(ResizablePanel::new().child(label("Players")))
+        .panel(
+            ResizablePanel::new()
+                .label("Players")
+                .child(label("Players")),
+        )
         .panel(ResizablePanel::new().child(right));
     frame(320., group, cx)
 }
@@ -129,12 +139,12 @@ let inner = ResizableState::new("inner", window, cx);
 
 Resizable::horizontal(&outer)
     .grip(true)
-    .panel(ResizablePanel::new().child("Players"))
+    .panel(ResizablePanel::new().label("Players").child("Players"))
     .panel(ResizablePanel::new().child(
         Resizable::vertical(&inner)
             .grip(true)
-            .panel(ResizablePanel::new().min(60.).child("Board"))
-            .panel(ResizablePanel::new().weight(2.).min(60.).child("Moves")),
+            .panel(ResizablePanel::new().label("Board").min(60.).child("Board"))
+            .panel(ResizablePanel::new().label("Moves").weight(2.).min(60.).child("Moves")),
     ))"#,
         render: |_, window, cx| nested(window, cx),
     }),
@@ -155,6 +165,7 @@ Resizable::horizontal(&panels)
     Block::Bullets(&[
         "Drag the divider; Esc while dragging puts it back, and a double click restores the initial sizes.",
         "With the keyboard, Tab reaches the divider: arrows move it 10 px (50 with Shift), Home and End go to the limits, Enter collapses or opens a collapsible panel.",
+        "For a screen reader, each divider has the name of the panel before it (`label`; \"Panel 1\" without one), its orientation, the size of that panel and a link to it, as in the W3C Window Splitter pattern.",
     ]),
     Block::H2("Examples"),
     Block::H3("Fixed and elastic"),
@@ -224,6 +235,12 @@ Resizable::horizontal(&panels)
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
         rows: &[
+            &[
+                "label",
+                "impl Into<SharedString>",
+                "\"Panel N\"",
+                "The panel's name for a screen reader, also the name of the divider after it",
+            ],
             &["size", "f32", "-", "Initial size in px; the panel keeps it"],
             &[
                 "weight",

@@ -96,6 +96,10 @@ name = "folder_tabs_drag"
 required-features = ["headless"]
 
 [[test]]
+name = "keyboard"
+required-features = ["headless"]
+
+[[test]]
 name = "resizable"
 required-features = ["headless"]
 

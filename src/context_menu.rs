@@ -16,12 +16,16 @@
 //! - modal, como o Menu: o fundo cobre a janela; um clique fora (com
 //!   qualquer botão) só fecha;
 //! - aberto pelo ponteiro, nada fica destacado; ↓ destaca o primeiro item,
-//!   Esc fecha.
+//!   Esc fecha;
+//! - a tecla Menu e Shift+F10, com o foco em algo dentro do gatilho, abrem com o
+//!   primeiro item destacado. De um `ContextMenu` dentro do outro, abre o mais
+//!   perto do foco. O menu sai do centro da parte do gatilho que está à vista:
+//!   o Chrome usa o elemento focado, mas o GPUI não diz a caixa dele. Numa
+//!   lista, um `ContextMenu` por linha põe o menu na linha.
 //!
 //! Not ported: abrir com o toque longo (`LONG_PRESS_DELAY` de 500 ms do
 //! `ContextMenuTrigger`) e soltar o botão sobre um item depois do toque
-//! longo, porque o GPUI no Windows não tem toque; e a tecla de menu do
-//! teclado (o `contextmenu` do navegador sem ponteiro).
+//! longo, porque o GPUI no Windows não tem toque.
 //!
 //! ```ignore
 //! ContextMenu::new("file", div().child("Right click here"))
