@@ -7,6 +7,22 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.15.10 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.9. Sem quebra de API.
+
+- `RadialMenu` customizável, sem mudar quem não pede nada:
+  - `hole` (raio do vão do meio), `center_on` (onde fica o centro, também pelo teclado) e `show_caption` (tira o nome da opção apontada, menos do leitor de tela);
+  - `remove_icon` e `remove_variant`: outro ícone e outras cores no botão do meio;
+  - `style(RadialMenuStyle { .. })`: cantos, vãos, recuo, posição do conteúdo, ângulo inicial, tema só da roda, cores, borda, opacidade e desfoque do `translucent`, duração da entrada e distância da borda da janela. Um valor que não cabe vira o mais próximo que cabe.
+- `RadialMenu` mais rápido e com o tempo de quadro mais constante: os contornos das fatias ficam guardados, e os ícones são preparados um por quadro antes da primeira abertura, que caiu de cerca de 3 ms para 0,7 ms. Medida nova: `tools/dev.ps1 bench-wheel`.
+- `RadialMenu`: segurando perto da borda da janela, puxar para fora da roda também escolhe a opção daquele lado.
+- `SortableList::group_menu`: menu do clique direito no título de um grupo, também pela tecla Menu e Shift+F10.
+- `MenuRadioItem::swatch`: uma bolinha de cor antes do texto.
+- Ícones `Palette`, `FolderInput`, `FolderOpen`, `FileDown`, `BookMarked`, `CopyCheck`, `Trash2` e `HardDrive`.
+- `RadialMenu` com muitas opções: elas se afastam do centro, onde cada fatia é mais larga, até o conteúdo caber ou chegar à borda. Com 12, os ícones têm mais folga e menos nomes saem cortados. Rodas com até 6 nomes ou 8 ícones, no tamanho padrão, não mudam.
+- `RadialMenu` só com ícones e com o botão de remover: o nome da opção apontada, que não cabia no meio, aparece num balão em cima da roda (embaixo ou ao lado, perto da borda da janela).
+
 ## v0.15.9 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.8. Sem quebra de API.
