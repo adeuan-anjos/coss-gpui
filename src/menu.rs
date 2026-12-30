@@ -271,6 +271,7 @@ impl MenuCheckboxItem {
 pub struct MenuRadioItem {
     value: SharedString,
     label: SharedString,
+    swatch: Option<Hsla>,
     disabled: bool,
 }
 
@@ -279,8 +280,16 @@ impl MenuRadioItem {
         Self {
             value: value.into(),
             label: label.into(),
+            swatch: None,
             disabled: false,
         }
+    }
+
+    /// Extensão: uma bolinha desta cor antes do texto, para escolher uma cor. O
+    /// leitor de tela só lê o texto: diga nele o nome da cor.
+    pub fn swatch(mut self, color: Hsla) -> Self {
+        self.swatch = Some(color);
+        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -1339,6 +1348,22 @@ fn render_level(
                             .flex_shrink_0()
                             .when(checked, |this| this.child(check_mark(fg))),
                     )
+                    .children(radio.swatch.map(|color| {
+                        div()
+                            .flex_shrink_0()
+                            // gpui: extensão; a borda separa a cor de um fundo igual.
+                            .size(px(12.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(with_alpha(theme.foreground, 0.16))
+                            .bg(color)
+                            .children(crate::probe::here(
+                                || crate::probe::key(id, &format!("swatch-{entry_ix}-{radio_ix}")),
+                                "menu-swatch",
+                                crate::probe::square(),
+                                None,
+                            ))
+                    }))
                     .child(radio.label.clone());
                     elements.push(interactive_row(
                         row,

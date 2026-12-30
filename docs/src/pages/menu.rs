@@ -164,6 +164,12 @@ pub const BLOCKS: &[Block] = &[
                 "-",
                 "Adds entries in order",
             ],
+            &[
+                "radio_group: MenuRadioItem::swatch",
+                "Hsla",
+                "-",
+                "Extension: a dot of this color before the text",
+            ],
             &["label / inset_label", "SharedString", "-", "MenuGroupLabel"],
             &["separator", "-", "-", "MenuSeparator"],
         ],
