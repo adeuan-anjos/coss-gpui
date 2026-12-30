@@ -7,6 +7,10 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.15.8 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.7. Só quebra quem monta um `Theme` campo a campo: preencha `series`.
+
 - **`FanMenu`**: um botão redondo ("+") que se divide num leque de ações, como um líquido. As bolas saem uma depois da outra, presas por um pescoço que se rompe, e voltam juntas ao fechar; o "+" gira e vira "×". Usa os mesmos `RadialMenuItem` do `RadialMenu`. `side` diz para onde abrir, e perto da borda ele vira para onde cabe. Nome de cada ação no Tooltip, teclado e leitor de tela completos, movimento reduzido. Página "Fan Menu".
 - **`LineChart`, `BarChart` e `PieChart`**: gráficos de linha, de barras e de pizza (ou rosca), com os mesmos eixos, grade, legenda, dica, teclado e leitor de tela. Na linha, o eixo X é de datas com o espaço proporcional ao tempo e cada série tem as próprias datas; o Y tem marcas redondas, com começo e fim que o app pode fixar; reta, curva ou degraus, com área e pontos opcionais. Barras lado a lado, empilhadas com o total na dica, deitadas, com valores negativos e com `on_click`. A legenda liga e desliga cada série, os rótulos nunca se encostam, e o app escreve os números e as datas (`format_value`, `format_date`). Funciona sem dado nenhum, com um ponto só e com valores iguais. A linha apontada, os pontos e a dica deslizam de um dado ao outro. Uma linha com milhares de pontos desenha só o que a tela mostra, e o ponteiro não refaz o traço: 4 × 5.000 pontos levam 0,3 ms por quadro (`tools/dev.ps1 bench-chart`); parado, não pede quadro. Página "Chart".
 - `Theme::series`: seis cores para as séries de um gráfico, com o mesmo matiz no claro e no escuro. Quem monta um `Theme` campo a campo precisa preencher este também.
