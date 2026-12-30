@@ -101,5 +101,46 @@ pub fn park(title: &str, width: f32, height: f32) {
     }
 }
 
+/// Desenha e apresenta um quadro agora, sem esperar o monitor, pelo caminho do
+/// sistema (`WM_PAINT`): a medida de um quadro inteiro nas bancadas. Só fora de
+/// um `update`, porque o quadro usa o App.
+#[cfg(windows)]
+pub fn repaint(title: &str) {
+    use std::ffi::c_void;
+    type Hwnd = *mut c_void;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> Hwnd;
+        fn RedrawWindow(hwnd: Hwnd, rect: *const c_void, region: Hwnd, flags: u32) -> i32;
+    }
+    const RDW_INVALIDATE: u32 = 0x1;
+    const RDW_UPDATENOW: u32 = 0x100;
+    thread_local! {
+        static FOUND: std::cell::RefCell<(String, Hwnd)> =
+            const { std::cell::RefCell::new((String::new(), std::ptr::null_mut())) };
+    }
+    // SAFETY: chamadas Win32 sobre a janela deste processo, na thread dela.
+    unsafe {
+        let hwnd = FOUND.with_borrow_mut(|(found, hwnd)| {
+            if found != title || hwnd.is_null() {
+                let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+                *found = title.to_string();
+                *hwnd = FindWindowW(std::ptr::null(), wide.as_ptr());
+            }
+            *hwnd
+        });
+        assert!(!hwnd.is_null(), "janela não encontrada: {title}");
+        RedrawWindow(
+            hwnd,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            RDW_INVALIDATE | RDW_UPDATENOW,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn repaint(_title: &str) {}
+
 #[cfg(not(windows))]
 pub fn park(_title: &str, _width: f32, _height: f32) {}

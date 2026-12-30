@@ -24,6 +24,8 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+#[allow(unused_imports)] // só sem o recurso `gpui-anjos`
+use crate::engine::prelude::*;
 use crate::kit::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement,
     RenderOnce, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
@@ -134,6 +136,12 @@ impl CollapsibleState {
         self.open
     }
 
+    /// O painel existe: aberto, ou ainda fechando. Fora disso, montar o conteúdo
+    /// dele é trabalho jogado fora.
+    pub(crate) fn is_mounted(&self) -> bool {
+        self.open || self.progress > 0.
+    }
+
     /// Alterna, como um clique no gatilho.
     pub fn toggle(&self, window: &mut Window, cx: &mut App) {
         (self.toggle)(window, cx);
@@ -179,7 +187,8 @@ impl RenderOnce for Collapsible {
                 ease,
             ),
         });
-        let now = crate::clock::instant();
+        // A hora em que o quadro aparece: pela de agora, o painel tremia.
+        let now = window.frame_time(cx);
         let reduce = cx.reduce_motion();
         let (open, progress, running) = state.update(cx, |inner, _| {
             if let Some(open) = self.open {

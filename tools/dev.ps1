@@ -47,7 +47,8 @@
 #   shot     captura uma página da documentação     sheet   folha de várias âncoras
 #   run      roteiro de entrada simulada com capturas (janela camuflada)
 #   crop     recorte de uma captura na escala original (olhe o recorte, não a tela)
-#   measure  medidas numa captura                    bench   bancada da conversa (bench-sort: a do arraste)
+#   measure  medidas numa captura                    bench   bancada da conversa (bench-sort: a do arraste;
+#                                                            bench-ai: os componentes de agentes de IA)
 #   pdfium   baixa o PDFium fixado (SHA-256 conferido) para target/pdfium: a DLL
 #            do recurso `pdfium` nos testes, exemplos e no app (-Into PASTA)
 #   mode     modo de CPU agora (com jogo aberto: CPU limitada; tudo roda igual,
@@ -239,6 +240,7 @@ try {
         'measure' { Tool 'tools/parity/measure.ps1' }
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
+        'bench-ai' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Ai -Rows 1000 }
         'bench-tabs' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Tabs -Rows 9 }
         'bench-wheel' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Wheel }
         'bench-chart' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Chart }

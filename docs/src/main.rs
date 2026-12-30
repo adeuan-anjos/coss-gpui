@@ -9,6 +9,7 @@
 
 mod app;
 mod bench;
+mod bench_ai;
 mod bench_chart;
 mod bench_sort;
 mod bench_table;
@@ -90,6 +91,7 @@ fn main() {
             || bench_sort::rows().is_some()
             || bench_table::rows().is_some()
             || bench_tabs::tabs().is_some()
+            || bench_ai::frames().is_some()
             || bench_chart::on()
             || bench_wheel::on()
         {
@@ -115,6 +117,10 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if let Some(frames) = bench_ai::frames() {
+                bench_ai::open(frames, options, test_title, cx);
+                return;
+            }
             if bench_wheel::on() {
                 bench_wheel::open(options, test_title, cx);
                 return;

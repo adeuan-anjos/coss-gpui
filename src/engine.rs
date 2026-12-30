@@ -13,6 +13,7 @@
 //! | `text_balance`, `text_min_content` | a quebra comum do texto |
 //! | `loading_delay` | o substituto do `img` aparece depois de 200 ms |
 //! | `item_top`, `measure_unmeasured*`, `anchor_cut_item_end` | só as linhas a partir do alto da tela; a barra se ajusta ao rolar |
+//! | `ScrollHandle::target_offset` | onde a rolagem está, no lugar de para onde ela vai |
 //! | `frame_time` | a hora de agora, no lugar do relógio do monitor |
 //! | mãos aberta e fechada no Windows | a mão de link ([`GRAB`], [`GRABBING`]) |
 //! | `set_caret_height`, `set_dim_when_disabled`, `rewrap` | os padrões do GPUI Kit |

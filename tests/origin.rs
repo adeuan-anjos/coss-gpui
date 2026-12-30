@@ -214,12 +214,47 @@ fn every_module_declares_its_origin() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// A família `src/ai/` é toda extensão: vale para ela a mesma regra dos módulos
+/// soltos (nenhuma superfície própria), e cada página diz que não é do coss.
 #[test]
-fn docs_have_no_foreign_content() {
+fn ai_family_is_built_from_ported_parts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut problems = Vec::new();
-    for entry in fs::read_dir(root.join("docs/src/pages")).unwrap() {
+    for (name, source) in sources() {
+        if !name.starts_with("ai/") {
+            continue;
+        }
+        if !module_doc(&source).contains("**Não existe no coss ui**") {
+            problems.push(format!(
+                "src/{name}.rs não diz \"**Não existe no coss ui**\""
+            ));
+        }
+        for token in FORBIDDEN_IN_EXTENSION {
+            if source.contains(token) {
+                problems.push(format!(
+                    "src/{name}.rs desenha superfície própria (`{token}`)"
+                ));
+            }
+        }
+    }
+    for entry in fs::read_dir(root.join("docs/src/pages/ai")).unwrap() {
         let path = entry.unwrap().path();
+        let source = fs::read_to_string(&path).unwrap();
+        let pages = source.matches("Block::Title {").count();
+        if source.matches("Not part of coss ui").count() < pages {
+            problems.push(format!(
+                "{}: cada página precisa dizer \"Not part of coss ui\"",
+                path.display()
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn docs_have_no_foreign_content() {
+    let mut problems = Vec::new();
+    for path in doc_pages() {
         let source = fs::read_to_string(&path).unwrap();
         for token in FOREIGN_CONTENT {
             if source.contains(token) {
@@ -252,12 +287,107 @@ fn extension_pages_say_so() {
     }
 }
 
+/// Os textos que aparecem ou que o leitor de tela ouve nas peças de agentes saem do
+/// `AiText`, para o app os trocar: nenhuma frase fica escrita noutro módulo, e nenhum
+/// campo dele fica sem uso.
+#[test]
+fn ai_words_come_from_ai_text() {
+    /// Não são palavras de ninguém: fontes, e o nome que o JavaScript dá.
+    const NOT_WORDS: [&str; 5] = [
+        "Cascadia Mono",
+        "Consolas",
+        "SF Mono",
+        "Menlo",
+        "DejaVu Sans Mono",
+    ];
+    /// Quem mostra um texto; dele não sai nem uma palavra só, minúscula.
+    const SHOWS: [&str; 6] = [
+        ".label(\"",
+        ".title(\"",
+        ".description(\"",
+        ".placeholder(\"",
+        "aria_label(\"",
+        "accessibility_label(\"",
+    ];
+    let phrase = |text: &str| {
+        // O que entra no lugar das chaves não é texto daqui.
+        let text: String = text
+            .split('{')
+            .map(|part| part.split_once('}').map_or(part, |(_, rest)| rest))
+            .collect();
+        let words = text.split(|c: char| !c.is_alphabetic());
+        let capital = text.starts_with(|c: char| c.is_uppercase());
+        let spoken = words.filter(|word| word.len() > 1).count();
+        spoken > 1 && text.contains(' ') || spoken > 0 && capital
+    };
+    let mut problems = Vec::new();
+    let mut used = String::new();
+    let mut fields = Vec::new();
+    for (name, source) in sources() {
+        if !name.starts_with("ai/") {
+            continue;
+        }
+        let code = source.split("\n#[cfg(test)]\nmod ").next().unwrap();
+        if name == "ai/text" {
+            let fields_of = code.split("pub struct AiText {").nth(1).unwrap();
+            fields = fields_of
+                .split("\n}")
+                .next()
+                .unwrap()
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("pub ")?.split(':').next())
+                .map(String::from)
+                .collect();
+            continue;
+        }
+        used.push_str(code);
+        for (ix, line) in code.lines().enumerate() {
+            if line.trim_start().starts_with("//") || line.contains("panic") {
+                continue;
+            }
+            // Os pedaços ímpares ficam entre aspas.
+            let fixed = line
+                .split('"')
+                .skip(1)
+                .step_by(2)
+                .find(|text| phrase(text) && !NOT_WORDS.contains(text));
+            if let Some(text) = fixed {
+                problems.push(format!("src/{name}.rs:{}: \"{text}\"", ix + 1));
+            } else if SHOWS.iter().any(|show| line.contains(show)) {
+                problems.push(format!("src/{name}.rs:{}: {}", ix + 1, line.trim()));
+            }
+        }
+    }
+    assert!(!fields.is_empty(), "não achei os campos do AiText");
+    for field in fields {
+        if !used.contains(&format!(".{field}")) {
+            problems.push(format!("AiText::{field} não aparece em peça nenhuma"));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "ponha o texto no `AiText` (src/ai/text.rs):\n{}",
+        problems.join("\n")
+    );
+}
+
+/// As páginas da documentação, também as da pasta `ai/`.
+fn doc_pages() -> Vec<std::path::PathBuf> {
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/pages");
+    [docs.clone(), docs.join("ai")]
+        .iter()
+        .flat_map(|dir| fs::read_dir(dir).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .collect()
+}
+
 /// Todos os módulos de `src/` e da família `src/chat/` (o nome dos do chat
 /// leva o prefixo `chat/`).
 fn sources() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for (dir, prefix) in [("src", ""), ("src/chat", "chat/")] {
+    for (dir, prefix) in [("src", ""), ("src/chat", "chat/"), ("src/ai", "ai/")] {
         for entry in fs::read_dir(root.join(dir)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_none_or(|ext| ext != "rs") {
@@ -436,9 +566,7 @@ fn icons_in_buttons_use_button_icon() {
             }
         }
     }
-    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/pages");
-    for entry in fs::read_dir(docs).unwrap() {
-        let path = entry.unwrap().path();
+    for path in doc_pages() {
         let source = fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = source.lines().collect();
         for (ix, line) in lines.iter().enumerate() {

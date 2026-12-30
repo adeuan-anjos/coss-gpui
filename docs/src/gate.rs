@@ -620,6 +620,237 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "data-table-menu", "Data Table", "light", Some("Row menu"), table,
         "expect-any menu-item absent; right-click-part data-table-menu/row-2 0.6 0.5; wait 100; expect-count menu-item ==3; expect data-table-menu/active == 2; expect data-table-menu/check-2 == 1; click-part data-table-menu-row-menu/menu-item-0; wait 100; expect-any menu-item absent; expect data-table-menu/done == 1; click-part data-table-menu/check-4; expect data-table-menu/check-4 == 1; right-click-part data-table-menu/check-4 0.5 0.5; wait 100; expect data-table-menu/check-2 == 1; expect data-table-menu/check-4 == 1; key escape; wait 100; expect-any menu-item absent; key shift-f10; wait 100; expect-count menu-item ==3; key end; key enter; wait 100; expect data-table-menu/done == 2; contracts".into(),
     ));
+    // Os componentes de agentes de IA: o movimento chega ao fim, e quem clica
+    // manda.
+    // O giro fecha em ✓ e em ✕, e recomeça.
+    list.push(scenario(
+        "ai-status", "Status Spinner", "light", None, None,
+        "expect status-ok/status == 1; wait 2700; expect status-ok/status == 2; expect status-bad/status == 3; wait 1800; expect status-ok/status == 1; contracts".into(),
+    ));
+    // O texto chega aos poucos e chega inteiro.
+    list.push(scenario(
+        "ai-streaming", "Streaming Text", "dark", None, None,
+        "wait 2500; expect streaming-hero-text/text > 20; expect streaming-hero-text/text < 250; wait 7000; expect streaming-hero-text/text > 250; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-thinking", "Thinking States", "light", None, None,
+        "expect thinking-hero-line/status == 0; expect thinking-hero-line-spinner/status == 1; wait 9500; expect thinking-hero-line/status == 1; expect thinking-hero-line-spinner/status == 2; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-trace", "Trace", "dark", None, None,
+        "expect trace-thought/trigger == 1; click-part trace-thought/trigger; wait 300; expect trace-thought/trigger == 0; key enter; wait 300; expect trace-thought/trigger == 1; contracts".into(),
+    ));
+    // Abre enquanto pensa, fecha sozinho e obedece a quem o abre.
+    list.push(scenario(
+        "ai-reasoning", "Reasoning", "light", None, None,
+        "wait 1500; expect reasoning-hero-block/trigger == 1; wait 11000; expect reasoning-hero-block/trigger == 0; click-part reasoning-hero-block/trigger; wait 1500; expect reasoning-hero-block/trigger == 1; contracts".into(),
+    ));
+    // Fechado à mão no meio, não abre de novo.
+    list.push(scenario(
+        "ai-reasoning-choice", "Reasoning", "dark", None, None,
+        "wait 1500; down-part reasoning-hero-block/trigger; up-part reasoning-hero-block/trigger; wait 1000; expect reasoning-hero-block/trigger == 0; wait 3000; expect reasoning-hero-block/trigger == 0; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-tool", "Tool Call", "light", Some("Card"), None,
+        "expect tool-card-open/trigger == 1; click-part tool-card-open/trigger; wait 300; expect tool-card-open/trigger == 0; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-code", "Code Block", "dark", Some("Without a title, and an error"), None,
+        "click-part code-block-install/copy; expect-clipboard git switch -c settings-page; contracts".into(),
+    ));
+    // Escolher, avançar, voltar e achar a resposta lá, escrever a própria, pular; no
+    // fim, uma linha. A troca de pergunta não dá tranco no que está embaixo.
+    list.push(scenario(
+        "ai-questions", "Agent Questions", "light", None, None,
+        "expect questions-hero-0/card == 0; click-part questions-hero-0/option-0-1; expect questions-hero-0/option-0-1 == 1; click-part questions-hero-0/option-0-0; expect questions-hero-0/option-0-1 == 0; expect questions-hero-0/option-0-0 == 1; down-part questions-hero-0/next; up-part questions-hero-0/next; smooth question-control 700 8; expect questions-hero-0/card == 1; click-part questions-hero-0/option-1-0; click-part questions-hero-0/option-1-2; expect questions-hero-0/option-1-0 == 1; expect questions-hero-0/option-1-2 == 1; click-part questions-hero-0/back; wait 400; expect questions-hero-0/option-0-0 == 1; click-part questions-hero-0/forward; wait 400; click-part questions-hero-0/skip; wait 400; expect questions-hero-0/card == 2; expect questions-hero-0/next == 1; key 2; expect questions-hero-0/option-2-1 == 1; key left; wait 400; expect questions-hero-0/option-1-0 == 0; key right; wait 400; down-part questions-hero-0/note-2; up-part questions-hero-0/note-2; type ask me first; expect questions-hero-0/note-2 == 12; key enter; wait 400; expect questions-hero-0/card absent; expect questions-hero-0-answers/trigger == 0; contracts".into(),
+    ));
+    // Na conversa: o agente pergunta, e só responde com as respostas.
+    list.push(scenario(
+        "ai-agent-questions", "AI Agent", "dark", None, None,
+        "click-part agent-start/item-1; wait 3500; expect agent-0-questions/card == 0; down-part agent-0-questions/note-0; up-part agent-0-questions/note-0; type only the login page and the way back from it; key enter; wait 400; expect agent-0-questions/card == 1; type and errors; expect agent-0-questions/note-1 == 10; expect agent-0-questions/note-0 absent; key enter; wait 400; wait 400; click-part agent-0-questions/skip; wait 4000; expect agent-0-questions/card absent; expect agent-0-text/text > 120; contracts".into(),
+    ));
+    // Gerar de novo cria outra versão; as setas voltam à primeira, inteira.
+    list.push(scenario(
+        "ai-versions", "Answer Versions", "light", None, None,
+        "expect answer-versions-hero/current == 0; expect answer-versions-hero/back absent; click-part answer-versions-hero/regenerate; smooth answer-control 3000 8; expect answer-versions-hero/current == 1; expect answer-version-1/text > 100; click-part answer-versions-hero/back; wait 400; expect answer-versions-hero/current == 0; expect answer-version-0/text > 60; click-part answer-versions-hero/forward; wait 400; expect answer-versions-hero/current == 1; click-part answer-versions-hero/copy; contracts".into(),
+    ));
+    // Abrir uma dobra mostra as linhas; aceitar tira os botões.
+    list.push(scenario(
+        "ai-diff", "Code Diff", "dark", None, None,
+        "expect code-diff-hero/diff > 10; expect code-diff-hero/fold-7 == 4; expect code-diff-hero/diff == 32; click-part code-diff-hero/fold-7; wait 500; expect code-diff-hero/fold-7 absent; expect code-diff-hero/diff == 35; click-part code-diff-hero/copy; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-diff-decide",
+        "Code Diff",
+        "light",
+        Some("Accept or reject"),
+        None,
+        "click-part code-diff-decide/accept; expect code-diff-decide/reject absent; expect code-diff-decide/decided == 1; contracts"
+            .into(),
+    ));
+    // O cartão abre o painel e o fecha, a vista troca, e a conversa cede o lugar sem
+    // salto.
+    list.push(scenario(
+        "ai-artifact", "Artifact", "light", None, None,
+        "expect artifact-hero/split == 0; expect artifact-hero-panel/panel absent; down-part artifact-hero-card/card; up-part artifact-hero-card/card; expect artifact-hero/split < 1; wait 600; expect artifact-hero/split == 1; expect artifact-hero-card/card == 1; click-part artifact-hero-panel/close; wait 600; expect artifact-hero/split == 0; expect artifact-hero-panel/panel absent; contracts".into(),
+    ));
+    // Na conversa: o documento pronto se abre sozinho; e a resposta gerada de novo.
+    list.push(scenario(
+        "ai-agent-artifact", "AI Agent", "dark", None, None,
+        "click-part agent-start/item-2; wait 6000; expect agent-split/split == 1; expect agent-0-overview/card == 1; click-part agent-overview/close; wait 600; expect agent-split/split == 0; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-agent-again", "AI Agent", "light", None, None,
+        "click-part agent-start/item-0; wait 12000; click-part agent-0-confirm/approve; wait 9000; expect agent-0-changes/diff == 5; click-part agent-0-versions/regenerate; wait 3000; expect agent-0-versions/current == 1; click-part agent-0-versions/back; wait 400; expect agent-0-versions/current == 0; expect agent-0-text/text > 200; contracts".into(),
+    ));
+    // Respondido, o pedido vira uma linha.
+    list.push(scenario(
+        "ai-confirmation", "Confirmation", "light", None, None,
+        "click-part confirmation-hero/always; wait 100; expect confirmation-hero/approve absent; expect confirmation-hero/deny absent; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-confirmation-drop",
+        "Confirmation",
+        "dark",
+        Some("Destructive"),
+        None,
+        "click-part confirmation-drop/deny; click-part confirmation-drop/approve; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-suggestions",
+        "Suggestions",
+        "dark",
+        None,
+        None,
+        "click-part suggestions-hero/item-1; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-checkpoint",
+        "Checkpoint",
+        "light",
+        None,
+        None,
+        "click-part checkpoint-before/restore; expect checkpoint-now/restore absent; contracts"
+            .into(),
+    ));
+    list.push(scenario(
+        "ai-file-tree", "File Tree", "dark", None, None,
+        "expect file-tree-hero/src == 1; click-part file-tree-hero/src/app.rs; click-part file-tree-hero/src; wait 300; expect file-tree-hero/src == 0; expect file-tree-hero/src/app.rs absent; click-part file-tree-hero/tests; wait 300; expect file-tree-hero/tests == 1; expect file-tree-hero/tests/settings.rs present; contracts".into(),
+    ));
+    // A fluidez: em todo quadro, nada do que cresce ou é empurrado dá tranco (a 60
+    // quadros por segundo). Antes, cada linha nova saltava 22 a 48 px, e responder
+    // ao pedido, 71. O fechar do coss (155 px em 200 ms) muda até 12 por quadro.
+    list.push(scenario(
+        "ai-smooth-text",
+        "Streaming Text",
+        "light",
+        None,
+        None,
+        "smooth streaming-text 8000 8; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-smooth-reasoning",
+        "Reasoning",
+        "dark",
+        None,
+        None,
+        "smooth streaming-text,trace-trigger 8000 8; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-smooth-terminal",
+        "Terminal",
+        "light",
+        None,
+        None,
+        "smooth code-block 6000 8; expect terminal-hero-block/code == 0; wheel-part terminal-hero-block/code 60; wait 400; expect terminal-hero-block/code > 20; contracts".into(),
+    ));
+    // Rolar para cima enquanto a saída chega: um entalhe da roda basta para parar de
+    // acompanhar, e ela não puxa a pessoa de volta.
+    list.push(scenario(
+        "ai-follow", "Terminal", "dark", None, None,
+        "wait 3800; expect terminal-hero-block/code == 0; notch-part terminal-hero-block/code 0.5 0.6 1; wait 300; expect terminal-hero-block/code > 20; wait 3000; expect terminal-hero-block/code > 40; contracts".into(),
+    ));
+    // A conversa começa a rolar quando o que já desliza encosta embaixo: o que está
+    // em cima sai do zero para o passo dele, até 10 px.
+    list.push(scenario(
+        "ai-smooth-agent", "AI Agent", "dark", None, None,
+        "click-part agent-start/item-0; smooth streaming-text,trace-trigger,code-block,confirmation-card,confirmation-button,suggestion,agent-status 12000 13; click-part agent-0-confirm/approve; smooth streaming-text,trace-trigger,code-block,confirmation-card,confirmation-button,suggestion,agent-status 9000 12; contracts".into(),
+    ));
+    // O conjunto com falha nasce aberto.
+    list.push(scenario(
+        "ai-tests", "Test Results", "light", None, None,
+        "expect test-results-hero-suite-0/trigger == 1; expect test-results-hero-suite-1/trigger == 0; click-part test-results-hero-suite-1/trigger; wait 300; expect test-results-hero-suite-1/trigger == 1; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-stack", "Stack Trace", "dark", None, None,
+        "expect stack-trace-hero/toggle == 0; click-part stack-trace-hero/toggle; expect stack-trace-hero/toggle == 1; contracts".into(),
+    ));
+    // A conversa inteira: pedir, pensar, perguntar, rodar e responder.
+    list.push(scenario(
+        "ai-agent", "AI Agent", "light", None, None,
+        "click-part agent-start/item-0; wait 300; expect agent-start/item-0 absent; wait 1500; expect agent-0-reasoning/trigger == 1; wait 10000; expect agent-0-reasoning/trigger == 0; expect agent-0-confirm/approve present; click-part agent-0-confirm/approve; wait 1000; expect agent-0-confirm/approve absent; expect agent-0-terminal/code present; wait 8000; expect agent-0-text/text > 200; expect agent-0-sources/trigger == 0; expect agent-next-1/item-0 present; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-agent-deny", "AI Agent", "dark", None, None,
+        "click-part agent-start/item-0; wait 12000; click-part agent-0-confirm/deny; wait 5000; expect agent-0-terminal/code absent; expect agent-0-text/text > 100; contracts".into(),
+    ));
+    // O rosto muda de humor quando pedem (as voltas e os saltos, nos testes do
+    // módulo).
+    list.push(scenario(
+        "ai-bot",
+        "Agent Bot",
+        "light",
+        None,
+        None,
+        "expect agent-bot-hero/bot == 0; click-part agent-bot-mood/thinking; expect agent-bot-hero/bot == 2; click-part agent-bot-mood/happy; expect agent-bot-hero/bot == 5; expect agent-bot-mood/thinking == 0; wait 1500; click-part agent-bot-mood/asleep; expect agent-bot-hero/bot == 9; contracts"
+            .into(),
+    ));
+    // Ditar ao vivo: o texto aparece enquanto se fala, a linha se abre e se fecha
+    // sem trocar de lugar, e nada dá tranco, nem quando o campo ganha uma linha.
+    list.push(scenario(
+        "ai-dictation", "Dictation", "dark", None, None,
+        "expect dictation-start/toggle == 0; expect dictation-bar/bar == 0; click-part dictation-start/toggle; smooth composer-voice,live-transcript 4600 6; expect dictation-bar/bar == 1; expect-any live-transcript > 60; click-part dictation-bar/done; smooth composer-voice,live-transcript 1500 6; expect dictation-bar/bar == 0; expect kind:live-transcript:0 absent; expect dictation-start/toggle == 0; contracts".into(),
+    ));
+    // Cancelar logo depois de abrir; sem texto ao vivo, as palavras entram depois da
+    // espera; e Esc e Enter com o foco na faixa.
+    list.push(scenario(
+        "ai-dictation-after", "Dictation", "light", Some("Without live text"), None,
+        "click-part after-start/toggle; wait 200; expect after-bar/bar < 1; click-part after-bar/cancel; wait 500; expect after-bar/bar == 0; click-part after-start/toggle; wait 3000; expect kind:live-transcript:0 absent; click-part after-bar/done; wait 1400; expect kind:live-transcript:0 present; expect after-bar/done absent; smooth composer-voice,live-transcript 1500 6; expect kind:live-transcript:0 absent; expect after-bar/bar == 0; click-part after-start/toggle; wait 600; key escape; wait 500; expect after-bar/bar == 0; click-part after-start/toggle; wait 1500; key enter; wait 300; expect after-bar/done absent; expect after-bar/bar == 1; contracts".into(),
+    ));
+    // Falar com a conversa: a fala vira mensagem, o agente responde, desligar
+    // devolve os botões.
+    list.push(scenario(
+        "ai-thread-call", "AI Agent", "dark", None, None,
+        "expect agent-voice/bar == 0; click-part agent-talk/button; wait 500; expect agent-voice/bar == 1; click-part agent-voice/mute; expect agent-voice/mute == 1; click-part agent-voice/mute; smooth voice-caption,composer-voice 3000 2; expect agent-caption/caption > 5; expect agent-0-text/text > 20; wait 2200; expect agent-1-said/text > 5; expect agent-caption/caption == 0; smooth live-transcript,composer-voice 2500 14; expect agent-1-said/text > 50; wait 3500; expect agent-1-start/text > 20; expect agent-caption/caption > 5; expect agent-1-reasoning/trigger absent; wait 5500; expect agent-1-reasoning/trigger present; down-part agent-voice/end; up-part agent-voice/end; smooth composer-voice 700 2; expect agent-voice/bar == 0; expect agent-1-said/text > 50; contracts".into(),
+    ));
+    // O pedido no meio da chamada: o agente pergunta, a pessoa diz que sim, e ele faz.
+    list.push(scenario(
+        "ai-call-yes", "AI Agent", "light", None, None,
+        "click-part agent-talk/button; wait 27000; expect agent-1-confirm/approve present; wait 4500; expect agent-1-yes-said/text > 10; expect agent-1-confirm/approve absent; expect agent-1-terminal/code present; wait 14000; expect agent-1-text/text > 90; expect agent-2-said/text > 20; wait 6000; expect agent-2-text/text > 20; contracts".into(),
+    ));
+    // A chamada anda sozinha; os botões não saem do lugar com a legenda; desligar e
+    // ligar de novo.
+    list.push(scenario(
+        "ai-call", "Voice Call", "light", Some("On a screen of its own"), None,
+        "expect voice-call-hero-orb/orb == 0; wait 2500; expect voice-call-hero-orb/orb == 3; smooth voice-control,voice-orb 9000 0.5; expect voice-call-hero/mute == 0; click-part voice-call-hero/mute; expect voice-call-hero/mute == 1; click-part voice-call-hero/end; wait 300; expect voice-call-hero-orb/orb == 5; expect voice-call-hero/mute absent; click-part voice-call-hero/restart; wait 300; expect voice-call-hero-orb/orb == 0; expect voice-call-hero/mute present; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-call-bar", "Voice Call", "dark", Some("In one line"), None,
+        "wait 2500; expect voice-call-bar-wave/wave == 1; click-part voice-call-bar/mute; expect voice-call-bar/mute == 1; down-part voice-call-bar/end; up-part voice-call-bar/end; wait 100; expect voice-call-bar/end absent; expect voice-call-bar/mute absent; down-part voice-call-bar/restart; up-part voice-call-bar/restart; expect voice-call-bar/end present; contracts".into(),
+    ));
+    // Ouvir uma voz não a escolhe.
+    list.push(scenario(
+        "ai-voices", "Voice Selector", "light", None, None,
+        "expect voice-selector-hero-iris-preview/button == 0; click-part voice-selector-hero-iris-preview/button; wait 100; expect voice-selector-hero-iris-preview/button == 1; expect voice-selector-hero-iris-face/bot == 4; expect voice-selector-hero-nova/chosen == 1; expect voice-selector-hero-iris/chosen == 0; click-part voice-selector-hero-iris-preview/button; wait 100; expect voice-selector-hero-iris-preview/button == 0; contracts".into(),
+    ));
+    list.push(scenario(
+        "ai-transcript",
+        "Transcript",
+        "dark",
+        None,
+        None,
+        "wait 500; expect transcript-hero/seek-2 == 0; click-part transcript-hero/seek-2; wait 100; expect transcript-hero/seek-2 == 1; expect transcript-hero/seek-3 == 0; contracts".into(),
+    ));
     // Painéis redimensionáveis: arrastar até os limites, desfazer com Esc, dois
     // cliques, o teclado, recolher e abrir, e um grupo dentro do outro.
     list.push(scenario(

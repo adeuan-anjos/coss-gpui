@@ -7,6 +7,26 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- **Componentes para agentes de IA, extensão nova** (módulo `ai`, grupo "AI Agents" na documentação): 33 páginas de componente e uma conversa inteira de exemplo, a página "AI Agent". Tudo montado com as peças que já existem; o app entrega o texto e o estado, e os componentes cuidam do desenho e do movimento.
+  - Espera: `StatusSpinner` (o giro que se fecha num ✓ ou num ✕), `MatrixLoader` (grade de pontos com 7 padrões, ou um próprio), `Shimmer` (o brilho que corre no texto) e `ThinkingStates` (o que o agente faz agora, com o tempo).
+  - Pensar e trabalhar: `Reasoning` (abre enquanto o modelo pensa e fecha sozinho), `ChainOfThought`, `Trace` (a linha de cada passo, base das outras), `ToolCall`, `AgentPlan`, `AgentQueue`, `Subagent` e `Terminal` (com as cores da saída).
+  - Responder: `StreamingText` (as palavras entram num passo constante), `Sources`, `InlineCitation`, `CodeBlock`, `Confirmation`, `Checkpoint`, `FileTree`, `TestResults` e `StackTrace`.
+  - Perguntas: `AgentQuestions`. Uma ou várias, uma por vez, com setas entre elas, opções de escolha única ou múltipla e um campo para a resposta própria em cada uma. Nada é enviado antes do fim; respondidas, viram uma linha.
+  - Resultado: `AnswerVersions` (gerar de novo sem perder a anterior, com setas entre as versões), `CodeDiff` (o que mudou num arquivo: a conta é da peça, com as linhas iguais dobradas, o pedaço trocado mais forte, aceitar ou rejeitar) e `ArtifactCard`, `ArtifactPanel` e `ArtifactSplit` (o documento que o agente criou, num painel ao lado da conversa).
+  - Escrever ao agente: `Suggestions`, `ModelSelector` e `ContextUsage`, junto do `Composer`.
+  - Voz no `Composer`: `ComposerVoice` põe na linha dos botões o ditado e a chamada com a conversa (não só com um bot). A onda se abre a partir do microfone, vira a espera e volta, e pode ser interrompida no meio. `LiveTranscript` escreve enquanto se fala: o palpite do modelo é mais claro, e numa correção só as palavras que mudaram entram de novo. `Composer::speech` mostra esse texto no próprio campo, e `ComposerState::insert_spoken` o põe no rascunho.
+  - Legenda de uma chamada: `VoiceCaption`, em cima do `Composer`. Mostra uma frase do agente por vez, que se acende no passo da fala, sobre ondas que se mexem com a voz (coloridas na vez dele, neutras na da pessoa). Abre-se com a chamada e fecha-se com ela.
+  - Voz fora dele: `DictationButton`, `VoiceCall` e `VoiceCallBar` (a chamada numa tela ou numa linha), `VoiceOrb`, `VoiceWave`, `VoiceSelector` (ouvir antes de escolher), `MicSelector` e `Transcript` (as palavras se acendem com o áudio). `VoiceLevel` leva o volume da thread do áudio para o desenho; gravar, tocar e transcrever é do app.
+  - Rosto: `AgentBot`, um bot animado desenhado em código, com 10 humores, 9 formas (ou uma própria), olhos que seguem o ponteiro e uma volta quando se pede (`poke`).
+  - Fluidez: linha nova, passo novo e pedido respondido deslizam em vez de saltar (`Appear`, `Trace::growing`); o movimento segue o relógio do monitor. Uma conversa com raciocínio, ferramentas, terminal e resposta ao mesmo tempo leva ~0,6 ms por quadro, e um terminal de 5 mil linhas, ~0,2 ms.
+- `Collapsible`: a abertura segue o relógio do monitor (`frame_time`); pela hora de início do quadro, os passos saíam desiguais.
+- `tools/dev.ps1 bench-ai` mede esses componentes (quadro inteiro, só CPU, atrasos e consumo no ritmo do monitor), e o passo `smooth` dos roteiros reprova trancos em qualquer quadro.
+- `AiText`: os textos fixos das peças de agentes, os que aparecem e os que o leitor de tela ouve, trocados pelo app de uma vez com `cx.set_global(AiText { .. })`. O padrão é em inglês; os textos com número ou nome são funções, para o plural de cada língua.
+- `Item::checked`: a opção escolhida entre várias, com a borda e o fundo do cartão de rádio do coss.
+- `Item`: um texto comprido no `header` ou no `footer` quebra a linha; antes saía do cartão e levava os botões junto.
+- Ícones novos: `Bookmark`, `Bot`, `Brain`, `Circle`, `CircleX`, `File`, `FlaskConical`, `Folder`, `Globe`, `ListChecks`, `ListTodo`, `Terminal`, `Wrench`, `MicOff`, `PhoneOff`, `Captions`, `AudioLines` e `Code`.
+- `ComposerActionGroup::fill`: o grupo ocupa a largura que sobra (é onde o ditado troca de lugar com os botões).
+
 ## v0.15.12 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `76e2f43` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.

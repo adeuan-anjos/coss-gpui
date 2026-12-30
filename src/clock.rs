@@ -42,6 +42,11 @@ pub fn now() -> Instant {
     FROZEN.with(Cell::get).unwrap_or_else(instant)
 }
 
+/// O instante em que o relógio das animações em loop está congelado, se está.
+pub(crate) fn frozen() -> Option<Instant> {
+    FROZEN.with(Cell::get)
+}
+
 /// Congela o relógio em `at` (`None` volta ao tempo real). Só para
 /// ferramentas de teste visual; peça um quadro depois (`Window::refresh`).
 pub fn freeze(at: Option<Instant>) {

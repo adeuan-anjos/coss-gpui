@@ -3,6 +3,8 @@
 # camuflada: nunca aparece na tela, não toca no mouse nem em outras janelas.
 # Uso: tools/parity/sort-bench.ps1 [-Rows 10000] [-Table [-Full]] [-Tabs] [-Debug]
 # Com -Table -Columns 2000, uma tabela cruzada com tons e tantas colunas.
+# Com -Ai, os componentes de agentes de IA (docs/src/bench_ai.rs), -Rows quadros
+# por cena; -Only TRECHO, só as cenas com esse nome.
 # Com -Table -Bars, células com barras, em -Columns colunas; com -Plain também, os
 # mesmos textos sem elas, para comparar. Com -Full, mede a rolagem para os lados.
 # Com -Chart, os gráficos (docs/src/bench_chart.rs) com o ponteiro passando.
@@ -18,6 +20,8 @@ param(
     [int]$Rows = 10000,
     [switch]$Table,
     [switch]$Tabs,
+    [switch]$Ai,
+    [string]$Only = '',
     [switch]$Chart,
     [switch]$Wheel,
     [switch]$Full,
@@ -34,10 +38,13 @@ $exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
-$log = Join-Path $out ($Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
-$rowsVar = $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
+$log = Join-Path $out ($Ai ? 'ai-bench.txt' : $Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
+$rowsVar = $Ai ? 'COSS_DOCS_BENCH_AI' : $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
 $env:COSS_DOCS_OFFSCREEN = '1'
-$env:GPUI_WINDOWS_CLOAKED = '1'
+# Os quadros reais dos componentes de IA precisam de uma janela que o sistema
+# apresente: fora da tela, mas não camuflada.
+if (-not $Ai) { $env:GPUI_WINDOWS_CLOAKED = '1' }
+if ($Only) { $env:COSS_DOCS_BENCH_ONLY = $Only }
 Set-Item "Env:$rowsVar" "$Rows"
 $env:COSS_DOCS_BENCH_OUT = $log
 if ($Full) { $env:COSS_DOCS_BENCH_FULL = '1' }
@@ -70,5 +77,5 @@ try {
         if ($mean -gt 50) { Write-Warning 'CPU ocupada por outros processos: os tempos desta medida não valem; repita com a máquina livre' }
     }
 } finally {
-    Remove-Item Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_CLOAKED, "Env:$rowsVar", Env:COSS_DOCS_BENCH_FULL, Env:COSS_DOCS_BENCH_COLUMNS, Env:COSS_DOCS_BENCH_BARS, Env:COSS_DOCS_BENCH_OUT -ErrorAction SilentlyContinue
+    Remove-Item Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_CLOAKED, "Env:$rowsVar", Env:COSS_DOCS_BENCH_FULL, Env:COSS_DOCS_BENCH_ONLY, Env:COSS_DOCS_BENCH_COLUMNS, Env:COSS_DOCS_BENCH_BARS, Env:COSS_DOCS_BENCH_OUT -ErrorAction SilentlyContinue
 }

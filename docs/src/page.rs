@@ -144,6 +144,40 @@ pub enum PageId {
     ToggleGroup,
     Toolbar,
     Tooltip,
+    AiAgent,
+    AgentBot,
+    VoiceOrb,
+    VoiceWave,
+    Dictation,
+    VoiceCall,
+    VoiceSelector,
+    Transcript,
+    StatusSpinner,
+    MatrixLoader,
+    Shimmer,
+    ThinkingStates,
+    StreamingText,
+    Trace,
+    Reasoning,
+    ChainOfThought,
+    ToolCall,
+    AgentPlan,
+    Subagent,
+    AgentQuestions,
+    Confirmation,
+    Artifact,
+    CodeDiff,
+    AnswerVersions,
+    Sources,
+    Suggestions,
+    ModelSelector,
+    ContextUsage,
+    Checkpoint,
+    CodeBlock,
+    Terminal,
+    FileTree,
+    TestResults,
+    StackTrace,
 }
 
 pub struct NavGroup {
@@ -234,23 +268,94 @@ pub const NAV: &[NavGroup] = &[
             PageId::Tooltip,
         ],
     },
+    NavGroup {
+        name: "AI Agents",
+        pages: &[
+            PageId::AiAgent,
+            PageId::AgentBot,
+            PageId::VoiceOrb,
+            PageId::VoiceWave,
+            PageId::Dictation,
+            PageId::VoiceCall,
+            PageId::VoiceSelector,
+            PageId::Transcript,
+            PageId::StatusSpinner,
+            PageId::MatrixLoader,
+            PageId::Shimmer,
+            PageId::ThinkingStates,
+            PageId::StreamingText,
+            PageId::Trace,
+            PageId::Reasoning,
+            PageId::ChainOfThought,
+            PageId::ToolCall,
+            PageId::AgentPlan,
+            PageId::Subagent,
+            PageId::AgentQuestions,
+            PageId::Confirmation,
+            PageId::Artifact,
+            PageId::CodeDiff,
+            PageId::AnswerVersions,
+            PageId::Sources,
+            PageId::Suggestions,
+            PageId::ModelSelector,
+            PageId::ContextUsage,
+            PageId::Checkpoint,
+            PageId::CodeBlock,
+            PageId::Terminal,
+            PageId::FileTree,
+            PageId::TestResults,
+            PageId::StackTrace,
+        ],
+    },
 ];
 
-/// O que há de novo numa página.
+/// O que há de novo numa página: as seções, pelo título (`News(&["Row menu"])`), ou a
+/// página inteira ([`News::PAGE`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum News {
-    /// A página inteira.
-    Page,
-    /// Só estas seções, pelo título.
-    Sections(&'static [&'static str]),
+pub struct News(&'static [&'static str]);
+
+impl News {
+    pub const PAGE: Self = Self(&[]);
 }
 
-/// As novidades mais recentes, da v0.15.11: a barra lateral as marca. **Quando uma
-/// versão traz peças novas, troque a lista pela delas** (skill `coss-release`).
+/// As novidades mais recentes, os componentes para agentes de IA: a barra lateral as
+/// marca. **Quando uma versão traz peças novas, troque a lista pela delas** (skill
+/// `coss-release`).
 const NEWS: &[(PageId, News)] = &[
-    (PageId::ActivityCalendar, News::Page),
-    (PageId::SplitBar, News::Page),
-    (PageId::DataTable, News::Sections(&["Row menu"])),
+    (PageId::AiAgent, News::PAGE),
+    (PageId::AgentBot, News::PAGE),
+    (PageId::VoiceOrb, News::PAGE),
+    (PageId::VoiceWave, News::PAGE),
+    (PageId::Dictation, News::PAGE),
+    (PageId::VoiceCall, News::PAGE),
+    (PageId::VoiceSelector, News::PAGE),
+    (PageId::Transcript, News::PAGE),
+    (PageId::StatusSpinner, News::PAGE),
+    (PageId::MatrixLoader, News::PAGE),
+    (PageId::Shimmer, News::PAGE),
+    (PageId::ThinkingStates, News::PAGE),
+    (PageId::StreamingText, News::PAGE),
+    (PageId::Trace, News::PAGE),
+    (PageId::Reasoning, News::PAGE),
+    (PageId::ChainOfThought, News::PAGE),
+    (PageId::ToolCall, News::PAGE),
+    (PageId::AgentPlan, News::PAGE),
+    (PageId::Subagent, News::PAGE),
+    (PageId::AgentQuestions, News::PAGE),
+    (PageId::Confirmation, News::PAGE),
+    (PageId::Artifact, News::PAGE),
+    (PageId::CodeDiff, News::PAGE),
+    (PageId::AnswerVersions, News::PAGE),
+    (PageId::Sources, News::PAGE),
+    (PageId::Suggestions, News::PAGE),
+    (PageId::ModelSelector, News::PAGE),
+    (PageId::ContextUsage, News::PAGE),
+    (PageId::Checkpoint, News::PAGE),
+    (PageId::CodeBlock, News::PAGE),
+    (PageId::Terminal, News::PAGE),
+    (PageId::FileTree, News::PAGE),
+    (PageId::TestResults, News::PAGE),
+    (PageId::StackTrace, News::PAGE),
 ];
 
 /// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam
@@ -273,7 +378,7 @@ impl PageId {
 
     /// A seção com este título é nova.
     pub fn section_is_new(self, title: &str) -> bool {
-        matches!(self.news(), Some(News::Sections(titles)) if titles.contains(&title))
+        self.news().is_some_and(|news| news.0.contains(&title))
     }
 
     pub fn name(self) -> &'static str {
@@ -353,6 +458,40 @@ impl PageId {
             Self::ToggleGroup => "Toggle Group",
             Self::Toolbar => "Toolbar",
             Self::Tooltip => "Tooltip",
+            Self::AiAgent => "AI Agent",
+            Self::AgentBot => "Agent Bot",
+            Self::VoiceOrb => "Voice Orb",
+            Self::VoiceWave => "Voice Wave",
+            Self::Dictation => "Dictation",
+            Self::VoiceCall => "Voice Call",
+            Self::VoiceSelector => "Voice Selector",
+            Self::Transcript => "Transcript",
+            Self::StatusSpinner => "Status Spinner",
+            Self::MatrixLoader => "Matrix Loader",
+            Self::Shimmer => "Shimmer",
+            Self::ThinkingStates => "Thinking States",
+            Self::StreamingText => "Streaming Text",
+            Self::Trace => "Trace",
+            Self::Reasoning => "Reasoning",
+            Self::ChainOfThought => "Chain of Thought",
+            Self::ToolCall => "Tool Call",
+            Self::AgentPlan => "Agent Plan",
+            Self::Subagent => "Subagent",
+            Self::AgentQuestions => "Agent Questions",
+            Self::Confirmation => "Confirmation",
+            Self::Artifact => "Artifact",
+            Self::CodeDiff => "Code Diff",
+            Self::AnswerVersions => "Answer Versions",
+            Self::Sources => "Sources",
+            Self::Suggestions => "Suggestions",
+            Self::ModelSelector => "Model Selector",
+            Self::ContextUsage => "Context Usage",
+            Self::Checkpoint => "Checkpoint",
+            Self::CodeBlock => "Code Block",
+            Self::Terminal => "Terminal",
+            Self::FileTree => "File Tree",
+            Self::TestResults => "Test Results",
+            Self::StackTrace => "Stack Trace",
         }
     }
 
@@ -433,6 +572,40 @@ impl PageId {
             Self::ToggleGroup => crate::pages::toggle_group::BLOCKS,
             Self::Toolbar => crate::pages::toolbar::BLOCKS,
             Self::Tooltip => crate::pages::tooltip::BLOCKS,
+            Self::AiAgent => crate::pages::ai::agent::AGENT,
+            Self::AgentBot => crate::pages::ai::voice::BOT,
+            Self::VoiceOrb => crate::pages::ai::voice::ORB,
+            Self::VoiceWave => crate::pages::ai::voice::WAVE,
+            Self::Dictation => crate::pages::ai::voice::DICTATION,
+            Self::VoiceCall => crate::pages::ai::voice::CALL,
+            Self::VoiceSelector => crate::pages::ai::voice::SELECTOR,
+            Self::Transcript => crate::pages::ai::voice::TRANSCRIPT,
+            Self::StatusSpinner => crate::pages::ai::status::SPINNER,
+            Self::MatrixLoader => crate::pages::ai::status::MATRIX,
+            Self::Shimmer => crate::pages::ai::status::SHIMMER,
+            Self::ThinkingStates => crate::pages::ai::status::THINKING,
+            Self::StreamingText => crate::pages::ai::status::STREAMING,
+            Self::Trace => crate::pages::ai::steps::TRACE,
+            Self::Reasoning => crate::pages::ai::steps::REASONING,
+            Self::ChainOfThought => crate::pages::ai::steps::CHAIN,
+            Self::ToolCall => crate::pages::ai::steps::TOOL,
+            Self::AgentPlan => crate::pages::ai::steps::PLAN,
+            Self::Subagent => crate::pages::ai::steps::SUBAGENT,
+            Self::AgentQuestions => crate::pages::ai::reply::QUESTIONS,
+            Self::Confirmation => crate::pages::ai::reply::CONFIRMATION,
+            Self::Artifact => crate::pages::ai::result::ARTIFACT,
+            Self::CodeDiff => crate::pages::ai::result::DIFF,
+            Self::AnswerVersions => crate::pages::ai::result::VERSIONS,
+            Self::Sources => crate::pages::ai::reply::SOURCES,
+            Self::Suggestions => crate::pages::ai::reply::SUGGESTIONS,
+            Self::ModelSelector => crate::pages::ai::reply::MODEL,
+            Self::ContextUsage => crate::pages::ai::reply::CONTEXT,
+            Self::Checkpoint => crate::pages::ai::reply::CHECKPOINT,
+            Self::CodeBlock => crate::pages::ai::code::CODE_BLOCK,
+            Self::Terminal => crate::pages::ai::code::TERMINAL,
+            Self::FileTree => crate::pages::ai::code::FILE_TREE,
+            Self::TestResults => crate::pages::ai::code::TEST_RESULTS,
+            Self::StackTrace => crate::pages::ai::code::STACK_TRACE,
         }
     }
 }
@@ -454,11 +627,8 @@ mod tests {
     #[test]
     fn every_new_section_exists() {
         for (page, news) in NEWS {
-            let News::Sections(titles) = news else {
-                continue;
-            };
             let blocks = toc(page.blocks());
-            for title in *titles {
+            for title in news.0 {
                 assert!(blocks.iter().any(|entry| entry.title == *title), "{title}");
             }
         }

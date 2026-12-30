@@ -45,6 +45,43 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | SplitBar, BarPart | não existe no coss (extensão) | feito: a barra dividida do `push_split` da DataTable como elemento, com altura ajustável e nome para o leitor de tela |
 | RadialMenu, RadialMenuItem | não existe no coss (extensão) | feito: roda de opções em volta do ponteiro; clicar e clicar ou segurar e soltar, a direção escolhe; botão de remover no meio quando há o que remover; opção em uso, ícone ou outro desenho, nomes opcionais, em fatias (`separated`), translúcida (`translucent`), botão direito, teclado, leitor de tela |
 | FanMenu | não existe no coss (extensão) | feito: botão redondo que se divide num leque de ações, como um líquido; lado, virada perto da borda, Tooltip, teclado, leitor de tela, movimento reduzido |
+| StatusSpinner | não existe no coss (extensão) | feito: o giro que se fecha em ✓ ou ✕, num traço só |
+| MatrixLoader, MatrixPattern | não existe no coss (extensão) | feito: grade de pontos com 7 padrões ou um próprio, em pixels inteiros da tela |
+| Shimmer | não existe no coss (extensão) | feito: brilho que corre no texto, só na cor |
+| ThinkingStates | não existe no coss (extensão) | feito: o estado do agente com troca animada, tempo e ✓ no fim |
+| StreamingText | não existe no coss (extensão) | feito: palavras em passo constante, com entrada desbotada e cursor; sem Markdown |
+| Appear | não existe no coss (extensão) | feito: um bloco que entra na conversa deslizando |
+| Trace, TraceLine, TraceCollapsible | não existe no coss (extensão) | feito: a linha de cada passo do agente, base das outras |
+| Reasoning | não existe no coss (extensão) | feito: abre enquanto pensa, segue o fim, fecha 1 s depois; quem clica manda |
+| ChainOfThought, ChainStep | não existe no coss (extensão) | feito: passos ligados por uma linha |
+| ToolCall | não existe no coss (extensão) | feito: linha ou cartão, 6 estados, entrada, saída e erro |
+| AgentPlan, AgentQueue, AgentTask | não existe no coss (extensão) | feito: o plano na ordem, ou a fila em "a fazer" e "feitos" |
+| Subagent | não existe no coss (extensão) | feito |
+| CodeBlock | não existe no coss (extensão) | feito: título, copiar, quebra, rolagem e cores dadas pelo app; sem números de linha, diff nem seleção |
+| Terminal | não existe no coss (extensão) | feito: comando, saída com as cores ANSI no tema, código de saída; sem a paleta de 256 cores |
+| AgentQuestions, AgentQuestion, QuestionAnswer | não existe no coss (extensão) | feito: perguntas do agente, uma por vez, com campo livre, pular, teclado; respondidas, viram uma linha |
+| Confirmation | não existe no coss (extensão) | feito: aprovar, sempre ou negar; respondida, vira uma linha |
+| Sources, InlineCitation | não existe no coss (extensão) | feito: lista de fontes e etiqueta com popover; a citação fica ao lado do parágrafo, não no meio da linha |
+| Suggestions | não existe no coss (extensão) | feito |
+| ContextUsage | não existe no coss (extensão) | feito: anel com a conta no popover, aviso em 80% e 95% |
+| AnswerVersions | não existe no coss (extensão) | feito: versões de uma resposta, com setas, copiar e gerar de novo |
+| CodeDiff | não existe no coss (extensão) | feito: diferença entre dois textos, numa coluna; dobras, realce dentro da linha, aceitar ou rejeitar o arquivo; sem duas colunas nem aceitar por trecho |
+| ArtifactCard, ArtifactPanel, ArtifactSplit | não existe no coss (extensão) | feito: o resultado ao lado da conversa, com vistas e ações; o conteúdo é do app |
+| Checkpoint | não existe no coss (extensão) | feito |
+| ModelSelector | não existe no coss (extensão) | feito: modelo e esforço num Menu |
+| FileTree, FileTreeNode | não existe no coss (extensão) | feito: sem o papel de árvore nem as setas do teclado |
+| TestResults | não existe no coss (extensão) | feito |
+| StackTrace | não existe no coss (extensão) | feito |
+| AgentBot, BotMood, BotShape | não existe no coss (extensão) | feito: rosto animado, 10 humores, 9 formas ou uma própria, olhos que seguem o ponteiro |
+| VoiceOrb | não existe no coss (extensão) | feito: disco com ondas que incham com o volume, 6 estados, outro desenho no meio |
+| VoiceWave, VoiceLevel | não existe no coss (extensão) | feito: a onda do som ao vivo, andando ou em barras; o volume vem de qualquer thread |
+| ComposerVoice, DictationButton | não existe no coss (extensão) | feito: o ditado e a chamada na linha de botões do Composer, com as passagens animadas; gravar e transcrever é do app |
+| LiveTranscript | não existe no coss (extensão) | feito: a fala virando texto, com palpite e correção por palavra; no Composer (`speech`, `insert_spoken`), numa mensagem (`hug`) ou solto; sem as etiquetas das menções do rascunho |
+| VoiceCall, VoiceCallBar | não existe no coss (extensão) | feito: chamada inteira ou numa linha, legenda, mudo, desligar e ligar de novo |
+| VoiceCaption | não existe no coss (extensão) | feito: o que o agente diz, frase por frase, em cima do Composer; precisa de saber até onde a fala chegou |
+| VoiceSelector, MicSelector | não existe no coss (extensão) | feito: vozes com amostra, e o microfone num Menu |
+| Transcript | não existe no coss (extensão) | feito: falas com a hora, palavras que se acendem com o áudio; clicar na hora leva até ela |
+| AiText | não existe no coss (extensão) | feito: os textos fixos das peças de agentes, trocados pelo app de uma vez |
 | Resizable, ResizablePanel, ResizableState | não existe no coss (extensão) | feito: painéis com divisória que se arrasta; px ou proporção, mínimo, máximo, recolher, teclado, Esc, dois cliques, arranjo para guardar, grupos aninhados; nome, orientação e painel de cada divisória para o leitor de tela |
 | FolderTabs | não existe no coss (extensão) | feito: abas em pasta ligadas ao painel; rolagem para os lados com desbotado e setas que seguem a posição, lados retos para encostar noutra peça (`attached`), teclado, 3 tamanhos; reordenar arrastando ou pelo teclado (`on_reorder`), levar abas para fora e receber de fora pelo `Dnd` (`dnd`, `on_receive`); sem direita para a esquerda (RTL) |
 | PageTabs, PageTab | não existe no coss (extensão) | feito: a faixa das páginas abertas, sobre a FolderTabs; fechar, "+", arrastar, não salva, largura dividida, rolagem, teclado |

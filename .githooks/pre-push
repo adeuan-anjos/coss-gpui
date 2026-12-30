@@ -11,4 +11,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 if ! git diff --quiet HEAD 2>/dev/null; then
   echo "aviso: há mudanças sem commit; o portão testa a pasta como está, e o push envia só os commits"
 fi
+# Num push de uma worktree, o git aponta GIT_DIR para este repositório, e o portão,
+# ao conferir a cópia do coss (outro repositório), leria o commit errado.
+unset $(git rev-parse --local-env-vars)
 exec pwsh -NoProfile -File tools/dev.ps1 push
