@@ -130,6 +130,21 @@ impl DndItem {
         (self.id, self.spec)
     }
 
+    /// O que falta neste item fica como em `standard`: quem devolve outro item
+    /// só para trocar o id não perde o cartão, o dado, o nome nem o gesto.
+    pub(crate) fn filled_from(mut self, standard: Spec) -> Self {
+        let spec = &mut self.spec;
+        spec.overlay = spec.overlay.take().or(standard.overlay);
+        spec.data = spec.data.take().or(standard.data);
+        spec.label = spec.label.take().or(standard.label);
+        spec.activation = spec.activation.take().or(standard.activation);
+        self
+    }
+
+    pub(crate) fn spec(&self) -> &Spec {
+        &self.spec
+    }
+
     /// O tipo do item (`type`), que os alvos aceitam ou não.
     pub fn kind(mut self, kind: impl Into<SharedString>) -> Self {
         self.spec.kind = Some(kind.into());

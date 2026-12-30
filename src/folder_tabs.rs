@@ -275,9 +275,16 @@ impl Guest {
 
 /// Um que foi solto na faixa, até a aba dele chegar.
 struct Received {
+    /// O valor da aba, se era uma: é assim que se reconhece a que chegou.
+    value: Option<SharedString>,
     /// Onde ele estava, no conteúdo que rola.
     left: f32,
     at: Instant,
+    /// Já houve um quadro sem nenhuma aba nova: outra aba que chegue sem o valor
+    /// dela não é a que foi solta.
+    drawn: bool,
+    /// O foco do teclado estava na janela ao soltar.
+    focus: bool,
 }
 
 /// O que soltar na faixa fez.
@@ -552,7 +559,8 @@ impl FolderTabs {
 
     /// Muda o item de uma aba no [`Dnd`]: o cartão (`overlay`), o dado, o tipo, o
     /// nome, o que começa o arraste. Para outro id, devolva um novo
-    /// `dnd.draggable(id)`. O estilo e os filhos dele não são desenhados.
+    /// `dnd.draggable(id)`: o que ele não disser fica como o da aba. O estilo e
+    /// os filhos dele não são desenhados.
     pub fn drag_item(
         mut self,
         customize: impl Fn(&SharedString, DndItem) -> DndItem + 'static,
@@ -740,7 +748,11 @@ struct FolderState {
     guest: Option<Guest>,
     gap: Option<Transition>,
     received: Option<Received>,
-    /// Cada aba no [`Dnd`], na ordem delas, e a faixa.
+    /// A aba recebida levou o foco que a outra faixa perdeu.
+    refocus: Option<SharedString>,
+    /// O [`Dnd`] do último quadro.
+    dnd: Option<Dnd>,
+    /// Cada aba nele, na ordem delas, e a faixa.
     ids: Vec<DndId>,
     nodes: HashMap<SharedString, Rc<Node>>,
     zone: Option<Rc<Node>>,
@@ -751,6 +763,58 @@ struct FolderState {
 impl FolderState {
     fn position(&self) -> f32 {
         -f32::from(self.scroll.offset().x)
+    }
+
+    /// Os índices das abas que não estavam no último quadro. Parada, a lista não
+    /// é percorrida para cada aba.
+    fn arrived(&self, keys: &[SharedString]) -> Vec<usize> {
+        if self.laid == keys {
+            return Vec::new();
+        }
+        let laid: HashSet<&SharedString> = self.laid.iter().collect();
+        let new = |ix: &usize| !laid.contains(&keys[*ix]);
+        (0..keys.len()).filter(new).collect()
+    }
+
+    /// Uma aba nova pode ter sido medida depois da conta deste quadro: soltar
+    /// antes do próximo usa a medida.
+    fn catch_up(&mut self) {
+        let geometry = self.geometry.borrow();
+        if self.slots.len() != self.laid.len() && geometry.keys == self.laid {
+            self.slots = geometry.content.clone();
+        }
+    }
+
+    /// A faixa saiu do [`Dnd`]: ele não a acha mais, nem às abas dela.
+    fn leave_dnd(&mut self) {
+        let Some(dnd) = self.dnd.take() else { return };
+        self.lose_source(&dnd, &[]);
+        self.ids.clear();
+        self.nodes.clear();
+        (self.zone, self.guest, self.received) = (None, None, None);
+        self.drag.take_if(|drag| drag.by_dnd);
+    }
+
+    /// A aba arrastada saiu da lista: não há mais o que soltar.
+    fn lose_source(&self, dnd: &Dnd, ids: &[DndId]) {
+        if let Some(source) = dnd.source()
+            && self.ids.contains(&source.id)
+            && !ids.contains(&source.id)
+        {
+            dnd.lose();
+        }
+    }
+
+    /// O arraste sem o [`Dnd`] acaba se a faixa deixou de reordenar ou se a aba
+    /// foi desabilitada: sem isto, o Esc continuaria preso nele.
+    fn check_drag(&mut self, keys: &[SharedString], disabled: &[bool], listens: bool) {
+        let Some(drag) = self.drag.as_ref().filter(|drag| !drag.by_dnd) else {
+            return;
+        };
+        let ix = keys.iter().position(|key| *key == drag.key);
+        if !listens || ix.is_some_and(|ix| disabled[ix]) {
+            self.drop_tab(None);
+        }
     }
 
     /// A largura das abas e o caminho de cada uma até o lugar novo: ao fechar ou
@@ -770,8 +834,8 @@ impl FolderState {
         let whole = self.whole.get()?;
         let room = (f32::from(whole.size.width) - limits.add).max(1.);
         let n = keys.len() as f32;
-        let new = keys.iter().filter(|key| !self.laid.contains(key));
-        let new: Vec<SharedString> = new.cloned().collect();
+        let new = self.arrived(keys).into_iter().map(|ix| keys[ix].clone());
+        let new: Vec<SharedString> = new.collect();
         let opened = !new.is_empty();
         if opened {
             self.fresh = Some((new, now));
@@ -908,17 +972,25 @@ impl FolderState {
             }
         };
         self.slots = known.unwrap_or_default();
+        self.received
+            .take_if(|received| now.saturating_duration_since(received.at) >= FRESH);
         if self.laid != keys {
-            let new = keys.iter().find(|key| !self.laid.contains(key)).cloned();
-            let received = self
-                .received
-                .take()
-                .filter(|received| now.saturating_duration_since(received.at) < FRESH);
+            let new = self.arrived(keys);
+            let landed = self.received.as_ref().and_then(|received| {
+                let same = |ix: &&usize| Some(&keys[**ix]) == received.value.as_ref();
+                // Com outro valor, ou vinda de outra peça, só a que o app pôs ao
+                // receber: uma que chegue depois não tem a ver com o arraste.
+                let first = new.first().filter(|_| !received.drawn);
+                new.iter().find(same).or(first).copied()
+            });
             // Uma aba nova já aparece pronta; a que foi solta aqui vem do ponteiro,
             // e o espaço dela já estava aberto.
-            let opened = new.is_some() && received.is_none();
-            if let (Some(key), Some(received)) = (new, received) {
+            let opened = !new.is_empty() && landed.is_none();
+            let received = landed.and_then(|ix| Some((ix, self.received.take()?)));
+            if let Some((ix, received)) = received {
+                let key = keys[ix].clone();
                 self.gap = None;
+                self.refocus = received.focus.then(|| key.clone());
                 self.settle = Some(Settle {
                     key,
                     left: received.left,
@@ -928,6 +1000,9 @@ impl FolderState {
             }
             let position = self.position();
             self.glide_from_before(keys, position, now, reduce || opened, pixel);
+        }
+        if let Some(received) = &mut self.received {
+            received.drawn = true;
         }
         let held = self.guest.is_some() || self.drag.as_ref().is_some_and(|drag| drag.started);
         let moving = !held
@@ -959,7 +1034,7 @@ impl FolderState {
             self.drag = Some(Drag {
                 out: !here(event),
                 left: before.map_or(0., |drag| drag.left),
-                ..Self::dnd_drag(event, keys[ix].clone(), ix)
+                ..Self::dnd_drag(event, dnd.grab(), keys[ix].clone(), ix)
             });
             return;
         }
@@ -981,11 +1056,13 @@ impl FolderState {
         }
     }
 
-    fn dnd_drag(event: &DndEvent, key: SharedString, ix: usize) -> Drag {
-        let x = f32::from(event.position.x);
+    /// `grab`: do canto da aba a onde o ponteiro a pegou. O ponteiro que conta é
+    /// o que os modificadores deixam andar.
+    fn dnd_drag(event: &DndEvent, grab: Point<Pixels>, key: SharedString, ix: usize) -> Drag {
+        let x = f32::from(event.shape.left() + grab.x);
         Drag {
             key,
-            grab: x - f32::from(event.shape.left()),
+            grab: grab.x.into(),
             start: x,
             pointer: x,
             started: true,
@@ -999,7 +1076,9 @@ impl FolderState {
     }
 
     /// Soltaram na faixa. O último movimento pode não ter chegado a um quadro.
-    fn land(&mut self, event: &DndEvent) -> Landing {
+    /// `focus`: algo na janela tinha o foco do teclado.
+    fn land(&mut self, event: &DndEvent, grab: Point<Pixels>, focus: bool) -> Landing {
+        self.catch_up();
         let view_left = f32::from(self.scroll.bounds().left());
         let position = self.position();
         let now = crate::clock::instant();
@@ -1007,9 +1086,13 @@ impl FolderState {
         let Some(ix) = own else {
             let guest = Guest::new(event, &self.slots);
             self.guest = None;
+            let tab = event.source.data::<DraggedTab>();
             self.received = Some(Received {
+                value: tab.map(|tab| tab.value.clone()),
                 left: guest.left - view_left + position,
                 at: now,
+                drawn: false,
+                focus: focus && event.source.strip,
             });
             return Landing::Received(guest.index(&self.slots, view_left, position));
         };
@@ -1018,7 +1101,7 @@ impl FolderState {
         if ix >= self.slots.len() {
             return Landing::Still;
         }
-        let mut drag = Self::dnd_drag(event, self.laid[ix].clone(), ix);
+        let mut drag = Self::dnd_drag(event, grab, self.laid[ix].clone(), ix);
         drag.track(view_left, position, &self.slots, ix);
         self.settle = Some(Settle {
             key: drag.key,
@@ -1124,7 +1207,10 @@ impl FolderState {
     fn scroll_at_edge(&mut self, x: f32, now: Instant, window: &mut Window) -> f32 {
         let (view, max) = {
             let geometry = self.geometry.borrow();
-            (geometry.width, geometry.max.max(self.position()))
+            // O layout arredonda cada peça para a tela, e a rolagem para antes do
+            // fim da conta: sem o limite dela, a faixa pediria quadros sem parar.
+            let max = geometry.max.min(self.scroll.max_offset().x.into());
+            (geometry.width, max.max(self.position()))
         };
         let zone = 48_f32.min(view / 4.);
         let depth = if x < zone {
@@ -1324,6 +1410,7 @@ impl FolderState {
     /// Solta a aba em `x`, ou desiste; devolve de onde para onde ela foi.
     fn drop_tab(&mut self, x: Option<Pixels>) -> Option<(usize, usize)> {
         self.escape = None;
+        self.catch_up();
         // O último movimento pode não ter chegado a um quadro.
         if let Some(x) = x {
             self.drag_to(x);
@@ -2084,9 +2171,10 @@ fn listen_drag(state: &Entity<FolderState>, on_drop: Option<Reorder>, window: &m
         });
         if changed && moving.read(cx).escape.is_none() && moving.read(cx).drag.is_some() {
             // O foco pode ter ido para outro lugar: a tecla é ouvida antes dele.
-            let state = moving.downgrade();
+            let (state, handle) = (moving.downgrade(), window.window_handle());
             let escape = cx.intercept_keystrokes(move |event, window, cx| {
-                if event.keystroke.key == "escape" {
+                // As teclas de todas as janelas passam por aqui.
+                if event.keystroke.key == "escape" && window.window_handle() == handle {
                     state.update(cx, |state, _| state.drop_tab(None)).ok();
                     window.refresh();
                     cx.stop_propagation();
@@ -2106,7 +2194,14 @@ fn listen_drag(state: &Entity<FolderState>, on_drop: Option<Reorder>, window: &m
         {
             return;
         }
-        let dropped = dropping.update(cx, |state, _| state.drop_tab(Some(event.position.x)));
+        let (dragged, dropped) = dropping.update(cx, |state, _| {
+            let dragged = state.drag_to(event.position.x);
+            (dragged, state.drop_tab(Some(event.position.x)))
+        });
+        if dragged {
+            // Soltar a aba não é um clique em quem está em volta da faixa.
+            cx.stop_propagation();
+        }
         if let Some((from, to)) = dropped
             && let Some(on_drop) = &on_drop
         {
@@ -2127,10 +2222,14 @@ fn natural_width(tab: &TabsTab, metrics: Metrics, window: &Window) -> Option<f32
             // 16 px, com 2 px de margem negativa de cada lado.
             Part::Icon(..) => 12.,
             Part::Label(text) => {
-                let run = style.to_run(text.len());
-                let system = window.text_system();
-                let line = system.shape_line(text.clone(), px(14.), &[run], None);
-                line.width.into()
+                // Uma linha por vez, como o layout: a largura é a da maior.
+                let widths = text.split('\n').map(|line| {
+                    let run = style.to_run(line.len());
+                    let line = SharedString::from(line.to_owned());
+                    let system = window.text_system();
+                    f32::from(system.shape_line(line, px(14.), &[run], None).width)
+                });
+                widths.fold(0., f32::max)
             }
             Part::Child(_) => return None,
         };
@@ -2189,11 +2288,15 @@ impl FolderTabs {
     ) -> Nodes {
         let (before, zone, inside) = {
             let state = state.read(cx);
-            (
-                state.nodes.clone(),
-                state.zone.clone(),
-                state.inside.clone(),
-            )
+            // Os registros são de um `Dnd` só.
+            let same = state.dnd.as_ref().is_some_and(|before| before.same(dnd));
+            let nodes = if same {
+                state.nodes.clone()
+            } else {
+                HashMap::new()
+            };
+            let zone = state.zone.clone().filter(|_| same);
+            (nodes, zone, state.inside.clone())
         };
         let mut ids = Vec::with_capacity(keys.len());
         let mut nodes = HashMap::with_capacity(keys.len());
@@ -2215,7 +2318,8 @@ impl FolderTabs {
                 item = item.label(name);
             }
             if let Some(customize) = &self.drag_item {
-                item = customize(&tab.value, item);
+                let standard = item.spec().clone();
+                item = customize(&tab.value, item).filled_from(standard);
             }
             let (id, mut spec) = item.drag_disabled(tab.disabled).into_spec();
             spec.droppable = false;
@@ -2244,8 +2348,10 @@ impl FolderTabs {
         // Fraco: o registro é guardado no próprio estado.
         let weak = state.downgrade();
         let on_receive = self.on_receive.clone();
+        let drop_dnd = dnd.clone();
         let on_drop: Take = Rc::new(move |event, window, cx| {
-            let Ok(landing) = weak.update(cx, |state, _| state.land(event)) else {
+            let (grab, focus) = (drop_dnd.grab(), window.focused(cx).is_some());
+            let Ok(landing) = weak.update(cx, |state, _| state.land(event, grab, focus)) else {
                 return false;
             };
             match landing {
@@ -2362,6 +2468,8 @@ impl RenderOnce for FolderTabs {
                 guest: None,
                 gap: None,
                 received: None,
+                refocus: None,
+                dnd: None,
                 ids: Vec::new(),
                 nodes: HashMap::new(),
                 zone: None,
@@ -2427,9 +2535,7 @@ impl RenderOnce for FolderTabs {
             Some(gone) if opens_on_press => {
                 let open = values.iter().zip(&disabled).filter(|(_, d)| !**d);
                 let open: Vec<SharedString> = open.map(|(v, _)| v.clone()).collect();
-                neighbor(&state.read(cx).laid, &gone, &open)
-                    .or_else(|| open.first().cloned())
-                    .or_else(|| values.first().cloned())
+                neighbor(&state.read(cx).laid, &gone, &open).or_else(|| open.first().cloned())
             }
             _ => values
                 .iter()
@@ -2437,7 +2543,9 @@ impl RenderOnce for FolderTabs {
                 .find(|(_, d)| !**d)
                 .map(|(v, _)| v.clone()),
         };
-        if opens_on_press && !controlled && state.read(cx).value != value {
+        // Todas desabilitadas, nenhuma abre, e a de antes volta com elas.
+        let settled = value.is_some() || values.is_empty();
+        if opens_on_press && !controlled && settled && state.read(cx).value != value {
             // Escolhida, ela fica: mudar de lugar não troca a página aberta.
             state.update(cx, |state, _| state.value = value.clone());
         }
@@ -2467,6 +2575,14 @@ impl RenderOnce for FolderTabs {
                 face
             });
             keys.iter().cloned().zip(faces).collect()
+        });
+        // Com o `Dnd`, quem ouve o ponteiro é a área dele.
+        let listens = grips && dnd.is_none();
+        state.update(cx, |state, _| {
+            if dnd.is_none() {
+                state.leave_dnd();
+            }
+            state.check_drag(&keys, &disabled, listens);
         });
         // A faixa de páginas: a largura das abas e as que estão a caminho.
         let strip = self.pages.as_ref().and_then(|pages| {
@@ -2502,7 +2618,12 @@ impl RenderOnce for FolderTabs {
                 cx,
             );
             state.update(cx, |state, _| {
+                if state.dnd.as_ref().is_some_and(|before| !before.same(dnd)) {
+                    state.leave_dnd();
+                }
+                state.lose_source(dnd, &nodes.0);
                 (state.ids, state.nodes, state.zone) = nodes;
+                state.dnd = Some(dnd.clone());
                 state.follow_dnd(dnd, &zone_id, &keys, now);
             });
         }
@@ -2511,15 +2632,26 @@ impl RenderOnce for FolderTabs {
             None if grips => {
                 let natural =
                     |ix: usize| natural_width(&self.tabs[ix], of_tab(&self.tabs[ix]), window);
-                let new = |ix: &usize| !state.read(cx).laid.contains(&keys[*ix]);
-                let widths: HashMap<usize, Option<f32>> = (0..keys.len())
-                    .filter(new)
-                    .map(|ix| (ix, natural(ix)))
-                    .collect();
-                state.update(cx, |state, _| {
+                let new = state.read(cx).arrived(&keys).into_iter();
+                let widths: HashMap<usize, Option<f32>> = new.map(|ix| (ix, natural(ix))).collect();
+                let (moving, refocus) = state.update(cx, |state, _| {
                     let natural = |ix| widths.get(&ix).copied().flatten();
-                    state.lay_out_folder(&keys, natural, now, reduce_motion, pixel, window)
-                })
+                    let moving =
+                        state.lay_out_folder(&keys, natural, now, reduce_motion, pixel, window);
+                    (moving, state.refocus.take())
+                });
+                // Era a última da outra faixa: o foco vem com ela, ou as teclas
+                // iriam para a raiz da janela.
+                let refocus = refocus.and_then(|key| keys.iter().position(|k| *k == key));
+                if let Some(ix) = refocus.filter(|ix| !disabled[*ix]) {
+                    let handle = handles[ix].clone();
+                    window.defer(cx, move |window, cx| {
+                        if window.focused(cx).is_none() {
+                            handle.focus(window, cx);
+                        }
+                    });
+                }
+                moving
             }
             None => false,
         };
@@ -3337,7 +3469,9 @@ impl RenderOnce for FolderTabs {
                     _ => return,
                 };
                 let to = ix as isize + step;
+                // Desabilitada com o foco nela, ela continua focada, mas parada.
                 if let Some(on_reorder) = &on_reorder
+                    && !items.disabled[ix]
                     && (0..count as isize).contains(&to)
                 {
                     on_reorder(ix, to as usize, window, cx);
@@ -3523,7 +3657,6 @@ impl RenderOnce for FolderTabs {
         let probe_id = id.clone();
         let (drag_state, on_drop, exit_state) = (state.clone(), on_reorder, state.clone());
         let drawn_at = position;
-        let listens = grips && dnd.is_none();
         let (place_dnd, place_state, place_keys) = (dnd, state.clone(), keys.clone());
         let (place_geometry, place_shifts) = (geometry.clone(), shifts.clone());
 

@@ -5,10 +5,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use coss_gpui::dnd::Modifier;
 use coss_gpui::kit::{
-    Bounds, Context, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    ParentElement as _, Pixels, Point, Render, SharedString, Styled as _, Window, div, point, px,
-    size,
+    Bounds, Context, InteractiveElement as _, IntoElement, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, ParentElement as _, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, point, prelude::FluentBuilder as _,
+    px, size,
 };
 use coss_gpui::{
     Dnd, DndArea, DndEvent, DraggedTab, FolderTabs, IconName, TabsPanel, TabsTab, probe,
@@ -25,9 +27,20 @@ struct App {
     /// Só o cartão entra em `b`.
     picky: bool,
     refuses: bool,
+    /// Desabilitadas, além da que se chama "off".
+    off: Vec<String>,
+    /// `b` fica fora do `Dnd`.
+    detached: bool,
+    /// O arraste só anda para cima e para baixo.
+    vertical: bool,
+    /// Quem está em volta das faixas ouve o clique.
+    clicks: bool,
+    /// O que mais muda numa faixa.
+    change: Change,
     log: Vec<String>,
 }
 
+type Change = Rc<dyn Fn(&str, FolderTabs) -> FolderTabs>;
 type Shared = Rc<RefCell<App>>;
 
 struct View(Shared);
@@ -40,7 +53,7 @@ fn strip(app: &Shared, id: &'static str) -> FolderTabs {
             TabsTab::new(name.clone())
                 .icon(IconName::Users)
                 .label(name.clone())
-                .disabled(name == "off"),
+                .disabled(name == "off" || state.off.contains(name)),
         )
         .panel(TabsPanel::new(name.clone()).child(name.clone()))
     });
@@ -63,13 +76,14 @@ fn strip(app: &Shared, id: &'static str) -> FolderTabs {
             put(&mut app, id, names);
         });
     }
-    if let Some(dnd) = &state.dnd {
+    let detached = state.detached && id == "b";
+    if let Some(dnd) = state.dnd.as_ref().filter(|_| !detached) {
         tabs = tabs.dnd(dnd);
     }
     if state.picky {
         tabs = tabs.accept_with(|source| source.data::<DraggedTab>().is_none());
     }
-    if state.receives {
+    if state.receives && !detached {
         let app = app.clone();
         tabs = tabs.on_receive(move |event, ix, _, _| {
             let mut app = app.borrow_mut();
@@ -92,7 +106,7 @@ fn strip(app: &Shared, id: &'static str) -> FolderTabs {
             put(&mut app, id, names);
         });
     }
-    tabs.w(px(500.)).h(px(100.))
+    (state.change)(id, tabs.w(px(500.)).h(px(100.)))
 }
 
 impl Render for View {
@@ -106,6 +120,10 @@ impl Render for View {
             .gap(px(50.))
             .child(strip(app, "a"))
             .child(strip(app, "b"));
+        let clicked = app.clone();
+        let strips = strips.id("strips").when(app.borrow().clicks, move |this| {
+            this.on_click(move |_, _, _| clicked.borrow_mut().log.push("click".into()))
+        });
         let dnd = app.borrow().dnd.clone();
         let Some(dnd) = dnd else {
             return strips.into_any_element();
@@ -117,7 +135,9 @@ impl Render for View {
         });
         let card = card.w(px(200.)).h(px(50.)).child("card");
         let app = app.clone();
+        let vertical = app.borrow().vertical.then_some(Modifier::VerticalAxis);
         DndArea::new("area", &dnd)
+            .modifiers(vertical)
             .on_end(move |event: &DndEvent, _, _| {
                 let target = event.target.as_ref().map(|target| target.id.to_string());
                 let target = target.unwrap_or("nothing".into());
@@ -147,6 +167,11 @@ fn open(
         receives: true,
         picky: false,
         refuses: false,
+        off: Vec::new(),
+        detached: false,
+        vertical: false,
+        clicks: false,
+        change: Rc::new(|_, tabs| tabs),
         log: Vec::new(),
     };
     change(&mut app);
@@ -750,6 +775,321 @@ fn a_cached_strip_follows_the_pointer(cx: &mut TestAppContext) {
     step(20.);
     near(step(30.), 20.);
     near(step(45.), 35.);
+}
+
+/// Fora do `Dnd`, a faixa não recebe mais nada.
+#[gpui::test]
+fn a_strip_that_left_the_dnd_takes_nothing(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, with_dnd);
+    app.borrow_mut().detached = true;
+    settle(cx);
+    press(cx, 10., A);
+    drag_to(cx, 20., B);
+    release(cx, 20., B);
+    assert_eq!(log(&app), ["end nothing"]);
+    // De volta, recebe.
+    app.borrow_mut().detached = false;
+    settle(cx);
+    press(cx, 10., A);
+    drag_to(cx, 10., B);
+    release(cx, 10., B);
+    assert_eq!(log(&app)[0], "receive b Aa 0");
+}
+
+#[gpui::test]
+fn a_name_may_have_two_lines(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |app| app.a[0] = "Project\nNotes".into());
+    let own = width("a", 0);
+    app.borrow_mut().a.insert(1, "Notes of the\nyear".into());
+    frame(cx);
+    // Já no primeiro quadro, a conta é a do layout.
+    let first = left("a", 2);
+    settle(cx);
+    near(first, left("a", 2));
+    near(left("a", 1), own);
+}
+
+/// O app tirou a aba no meio do caminho: não há o que entregar.
+#[gpui::test]
+fn a_removed_tab_is_not_dropped(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, with_dnd);
+    press(cx, 10., A);
+    drag_to(cx, 20., B);
+    app.borrow_mut().a.remove(0);
+    settle(cx);
+    assert_eq!(log(&app), ["cancel b"]);
+    assert_eq!(cards(cx), 0);
+    release(cx, 20., B);
+    assert!(log(&app).is_empty());
+    assert_eq!(app.borrow().b, ["One", "Two"]);
+}
+
+/// O que a faixa aceita é o que ela recebe, com o tipo e o dado de agora.
+#[gpui::test]
+fn a_strip_judges_the_item_as_it_is_now(cx: &mut TestAppContext) {
+    let kind = |kind: &'static str| -> Change {
+        Rc::new(move |_, tabs| {
+            tabs.drag_item(move |_, item| item.kind(kind))
+                .accept_with(|source| source.kind.as_deref() == Some("file"))
+        })
+    };
+    let (app, cx) = open(cx, |app| {
+        with_dnd(app);
+        app.change = kind("file");
+    });
+    press(cx, 10., A);
+    drag_to(cx, 20., B);
+    app.borrow_mut().change = kind("folder");
+    settle(cx);
+    release(cx, 20., B);
+    assert_eq!(log(&app), ["end nothing"]);
+}
+
+#[gpui::test]
+fn a_tab_disabled_on_the_way_goes_back(cx: &mut TestAppContext) {
+    for dnd in [false, true] {
+        let (app, cx) = open(cx, |app| {
+            if dnd {
+                with_dnd(app)
+            }
+        });
+        let before = lefts("a");
+        press(cx, 10., A);
+        drag_to(cx, 200., A);
+        app.borrow_mut().off.push(NAMES[0].into());
+        settle(cx);
+        assert_eq!(lefts("a"), before);
+        release(cx, 200., A);
+        assert_eq!(app.borrow().a, NAMES);
+    }
+}
+
+#[gpui::test]
+fn the_keyboard_leaves_a_disabled_tab(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |_| {});
+    press(cx, 10., A);
+    release(cx, 10., A);
+    app.borrow_mut().off.push(NAMES[0].into());
+    settle(cx);
+    key(cx, "ctrl-shift-pagedown");
+    settle(cx);
+    assert!(log(&app).is_empty());
+}
+
+/// Sem reordenar, o gesto acaba, e não volta quando ela volta a reordenar.
+#[gpui::test]
+fn a_strip_that_stops_reordering_lets_the_tab_go(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |_| {});
+    let before = lefts("a");
+    press(cx, 10., A);
+    drag_to(cx, 200., A);
+    app.borrow_mut().reorders = false;
+    settle(cx);
+    app.borrow_mut().reorders = true;
+    settle(cx);
+    assert_eq!(lefts("a"), before);
+    release(cx, 200., A);
+    assert!(log(&app).is_empty());
+}
+
+#[gpui::test]
+fn escape_in_another_window_is_not_for_the_strip(cx: &mut TestAppContext) {
+    struct Other;
+    impl Render for Other {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+    let (app, cx) = open(cx, |_| {});
+    let other = cx.add_window(|_, _| Other);
+    press(cx, 10., A);
+    drag_to(cx, 480., A);
+    TestAppContext::simulate_keystrokes(cx, other.into(), "escape");
+    settle(cx);
+    release(cx, 480., A);
+    assert_eq!(log(&app), ["move a 0 3"]);
+}
+
+/// Só o id mudou: fora da faixa, o cartão, o dado e o nome são os da aba.
+#[gpui::test]
+fn another_id_keeps_the_card(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |app| {
+        with_dnd(app);
+        let dnd = app.dnd.clone().unwrap();
+        app.change = Rc::new(move |_, tabs| {
+            let dnd = dnd.clone();
+            tabs.drag_item(move |value, _| {
+                dnd.draggable(SharedString::from(format!("mine-{value}")))
+            })
+        });
+    });
+    press(cx, 10., A);
+    drag_to(cx, 20., PLACE);
+    assert_eq!(cards(cx), 1);
+    let dnd = app.borrow().dnd.clone().unwrap();
+    let source = dnd.source().unwrap();
+    assert_eq!(source.id, "mine-Aa".into());
+    assert_eq!(source.label, Some("Aa".into()));
+    assert_eq!(source.data::<DraggedTab>().unwrap().value, "Aa");
+}
+
+#[gpui::test]
+fn a_vertical_drag_keeps_the_order(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |app| {
+        with_dnd(app);
+        app.vertical = true;
+    });
+    let before = lefts("a");
+    press(cx, 10., A);
+    drag_to(cx, 300., A);
+    assert_eq!(lefts("a"), before);
+    release(cx, 300., A);
+    assert_eq!(log(&app), ["end a"]);
+}
+
+/// Com a rolagem no fim, a faixa não pede mais quadros.
+#[gpui::test]
+fn the_edge_rests_at_the_end(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, |app| {
+        with_dnd(app);
+        app.b = ["A long name", "Another name", "Third"]
+            .map(String::from)
+            .into();
+        app.change = Rc::new(|_, tabs| tabs.w(px(250.)));
+    });
+    // Larguras que não caem num pixel inteiro.
+    for scale in [1., 1.25, 1.5] {
+        cx.simulate_scale_factor_change(scale);
+        settle(cx);
+        press(cx, 50., CARD);
+        drag_to(cx, 245., B);
+        let mut left = 1;
+        for _ in 0..200 {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            left = cx.update(|window, cx| {
+                let count = window.simulate_next_frame(cx);
+                window.draw(cx).clear(cx);
+                count
+            });
+            cx.run_until_parked();
+        }
+        assert_eq!(left, 0, "{scale}");
+        key(cx, "escape");
+        release(cx, 245., B);
+    }
+}
+
+/// A última aba leva o foco para a outra faixa.
+#[gpui::test]
+fn the_last_tab_takes_the_focus_along(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |app| {
+        with_dnd(app);
+        app.a = vec!["Only".into()];
+    });
+    press(cx, 10., A);
+    drag_to(cx, 10., B);
+    release(cx, 10., B);
+    assert_eq!(app.borrow().b, ["Only", "One", "Two"]);
+    log(&app);
+    key(cx, "ctrl-shift-pagedown");
+    settle(cx);
+    assert_eq!(log(&app), ["move b 0 1"]);
+}
+
+/// Uma aba de largura desconhecida chega, e o soltar vem antes do quadro
+/// seguinte: a posição já conta com ela.
+#[gpui::test]
+fn a_drop_right_after_a_new_tab_finds_its_place(cx: &mut TestAppContext) {
+    let custom = |strip: &'static str| -> Change {
+        Rc::new(move |id, tabs| {
+            if id != strip {
+                return tabs;
+            }
+            let content = |_| div().w(px(60.)).into_any_element();
+            tabs.tab(TabsTab::new("custom").child_with(content))
+        })
+    };
+    let (app, cx) = open(cx, |app| {
+        with_dnd(app);
+        app.refuses = true;
+    });
+    press(cx, 50., CARD);
+    drag_to(cx, 480., B);
+    app.borrow_mut().change = custom("b");
+    frame(cx);
+    release(cx, 480., B);
+    assert_eq!(log(&app)[0], "receive b card 3");
+
+    let (app, cx) = open(cx, |_| {});
+    let x = left("a", 3) + width("a", 3) / 2. - width("a", 0) + 13.;
+    press(cx, 10., A);
+    drag_to(cx, x, A);
+    app.borrow_mut().change = custom("a");
+    frame(cx);
+    release(cx, x, A);
+    assert_eq!(log(&app), ["move a 0 3"]);
+}
+
+#[gpui::test]
+fn a_disabled_tab_does_not_open_by_itself(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |app| app.a = vec!["x".into(), "off".into()]);
+    let open = |ix: usize| {
+        let key = format!("a/tab-{ix}");
+        let part = probe::parts().into_iter().find(|p| p.key == key);
+        part.unwrap().value == Some(1.)
+    };
+    assert!(open(0));
+    app.borrow_mut().a.remove(0);
+    settle(cx);
+    assert!(!open(0));
+    // Desabilitada por um tempo, a de antes volta.
+    app.borrow_mut().a = vec!["y".into(), "x".into()];
+    app.borrow_mut().off = vec!["y".into(), "x".into()];
+    settle(cx);
+    assert!(!open(0) && !open(1));
+    app.borrow_mut().off.clear();
+    settle(cx);
+    assert!(open(1));
+}
+
+/// Soltar a aba não é um clique em quem está em volta; um clique ainda é.
+#[gpui::test]
+fn a_drop_is_not_a_click_around_the_strip(cx: &mut TestAppContext) {
+    for dnd in [false, true] {
+        let (app, cx) = open(cx, |app| {
+            app.clicks = true;
+            if dnd {
+                with_dnd(app)
+            }
+        });
+        press(cx, 10., A);
+        drag_to(cx, 480., A);
+        release(cx, 480., A);
+        let log_of_drop = log(&app);
+        assert_eq!(log_of_drop[0], "move a 0 3");
+        assert!(!log_of_drop.contains(&"click".to_string()));
+        press(cx, 10., A);
+        release(cx, 10., A);
+        assert_eq!(log(&app), ["click"]);
+    }
+}
+
+/// O app recusou, e logo depois abriu outra aba: ela não vem do ponteiro.
+#[gpui::test]
+fn a_tab_after_a_refused_drop_is_already_in_place(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, |app| {
+        with_dnd(app);
+        app.refuses = true;
+    });
+    let end = left("b", 1) + width("b", 1);
+    press(cx, 50., CARD);
+    drag_to(cx, 480., B);
+    let_go(cx, 480., B);
+    frame(cx);
+    app.borrow_mut().b.push("New".into());
+    frame(cx);
+    frame(cx);
+    near(left("b", 2), end);
 }
 
 /// Qualquer mistura de gestos deixa as faixas inteiras.
