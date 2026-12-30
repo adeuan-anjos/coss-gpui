@@ -7,6 +7,16 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.15.11 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.10. Sem quebra de API.
+
+- `ActivityCalendar`: um ano de atividade, um quadradinho por dia, como o calendário de contribuições do GitHub. Recebe o ano e a lista de (`ChartDate`, quantidade); os nomes dos meses e dias, a legenda e a dica vêm do app. Cinco níveis de uma cor (`color`), por quartos do maior dia ou pelos cortes do app (`cuts`); semana a partir de domingo ou de segunda (`monday_first`); clique, teclado e leitor de tela. Enche a largura e, com menos de 8 px por dia, rola para os lados. O ano inteiro é um elemento só.
+- `SplitBar`: a barra dividida de `RowCells::push_split` fora da tabela, com as mesmas `BarPart`, para um cartão. Altura ajustável (`height`).
+- `DataTable::row_menu`: menu do botão direito na linha, que recebe o número dela e um `ContextMenu` vazio. Com o `multi_select`, a linha é selecionada antes de abrir, e se já estava entre as selecionadas todas continuam, também em cima da caixa. Abre com a tecla Menu e Shift+F10 na linha ativa; no cabeçalho, não. Se os dados mudam com ele aberto (`reload`, `set_len`), ele fecha. Exemplo "Row menu".
+- Ícone `ClipboardPaste`.
+- Documentação: um ponto e "New" no que chegou na versão, na lista de páginas e nas seções, e uma busca no alto da lista.
+
 ## v0.15.10 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.9. Sem quebra de API.
