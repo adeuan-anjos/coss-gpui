@@ -6,7 +6,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Componente | Origem no coss | Estado |
 |---|---|---|
 | Autocomplete | `ui/autocomplete.tsx` | feito: filtro do Base UI (sem caixa e sem acentos), `autoHighlight`, `mode="both"`, `limit` com aviso, grupos com separadores, gatilho e limpar, tamanhos, ícone no início, busca assíncrona; falta o exemplo com formulário |
-| Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback, grupo com `topmost` (folga como anel da superfície) |
+| Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback (iniciais ou ícone), grupo com `topmost` (folga como anel da superfície) |
 | Badge | `ui/badge.tsx` | feito: 8 variantes, 3 tamanhos, ícone, link |
 | Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
 | Card, CardFrame | `ui/card.tsx` | feito: cabeçalho com ação, painel, rodapé, regras de contexto, moldura com cartões recortados, contorno externo (extensão); exemplos com Field/Select/Empty pendentes |
@@ -40,7 +40,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Switch | `ui/switch.tsx` | feito: estado próprio ou controlado, tamanho do polegar |
 | DataTable, DataTableState, RowSet | não existe no coss (extensão) | feito: a Table para milhões de linhas; só as visíveis existem, posição em `f64`, linha ativa, teclado, marcas em intervalos, leitor de tela; opções de selecionar várias linhas, ordenar, redimensionar, reorganizar, rolar para os lados, linha entre colunas e bordas desbotadas; medido com 10 milhões de linhas (`tools/dev.ps1 bench-table`) |
 | Resizable, ResizablePanel, ResizableState | não existe no coss (extensão) | feito: painéis com divisória que se arrasta; px ou proporção, mínimo, máximo, recolher, teclado, Esc, dois cliques, arranjo para guardar, grupos aninhados |
-| FolderTabs | não existe no coss (extensão) | feito: abas em pasta ligadas ao painel; rolagem para os lados com desbotado e setas que seguem a posição, seta desligada na ponta, teclado, 3 tamanhos; sem direita para a esquerda (RTL) |
+| FolderTabs | não existe no coss (extensão) | feito: abas em pasta ligadas ao painel; rolagem para os lados com desbotado e setas que seguem a posição, lados retos para encostar noutra peça (`attached`), teclado, 3 tamanhos; sem direita para a esquerda (RTL) |
 | PageTabs, PageTab | não existe no coss (extensão) | feito: a faixa das páginas abertas, sobre a FolderTabs; fechar, "+", arrastar, não salva, largura dividida, rolagem, teclado |
 | Table | `ui/table.tsx` | feito: variantes comum e `card`, larguras como no navegador, seleção, rodapé, legenda, no Frame e no CardFrame; sem rolagem horizontal própria |
 | Tabs, TabsList, TabsTab, TabsPanel | `ui/tabs.tsx` | feito: 2 variantes, 3 tamanhos, horizontal/vertical, indicador deslizante, teclado, ícones, badges, tooltips |

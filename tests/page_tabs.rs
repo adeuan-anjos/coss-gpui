@@ -1,14 +1,14 @@
 //! As [`PageTabs`] com o mouse e o teclado de verdade, num app que guarda a
 //! lista: fechar, abrir, arrastar e a largura das abas.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 use coss_gpui::kit::{
-    Bounds, Context, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent,
-    MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render, ScrollDelta,
-    ScrollEvent, Styled as _, Window, div, point, px, size,
+    Bounds, Context, InteractiveElement as _, IntoElement, KeyUpEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point,
+    Render, ScrollDelta, ScrollEvent, Styled as _, Window, div, point, px, size,
 };
 use coss_gpui::{PageTab, PageTabs, dnd::array_move, probe};
 use gpui::{TestAppContext, VisualTestContext};
@@ -68,8 +68,15 @@ impl Render for View {
                 app.pages.push(page.clone());
                 app.shown = page;
             });
-        div().size_full().child(tabs)
+        let covered = COVER.with(|cover| cover.borrow().as_ref().is_some_and(|c| c.get()));
+        let cover = covered.then(|| div().absolute().inset_0().occlude());
+        div().size_full().relative().child(tabs).children(cover)
     }
+}
+
+thread_local! {
+    /// Uma camada por cima de tudo, no teste que a usa.
+    static COVER: RefCell<Option<Rc<Cell<bool>>>> = const { RefCell::new(None) };
 }
 
 fn open<'a>(
@@ -530,6 +537,329 @@ fn no_arrow_covers_the_close_button_at_any_scale(cx: &mut TestAppContext) {
         }
     }
     assert!(cases >= 200, "{cases}");
+}
+
+/// Na ponta, o fechar da última aba fica debaixo da seta: a série rápida de
+/// cliques nela não fecha nada, e o clique depois de uma pausa fecha.
+#[gpui::test]
+fn quick_clicks_on_the_arrow_do_not_close_the_tab_below(cx: &mut TestAppContext) {
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    let (app, cx) = open(cx, &names, 700.);
+    let x = f32::from(part("next").unwrap().center().x);
+    hover(cx, at(x));
+    for _ in 0..15 {
+        tap(cx, x);
+        for _ in 0..6 {
+            frame(cx);
+        }
+    }
+    assert!(part("next").is_none());
+    assert!(app.borrow().log.is_empty(), "{:?}", app.borrow().log);
+    for _ in 0..20 {
+        frame(cx);
+    }
+    tap(cx, x);
+    assert_eq!(log(&app), ["close i"]);
+}
+
+/// Os defeitos da auditoria de 30/12/2026.
+fn wait(cx: &mut VisualTestContext, ms: u64) {
+    for _ in 0..ms / 16 {
+        frame(cx);
+    }
+}
+
+/// Nove abas sem o "+", com o que foi pedido.
+fn nine(
+    cx: &mut TestAppContext,
+    window: f32,
+) -> (Rc<RefCell<Vec<String>>>, &mut VisualTestContext) {
+    let log: Rc<RefCell<Vec<String>>> = Rc::default();
+    let shown = Rc::new(RefCell::new(String::from("a")));
+    let cx = open_alone(cx, window, {
+        let log = log.clone();
+        move || {
+            let (closed, opened, value) = (log.clone(), log.clone(), shown.clone());
+            plain(&["a", "b", "c", "d", "e", "f", "g", "h", "i"])
+                .value(shown.borrow().clone())
+                .on_value_change(move |page, _, _| {
+                    opened.borrow_mut().push(format!("show {page}"));
+                    *value.borrow_mut() = page.to_string();
+                })
+                .on_close(move |page, _, _| closed.borrow_mut().push(format!("close {page}")))
+        }
+    });
+    (log, cx)
+}
+
+fn scroll_to_the_end(cx: &mut VisualTestContext, pointer: f32) {
+    cx.simulate_event(ScrollEvent {
+        position: at(pointer),
+        delta: ScrollDelta::Pixels(point(px(-5000.), px(0.))),
+        ..Default::default()
+    });
+}
+
+/// Clica na seta até ela sumir; devolve onde ela estava.
+fn arrow_to_the_end(cx: &mut VisualTestContext) -> f32 {
+    let x = f32::from(part("next").unwrap().center().x);
+    hover(cx, at(x));
+    while part("next").is_some() {
+        tap(cx, x);
+        wait(cx, 432);
+    }
+    x
+}
+
+/// O que se clica é a aba que está ali, e não a que ainda vai chegar.
+#[gpui::test]
+fn a_moving_tab_takes_its_clicks_along(cx: &mut TestAppContext) {
+    for middle in [false, true] {
+        let (app, cx) = open(cx, &["a", "b", "c", "d"], 1000.);
+        let x = cross(1);
+        hover(cx, at(x));
+        tap(cx, x);
+        assert!(tab(1).0 > 300., "{:?}", tab(1));
+        if middle {
+            middle_click(cx, 450.);
+        } else {
+            tap(cx, 450.);
+        }
+        let expected = if middle { "close c" } else { "show c" };
+        assert_eq!(log(&app).last().unwrap(), expected);
+    }
+}
+
+/// O arraste começado numa aba a caminho a leva de onde ela aparece.
+#[gpui::test]
+fn a_moving_tab_is_dragged_from_where_it_is(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, &["a", "b", "c", "d"], 1000.);
+    let x = cross(1);
+    hover(cx, at(x));
+    tap(cx, x);
+    let before = tab(1).0;
+    let at_x = before + 60.;
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(at(at_x), MouseButton::Left, none);
+    cx.simulate_mouse_move(at(at_x + 10.), Some(MouseButton::Left), none);
+    frame(cx);
+    let after = tab(1).0;
+    assert!((after - before - 10.).abs() <= 1., "{before} -> {after}");
+}
+
+/// Uma camada por cima da faixa (um menu) fica com o clique dela.
+#[gpui::test]
+fn a_layer_over_the_strip_keeps_its_clicks(cx: &mut TestAppContext) {
+    let covered = Rc::new(Cell::new(false));
+    let (app, cx) = open(cx, &["a", "b", "c", "d", "e", "f", "g", "h"], 700.);
+    COVER.with(|cover| *cover.borrow_mut() = Some(covered.clone()));
+    settle(cx);
+    // O próximo fechar.
+    let x = cross(1);
+    hover(cx, at(x));
+    tap(cx, x);
+    assert_eq!(log(&app), ["close b"]);
+    covered.set(true);
+    frame(cx);
+    tap(cx, x);
+    assert!(log(&app).is_empty());
+    covered.set(false);
+    settle(cx);
+    // O lugar da seta: o clique que ela descartaria nem chega a ela, e a
+    // proteção continua a contar do último na seta.
+    let x = arrow_to_the_end(cx);
+    covered.set(true);
+    // Tantos cliques nela que, se contassem, a proteção não acabaria.
+    for _ in 0..4 {
+        frame(cx);
+        tap(cx, x);
+        wait(cx, 160);
+    }
+    assert!(log(&app).is_empty());
+    covered.set(false);
+    frame(cx);
+    tap(cx, x);
+    assert_eq!(log(&app), ["close h"]);
+}
+
+/// A proteção do clique a mais é só do botão esquerdo.
+#[gpui::test]
+fn the_middle_button_closes_where_the_arrow_was(cx: &mut TestAppContext) {
+    let (log, cx) = nine(cx, 700.);
+    let x = arrow_to_the_end(cx);
+    middle_click(cx, x);
+    assert_eq!(*log.borrow(), ["close i"]);
+}
+
+/// Rolar ou trocar de página acaba com a série de cliques na seta.
+#[gpui::test]
+fn another_gesture_ends_the_clicks_on_the_arrow(cx: &mut TestAppContext) {
+    for keyboard in [false, true] {
+        let (log, cx) = nine(cx, 700.);
+        if keyboard {
+            click(cx, 40.);
+        }
+        let x = f32::from(part("next").unwrap().center().x);
+        hover(cx, at(x));
+        tap(cx, x);
+        if keyboard {
+            cx.simulate_keystrokes("end");
+            frame(cx);
+        }
+        scroll_to_the_end(cx, x);
+        frame(cx);
+        frame(cx);
+        assert!(part("next").is_none());
+        tap(cx, x);
+        assert_eq!(log.borrow().last().unwrap(), "close i");
+    }
+}
+
+/// Uma aba sem fechar, no lugar da que fechou, abre com o clique.
+#[gpui::test]
+fn a_tab_that_does_not_close_opens(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, &["a", "b", "fixed", "d"], 1000.);
+    let x = cross(1);
+    hover(cx, at(x));
+    tap(cx, x);
+    wait(cx, 160);
+    tap(cx, x);
+    assert_eq!(log(&app), ["close b", "show fixed"]);
+}
+
+/// Na ponta não sobra seta, também quando o mínimo cai em meio pixel (112,5%).
+#[gpui::test]
+fn the_end_has_no_arrow_at_any_scale(cx: &mut TestAppContext) {
+    for scale in [1., 1.125, 1.25, 1.375, 1.5, 1.75, 2., 2.25, 3.] {
+        for window in [500., 700., 701.3] {
+            let (_, cx) = nine(cx, window);
+            cx.simulate_scale_factor_change(scale);
+            settle(cx);
+            scroll_to_the_end(cx, 100.);
+            settle(cx);
+            assert!(part("next").is_none(), "a {scale}, em {window}");
+            assert!(part("previous").is_some());
+        }
+    }
+}
+
+/// O app escolhe a aba nova um quadro depois de criá-la.
+#[gpui::test]
+fn a_new_tab_chosen_a_little_later_is_there_at_once(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, &["a", "b", "c", "d", "e", "f"], 700.);
+    app.borrow_mut().pages.push("z".into());
+    frame(cx);
+    app.borrow_mut().shown = "z".into();
+    frame(cx);
+    assert!(tab(6).1 <= f32::from(part("list").unwrap().right()) + 1.);
+    already_there(cx, "um quadro depois");
+}
+
+#[gpui::test]
+fn the_first_tab_of_an_empty_strip_is_there_at_once(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, &["a"], 700.);
+    hover(cx, at(cross(0)));
+    tap(cx, cross(0));
+    settle(cx);
+    {
+        let mut app = app.borrow_mut();
+        app.pages.push("z".into());
+        app.shown = "z".into();
+    }
+    frame(cx);
+    assert_eq!(f32::from(part("list").unwrap().right()), 200.);
+    already_there(cx, "a primeira");
+}
+
+/// O prazo conta do fim da animação, também com um clique no meio dela.
+#[gpui::test]
+fn a_click_during_the_slide_does_not_shorten_the_wait(cx: &mut TestAppContext) {
+    let (log, cx) = nine(cx, 700.);
+    // Falta pouco: a seta some antes de a animação acabar.
+    scroll_to_the_end(cx, 100.);
+    settle(cx);
+    cx.simulate_event(ScrollEvent {
+        position: at(100.),
+        delta: ScrollDelta::Pixels(point(px(6.), px(0.))),
+        ..Default::default()
+    });
+    settle(cx);
+    let x = f32::from(part("next").unwrap().center().x);
+    hover(cx, at(x));
+    tap(cx, x);
+    let mut passed = 16;
+    while part("next").is_some() {
+        frame(cx);
+        passed += 16;
+    }
+    assert!(passed < 330, "{passed}");
+    tap(cx, x);
+    // Mais de 300 ms depois deste clique, e menos de 300 do fim da animação.
+    while passed < 660 {
+        frame(cx);
+        passed += 16;
+    }
+    tap(cx, x);
+    assert!(log.borrow().is_empty(), "{log:?}");
+}
+
+/// Nada da aba levantada nem da que some passa do fim da faixa.
+#[gpui::test]
+fn nothing_is_painted_past_the_strip(cx: &mut TestAppContext) {
+    let place = Rc::new(Cell::new((1., 420.)));
+    let cx = open_alone(cx, 900., {
+        let place = place.clone();
+        move || {
+            let (left, width) = place.get();
+            PageTabs::new("t")
+                .tabs(
+                    ["a", "b", "c", "d", "e", "f"]
+                        .map(|page| PageTab::new(page).label(page).unsaved(true)),
+                )
+                .on_reorder(|_, _, _, _| {})
+                .ml(px(left))
+                .w(px(width))
+        }
+    });
+    cx.simulate_scale_factor_change(1.5);
+    let mut tried = 0;
+    for step in 0..400 {
+        place.set((1. + step as f32 * 0.7, 420. + (step % 7) as f32 * 3.3));
+        frame(cx);
+        frame(cx);
+        let right = f32::from(part("list").unwrap().right());
+        // Só onde a conta passa um triz do pixel inteiro.
+        let end = (right * 1.5).round();
+        if right * 1.5 <= end {
+            continue;
+        }
+        tried += 1;
+        let from = tab(1).0 + 40.;
+        press(cx, from);
+        // A marca fica em cima do fim da faixa.
+        for x in [from + 20., right - 82.] {
+            cx.simulate_mouse_move(at(x), Some(MouseButton::Left), Modifiers::default());
+            frame(cx);
+        }
+        // A marca de não salva da aba levantada, redonda.
+        let mut seen = 0;
+        for quad in quads(cx) {
+            let width = quad.bounds.size.width.as_f32();
+            if width > 15. || quad.corner_radii.top_left.as_f32() < width / 2. - 1. {
+                continue;
+            }
+            seen += 1;
+            let mask = quad.content_mask.bounds.right().as_f32();
+            assert!(mask <= end, "em {:?}: {mask} passa de {end}", place.get());
+        }
+        assert!(seen > 0);
+        release(cx, right - 82.);
+        settle(cx);
+        if tried == 5 {
+            break;
+        }
+    }
+    assert!(tried > 0);
 }
 
 /// O começo de cada aba na tela.
@@ -1013,6 +1343,9 @@ fn a_tab_with_a_tooltip_has_the_same_width(cx: &mut TestAppContext) {
     });
     settle(cx);
     assert_eq!([0, 1, 2].map(width), [200.; 3]);
+    cx.simulate_resize(size(px(480.), px(200.)));
+    settle(cx);
+    assert_eq!([0, 1, 2].map(width), [160.; 3]);
 }
 
 /// Numa tela de toque não há ponteiro para sair da faixa.

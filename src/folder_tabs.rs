@@ -20,8 +20,10 @@
 //!   100% nesse mesmo trecho;
 //! - um clique anda a largura visível menos os dois desbotados (447 − 2 × 69 =
 //!   309 px), em 400 ms com `cubic-bezier(.4, 0, 0, 1)`;
-//! - ao chegar à ponta, a seta sob o ponteiro fica desligada e fraca, e só sai
-//!   quando o ponteiro sai dela: um clique a mais não cai na aba de baixo;
+//! - ao chegar à ponta, a seta some, também sob o ponteiro, e a aba de baixo já
+//!   responde. No vídeo ela ficava desligada até o ponteiro sair, e a aba
+//!   parecia bloqueada. Só o clique que continua uma série rápida nela
+//!   ([`EXTRA_CLICK`]) não abre a aba;
 //! - o teclado ativa a aba ao chegar nela e a leva para fora do desbotado e da
 //!   seta (o `scroll-padding` do CSS). As setas da faixa não entram no Tab.
 //!
@@ -47,11 +49,12 @@ use crate::frame::{FolderColors, folder_colors};
 use crate::icon::IconName;
 use crate::kit::{
     AccessibleAction, AnyElement, App, BorderStyle, Bounds, ClickEvent, ContentMask, Corners,
-    DispatchPhase, Edges, ElementId, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window,
-    base::StyledExt as _, canvas, div, point, prelude::FluentBuilder as _, px, quad, size,
+    DispatchPhase, Edges, Element, ElementId, Entity, FocusHandle, FontWeight, GlobalElementId,
+    Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    Pixels, Point, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Subscription, Window, base::StyledExt as _, canvas, div, point,
+    prelude::FluentBuilder as _, px, quad, size,
 };
 use crate::segmented_control::{ColorTransition, DISABLED_OPACITY, ITEM_GAP, item_icon};
 use crate::separator::{Orientation, Separator};
@@ -70,8 +73,9 @@ const MIN_GAP: f32 = 8.;
 const SLIDE: Duration = Duration::from_millis(400);
 /// O tamanho da seta quando a rolagem só começou.
 const ARROW_MIN_SCALE: f32 = 0.75;
-/// A seta desligada sob o ponteiro, na ponta.
-const ARROW_HELD_OPACITY: f32 = 0.6;
+/// Depois de a seta sumir na ponta, um clique até este tempo depois do anterior
+/// ainda é para ela, e não para a aba de baixo.
+const EXTRA_CLICK: Duration = Duration::from_millis(300);
 /// A altura da linha entre duas abas.
 const DIVIDER: f32 = 16.;
 /// Quanto o ponteiro anda até a aba apertada sair do lugar.
@@ -82,6 +86,8 @@ const MOVE: Duration = Duration::from_millis(200);
 const DRAG_SCROLL: f32 = 900.;
 /// O lugar do fechar (ou da marca de não salva).
 const CLOSE: f32 = 20.;
+/// Até quanto depois de criada escolher uma aba ainda é abri-la.
+const FRESH: Duration = Duration::from_millis(100);
 /// Da última aba ao "+": o tamanho do pé dela, quase.
 const ADD_GAP: f32 = 10.;
 
@@ -262,8 +268,8 @@ struct Strip {
     overflow: bool,
     /// Alguma aba está a caminho do lugar.
     moving: bool,
-    /// Chegou uma aba neste quadro.
-    opened: bool,
+    /// A largura da parte que rola.
+    view: f32,
 }
 
 /// Onde as abas aparecem durante um arraste.
@@ -291,6 +297,7 @@ pub struct FolderTabs {
     accessibility_label: Option<SharedString>,
     on_value_change: Option<ChangeHandler>,
     pages: Option<Pages>,
+    attached: Edges<bool>,
     style: StyleRefinement,
 }
 
@@ -310,6 +317,7 @@ impl FolderTabs {
             accessibility_label: None,
             on_value_change: None,
             pages: None,
+            attached: Edges::default(),
             style: StyleRefinement::default(),
         }
     }
@@ -371,6 +379,14 @@ impl FolderTabs {
     /// A linha entre duas abas paradas (padrão: ligada).
     pub fn separators(mut self, separators: bool) -> Self {
         self.separators = separators;
+        self
+    }
+
+    /// Os lados que encostam noutra peça reta (uma divisória, uma barra, a borda
+    /// da janela): ali a linha é da vizinha, e os cantos ficam retos. Com
+    /// `Edges::all(true)`, as abas ocupam um painel inteiro sem moldura.
+    pub fn attached(mut self, sides: Edges<bool>) -> Self {
+        self.attached = sides;
         self
     }
 
@@ -531,8 +547,11 @@ struct FolderState {
     slack: Option<Transition>,
     faces: HashMap<SharedString, Face>,
     ghosts: Vec<Ghost>,
-    /// A seta em que o ponteiro clicou, até ele sair dela.
-    clicked_arrow: Option<usize>,
+    /// As últimas abas que chegaram, e quando.
+    fresh: Option<(Vec<SharedString>, Instant)>,
+    /// A seta em que se clicou, e até quando um clique no lugar dela ainda é da
+    /// mesma série.
+    clicked_arrow: Option<(usize, Instant)>,
     /// Onde foi o último clique que fechou.
     closed_at: Point<Pixels>,
     /// Esc durante um arraste, onde quer que esteja o foco.
@@ -570,7 +589,12 @@ impl FolderState {
         let whole = self.whole.get()?;
         let room = (f32::from(whole.size.width) - limits.add).max(1.);
         let n = keys.len() as f32;
-        let opened = !self.laid.is_empty() && keys.iter().any(|key| !self.laid.contains(key));
+        let new = keys.iter().filter(|key| !self.laid.contains(key));
+        let new: Vec<SharedString> = new.cloned().collect();
+        let opened = !new.is_empty();
+        if opened {
+            self.fresh = Some((new, now));
+        }
         let reduce = reduce || opened;
         if self.laid != keys {
             let inside = !self.pointer_out.get() && whole.contains(&window.mouse_position());
@@ -649,7 +673,7 @@ impl FolderState {
             max: (n * width - room).max(0.),
             overflow: n * target > room + pixel || slack > pixel,
             moving,
-            opened,
+            view: room,
         })
     }
 
@@ -902,6 +926,10 @@ impl FolderState {
     fn slide_to(&mut self, to: f32, animate: bool, pixel: f32, now: Instant) {
         let to = to.clamp(0., self.geometry.borrow().max);
         let from = self.position();
+        // Já a caminho: recomeçar só a atrasaria.
+        if animate && self.slide.is_some_and(|s| (s.to - to).abs() < pixel) {
+            return;
+        }
         self.slide = None;
         if (to - from).abs() < pixel {
             return;
@@ -1022,8 +1050,10 @@ struct Folder {
     bounds: Bounds<Pixels>,
     /// A parte que rola: na faixa de páginas, o "+" fica depois dela.
     view: (Pixels, Pixels),
-    /// Só a faixa, reta dos lados; com a linha de cima ou não.
-    page: Option<bool>,
+    /// Só a faixa, sem painel.
+    page: bool,
+    /// Os lados sem linha e sem canto redondo.
+    flat: Edges<bool>,
     bar: Pixels,
     radius: Pixels,
     colors: FolderColors,
@@ -1038,13 +1068,15 @@ impl Folder {
         bar: f32,
         colors: FolderColors,
         scale: f32,
-        page: Option<(Bounds<Pixels>, bool)>,
+        page: Option<Bounds<Pixels>>,
+        flat: Edges<bool>,
     ) -> Self {
         let whole = |x: Pixels| px((f32::from(x) * scale).round() / scale);
-        let view = page.map_or(bounds, |(view, _)| view);
+        let view = page.unwrap_or(bounds);
         Self {
             view: (whole(view.left()), whole(view.right())),
-            page: page.map(|(_, line)| line),
+            page: page.is_some(),
+            flat,
             bounds: Bounds::from_corners(
                 point(whole(bounds.left()), whole(bounds.top())),
                 point(whole(bounds.right()), whole(bounds.bottom())),
@@ -1053,6 +1085,29 @@ impl Folder {
             radius: whole(px(RADIUS)),
             colors,
             scale,
+        }
+    }
+
+    /// Os cantos da peça toda: retos onde um dos dois lados encosta.
+    fn corners(&self, corners: Corners<Pixels>) -> Corners<Pixels> {
+        let flat = self.flat;
+        let cut = |radius: Pixels, flat: bool| if flat { px(0.) } else { radius };
+        Corners {
+            top_left: cut(corners.top_left, flat.top || flat.left),
+            top_right: cut(corners.top_right, flat.top || flat.right),
+            bottom_left: cut(corners.bottom_left, flat.bottom || flat.left),
+            bottom_right: cut(corners.bottom_right, flat.bottom || flat.right),
+        }
+    }
+
+    /// A linha de cada lado: a do que encosta é da vizinha.
+    fn borders(&self, width: Pixels) -> Edges<Pixels> {
+        let line = |flat: bool| if flat { px(0.) } else { width };
+        Edges {
+            top: line(self.flat.top),
+            right: line(self.flat.right),
+            bottom: line(self.flat.bottom),
+            left: line(self.flat.left),
         }
     }
 
@@ -1088,10 +1143,10 @@ impl Folder {
         let end = if right > to + px(0.5) { to } else { b.right() };
         let b = Bounds::from_corners(point(from, b.top()), point(end, b.bottom()));
         let (left, right) = (self.snap(left), self.snap(right));
-        let joint = |gap: Pixels| {
+        let joint = |gap: Pixels, flat: bool| {
             if gap < px(MIN_GAP) {
                 Joint::Edge
-            } else if self.page.is_some() {
+            } else if flat {
                 Joint::Foot(self.radius.min(gap))
             } else {
                 // Perto da borda, o pé e o canto do painel dividem a folga: um
@@ -1100,7 +1155,10 @@ impl Folder {
                 Joint::Foot(self.radius.min(px(half.floor() / self.scale)))
             }
         };
-        let joints = [joint(left - b.left()), joint(b.right() - right)];
+        let joints = [
+            joint(left - b.left(), self.flat.left),
+            joint(b.right() - right, self.flat.right),
+        ];
         Some(TabShape {
             left: if joints[0] == Joint::Edge {
                 b.left()
@@ -1122,16 +1180,15 @@ impl Folder {
         let b = self.bounds;
         let r = self.radius;
         let color = |color: Hsla| with_alpha(color, alpha);
-        if let Some(top_line) = self.page {
+        if self.page {
             let line = self.stroke(1.);
             window.paint_quad(quad(
                 Bounds::new(b.origin, size(b.size.width, self.bar + line)),
                 px(0.),
                 color(self.colors.bar),
                 Edges {
-                    top: if top_line { line } else { px(0.) },
                     bottom: line,
-                    ..Default::default()
+                    ..self.borders(line)
                 },
                 color(self.colors.border),
                 BorderStyle::default(),
@@ -1140,13 +1197,13 @@ impl Folder {
         }
         window.paint_quad(quad(
             Bounds::new(b.origin, size(b.size.width, self.bar + r)),
-            Corners {
+            self.corners(Corners {
                 top_left: r,
                 top_right: r,
                 ..Default::default()
-            },
+            }),
             color(self.colors.bar),
-            px(1.),
+            self.borders(px(1.)),
             color(self.colors.border),
             BorderStyle::default(),
         ));
@@ -1163,13 +1220,17 @@ impl Folder {
         window.paint_quad(quad(
             Bounds::from_corners(point(b.left(), b.top() + self.bar), b.bottom_right()),
             Corners {
-                top_left: top[0],
-                top_right: top[1],
-                bottom_left: self.radius,
-                bottom_right: self.radius,
+                // Estes ficam embaixo da faixa: só o lado os encosta.
+                top_left: if self.flat.left { px(0.) } else { top[0] },
+                top_right: if self.flat.right { px(0.) } else { top[1] },
+                ..self.corners(Corners::all(self.radius))
             },
             color(self.colors.panel),
-            px(1.),
+            // A de cima separa o painel da faixa.
+            Edges {
+                top: px(1.),
+                ..self.borders(px(1.))
+            },
             color(self.colors.border),
             BorderStyle::default(),
         ));
@@ -1207,9 +1268,9 @@ impl Folder {
         };
 
         let tab_width = right - left;
-        let page = self.page.is_some();
-        let cut = |clipped: bool| {
-            if clipped && page {
+        let page = self.page;
+        let cut = |clipped: bool, flat: bool| {
+            if clipped && (flat || self.flat.top) {
                 zero
             } else if clipped {
                 r.min((tab_width - r).max(zero))
@@ -1220,25 +1281,24 @@ impl Folder {
         let body = quad(
             Bounds::from_corners(point(left, b.top()), point(right, join)),
             Corners {
-                top_left: cut(at_left),
-                top_right: cut(at_right),
+                top_left: cut(at_left, self.flat.left),
+                top_right: cut(at_right, self.flat.right),
                 ..Default::default()
             },
             fill,
-            // Na faixa de páginas, o lado encostado é o da janela ou da barra
-            // lateral, que já têm a linha deles.
+            // O lado encostado é da vizinha, que já tem a linha dela.
             Edges {
-                top: if self.page == Some(false) && ring.is_none() {
+                top: if self.flat.top && ring.is_none() {
                     zero
                 } else {
                     width
                 },
-                left: if page && at_left && ring.is_none() {
+                left: if self.flat.left && at_left && ring.is_none() {
                     zero
                 } else {
                     width
                 },
-                right: if page && at_right && ring.is_none() {
+                right: if self.flat.right && at_right && ring.is_none() {
                     zero
                 } else {
                     width
@@ -1273,6 +1333,12 @@ impl Folder {
             let Joint::Foot(r) = joint else {
                 // O canto do painel fica debaixo da aba.
                 if ring.is_none() && !page {
+                    let flat = if is_left {
+                        self.flat.left
+                    } else {
+                        self.flat.right
+                    };
+                    let width = if flat { zero } else { width };
                     let x = if is_left { left } else { right - r };
                     window.paint_quad(quad(
                         Bounds::from_corners(point(x, join - line), point(x + r, join + r)),
@@ -1345,7 +1411,7 @@ impl Folder {
     fn paint_fade(&self, side: usize, length: f32, solid: f32, window: &mut Window) {
         let b = self.bounds;
         let (view_left, view_right) = self.view;
-        let page = self.page.is_some();
+        let page = self.page;
         let bottom = b.top() + self.bar + if page { self.stroke(1.) } else { self.radius };
         let mut column = |from: f32, to: f32, alpha: f32| {
             let (from, to) = (px(from / self.scale), px(to / self.scale));
@@ -1381,6 +1447,63 @@ impl Folder {
             }
             x += 1.;
         }
+    }
+}
+
+/// As abas, recortadas nos pixels da faixa. O recorte do próprio `div` vai até o
+/// pixel inteiro, e um erro de conta (1546,0001) deixava passar uma coluna de
+/// letra por cima da linha da vizinha.
+struct Clip(AnyElement);
+
+impl Element for Clip {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let slack = point(px(0.05 / window.scale_factor()), px(0.));
+        let bounds = Bounds::from_corners(bounds.origin + slack, bounds.bottom_right() - slack);
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            self.0.paint(window, cx);
+        });
     }
 }
 
@@ -1615,6 +1738,7 @@ impl RenderOnce for FolderTabs {
                 slack: None,
                 faces: HashMap::new(),
                 ghosts: Vec::new(),
+                fresh: None,
                 clicked_arrow: None,
                 closed_at: Point::default(),
                 escape: None,
@@ -1716,9 +1840,13 @@ impl RenderOnce for FolderTabs {
                 Some(_) => ADD_GAP + metrics.item + INSET,
                 None => 0.,
             };
+            // Como o layout as arredonda: a 112,5%, 140 px são 157 pixels da tela,
+            // e meio pixel por aba faria a conta passar do fim da faixa.
+            let scale = window.scale_factor();
+            let device = |width: f32| (width * scale - 0.5).ceil() / scale;
             let limits = Limits {
-                min: pages.min_width,
-                max: pages.max_width,
+                min: device(pages.min_width),
+                max: device(pages.max_width),
                 add,
             };
             state.update(cx, |state, _| {
@@ -1740,12 +1868,19 @@ impl RenderOnce for FolderTabs {
             if state.active != value || state.had_active != active.is_some() {
                 // Só anima de uma aba para outra: a primeira posição e a aba
                 // que chegou depois do valor já aparecem no lugar.
-                let opened = strip.as_ref().filter(|strip| strip.opened);
+                state.clicked_arrow = None;
+                // O app pode escolher a aba nova um pouco depois de criá-la.
+                let fresh = active.is_some_and(|ix| {
+                    state.fresh.as_ref().is_some_and(|(new, at)| {
+                        new.contains(&keys[ix]) && now.saturating_duration_since(*at) < FRESH
+                    })
+                });
+                let opened = strip.as_ref().filter(|_| fresh);
                 let animate = state.had_active && opened.is_none();
                 // A aba nova já nasce à vista, sem esperar as medidas dela.
                 if let (Some(strip), Some(ix)) = (opened, active) {
                     let tab = (ix as f32 * strip.width, (ix + 1) as f32 * strip.width);
-                    let (at, view) = (state.position(), geometry.width);
+                    let (at, view) = (state.position(), strip.view);
                     state.slide = None;
                     if let Some(to) = reveal_position(tab, at, view, strip.max, fade, pixel) {
                         state.write(to);
@@ -1913,8 +2048,12 @@ impl RenderOnce for FolderTabs {
             )
         });
         let lifted_at = moved.lifted;
-        // Paradas e sem largura congelada, o próprio layout as divide.
-        let fixed = strip.filter(|strip| strip.moving || frozen);
+        // Paradas e sem largura congelada, o próprio layout as divide. Uma fora
+        // do lugar ou com dica tem um elemento em volta, que ele dividiria de outro
+        // jeito.
+        let wrapped = moved.shifts.iter().any(|shift| *shift != 0.)
+            || self.tabs.iter().any(|tab| tab.tooltip.is_some());
+        let fixed = strip.filter(|strip| strip.moving || frozen || wrapped);
         let scale_factor = window.scale_factor();
         // Em pixels inteiros, como o layout as divide: cada uma arredondada por
         // si somaria um desvio na faixa toda.
@@ -1948,27 +2087,35 @@ impl RenderOnce for FolderTabs {
             let area = drawn.unwrap_or_else(|| arrow_box(side, viewport));
             !pointer_out.get() && area.contains(&pointer)
         });
-        // A seta desligada espera o ponteiro sair. Na faixa de páginas, só se ele
-        // clicou nela: ali também passam os botões de fechar.
-        let next_shown = state.update(cx, |state, _| {
-            state.clicked_arrow = state.clicked_arrow.filter(|side| over[*side]);
-            state.shown = [0, 1].map(|side| {
-                let held =
-                    shown[side] && over[side] && (!paged || state.clicked_arrow == Some(side));
-                with_arrows && (distances[side] > least || held)
+        let (next_shown, arriving) = state.update(cx, |state, _| {
+            state.shown = [0, 1].map(|side| with_arrows && distances[side] > least);
+            // A seta sumiu com o ponteiro parado nela: o GPUI só avisa do hover
+            // quando ele anda, e a aba de baixo já responde.
+            if [0, 1].map(|side| over[side] && shown[side] && !state.shown[side]) != [false; 2] {
+                let x = f32::from(pointer.x - viewport.left()) + position;
+                let geometry = state.geometry.borrow();
+                let at = |(from, to): &(f32, f32)| (*from..*to).contains(&x);
+                let below = geometry.content.iter().position(at);
+                state.hovered = below.and_then(|ix| keys.get(ix).cloned());
+            }
+            // O clique que leva até a ponta: a seta some no caminho.
+            // Ela sai do tamanho que tinha, mesmo se faltava pouco.
+            let arriving = [0, 1].map(|side| {
+                let slide = state.slide?;
+                let left = if side == 0 { slide.to } else { max - slide.to };
+                let whole = (slide.to - slide.from).abs().min(fade);
+                (left <= least && whole > 0.).then_some(whole)
             });
-            state.shown
+            (state.shown, arriving)
         });
         let labels = [self.arrow_labels.0.clone(), self.arrow_labels.1.clone()];
         let arrows: Vec<AnyElement> = [0, 1]
             .into_iter()
             .filter(|side| next_shown[*side])
             .map(|side| {
-                let ended = distances[side] <= least;
-                let progress = (distances[side] / fade).clamp(0., 1.);
-                let (scale, opacity) = if ended {
-                    (1., ARROW_HELD_OPACITY)
-                } else if over[side] {
+                let whole = arriving[side].filter(|_| over[side]).unwrap_or(fade);
+                let progress = (distances[side] / whole).clamp(0., 1.);
+                let (scale, opacity) = if over[side] && arriving[side].is_none() {
                     (1., 1.)
                 } else {
                     (
@@ -1998,10 +2145,9 @@ impl RenderOnce for FolderTabs {
                     .items_center()
                     .justify_center()
                     .opacity(opacity)
-                    // A aba de baixo não recebe o clique nem o hover, também
-                    // com a seta desligada; a roda continua a rolar.
+                    // A aba de baixo não recebe o clique nem o hover; a roda
+                    // continua a rolar.
                     .block_mouse_except_scroll()
-                    .when(ended, |this| this.cursor_not_allowed())
                     .child({
                         let geometry = geometry.clone();
                         canvas(
@@ -2024,15 +2170,13 @@ impl RenderOnce for FolderTabs {
                                 .scale(scale)
                                 .mouse_only()
                                 .accessibility_label(labels[side].clone())
-                                .disabled(ended)
-                                .when(ended, |this| {
-                                    this.border_color(with_alpha(theme.foreground, 0.))
-                                })
                                 .on_click(move |_, window, cx| {
                                     let now = crate::clock::instant();
                                     let animate = !cx.reduce_motion();
                                     state.update(cx, |state, cx| {
-                                        state.clicked_arrow = Some(side);
+                                        let slide = if animate { SLIDE } else { Duration::ZERO };
+                                        let until = now + slide + EXTRA_CLICK;
+                                        state.clicked_arrow = Some((side, until));
                                         state.page(side, fade, animate, pixel, now);
                                         cx.notify();
                                     });
@@ -2115,6 +2259,7 @@ impl RenderOnce for FolderTabs {
         let muted = theme.muted_foreground;
         let press = {
             let (state, activate) = (state.clone(), activate.clone());
+            let press_shifts = moved.shifts.clone();
             Rc::new(
                 move |ix: usize,
                       key: &SharedString,
@@ -2128,7 +2273,9 @@ impl RenderOnce for FolderTabs {
                         return;
                     }
                     state.update(cx, |state, _| {
+                        // Onde ela aparece, também a caminho do lugar.
                         let left = state.geometry.borrow().tabs.get(ix).map(|tab| tab.left());
+                        let left = left.map(|left| left + shift_of(&press_shifts, ix));
                         let Some(left) = left else { return };
                         state.settle = None;
                         state.drag = Some(Drag {
@@ -2233,7 +2380,7 @@ impl RenderOnce for FolderTabs {
                 lifted_content = Some(inner.into_any_element());
                 None
             } else {
-                Some(inner.when(shift != 0., |this| this.relative().left(px(shift))))
+                Some(inner)
             };
             let hover_state = state.clone();
             let hover_key = keys[ix].clone();
@@ -2289,7 +2436,7 @@ impl RenderOnce for FolderTabs {
                         this.child(
                             Separator::vertical()
                                 .absolute()
-                                .left(px(shift))
+                                .left_0()
                                 .top(px((bar - DIVIDER) / 2.))
                                 .h(px(DIVIDER)),
                         )
@@ -2299,6 +2446,10 @@ impl RenderOnce for FolderTabs {
                 .when_some(self.pages.as_ref(), |this, pages| {
                     let this = if has_tooltip {
                         this.w_full()
+                    } else if shift != 0. {
+                        // A caminho do lugar: o clique e o hover vão com ela, e
+                        // o espaço dela no layout fica num elemento em volta.
+                        this.w_full().left(px(shift))
                     } else {
                         page_width(this, fixed_width.map(|width| width(ix)), pages)
                     };
@@ -2333,12 +2484,24 @@ impl RenderOnce for FolderTabs {
                     match &self.pages {
                         // A dica põe um elemento em volta: a largura é dele.
                         Some(pages) => page_width(div(), fixed_width.map(|width| width(ix)), pages)
-                            .child(tooltip.full_width())
+                            .child(
+                                div()
+                                    .w_full()
+                                    .when(shift != 0., |this| this.relative().left(px(shift)))
+                                    .child(tooltip.full_width()),
+                            )
                             .into_any_element(),
                         None => tooltip.into_any_element(),
                     }
                 }
-                None => element,
+                None => match &self.pages {
+                    Some(pages) if shift != 0. => {
+                        page_width(div(), fixed_width.map(|width| width(ix)), pages)
+                            .child(element)
+                            .into_any_element()
+                    }
+                    _ => element,
+                },
             });
         }
 
@@ -2412,7 +2575,10 @@ impl RenderOnce for FolderTabs {
                 move |event, _, cx| {
                     let delta = event.delta.pixel_delta(px(1.));
                     if delta.x != px(0.) || (paged && delta.y != px(0.)) {
-                        state.update(cx, |state, _| state.slide = None);
+                        state.update(cx, |state, _| {
+                            state.slide = None;
+                            state.clicked_arrow = None;
+                        });
                     }
                 }
             });
@@ -2506,7 +2672,15 @@ impl RenderOnce for FolderTabs {
         });
 
         // Por baixo das abas: a faixa, o painel e a forma da aba ativa.
-        let top_line = self.pages.as_ref().map(|pages| pages.top_line);
+        let flat = match &self.pages {
+            Some(pages) => Edges {
+                top: !pages.top_line,
+                right: true,
+                bottom: false,
+                left: true,
+            },
+            None => self.attached,
+        };
         // A faixa inteira, com o "+": as camadas de cima só cobrem as abas.
         let whole = state.read(cx).whole.clone();
         let measure_whole = whole.clone();
@@ -2514,8 +2688,8 @@ impl RenderOnce for FolderTabs {
             let scroll = scroll.clone();
             move |bounds: Bounds<Pixels>, window: &Window| {
                 let bounds = whole.get().filter(|_| paged).unwrap_or(bounds);
-                let page = top_line.map(|line| (scroll.bounds(), line));
-                Folder::new(bounds, bar, colors, window.scale_factor(), page)
+                let page = paged.then(|| scroll.bounds());
+                Folder::new(bounds, bar, colors, window.scale_factor(), page, flat)
             }
         };
         let lifted_folder = folder.clone();
@@ -2526,14 +2700,50 @@ impl RenderOnce for FolderTabs {
         let under_shifts = shifts.clone();
         let thaw = state.clone();
         let next_close = close.clone();
+        let closable: Vec<bool> = (self.pages.iter())
+            .flat_map(|pages| pages.tabs.iter().map(|(_, closable)| *closable))
+            .collect();
+        let (extra, under_scroll) = (state.clone(), scroll.clone());
         let under = canvas(
             move |bounds, window, _| {
                 if measure_whole.replace(Some(bounds)) != Some(bounds) && paged {
                     window.request_animation_frame();
                 }
+                // Os cliques ouvidos na captura só valem sem nada por cima da
+                // faixa: um menu aberto ali tem os dele.
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
-            move |bounds, _, window, _| {
+            move |bounds, hitbox: Hitbox, window, _| {
                 let folder = folder(bounds, window);
+                {
+                    let (state, geometry) = (extra.clone(), under_geometry.clone());
+                    let arrow_hitbox = hitbox.clone();
+                    let viewport = under_scroll.bounds();
+                    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                        let Some((side, until)) = state.read(cx).clicked_arrow else {
+                            return;
+                        };
+                        if phase != DispatchPhase::Capture
+                            || event.button != MouseButton::Left
+                            || next_shown[side]
+                            || !arrow_hitbox.is_hovered(window)
+                        {
+                            return;
+                        }
+                        let area = geometry.borrow().arrows[side];
+                        let area = area.unwrap_or_else(|| arrow_box(side, viewport));
+                        let now = crate::clock::instant();
+                        let extra = now < until && area.contains(&event.position);
+                        state.update(cx, |state, _| {
+                            state.clicked_arrow =
+                                extra.then_some((side, until.max(now + EXTRA_CLICK)));
+                        });
+                        if extra {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    });
+                }
                 let geometry = under_geometry.borrow();
                 let shape = active
                     .filter(|ix| lifted_at.is_none_or(|(lifted, ..)| lifted != *ix))
@@ -2545,11 +2755,18 @@ impl RenderOnce for FolderTabs {
                     if moving && let Some(close) = next_close.clone() {
                         let state = thaw.clone();
                         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                            if phase != DispatchPhase::Capture || event.button != MouseButton::Left
+                            if phase != DispatchPhase::Capture
+                                || event.button != MouseButton::Left
+                                || !hitbox.is_hovered(window)
                             {
                                 return;
                             }
-                            if let Some(ix) = state.read(cx).next_close(event.position, bar) {
+                            // Uma aba que não fecha recebe o clique ela mesma.
+                            if let Some(ix) = state
+                                .read(cx)
+                                .next_close(event.position, bar)
+                                .filter(|ix| closable.get(*ix).copied().unwrap_or(false))
+                            {
                                 close(ix, true, window, cx);
                                 window.prevent_default();
                                 cx.stop_propagation();
@@ -2585,7 +2802,6 @@ impl RenderOnce for FolderTabs {
         let (drag_state, on_drop, exit_state) = (state.clone(), on_reorder, state.clone());
         let drawn_at = position;
 
-        let held = [0, 1].map(|side| next_shown[side] && distances[side] <= least);
         let over_canvas = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
@@ -2643,25 +2859,18 @@ impl RenderOnce for FolderTabs {
                         folder.paint_fade(side, length, solid * length / fade, window);
                     }
                 }
-                // A seta desligada sai assim que o ponteiro sai dela, também
-                // direto para fora da janela.
-                let held_area = [0, 1]
-                    .into_iter()
-                    .find(|side| held[*side])
-                    .map(|side| geometry.arrows[side].unwrap_or(arrow_box(side, scroll.bounds())));
                 let left_window = pointer_out.clone();
-                window.on_mouse_event(move |event: &MouseMoveEvent, _, window, _| {
+                let (hover_state, rail) = (exit_state.clone(), scroll.bounds());
+                window.on_mouse_event(move |event: &MouseMoveEvent, _, window, cx| {
                     pointer_out.set(false);
-                    if held_area.is_some_and(|area| !area.contains(&event.position)) {
+                    if !rail.contains(&event.position) && hover_state.read(cx).hovered.is_some() {
+                        hover_state.update(cx, |state, _| state.hovered = None);
                         window.refresh();
                     }
                 });
                 window.on_mouse_event(move |_: &MouseExitEvent, _, window, cx| {
                     left_window.set(true);
                     unfreeze(&exit_state, window, cx);
-                    if held_area.is_some() {
-                        window.refresh();
-                    }
                 });
                 if crate::probe::enabled() {
                     let key = |part: &str| crate::probe::key(&probe_id, part);
@@ -2702,7 +2911,7 @@ impl RenderOnce for FolderTabs {
                                 key(name),
                                 "folder-tabs-arrow",
                                 geometry.arrows[side].unwrap_or(arrow_box(side, scroll.bounds())),
-                                Some(if held[side] { 0. } else { 1. }),
+                                Some(1.),
                                 true,
                                 window,
                             );
@@ -2753,7 +2962,10 @@ impl RenderOnce for FolderTabs {
                             .text_color(color)
                             .child(content),
                     );
-                    [shape.into_any_element(), content.into_any_element()]
+                    [
+                        shape.into_any_element(),
+                        Clip(content.into_any_element()).into_any_element(),
+                    ]
                 });
             let width = match &fixed {
                 Some(strip) => strip.end,
@@ -2764,14 +2976,11 @@ impl RenderOnce for FolderTabs {
                 .flex_shrink(1.)
                 .min_w_0()
                 .w(px(width))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .overflow_hidden()
-                        .children(ghosts),
-                )
-                .child(rail)
+                .children((!ghosts.is_empty()).then(|| {
+                    let area = div().absolute().inset_0().overflow_hidden();
+                    Clip(area.children(ghosts).into_any_element())
+                }))
+                .child(Clip(rail.into_any_element()))
                 .children(lifted.into_iter().flatten())
                 .child(over_canvas)
                 .children(arrows);
@@ -2813,7 +3022,7 @@ impl RenderOnce for FolderTabs {
             .min_h(px(bar + RADIUS * 2.))
             .refine_style(&self.style)
             .child(under)
-            .child(rail)
+            .child(Clip(rail.into_any_element()))
             .child(over_canvas)
             .children(arrows)
             .children(panel)

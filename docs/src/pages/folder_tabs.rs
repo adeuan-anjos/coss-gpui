@@ -1,7 +1,9 @@
 //! Página Folder Tabs (extensão: o coss ui não tem abas em forma de pasta).
 
-use coss_gpui::kit::{AnyElement, IntoElement, ParentElement as _, Styled as _, div, px};
-use coss_gpui::{FolderTabs, IconName, TabsPanel, TabsSize, TabsTab};
+use coss_gpui::kit::{
+    AnyElement, App, Edges, IntoElement, ParentElement as _, Styled as _, div, px,
+};
+use coss_gpui::{ActiveTheme as _, FolderTabs, IconName, Separator, TabsPanel, TabsSize, TabsTab};
 
 use crate::page::{Block, Preview};
 
@@ -59,6 +61,27 @@ fn sizes() -> AnyElement {
         .gap(px(16.))
         .child(tabs("folder-tabs-sm", 7).size(TabsSize::Sm))
         .child(tabs("folder-tabs-lg", 7).size(TabsSize::Lg))
+        .into_any_element()
+}
+
+/// Num painel de app: uma linha em volta, uma coluna ao lado, e as abas no resto.
+fn attached(cx: &App) -> AnyElement {
+    let theme = *cx.theme();
+    div()
+        .w_full()
+        .h(px(200.))
+        .flex()
+        .border_1()
+        .border_color(theme.border)
+        .child(div().w(px(120.)).bg(theme.sidebar))
+        .child(Separator::vertical())
+        .child(
+            div().flex_1().min_w_0().child(
+                tabs("folder-tabs-attached", TABS.len())
+                    .attached(Edges::all(true))
+                    .size_full(),
+            ),
+        )
         .into_any_element()
 }
 
@@ -120,9 +143,21 @@ FolderTabs::new("large").size(TabsSize::Lg)"#,
         code: r#"FolderTabs::new("touch").arrows(false)"#,
         render: |_, _, _| sized(tabs("folder-tabs-touch", 7).arrows(false), 320.),
     }),
+    Block::H3("Attached"),
+    Block::Text(
+        "For tabs that fill a pane, next to a divider, a toolbar or the window: the sides given to `attached` have no line, which belongs to the neighbor, and their corners are straight.",
+    ),
+    Block::Preview(Preview {
+        id: "folder-tabs-attached-example",
+        width: None,
+        code: r#"FolderTabs::new("panels")
+    .attached(Edges::all(true))
+    .size_full()"#,
+        render: |_, _, cx| attached(cx),
+    }),
     Block::H2("Behavior"),
     Block::Text(
-        "The fade and the arrows follow the scroll position. An arrow moves the rail by the part you can read in full. When it reaches the end under the pointer, it stays there turned off until the pointer leaves, so one click too many never lands on the tab below.",
+        "The fade and the arrows follow the scroll position. An arrow moves the rail by the part you can read in full. At the end it goes away and the tab below answers right away; only a click that continues a quick series on the arrow is ignored.",
     ),
     Block::Text(
         "The arrow keys open the next tab, and Home and End go to the ends; the tab always stops clear of the fade. With `activate_on_focus(false)`, the keys only move the focus and Enter opens the tab.",

@@ -6,9 +6,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use coss_gpui::kit::{
-    App, Bounds, Context, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
-    MouseExitEvent, ParentElement as _, Pixels, Point, Render, ScrollDelta, ScrollEvent,
-    Styled as _, Window, div, point, px, size,
+    App, Bounds, Context, Edges, IntoElement, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    ParentElement as _, Pixels, Point, Render, ScrollDelta, ScrollEvent, Styled as _, Window, div,
+    point, px, size,
 };
 use coss_gpui::{FolderTabs, IconName, TabsPanel, TabsSize, TabsTab, probe};
 use gpui::{TestAppContext, VisualTestContext};
@@ -189,25 +189,42 @@ fn two_quick_clicks_add_up(cx: &mut TestAppContext) {
     assert!(scrolled() > 400., "{}", scrolled());
 }
 
+/// Defeito de 30/12/2026: na ponta, a seta ficava desligada até o ponteiro sair,
+/// e a aba de baixo parecia bloqueada. Agora ela some, e só um clique da mesma
+/// série rápida não abre a aba.
 #[gpui::test]
-fn one_click_too_many_does_not_open_the_tab_below(cx: &mut TestAppContext) {
-    let (changes, cx) = open(cx, |tabs| tabs.default_value("Section 3"));
-    click(cx, NEXT);
-    settle(cx);
-    for _ in 0..3 {
-        click(cx, PREVIOUS);
-        settle(cx);
+fn the_tab_under_the_arrow_answers_without_moving_the_pointer(cx: &mut TestAppContext) {
+    for (arrow, last) in [(PREVIOUS, "Section 0"), (NEXT, "Section 8")] {
+        let (changes, cx) = open(cx, |tabs| tabs.default_value("Section 4"));
+        for _ in 0..20 {
+            click(cx, arrow);
+            for _ in 0..6 {
+                frame(cx);
+            }
+        }
+        assert!(changes.borrow().is_empty(), "{changes:?}");
+        assert_eq!(value(if arrow == NEXT { "next" } else { "previous" }), None);
+        // Uma pausa, com o ponteiro parado.
+        for _ in 0..20 {
+            frame(cx);
+        }
+        click(cx, arrow);
+        assert_eq!(*changes.borrow(), [last]);
     }
-    assert_eq!(scrolled(), 0.);
-    // Parada, desligada, sob o ponteiro.
-    assert_eq!(value("previous"), Some(0.));
-    assert!(changes.borrow().is_empty(), "{changes:?}");
-    // O ponteiro sai: ela some, e a aba volta a responder.
-    cx.simulate_mouse_move(point(px(200.), px(150.)), None, Modifiers::default());
-    frame(cx);
-    assert_eq!(value("previous"), None);
+}
+
+/// Quem sai do lugar da seta e volta já quer a aba.
+#[gpui::test]
+fn a_click_elsewhere_ends_the_series(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, |tabs| tabs.default_value("Section 3"));
+    leave_at_the_start(cx);
     click(cx, PREVIOUS);
-    assert_eq!(*changes.borrow(), ["Section 0"]);
+    assert!(changes.borrow().is_empty());
+    click(cx, 200.);
+    let opened = changes.borrow().len();
+    assert_eq!(opened, 1);
+    click(cx, PREVIOUS);
+    assert_eq!(changes.borrow().last().unwrap(), "Section 0");
 }
 
 #[gpui::test]
@@ -565,55 +582,186 @@ fn a_removed_tab_does_not_come_back_hovered(cx: &mut TestAppContext) {
     assert_eq!(value("tab-2"), Some(0.));
 }
 
-/// Chega ao começo com o ponteiro na seta da esquerda.
-fn hold_previous(cx: &mut VisualTestContext) {
+/// Vai e volta ao começo pelas setas: a da esquerda acabou de sumir.
+fn leave_at_the_start(cx: &mut VisualTestContext) {
     click(cx, NEXT);
     settle(cx);
-    for _ in 0..3 {
-        click(cx, PREVIOUS);
-        settle(cx);
-    }
-    assert_eq!(value("previous"), Some(0.));
-}
-
-#[gpui::test]
-fn the_held_arrow_stays_when_every_tab_fits(cx: &mut TestAppContext) {
-    let range = changing(0..9);
-    let (changes, cx) = open_with(cx, {
-        let range = range.clone();
-        move || sections(range.borrow().clone()).default_value("Section 1")
-    });
-    hold_previous(cx);
-    *range.borrow_mut() = 0..3;
-    settle(cx);
     click(cx, PREVIOUS);
-    assert_eq!(value("previous"), Some(0.));
-    assert!(changes.borrow().is_empty(), "{changes:?}");
-}
-
-#[gpui::test]
-fn the_held_arrow_goes_when_the_pointer_leaves_the_window(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, |tabs| tabs);
-    hold_previous(cx);
-    cx.simulate_event(MouseExitEvent {
-        position: at(PREVIOUS),
-        ..Default::default()
-    });
-    frame(cx);
+    click(cx, PREVIOUS);
+    for _ in 0..26 {
+        frame(cx);
+    }
+    assert_eq!(scrolled(), 0.);
     assert_eq!(value("previous"), None);
 }
 
 /// A 112,5%, a seta começa meio pixel antes da conta em px.
 #[gpui::test]
 fn the_edge_of_an_arrow_belongs_to_it(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, |tabs| tabs);
+    let (changes, cx) = open(cx, |tabs| tabs.default_value("Section 3"));
     cx.simulate_scale_factor_change(1.125);
     settle(cx);
-    hold_previous(cx);
+    leave_at_the_start(cx);
     let edge = point(px(20.), px(3.7));
-    cx.simulate_mouse_move(edge, None, Modifiers::default());
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(edge, MouseButton::Left, Modifiers::default());
+    frame(cx);
+    assert!(changes.borrow().is_empty(), "{changes:?}");
+}
+
+/// Encostada noutra peça, cada lado fica reto e sem linha; os outros, iguais.
+#[gpui::test]
+fn an_attached_side_is_straight_at_every_scale(cx: &mut TestAppContext) {
+    let all = |on| Edges::all(on);
+    let left = Edges {
+        left: true,
+        ..Edges::default()
+    };
+    let top = Edges {
+        top: true,
+        ..Edges::default()
+    };
+    let bottom = Edges {
+        bottom: true,
+        ..Edges::default()
+    };
+    let mut panels = 0;
+    for (what, sides, value) in [
+        ("embaixo", bottom, "Section 1"),
+        ("tudo, primeira", all(true), "Section 0"),
+        ("tudo, do meio", all(true), "Section 1"),
+        ("tudo, última", all(true), "Section 2"),
+        ("esquerda", left, "Section 0"),
+        ("em cima", top, "Section 0"),
+        ("nada", all(false), "Section 0"),
+    ] {
+        let (_, cx) = open_with(cx, move || {
+            sections(0..3).attached(sides).default_value(value)
+        });
+        let end = tab(2).1;
+        resize(cx, end);
+        for scale in [1., 1.25, 1.5, 2.] {
+            cx.simulate_scale_factor_change(scale);
+            settle(cx);
+            let what = format!("{what} a {scale}");
+            let quads = quads(cx);
+            let width = quads
+                .iter()
+                .map(|q| q.bounds.right().as_f32())
+                .fold(0., f32::max);
+            // A faixa, o painel e a aba, no lado em que tocam a borda.
+            for quad in quads.iter().filter(|quad| {
+                quad.content_mask.bounds.size.width.as_f32() >= width - 1.
+                    && quad.bounds.size.height.as_f32() > 20. * scale
+                    && quad.border_widths != Default::default()
+            }) {
+                let [up, right, down, left] = edges(quad);
+                let c = quad.corner_radii;
+                let [at_left, at_right] = [
+                    quad.bounds.left().as_f32() <= 0.5,
+                    quad.bounds.right().as_f32() >= width - 0.5,
+                ];
+                let at_top = quad.bounds.top().as_f32() <= 0.5;
+                let height = quads
+                    .iter()
+                    .map(|q| q.bounds.bottom().as_f32())
+                    .fold(0., f32::max);
+                // O painel: vai até o fim embaixo e de um lado ao outro.
+                if at_left && at_right && quad.bounds.bottom().as_f32() >= height - 0.5 {
+                    panels += 1;
+                    assert_eq!(down == 0., sides.bottom, "{what}: {quad:?}");
+                    let flat = [sides.left || sides.bottom, sides.right || sides.bottom];
+                    let round = [c.bottom_left, c.bottom_right].map(|c| c.as_f32() == 0.);
+                    assert_eq!(round, flat, "{what}: {quad:?}");
+                }
+                if at_left {
+                    assert_eq!(left == 0., sides.left, "{what}: {quad:?}");
+                }
+                if at_right {
+                    assert_eq!(right == 0., sides.right, "{what}: {quad:?}");
+                }
+                if at_top {
+                    assert_eq!(up == 0., sides.top, "{what}: {quad:?}");
+                }
+                if at_left && at_top {
+                    let flat = sides.left || sides.top;
+                    assert_eq!(c.top_left.as_f32() == 0., flat, "{what}: {quad:?}");
+                }
+                if at_right && at_top {
+                    let flat = sides.right || sides.top;
+                    assert_eq!(c.top_right.as_f32() == 0., flat, "{what}: {quad:?}");
+                }
+            }
+        }
+    }
+    assert!(panels >= 7 * 4, "{panels}");
+}
+
+/// A opacidade da seta não salta ao clicar perto da ponta.
+#[gpui::test]
+fn the_arrow_fades_from_where_it_was(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, |tabs| tabs);
+    cx.simulate_scale_factor_change(1.);
     settle(cx);
-    assert_eq!(value("previous"), Some(0.));
+    wheel(cx, -5000., 0.);
+    wheel(cx, 10., 0.);
+    let x = f32::from(part("next").unwrap().center().x);
+    cx.simulate_mouse_move(at(x), None, Modifiers::default());
+    settle(cx);
+    let alpha = |cx: &mut VisualTestContext| {
+        // A borda da seta: a única caixa redonda deste tamanho ali.
+        quads(cx)
+            .iter()
+            .filter(|quad| {
+                let b = quad.bounds;
+                b.left().as_f32() <= x
+                    && b.right().as_f32() >= x
+                    && (20. ..=34.).contains(&b.size.width.as_f32())
+                    && (20. ..=34.).contains(&b.size.height.as_f32())
+                    && quad.border_color.a > 0.
+                    && quad.corner_radii.top_left.as_f32() > 0.
+            })
+            .map(|quad| quad.border_color.a)
+            .fold(0., f32::max)
+    };
+    let before = alpha(cx);
+    assert!(before > 0.);
+    click(cx, x);
+    let after = alpha(cx);
+    assert!(after > before * 0.7, "{before} -> {after}");
+    settle(cx);
+    assert_eq!(alpha(cx), 0.);
+}
+
+/// Um fiapo de letra aparecia fora da faixa, em cima da linha da vizinha: a borda
+/// caía em 1546,0001 pixels, e o recorte ia até 1547.
+#[gpui::test]
+fn no_tab_is_painted_past_the_rail(cx: &mut TestAppContext) {
+    let mut seen = 0;
+    for step in 0..40 {
+        let left = 1. + step as f32 * 7.3;
+        let (_, cx) = open_with(cx, move || {
+            sections(0..9)
+                .default_value("Section 0")
+                .ml(px(left))
+                .w(px(300.))
+        });
+        cx.simulate_scale_factor_change(1.5);
+        resize(cx, 900.);
+        settle(cx);
+        let list = part("list").unwrap();
+        let end = (f32::from(list.right()) * 1.5).round();
+        // As linhas entre as abas são pintadas com elas.
+        for quad in quads(cx).iter().filter(|quad| {
+            let size = quad.bounds.size;
+            size.width.as_f32() <= 2. && size.height.as_f32() <= 26.
+        }) {
+            seen += 1;
+            let mask = quad.content_mask.bounds.right().as_f32();
+            assert!(mask <= end, "a {left}: {mask} passa de {end}");
+        }
+    }
+    assert!(seen >= 40, "{seen}");
 }
 
 #[gpui::test]

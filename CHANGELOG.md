@@ -5,6 +5,14 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- `FolderTabs` e `PageTabs`: na ponta da rolagem, a seta some também sob o ponteiro, e a aba (ou o fechar) debaixo dela responde na hora. Antes ela ficava desligada ali até o ponteiro sair. Só um clique que continua uma série rápida na seta (até 300 ms depois do anterior) não passa para baixo.
+- `FolderTabs::attached(Edges<bool>)`: os lados que encostam numa divisória, numa barra ou na janela ficam retos e sem linha, que é da vizinha. Com `Edges::all(true)`, as abas ocupam um painel inteiro, sem esconder bordas nem pintar por cima dos cantos.
+- `FolderTabs` e `PageTabs`: em algumas posições, uma coluna de letra de uma aba escondida aparecia depois do fim da faixa.
+- `PageTabs`, correções da auditoria: o clique e o hover vão junto com a aba que ainda desliza (antes caíam na vizinha, e o clique do meio fechava a errada); um clique num menu por cima da faixa não fecha mais a aba de baixo; uma aba sem fechar abre com o clique logo depois de a anterior fechar; a 112,5%, a seta não fica mais em cima do fechar no fim da rolagem; a aba nova aparece na hora também quando o app a escolhe um quadro depois de criá-la e quando é a primeira de uma faixa vazia; uma aba com dica tem a largura das outras também na faixa apertada.
+- `Avatar::icon`: um ícone no lugar das iniciais, com metade do tamanho do avatar. Com `radius`, é o quadrado de cantos arredondados com ícone de um cartão de lista; as cores são as de `fallback_color` e `fallback_background`. Exemplo na página "Avatar" e nos cartões da "Sortable List".
+
 ## v0.15.4 — 2026-12-29
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.3. Sem quebra de API.
