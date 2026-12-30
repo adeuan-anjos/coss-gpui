@@ -170,7 +170,7 @@ pub use drawer::{
     DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
-pub use folder_tabs::FolderTabs;
+pub use folder_tabs::{DraggedTab, FolderTabs};
 pub use form::{Form, FormControl};
 pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};
 pub use frame::{Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle};

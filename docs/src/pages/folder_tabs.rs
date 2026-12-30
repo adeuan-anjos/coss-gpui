@@ -1,9 +1,13 @@
 //! Página Folder Tabs (extensão: o coss ui não tem abas em forma de pasta).
 
 use coss_gpui::kit::{
-    AnyElement, App, Edges, IntoElement, ParentElement as _, Styled as _, div, px,
+    AnyElement, App, Edges, Entity, IntoElement, ParentElement as _, SharedString, Styled as _,
+    Window, div, px,
 };
-use coss_gpui::{ActiveTheme as _, FolderTabs, IconName, Separator, TabsPanel, TabsSize, TabsTab};
+use coss_gpui::{
+    ActiveTheme as _, Dnd, DndArea, DraggedTab, FolderTabs, IconName, Separator, TabsPanel,
+    TabsSize, TabsTab,
+};
 
 use crate::page::{Block, Preview};
 
@@ -85,6 +89,116 @@ fn attached(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+/// As abas de cada faixa dos exemplos de arrastar, e o que se soltou no alvo.
+struct Board {
+    dnd: Dnd,
+    strips: [Vec<&'static str>; 2],
+    dropped: Option<SharedString>,
+}
+
+fn board(id: &'static str, window: &mut Window, cx: &mut App) -> Entity<Board> {
+    window.use_keyed_state(SharedString::from(format!("{id}-board")), cx, |_, _| {
+        Board {
+            dnd: Dnd::new(),
+            strips: [
+                vec!["overview", "integrations", "files", "activity"],
+                vec!["members", "billing"],
+            ],
+            dropped: None,
+        }
+    })
+}
+
+/// A faixa `ix`, que muda de ordem e guarda a aba aberta.
+fn movable(id: &'static str, ix: usize, state: &Entity<Board>, cx: &App) -> FolderTabs {
+    let values = state.read(cx).strips[ix].clone();
+    let moving = state.clone();
+    values
+        .into_iter()
+        .filter_map(|value| TABS.iter().find(|tab| tab.0 == value))
+        .fold(FolderTabs::new(id), |tabs, (value, label, text)| {
+            tabs.tab(TabsTab::new(*value).label(*label))
+                .panel(TabsPanel::new(*value).child(*text))
+        })
+        .on_reorder(move |from, to, _, cx| {
+            moving.update(cx, |board, _| {
+                let value = board.strips[ix].remove(from);
+                board.strips[ix].insert(to, value);
+            })
+        })
+}
+
+fn reorder(window: &mut Window, cx: &mut App) -> AnyElement {
+    let state = board("folder-tabs-reorder", window, cx);
+    sized(movable("folder-tabs-reorder", 0, &state, cx), 448.)
+}
+
+fn between(window: &mut Window, cx: &mut App) -> AnyElement {
+    let state = board("folder-tabs-between", window, cx);
+    let dnd = state.read(cx).dnd.clone();
+    let strip = |id: &'static str, ix: usize| {
+        let receiving = state.clone();
+        movable(id, ix, &state, cx)
+            .dnd(&dnd)
+            .accept_with(|source| source.data::<DraggedTab>().is_some())
+            .on_receive(move |event, at, _, cx| {
+                let Some(tab) = event.source.data::<DraggedTab>() else {
+                    return;
+                };
+                receiving.update(cx, |board, _| {
+                    let from = &mut board.strips[1 - ix];
+                    if let Some(old) = from.iter().position(|value| tab.value == *value) {
+                        let value = from.remove(old);
+                        board.strips[ix].insert(at, value);
+                    }
+                })
+            })
+            .min_h(px(96.))
+    };
+    let theme = *cx.theme();
+    let over = dnd.is_target(&"folder-tabs-place".into());
+    let text = state.read(cx).dropped.clone();
+    let place = dnd
+        .droppable("folder-tabs-place")
+        .label("the drop area")
+        .h(px(56.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(coss_gpui::theme::radius::LG))
+        .border_1()
+        .border_dashed()
+        .border_color(if over { theme.ring } else { theme.border })
+        .text_size(px(14.))
+        .text_color(theme.muted_foreground)
+        .child(text.map_or("Drop a tab here".into(), |name| {
+            SharedString::from(format!("Dropped: {name}"))
+        }));
+    let content = div()
+        .flex()
+        .flex_col()
+        .gap(px(16.))
+        .child(strip("folder-tabs-first", 0))
+        .child(strip("folder-tabs-second", 1))
+        .child(place);
+    let dropped = state.clone();
+    div()
+        .w_full()
+        .max_w(px(448.))
+        .child(
+            DndArea::new("folder-tabs-area", &dnd)
+                .on_end(move |event, _, cx| {
+                    let place = event.target.as_ref().map(|target| &target.id);
+                    if !event.canceled && place == Some(&"folder-tabs-place".into()) {
+                        let name = event.source.label.clone();
+                        dropped.update(cx, |board, _| board.dropped = name);
+                    }
+                })
+                .child(content),
+        )
+        .into_any_element()
+}
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Folder Tabs",
@@ -154,6 +268,41 @@ FolderTabs::new("large").size(TabsSize::Lg)"#,
     .attached(Edges::all(true))
     .size_full()"#,
         render: |_, _, cx| attached(cx),
+    }),
+    Block::H3("Reorder"),
+    Block::Text(
+        "Drag a tab, or press Ctrl+Shift+Page Up and Page Down on it. The neighbors open the space, the rail scrolls near its ends and Esc undoes the drag. Your list changes in `on_reorder`. With it, a tab opens when you press it, as in Page Tabs.",
+    ),
+    Block::Preview(Preview {
+        id: "folder-tabs-reorder-example",
+        width: None,
+        code: r#"FolderTabs::new("project")
+    .tab(TabsTab::new("overview").label("Overview"))
+    .tab(TabsTab::new("files").label("Files"))
+    .on_reorder(|from, to, window, cx| {
+        // Move the tab in your list.
+    })"#,
+        render: |_, window, cx| reorder(window, cx),
+    }),
+    Block::H3("Drag out and between tabs"),
+    Block::Text(
+        "With `dnd`, a tab leaves the rail as a card that any target of the same `Dnd` can take. With `on_receive`, the rail opens a space for what comes from outside and tells you the position. The tabs keep a single Tab stop.",
+    ),
+    Block::Preview(Preview {
+        id: "folder-tabs-between-example",
+        width: None,
+        code: r#"DndArea::new("panels", &self.dnd)
+    .on_end(on_drop_elsewhere)
+    .child(
+        FolderTabs::new("left")
+            .dnd(&self.dnd)
+            .on_reorder(on_reorder)
+            .on_receive(|event, index, window, cx| {
+                let tab = event.source.data::<DraggedTab>();
+                // Take it out of tab.strip and put it at index.
+            }),
+    )"#,
+        render: |_, window, cx| between(window, cx),
     }),
     Block::H2("Behavior"),
     Block::Text(

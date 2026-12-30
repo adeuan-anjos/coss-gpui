@@ -92,6 +92,9 @@ name = "sortable"
 required-features = ["headless"]
 
 [[test]]
+name = "folder_tabs_drag"
+required-features = ["headless"]
+
 [[test]]
 name = "resizable"
 required-features = ["headless"]

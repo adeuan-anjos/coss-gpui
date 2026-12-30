@@ -136,6 +136,7 @@ pub struct DndRef {
     /// Onde ele está na janela, sem as animações.
     pub bounds: Bounds<Pixels>,
     pub(crate) data: Option<Rc<dyn Any>>,
+    pub(crate) strip: bool,
 }
 
 impl DndRef {
@@ -212,6 +213,7 @@ type Allow = Rc<dyn Fn(&DndEvent, &mut Window, &mut App) -> bool>;
 type Settle = Rc<dyn Fn(&DndEvent, &DndRef, &App) -> bool>;
 type Announce = Rc<dyn Fn(Announcement, &DndEvent) -> Option<SharedString>>;
 type Accepts = Rc<dyn Fn(&DndRef) -> bool>;
+pub(crate) type Take = Rc<dyn Fn(&DndEvent, &mut Window, &mut App) -> bool>;
 
 /// Os ouvintes e as opções da área, trocados a cada quadro.
 #[derive(Clone)]
@@ -276,6 +278,10 @@ pub(crate) struct Spec {
     pub transition_idle: bool,
     /// Com alça, o corpo do item também o pega.
     pub anywhere: bool,
+    /// Uma aba ou a faixa dela: como alvo, desenha de novo a cada movimento.
+    pub strip: bool,
+    /// Solto aqui. Devolve se ficou: sem cartão voando de volta.
+    pub on_drop: Option<Take>,
 }
 
 pub(crate) struct Node {
@@ -311,6 +317,7 @@ impl Node {
             label: spec.label.clone(),
             bounds: self.bounds.get(),
             data: spec.data.clone(),
+            strip: spec.strip,
         }
     }
 
@@ -566,6 +573,16 @@ impl Dnd {
             .drag
             .as_ref()
             .is_some_and(|d| d.target.as_ref() == Some(id))
+    }
+
+    /// O arraste de agora, com o alvo.
+    pub(crate) fn motion(&self) -> Option<DndEvent> {
+        let event = {
+            let state = self.0.state.borrow();
+            state.drag.as_ref()?.event(None, false)
+        };
+        let target = self.target().and_then(|id| self.reference(&id));
+        Some(DndEvent { target, ..event })
     }
 
     /// Quantas buscas de alvo já rodaram; para medir.
@@ -1118,7 +1135,8 @@ impl Dnd {
         }
     }
 
-    /// Sem cartão flutuante, quem anda é o próprio item, na view dele.
+    /// Sem cartão flutuante, quem anda é o próprio item, na view dele. Uma faixa
+    /// de abas abre o espaço no ponto do ponteiro.
     fn notify_moving(&self, cx: &mut App) {
         let source = {
             let state = self.0.state.borrow();
@@ -1126,10 +1144,10 @@ impl Dnd {
             drag.filter(|drag| drag.overlay.is_none())
                 .map(|drag| drag.source.id.clone())
         };
-        match &source {
-            Some(id) => self.notify(&[id], cx),
-            None => self.notify(&[], cx),
-        }
+        let strip = self.target().and_then(|id| self.reference(&id));
+        let strip = strip.filter(|target| target.strip).map(|target| target.id);
+        let ids: Vec<&DndId> = source.iter().chain(&strip).collect();
+        self.notify(&ids, cx);
     }
 
     /// Leva o ponteiro do arraste a `to`.
@@ -1693,6 +1711,15 @@ impl Dnd {
             feedback: drag.feedback,
         });
         self.announce(Announcement::End, &event);
+        let target = drag.target.as_ref().filter(|_| !canceled);
+        let on_drop = target
+            .and_then(|id| self.node(id))
+            .and_then(|node| node.spec.borrow().on_drop.clone());
+        if on_drop.is_some_and(|on_drop| on_drop(&event, window, cx))
+            && let Some(dropping) = &mut self.0.state.borrow_mut().dropping
+        {
+            dropping.duration = Duration::ZERO;
+        }
         if let Some(end) = &handlers.end {
             end(&event, window, cx);
         }

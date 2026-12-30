@@ -117,9 +117,17 @@ impl DndItem {
                 transition: Some(SORT_DURATION),
                 transition_idle: false,
                 anywhere: false,
+                strip: false,
+                on_drop: None,
             },
             div: div(),
         }
+    }
+
+    /// Quem ele é, para uma peça que se registra sem o elemento do item (nem o
+    /// foco dele).
+    pub(crate) fn into_spec(self) -> (DndId, Spec) {
+        (self.id, self.spec)
     }
 
     /// O tipo do item (`type`), que os alvos aceitam ou não.

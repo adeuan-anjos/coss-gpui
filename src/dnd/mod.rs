@@ -46,3 +46,4 @@ pub use state::{
     Activation, Announcement, AutoScroll, DEFAULT_ACTIVATION, DROP_DURATION, Dnd, DndEvent, DndId,
     DndInput, DndRef, Feedback, SORT_DURATION,
 };
+pub(crate) use state::{Node, Take};

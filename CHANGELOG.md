@@ -7,6 +7,7 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- **`FolderTabs` que se arrasta**: com `on_reorder`, as abas mudam de lugar com o mouse ou com Ctrl+Shift+Page Up/Down, como na `PageTabs`, também com larguras diferentes. Com `dnd`, a aba sai da faixa como um cartão e é solta em qualquer alvo do mesmo `Dnd` (`DraggedTab` diz qual é; `drag_item` muda o cartão, o dado e o id). Com `on_receive`, a faixa abre espaço para uma aba de outra `FolderTabs`, ou para outro item, e avisa a posição; `accept_with` escolhe o que entra. Nenhuma parada do Tab a mais. Com `on_reorder` ou `dnd`, a aba abre ao apertar; sem eles, nada muda.
 - **`Combobox`**: porte completo do `ui/combobox.tsx`, com os 15 exemplos do site. O campo com a lista embaixo; várias escolhas em etiquetas (`multiple`); ou um botão que abre a lista com a busca dentro do popup, já no foco (`trigger`, com um `Button`, também num `Group` pelo `segment`, ou com o `SelectButton`). Grupos com título, item escolhido marcado, ícone, limpar, tamanhos, destaque automático e todo o teclado do Base UI. Página "Combobox".
 - `Combobox`, extensões: `ComboboxItem::detail` põe um texto à direita do item (uma quantidade), e `footer` deixa uma faixa de botões fixa no fim do popup. `ComboboxState::cancel` fecha e desfaz o que mudou desde que abriu; `close` mantém.
 - `SelectButton`: o botão com a aparência do gatilho de um Select (parte do `ui/select.tsx`).

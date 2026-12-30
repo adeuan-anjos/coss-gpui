@@ -579,6 +579,15 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "folder-tabs-keys", "Folder Tabs", "light", None, None,
         "click-part folder-tabs/tab-3; key right; wait 500; expect folder-tabs/tab-4 == 1; expect folder-tabs/list > 20; key end; wait 500; expect folder-tabs/tab-8 == 1; expect folder-tabs/next absent; key right; wait 500; expect folder-tabs/tab-0 == 1; expect folder-tabs/list == 0; contracts".into(),
     ));
+    // Arrastar: na faixa, pelo teclado e para a outra faixa.
+    list.push(scenario(
+        "folder-tabs-reorder", "Folder Tabs", "dark", Some("Reorder"), None,
+        "expect folder-tabs-reorder/tab-0 == 1; drag-part folder-tabs-reorder/tab-0 0.2 1.2; wait 400; expect folder-tabs-reorder/tab-1 == 1; key ctrl-shift-pagedown; wait 400; expect folder-tabs-reorder/tab-2 == 1; key ctrl-shift-pageup; key ctrl-shift-pageup; wait 400; expect folder-tabs-reorder/tab-0 == 1; contracts".into(),
+    ));
+    list.push(scenario(
+        "folder-tabs-between", "Folder Tabs", "light", Some("Drag out and between tabs"), None,
+        "expect folder-tabs-second/tab-2 absent; down-part folder-tabs-first/tab-1 0.5 0.5; up-part folder-tabs-second/tab-1 0.9 0.5; wait 500; expect folder-tabs-second/tab-2 present; expect folder-tabs-first/tab-3 absent; expect folder-tabs-first/card absent; contracts".into(),
+    ));
     // As abas de páginas: abrir, fechar, abrir outra e arrastar.
     list.push(scenario(
         "page-tabs", "Page Tabs", "dark", None, None,
