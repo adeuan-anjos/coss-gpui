@@ -8,6 +8,7 @@
 //! | lista que rola, margens e barra | [`crate::ItemList`] |
 //! | título flutuante | a superfície do [`crate::Menu`] |
 //! | linha | o que quem usa passar (um [`crate::Item`] `outline`) |
+//! | menu do título | o [`ContextMenu`] |
 //! | título do grupo | [`crate::SidebarGroupLabel`] (medidas e letra), [`crate::Badge`] |
 //!
 //! O id de um item não se repete na lista, nem o de um grupo entre os grupos.
@@ -33,6 +34,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::badge::{Badge, BadgeVariant};
+use crate::context_menu::ContextMenu;
 use crate::dnd::{
     Activation, Dnd, DndArea, DndEvent, DndHandle, DndId, DndItem, DndRef, Feedback, Modifier,
     settles,
@@ -615,6 +617,7 @@ impl SortableRow {
 }
 
 type RenderItem = Rc<dyn Fn(&SortableRow, &mut Window, &mut App) -> AnyElement>;
+type GroupMenu = Rc<dyn Fn(&DndId, ContextMenu) -> ContextMenu>;
 type OnReorder = Rc<dyn Fn(&SortableChange, &mut Window, &mut App)>;
 
 /// A lista.
@@ -624,6 +627,7 @@ pub struct SortableList {
     state: Entity<SortableListState>,
     render: RenderItem,
     on_reorder: Option<OnReorder>,
+    group_menu: Option<GroupMenu>,
     gap: f32,
     empty: SharedString,
     modifiers: Vec<Modifier>,
@@ -649,6 +653,7 @@ impl SortableList {
             state: state.clone(),
             render: Rc::new(move |row, window, cx| render(row, window, cx).into_any_element()),
             on_reorder: None,
+            group_menu: None,
             gap: Self::GAP,
             empty: "Drop here".into(),
             modifiers: Vec::new(),
@@ -662,6 +667,19 @@ impl SortableList {
         f: impl Fn(&SortableChange, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_reorder = Some(Rc::new(f));
+        self
+    }
+
+    /// O menu do clique direito no título de um grupo, como o
+    /// [`crate::Item::context_menu`]: `menu` recebe o id do grupo e o
+    /// [`ContextMenu`] vazio, já em volta do título, e o devolve preenchido. Abre
+    /// também pela tecla Menu e por Shift+F10, com o foco no título. O clique
+    /// ainda abre e fecha o grupo, e o arraste ainda o move.
+    pub fn group_menu(
+        mut self,
+        menu: impl Fn(&DndId, ContextMenu) -> ContextMenu + 'static,
+    ) -> Self {
+        self.group_menu = Some(Rc::new(menu));
         self
     }
 
@@ -695,6 +713,7 @@ impl SortableList {
 struct Rows {
     state: Entity<SortableListState>,
     render: RenderItem,
+    group_menu: Option<GroupMenu>,
     gap: f32,
     empty: SharedString,
     disabled: bool,
@@ -880,6 +899,28 @@ impl Rows {
                 Some(if open { 1. } else { 0. }),
             ));
         let toggle = crate::style::focus_visible_ring(toggle, cx.theme());
+        let bar = div()
+            .h(px(SortableList::HEADER))
+            .flex()
+            .items_center()
+            .group(hover.clone())
+            .child(toggle)
+            .when(!self.disabled, |this| {
+                this.child(
+                    div()
+                        .id("grip")
+                        .opacity(0.)
+                        .group_hover(hover, |style| style.opacity(1.))
+                        .child(dnd.handle(header_id(&group.id))),
+                )
+            });
+        let bar = match &self.group_menu {
+            Some(menu) => div()
+                .w_full()
+                .child(menu(&group.id, ContextMenu::new("menu", bar)))
+                .into_any_element(),
+            None => bar.into_any_element(),
+        };
         item.kind(GROUP)
             .label(title.clone())
             .drag_disabled(self.disabled)
@@ -897,23 +938,7 @@ impl Rows {
                         .px(px(8.)),
                 )
             })
-            .child(
-                div()
-                    .h(px(SortableList::HEADER))
-                    .flex()
-                    .items_center()
-                    .group(hover.clone())
-                    .child(toggle)
-                    .when(!self.disabled, |this| {
-                        this.child(
-                            div()
-                                .id("grip")
-                                .opacity(0.)
-                                .group_hover(hover, |style| style.opacity(1.))
-                                .child(dnd.handle(header_id(&group.id))),
-                        )
-                    }),
-            )
+            .child(bar)
     }
 }
 
@@ -926,6 +951,7 @@ impl RenderOnce for SortableList {
         let rows = Rows {
             state: self.state.clone(),
             render: self.render,
+            group_menu: self.group_menu,
             gap: self.gap,
             empty: self.empty,
             disabled: self.disabled,

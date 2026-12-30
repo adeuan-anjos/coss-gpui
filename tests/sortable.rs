@@ -12,7 +12,7 @@ use coss_gpui::kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div, point, px, size,
 };
 use coss_gpui::{
-    Dnd, DndArea, DndId, SortableChange, SortableGroup, SortableList, SortableListState,
+    Dnd, DndArea, DndId, MenuItem, SortableChange, SortableGroup, SortableList, SortableListState,
 };
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -955,4 +955,78 @@ fn the_item_moves_inside_a_cached_view(cx: &mut TestAppContext) {
     let before = drawn.get();
     settle(cx);
     assert_eq!(drawn.get(), before);
+}
+
+/// O menu do título: abre com o botão direito e pelo teclado, no grupo certo, e
+/// deixa o clique e o arraste como estavam.
+#[gpui::test]
+fn a_group_title_has_its_menu(cx: &mut TestAppContext) {
+    let state = cx.new(|_| groups());
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let cx = open(cx, {
+        let (state, picked, changes) = (state.clone(), picked.clone(), changes.clone());
+        move |_, _| {
+            let (picked, changes) = (picked.clone(), changes.clone());
+            SortableList::new("list", &state, |row, _, _| {
+                div().w_full().h(px(40.)).child(row.handle())
+            })
+            .group_menu(move |group, menu| {
+                let (picked, group) = (picked.clone(), group.to_string());
+                menu.item(
+                    MenuItem::new("Rename")
+                        .on_click(move |_, _| picked.borrow_mut().push(group.clone())),
+                )
+            })
+            .on_reorder(move |change: &SortableChange, _, _| {
+                changes.borrow_mut().push(change.clone())
+            })
+            .into_any_element()
+        }
+    });
+    let list = List { state, changes };
+    let closed = |list: &List, cx: &VisualTestContext, group: usize| {
+        list.state
+            .read_with(cx, |s, _| s.groups()[group].is_collapsed())
+    };
+    // Com o botão direito; Enter escolhe o primeiro item.
+    for (row, group) in [(0, "system"), (5, "mine")] {
+        let at = list.row(row, cx).origin + point(px(60.), px(16.));
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        settle(cx);
+        cx.simulate_keystrokes("down enter");
+        settle(cx);
+        assert_eq!(picked.take(), [group]);
+    }
+    assert!(!closed(&list, cx, 0) && !closed(&list, cx, 1));
+    // O clique fecha e abre, e deixa o foco no título.
+    let title = list.row(0, cx).origin + point(px(60.), px(16.));
+    for shut in [true, false] {
+        cx.simulate_click(title, Modifiers::default());
+        settle(cx);
+        assert_eq!(closed(&list, cx, 0), shut);
+    }
+    for key in ["menu", "shift-f10"] {
+        cx.simulate_keystrokes(key);
+        settle(cx);
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        assert_eq!(picked.take(), ["system"], "{key}");
+    }
+    assert!(!closed(&list, cx, 0), "o Enter do menu não chega ao título");
+    // Um item de lista não tem o menu do título.
+    let row = list.row(2, cx).center();
+    cx.simulate_mouse_down(row, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(row, MouseButton::Right, Modifiers::default());
+    settle(cx);
+    cx.simulate_keystrokes("down enter");
+    settle(cx);
+    assert!(picked.borrow().is_empty());
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    let from = list.row(5, cx).center();
+    drag(cx, from, list_top(&list, cx));
+    assert_eq!(list.order(cx)[0].0, "mine");
 }
