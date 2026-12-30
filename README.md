@@ -25,7 +25,7 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.5" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.6" }
 ```
 
 It builds on the official GPUI. For blurred backdrops and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
@@ -77,7 +77,7 @@ Use the GPUI re-exported at `coss_gpui::kit`, so your app and the components sha
 ### From coss ui
 
 - **Actions:** Button, Group, Toggle, Toggle Group, Segmented Control, Toolbar
-- **Forms:** Autocomplete, Composer, Field, Input, Input Group, Label, Slider, Switch, Textarea
+- **Forms:** Autocomplete, Combobox, Composer, Field, Form, Input, Input Group, Label, Slider, Switch, Textarea
 - **Overlays:** Alert Dialog, Command, Context Menu, Dialog, Drawer, Menu, Popover, Toast, Tooltip
 - **Layout:** Card, Collapsible, Frame, Scroll Area, Separator, Sidebar, Tabs
 - **Display:** Avatar, Badge, Empty, Kbd, Progress, Skeleton, Spinner
@@ -126,7 +126,7 @@ To use it, enable the feature and patch GPUI in your app. Cargo only applies pat
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.5", features = ["gpui-anjos"] }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.6", features = ["gpui-anjos"] }
 
 [patch.crates-io]
 gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }

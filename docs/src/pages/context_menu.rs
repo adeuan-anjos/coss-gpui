@@ -66,6 +66,9 @@ pub const BLOCKS: &[Block] = &[
     Block::Text(
         "The popup, items, checkboxes, radios, labels, separators, shortcuts and submenus are the Menu's (the classes of `context-menu.tsx` are the same as `menu.tsx`): build them with `MenuItem`, `MenuCheckboxItem`, `MenuRadioGroup` and `MenuSub`. The trigger is a block around its content; a right click opens the menu at the pointer, centered on it and 4 px below.",
     ),
+    Block::Text(
+        "The Menu key and Shift+F10 open it too, with the first item highlighted, when the focus is on something inside the trigger. The menu then opens at the center of the visible part of the trigger: the browser uses the focused element, whose box GPUI does not tell. In a list, one ContextMenu per row puts the menu on the row.",
+    ),
     Block::H2("API Reference"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
@@ -234,7 +237,6 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Not ported"),
     Block::Bullets(&[
         "Long press (`LONG_PRESS_DELAY` of 500 ms in Base UI's ContextMenuTrigger) and releasing over an item after it: GPUI on Windows has no touch input.",
-        "The keyboard's context menu key (the browser's `contextmenu` event without a pointer).",
         "Everything listed under \"Not ported\" on the Menu page (type-ahead, right-to-left, `tracking-widest`, disabled and group semantics for assistive technology), since the popup and the items are the Menu's.",
     ]),
 ];

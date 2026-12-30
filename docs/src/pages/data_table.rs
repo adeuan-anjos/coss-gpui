@@ -5,7 +5,8 @@ use coss_gpui::kit::{
     Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    ActiveTheme as _, DataTable, DataTableState, RowCells, RowSet, Switch, TableColumn, TableSort,
+    ActiveTheme as _, CellTone, DataTable, DataTableState, RowCells, RowSet, Switch, TableColumn,
+    TableSort,
 };
 
 use crate::page::{Block, Preview};
@@ -249,6 +250,63 @@ fn options(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// Quantos jogam o torneio do exemplo: uma coluna para cada um.
+const PLAYERS: usize = 2_000;
+
+/// A tabela cruzada de `players` jogadores, todos contra todos, também na
+/// bancada (`bench_table.rs`). Quem ganha de quem sai dos dois números: nada
+/// fica guardado.
+pub fn crosstable(id: &'static str, players: usize, state: &Entity<DataTableState>) -> DataTable {
+    let opponents = (1..=players).map(|n| {
+        TableColumn::new(n.to_string())
+            .width(48.)
+            .text_center()
+            .font_family(MONO)
+    });
+    DataTable::new(id, state)
+        .accessibility_label("Crosstable")
+        .scroll_x(true)
+        .column_lines(true)
+        .column(TableColumn::new("#").width(64.).text_right().muted())
+        .column(TableColumn::new("Player").width(180.).medium())
+        .rows(move |ix, row, _| {
+            row.push((ix + 1).to_string());
+            let family = FAMILY[ix * 7 % FAMILY.len()];
+            row.push(format!("{family}, {}", GIVEN[ix * 5 % GIVEN.len()]));
+            for other in 0..players {
+                if other == ix {
+                    row.push_toned("Same player", CellTone::Void);
+                    continue;
+                }
+                let (low, high) = (ix.min(other) as u64, ix.max(other) as u64);
+                let mixed = (low << 32 | high).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                match ((mixed ^ mixed >> 29) >> 7) % 5 {
+                    0 => row.push_toned("½", CellTone::Neutral),
+                    // Quem tem o número menor ganha mais.
+                    1..=3 if ix < other => row.push_toned("1", CellTone::Success),
+                    4 if ix > other => row.push_toned("1", CellTone::Success),
+                    _ => row.push_toned("0", CellTone::Destructive),
+                }
+            }
+        })
+        .columns(opponents)
+}
+
+fn tones(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-tones-state", PLAYERS, window, cx);
+    div()
+        .w_full()
+        .h(px(390.))
+        .child(
+            crosstable("data-table-tones", PLAYERS, &table)
+                .multi_select(true)
+                .scroll_fade(true)
+                .scroll_fade_x(true)
+                .surface(behind(cx)),
+        )
+        .into_any_element()
+}
+
 fn plain(window: &mut Window, cx: &mut App) -> AnyElement {
     let table = state("data-table-plain-state", 40, window, cx);
     div()
@@ -309,6 +367,26 @@ const OPTIONS_CODE: &str = r##"DataTable::new("games", &table)
     })
     .on_layout(|layout, _, cx| save(layout, cx))"##;
 
+const TONES_CODE: &str = r##"DataTable::new("crosstable", &table)
+    .scroll_x(true)
+    .column_lines(true)
+    .column(TableColumn::new("Player").width(180.).medium())
+    // One per opponent:
+    .column(TableColumn::new("1").width(48.).text_center())
+    // …
+    .rows(move |ix, row, _| {
+        row.push(player(ix));
+        for other in 0..players {
+            match result(ix, other) {
+                Some(Win) => row.push_toned("1", CellTone::Success),
+                Some(Draw) => row.push_toned("½", CellTone::Neutral),
+                Some(Loss) => row.push_toned("0", CellTone::Destructive),
+                // Not shown: the name for a screen reader.
+                None => row.push_toned("Same player", CellTone::Void),
+            }
+        }
+    })"##;
+
 const PENDING_CODE: &str = r#"DataTable::new("games", &table)
     .rows(move |ix, row, _| match cache.get(ix) {
         Some(game) => row.push(game.white.clone()),
@@ -368,6 +446,16 @@ pub const BLOCKS: &[Block] = &[
         code: OPTIONS_CODE,
         render: |_, window, cx| options(window, cx),
     }),
+    Block::H3("Cell tones"),
+    Block::Text(
+        "`push_toned` paints a whole cell: `Success` and `Destructive` with the colors of the Badge, `Neutral` with `muted`, and `Void` with a hatch and no text, for a cell that does not apply. The hover, the selection, the active row and the lines stay visible over them. A tone says nothing to someone who cannot see it, so the text has to be enough on its own; the text of a `Void` cell is only its name for a screen reader. Here, 2,000 players against each other: only the cells in view are drawn.",
+    ),
+    Block::Showcase(Preview {
+        id: "data_table-tones",
+        width: Some(960.),
+        code: TONES_CODE,
+        render: |_, window, cx| tones(window, cx),
+    }),
     Block::H3("Without a header"),
     Block::Preview(Preview {
         id: "data_table-plain",
@@ -397,6 +485,12 @@ pub const BLOCKS: &[Block] = &[
                 "The table; it fills its parent",
             ],
             &["column", "TableColumn", "-", "Adds a column"],
+            &[
+                "columns",
+                "impl IntoIterator<Item = TableColumn>",
+                "-",
+                "Adds many columns",
+            ],
             &[
                 "rows",
                 "Fn(usize, &mut RowCells, &mut App)",
@@ -505,11 +599,27 @@ pub const BLOCKS: &[Block] = &[
                 "The narrowest it gets when resized, or when the table scrolls sideways (48 by default)",
             ],
             &["sortable", "A click on the title asks for an order"],
-            &["text_right, muted, medium, opacity", "How the text looks"],
+            &[
+                "text_right, text_center",
+                "Where the text and the title go; on the left without them",
+            ],
+            &["muted, medium, opacity", "How the text looks"],
             &[
                 "font_family",
                 "Another font, such as a monospaced one for numbers",
             ],
+        ],
+    },
+    Block::H3("RowCells"),
+    Block::Table {
+        head: &["Method", "Description"],
+        rows: &[
+            &["push", "The text of the next column"],
+            &[
+                "push_toned",
+                "The same with a CellTone: Success, Neutral, Destructive or Void",
+            ],
+            &["pending", "The data of this row has not arrived yet"],
         ],
     },
     Block::H3("DataTableState"),

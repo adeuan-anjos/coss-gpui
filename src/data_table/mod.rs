@@ -19,6 +19,7 @@
 //! | Parte | Componente portado |
 //! |---|---|
 //! | linha, divisória, medidas do cabeçalho e das células | [`crate::table`] |
+//! | tom de uma célula ([`RowCells::push_toned`]) | as cores da [`crate::Badge`], em [`crate::table`] |
 //! | caixa de seleção | [`crate::checkbox::CheckboxMark`]; a do cabeçalho é o [`Checkbox`] |
 //! | rolagem e barras | [`ScrollArea`] |
 //! | título que ordena | o dos exemplos ordenáveis da Table do coss (`flex h-full cursor-pointer items-center justify-between gap-2`, chevron de 16 px a 80%) |
@@ -52,6 +53,7 @@ mod header;
 mod paint;
 mod rows;
 
+pub use crate::table::CellTone;
 pub use columns::{TableColumn, TableLayout, TableSort};
 pub use rows::RowSet;
 
@@ -128,12 +130,29 @@ pub(crate) fn init(cx: &mut App) {
 #[derive(Default)]
 pub struct RowCells {
     texts: Vec<SharedString>,
+    /// Vazio, ou até a última célula com tom.
+    tones: Vec<Option<CellTone>>,
     pending: bool,
 }
 
 impl RowCells {
     pub fn push(&mut self, text: impl Into<SharedString>) {
         self.texts.push(text.into());
+    }
+
+    /// Uma célula com um tom, que a pinta inteira. A cor não diz nada a quem não
+    /// a vê: o texto tem de bastar ("1", "½", "0"). Em [`CellTone::Void`] ele não
+    /// aparece e é só o nome para o leitor de tela ("Same player"); vazio, a
+    /// célula fica calada.
+    pub fn push_toned(&mut self, text: impl Into<SharedString>, tone: CellTone) {
+        self.tones.resize(self.texts.len(), None);
+        self.tones.push(Some(tone));
+        self.texts.push(text.into());
+    }
+
+    /// O tom da célula `ix`.
+    pub fn tone(&self, ix: usize) -> Option<CellTone> {
+        self.tones.get(ix).copied().flatten()
     }
 
     /// Os textos postos até agora.
@@ -144,6 +163,7 @@ impl RowCells {
     /// Esvazia, para usar com outra linha.
     pub fn clear(&mut self) {
         self.texts.clear();
+        self.tones.clear();
         self.pending = false;
     }
 
@@ -204,6 +224,8 @@ pub struct DataTableState {
     sort: Option<TableSort>,
     layout: TableLayout,
     resizing: Rc<Cell<Option<Resize>>>,
+    /// A coluna do título com o foco, para ela não sumir ao rolar.
+    title: Rc<Cell<Option<usize>>>,
     dnd: Dnd,
 }
 
@@ -223,6 +245,7 @@ impl DataTableState {
             sort: None,
             layout: TableLayout::default(),
             resizing: Rc::default(),
+            title: Rc::default(),
             dnd: Dnd::new(),
         }
     }
@@ -398,6 +421,12 @@ impl DataTable {
 
     pub fn column(mut self, column: TableColumn) -> Self {
         self.columns.push(column);
+        self
+    }
+
+    /// Várias colunas de uma vez, na ordem.
+    pub fn columns(mut self, columns: impl IntoIterator<Item = TableColumn>) -> Self {
+        self.columns.extend(columns);
         self
     }
 

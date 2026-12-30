@@ -25,6 +25,7 @@ pub mod chat_reply;
 pub mod checkbox;
 pub mod clock;
 pub mod collapsible;
+pub mod combobox;
 pub mod command;
 pub mod composer;
 mod composite;
@@ -43,6 +44,7 @@ mod engine;
 pub mod expandable_search;
 mod field;
 pub mod folder_tabs;
+pub mod form;
 pub mod form_field;
 pub mod frame;
 pub mod group;
@@ -79,6 +81,7 @@ pub mod scroll_area;
 pub mod scroll_start;
 pub mod search_results;
 pub mod segmented_control;
+pub mod select;
 pub mod separator;
 pub mod sidebar;
 pub mod skeleton;
@@ -134,6 +137,9 @@ pub use chat_media::{
 pub use chat_reply::ChatReplyState;
 pub use checkbox::Checkbox;
 pub use collapsible::{Collapsible, CollapsiblePanel, CollapsibleState, CollapsibleTrigger};
+pub use combobox::{
+    Combobox, ComboboxGroup, ComboboxItem, ComboboxState, ComboboxStatus, ComboboxTrigger,
+};
 pub use command::{
     Command, CommandDialog, CommandDialogHandle, CommandDialogPopup, CommandDialogTrigger,
     CommandFooter, CommandGroup, CommandItem, CommandShortcut, CommandState,
@@ -149,7 +155,7 @@ pub use composer::{
 pub use context_menu::ContextMenu;
 pub use conversation_row::{ConversationRow, ConversationStatus};
 pub use data_table::{
-    DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout, TableSort,
+    CellTone, DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout, TableSort,
 };
 pub use dialog::{
     Dialog, DialogChangeReason, DialogClose, DialogDescription, DialogFooter, DialogFooterVariant,
@@ -164,7 +170,8 @@ pub use drawer::{
     DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
-pub use folder_tabs::FolderTabs;
+pub use folder_tabs::{DraggedTab, FolderTabs};
+pub use form::{Form, FormControl};
 pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};
 pub use frame::{Frame, FrameDescription, FrameFooter, FrameHeader, FramePanel, FrameTitle};
 pub use group::{Group, GroupText, Segment};
@@ -203,6 +210,7 @@ pub use search_results::{HighlightedText, SearchResultList, SearchResultRow};
 pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
 };
+pub use select::SelectButton;
 pub use separator::{Orientation, Separator};
 pub use sidebar::{
     Sidebar, SidebarCollapsible, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel,

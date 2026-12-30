@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.5"
+version = "0.15.6"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -92,11 +92,23 @@ name = "sortable"
 required-features = ["headless"]
 
 [[test]]
+name = "folder_tabs_drag"
+required-features = ["headless"]
+
+[[test]]
+name = "keyboard"
+required-features = ["headless"]
+
+[[test]]
 name = "resizable"
 required-features = ["headless"]
 
 [[test]]
 name = "avatar"
+required-features = ["headless"]
+
+[[test]]
+name = "combobox"
 required-features = ["headless"]
 
 [[test]]

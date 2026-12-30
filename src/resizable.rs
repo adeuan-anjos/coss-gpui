@@ -36,6 +36,11 @@
 //!   limites, Enter recolhe ou abre o painel vizinho. As teclas são da
 //!   divisória também dentro de uma área que rola ou de um diálogo.
 //! - A área que se pega tem 9 px, com a linha de 1 px no meio.
+//! - Leitor de tela, como no Window Splitter da W3C: cada divisória tem o nome do
+//!   painel antes dela ([`ResizablePanel::label`]; sem ele, "Panel 1"), a
+//!   orientação da linha, o tamanho desse painel e a ligação com ele
+//!   (`aria-controls`). Se esse painel tem tamanho fixo, a divisória muda o
+//!   anterior que não tem, e é dele que ela fala ("Players, after Clock").
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,8 +49,8 @@ use crate::kit::{
     AccessibleAction, AnyElement, App, AppContext as _, Axis, CursorStyle, DispatchPhase, Div,
     ElementId, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled, Window, canvas, div,
-    prelude::FluentBuilder as _, px,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled, Window, accesskit, canvas,
+    div, prelude::FluentBuilder as _, px,
 };
 use crate::separator::Separator;
 use crate::style::focus_visible_ring;
@@ -293,6 +298,7 @@ struct Inner {
     sizes: Rc<RefCell<Vec<f32>>>,
     /// Os focos das divisórias.
     focus: Vec<FocusHandle>,
+    nodes: PanelNodes,
 }
 
 /// O estado de um [`Resizable`]: os tamanhos e o que está recolhido.
@@ -359,6 +365,7 @@ impl ResizableState {
 /// Um painel de um [`Resizable`].
 pub struct ResizablePanel {
     spec: Spec,
+    label: Option<SharedString>,
     children: Vec<AnyElement>,
 }
 
@@ -372,8 +379,16 @@ impl ResizablePanel {
                 max: f32::INFINITY,
                 closed: None,
             },
+            label: None,
             children: Vec::new(),
         }
+    }
+
+    /// O nome do painel para o leitor de tela ("Players"). É também o da
+    /// divisória logo depois dele, que muda o tamanho dele.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// O tamanho inicial em px, que fica o mesmo quando a janela muda. Sem ele,
@@ -486,11 +501,84 @@ enum Key {
     GiveUp,
 }
 
+/// Os nós dos painéis na árvore do leitor de tela, para cada divisória dizer
+/// qual painel controla (o `aria-controls`).
+///
+/// O GPUI não dá o id do nó de um elemento, e um `controls` que aponta para um
+/// nó ausente derruba o adaptador. Então o id é o que o hash do caminho do
+/// elemento escreve ([`Self::guess`]), e só vale depois de o próprio nó o
+/// confirmar ([`Self::confirm`]) no mesmo quadro.
+#[derive(Clone, Default)]
+struct PanelNodes(Rc<RefCell<Vec<PanelNode>>>);
+
+#[derive(Clone, Copy)]
+struct PanelNode {
+    id: accesskit::NodeId,
+    present: bool,
+}
+
+impl PanelNodes {
+    /// Antes dos painéis, no elemento que os contém.
+    fn guess(&self, ids: &[ElementId], window: &mut Window) {
+        let mut nodes = self.0.borrow_mut();
+        nodes.clear();
+        if window.is_a11y_active() {
+            nodes.extend(ids.iter().map(|id| PanelNode {
+                id: window.with_global_id(id.clone(), |id, _| {
+                    let mut written = Written(0);
+                    std::hash::Hash::hash(id, &mut written);
+                    accesskit::NodeId(written.0)
+                }),
+                present: false,
+            }));
+        }
+    }
+
+    /// No nó do painel: o id de um filho sai do id do pai, e bate com a conta
+    /// feita aqui só se o do pai é o esperado.
+    fn confirm(&self, ix: usize, tree: &crate::kit::A11ySubtreeBuilder) {
+        if let Some(node) = self.0.borrow_mut().get_mut(ix) {
+            let mut hasher = std::hash::DefaultHasher::default();
+            std::hash::Hash::hash(&node.id.0, &mut hasher);
+            std::hash::Hash::hash(&ix, &mut hasher);
+            let child = std::hash::Hasher::finish(&hasher);
+            node.present = tree.synthetic_node_id(ix).0 == child;
+        }
+    }
+
+    /// Liga o nó da divisória ao painel que ela controla.
+    fn link(&self, ix: usize, divider: &mut accesskit::Node) {
+        if let Some(panel) = self.0.borrow().get(ix)
+            && panel.present
+        {
+            divider.set_controls(vec![panel.id]);
+        }
+    }
+}
+
+/// Guarda o número que um hash escreve, sem misturar nada.
+struct Written(u64);
+
+impl std::hash::Hasher for Written {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, _: &[u8]) {}
+
+    fn write_u64(&mut self, value: u64) {
+        self.0 = value;
+    }
+}
+
 /// O que as divisórias precisam para agir.
 #[derive(Clone)]
 struct Shared {
     state: Entity<Inner>,
     specs: Rc<Vec<Spec>>,
+    /// Os nomes dos painéis, que são os das divisórias depois deles.
+    names: Rc<Vec<SharedString>>,
+    nodes: PanelNodes,
     on_change: Option<LayoutHandler>,
 }
 
@@ -650,6 +738,15 @@ impl Shared {
         }
     }
 
+    /// O painel que a divisória muda: o de antes dela ou, se ele tem tamanho
+    /// fixo, o anterior que não tem.
+    fn controlled(&self, handle: usize) -> usize {
+        let fixed = |spec: &Spec| spec.max <= spec.min && spec.closed.is_none();
+        (0..=handle)
+            .rfind(|&ix| !fixed(&self.specs[ix]))
+            .unwrap_or(handle)
+    }
+
     /// As teclas da divisória `handle`, no elemento dela.
     fn keys(&self, element: Stateful<Div>, handle: usize, axis: Axis) -> Stateful<Div> {
         macro_rules! on {
@@ -764,6 +861,12 @@ impl Shared {
             .is_some_and(|drag| drag.handle == handle);
         let focused = focus.is_focused(window) && window.last_input_was_keyboard();
         let slots = self.slots(cx);
+        let controlled = self.controlled(handle);
+        let name = if controlled == handle {
+            self.names[handle].clone()
+        } else {
+            format!("{}, after {}", self.names[controlled], self.names[handle]).into()
+        };
         let limit = |delta: f32| {
             let firm: Vec<Slot> = (slots.iter())
                 .map(|slot| Slot {
@@ -771,7 +874,7 @@ impl Shared {
                     ..*slot
                 })
                 .collect();
-            moved(&firm, handle, delta)[handle].size as f64
+            moved(&firm, handle, delta)[controlled].size as f64
         };
         let line = |axis: Axis| match axis {
             Axis::Horizontal => Separator::vertical(),
@@ -780,6 +883,7 @@ impl Shared {
         let group = SharedString::from(format!("{id}-handle-{handle}"));
         let (down, more, less) = (self.clone(), self.clone(), self.clone());
         let press = focus.clone();
+        let nodes = self.nodes.clone();
         // O foco é da linha: o anel fica em volta dela, não da área que se pega.
         let line_with_focus = div()
             .id((id.clone(), SharedString::from(format!("line-{handle}"))))
@@ -787,8 +891,15 @@ impl Shared {
             .map(|this| if along { this.h_full() } else { this.w_full() })
             .track_focus(&focus.tab_index(0).tab_stop(true))
             .role(Role::Splitter)
-            .aria_label("Resize")
-            .aria_numeric_value(slots[handle].size as f64)
+            .aria_label(name)
+            // A orientação é a da linha, não a do grupo.
+            .aria_orientation(match axis {
+                Axis::Horizontal => accesskit::Orientation::Vertical,
+                Axis::Vertical => accesskit::Orientation::Horizontal,
+            })
+            // O painel vem antes da divisória na tela: o nó dele já existe.
+            .a11y_synthetic_children(move |tree| nodes.link(controlled, tree.parent_node()))
+            .aria_numeric_value(slots[controlled].size as f64)
             .aria_min_numeric_value(limit(f32::MIN))
             .aria_max_numeric_value(limit(f32::MAX))
             .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
@@ -898,8 +1009,20 @@ impl RenderOnce for Resizable {
         let shared = Shared {
             state: self.handle.state.clone(),
             specs: Rc::new(self.panels.iter().map(|panel| panel.spec).collect()),
+            names: Rc::new(
+                (self.panels.iter().enumerate())
+                    .map(|(ix, panel)| match &panel.label {
+                        Some(label) => label.clone(),
+                        None => format!("Panel {}", ix + 1).into(),
+                    })
+                    .collect(),
+            ),
+            nodes: self.handle.state.read(cx).nodes.clone(),
             on_change: self.on_change,
         };
+        let panel_ids: Vec<ElementId> = (0..count)
+            .map(|ix| (id.clone(), SharedString::from(format!("panel-{ix}"))).into())
+            .collect();
         let layout = self.handle.state.read(cx).layout.clone();
         let collapsed: Vec<bool> = (0..count).map(|ix| shared.collapsed(ix, cx)).collect();
         let size = |ix: usize| stored(&layout, ix);
@@ -920,7 +1043,7 @@ impl RenderOnce for Resizable {
                     Separator::horizontal().into_any_element()
                 });
             }
-            let limits = |this: crate::kit::Div, min: f32, max: f32| {
+            let limits = |this: Stateful<Div>, min: f32, max: f32| {
                 let this = if along {
                     this.min_w(px(min))
                 } else {
@@ -934,7 +1057,12 @@ impl RenderOnce for Resizable {
                     this.max_h(px(max))
                 }
             };
+            let nodes = shared.nodes.clone();
             let shell = div()
+                .id(panel_ids[ix].clone())
+                .role(Role::Pane)
+                .when_some(panel.label, |this, label| this.aria_label(label))
+                .a11y_synthetic_children(move |tree| nodes.confirm(ix, tree))
                 .relative()
                 .map(|this| if along { this.h_full() } else { this.w_full() });
             let shell = if collapsed[ix] {
@@ -961,11 +1089,15 @@ impl RenderOnce for Resizable {
                 shell
                     .child(
                         div()
+                            .id("content")
                             .size_full()
                             .overflow_hidden()
-                            // Fora da vista, também fora do Tab e do leitor de tela.
+                            // Fora da vista, também fora do Tab e do leitor de tela
+                            // (invisível, o GPUI ainda conta os filhos a ele).
                             .when(collapsed[ix] && spec.closed == Some(0.), |this| {
                                 this.invisible()
+                                    .role(Role::Group)
+                                    .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
                             })
                             .children(panel.children),
                     )
@@ -1016,6 +1148,15 @@ impl RenderOnce for Resizable {
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
+            .child({
+                let nodes = shared.nodes.clone();
+                canvas(
+                    move |_, window, _| nodes.guess(&panel_ids, window),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0()
+            })
             .children(parts)
             .child(
                 canvas(
@@ -1118,5 +1259,56 @@ mod tests {
         let layout = commit(&ResizableLayout::default(), &[spec; 3], &start, &end);
         let kept: Vec<_> = layout.panels.iter().map(|panel| panel.size).collect();
         assert_eq!(kept, [Some(300.), Some(400.), Some(200.)]);
+    }
+
+    struct Panels(ResizableState);
+
+    impl crate::kit::Render for Panels {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut crate::kit::Context<Self>,
+        ) -> impl IntoElement {
+            Resizable::horizontal(&self.0)
+                .panel(ResizablePanel::new().label("Players").size(200.))
+                .panel(ResizablePanel::new().label("Board"))
+                .panel(ResizablePanel::new().size(200.))
+        }
+    }
+
+    /// Cada divisória aponta para o nó de verdade do painel antes dela: um
+    /// `controls` para um nó ausente derruba o adaptador do leitor de tela.
+    #[gpui::test]
+    fn a_divider_controls_the_panel_before_it(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let state = cx.update(|cx| ResizableState::create("panels", Default::default(), cx));
+        let (_, cx) = cx.add_window_view({
+            let state = state.clone();
+            move |_, _| Panels(state)
+        });
+        cx.simulate_accessibility_activation();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx)
+        });
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+        let tree = tree.unwrap();
+        let node = |id: accesskit::NodeId| {
+            let id = format!("\"{}\"", id.0);
+            tree.split("\"accesskit_id\"")
+                .skip(1)
+                .find(|node| node.contains(&id))
+        };
+        for (ix, name) in [(0, "Players"), (1, "Board")] {
+            let mut divider = accesskit::Node::new(Role::Splitter);
+            cx.update(|_, cx| state.state.read(cx).nodes.link(ix, &mut divider));
+            let [panel] = divider.controls() else {
+                panic!("a divisória {ix} não controla um painel");
+            };
+            let panel = node(*panel).expect("o painel está na árvore");
+            assert!(panel.contains("\"Pane\""), "{panel}");
+            assert!(panel.contains(&format!("\"{name}\"")), "{panel}");
+        }
     }
 }

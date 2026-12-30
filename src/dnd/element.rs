@@ -117,9 +117,32 @@ impl DndItem {
                 transition: Some(SORT_DURATION),
                 transition_idle: false,
                 anywhere: false,
+                strip: false,
+                on_drop: None,
             },
             div: div(),
         }
+    }
+
+    /// Quem ele é, para uma peça que se registra sem o elemento do item (nem o
+    /// foco dele).
+    pub(crate) fn into_spec(self) -> (DndId, Spec) {
+        (self.id, self.spec)
+    }
+
+    /// O que falta neste item fica como em `standard`: quem devolve outro item
+    /// só para trocar o id não perde o cartão, o dado, o nome nem o gesto.
+    pub(crate) fn filled_from(mut self, standard: Spec) -> Self {
+        let spec = &mut self.spec;
+        spec.overlay = spec.overlay.take().or(standard.overlay);
+        spec.data = spec.data.take().or(standard.data);
+        spec.label = spec.label.take().or(standard.label);
+        spec.activation = spec.activation.take().or(standard.activation);
+        self
+    }
+
+    pub(crate) fn spec(&self) -> &Spec {
+        &self.spec
     }
 
     /// O tipo do item (`type`), que os alvos aceitam ou não.

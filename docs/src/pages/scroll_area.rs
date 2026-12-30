@@ -341,6 +341,10 @@ pub const BLOCKS: &[Block] = &[
     Block::Text(
         "By default the content is as wide as the area and wider children scroll horizontally. `clamp_content_min_width(false)` lets the content grow to its natural width instead.",
     ),
+    Block::H3("Keyboard"),
+    Block::Text(
+        "The area is a Tab stop: the arrows, Page Up, Page Down, Space, Home and End scroll it. With the focus on something inside, the key belongs to that control first (the arrows of a Toolbar move between its buttons), and only the keys it leaves scroll the area. At the edge, the area around it scrolls.",
+    ),
     Block::H2("Not ported"),
     Block::Bullets(&[
         "`overscrollContain`: the wheel always chains to the scroll area around it once this one reaches its edge.",

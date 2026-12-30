@@ -22,6 +22,14 @@ pub(super) enum ColumnWidth {
     Flex(f32),
 }
 
+/// Onde o texto e o título encostam.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Align {
+    Left,
+    Center,
+    Right,
+}
+
 /// Uma coluna da [`DataTable`](super::DataTable).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableColumn {
@@ -29,7 +37,7 @@ pub struct TableColumn {
     pub(super) width: ColumnWidth,
     pub(super) min_width: f32,
     pub(super) sortable: bool,
-    pub(super) right: bool,
+    pub(super) align: Align,
     pub(super) muted: bool,
     pub(super) medium: bool,
     pub(super) opacity: f32,
@@ -44,7 +52,7 @@ impl TableColumn {
             width: ColumnWidth::Flex(1.),
             min_width: MIN_WIDTH,
             sortable: false,
-            right: false,
+            align: Align::Left,
             muted: false,
             medium: false,
             opacity: 1.,
@@ -84,7 +92,14 @@ impl TableColumn {
     /// texto à esquerda, números à direita e o título alinhado como os dados
     /// (<https://www.w3.org/WAI/tutorials/tables/tips/>).
     pub fn text_right(mut self) -> Self {
-        self.right = true;
+        self.align = Align::Right;
+        self
+    }
+
+    /// Centraliza o texto e o título: para valores curtos do mesmo tamanho, como
+    /// os resultados de uma tabela cruzada.
+    pub fn text_center(mut self) -> Self {
+        self.align = Align::Center;
         self
     }
 
@@ -152,17 +167,15 @@ pub struct TableLayout {
 impl TableLayout {
     /// Acerta o arranjo com uma tabela de `count` colunas: tira o que não
     /// existe e o que se repete, põe no fim as que faltam e esquece as larguras
-    /// que não são uma medida. Chamado a cada quadro: não aloca se está certo.
+    /// que não são uma medida. Chamado a cada quadro, também com milhares de
+    /// colunas: o custo cresce com elas, e não com o quadrado.
     pub(super) fn fit(&mut self, count: usize) {
-        let right = |order: &[usize]| {
-            order.len() == count
-                && order
-                    .iter()
-                    .enumerate()
-                    .all(|(at, ix)| *ix < count && !order[..at].contains(ix))
-        };
-        if !right(&self.order) {
-            let mut seen = vec![false; count];
+        let mut seen = vec![false; count];
+        let right = self.order.len() == count
+            && (self.order.iter())
+                .all(|ix| *ix < count && !std::mem::replace(&mut seen[*ix], true));
+        if !right {
+            seen.fill(false);
             self.order
                 .retain(|ix| *ix < count && !std::mem::replace(&mut seen[*ix], true));
             self.order.extend((0..count).filter(|ix| !seen[*ix]));

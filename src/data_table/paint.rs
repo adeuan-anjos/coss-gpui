@@ -7,7 +7,7 @@ use std::hash::{Hash as _, Hasher as _};
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::columns::{Place, TableColumn, place};
+use super::columns::{Align, Place, TableColumn, place};
 use super::header::visible_titles;
 use super::{
     DataTableState, Handlers, Options, RowCells, RowSource, Select, Shared, activate, check,
@@ -23,7 +23,8 @@ use crate::kit::{
 };
 use crate::scroll_area::{FADE_SIZE, GUTTER, paint_fade};
 use crate::table::{
-    CELL_PADDING, HEAD_HEIGHT, RowLook, TEXT_SIZE, paint_column_line, paint_divider, paint_row,
+    CELL_PADDING, CellTone, HEAD_HEIGHT, RowLook, TEXT_SIZE, paint_column_line, paint_divider,
+    paint_row, paint_row_lines, paint_tone,
 };
 use crate::theme::{ActiveTheme, with_alpha};
 
@@ -35,9 +36,13 @@ const CHECK_COLUMN: f32 = CELL_PADDING + CHECK_SIZE;
 /// conteúdo traz o próprio respiro; aqui uma coluna pode ser cortada no limite.
 const BAR_ROOM: f32 = GUTTER + 4.;
 
-/// Se a coluna aparece numa área de `width` px rolada `left` px.
-pub(super) fn shown(place: &Place, left: f32, width: f32) -> bool {
-    place.right() > left && place.left < left + width
+/// Das colunas, em ordem, as que aparecem numa área de `width` px rolada `left`
+/// px. Por busca: com milhares, percorrer todas em cada linha custaria mais que
+/// desenhar as poucas à vista.
+pub(super) fn shown(places: &[Place], left: f32, width: f32) -> Range<usize> {
+    let start = places.partition_point(|place| place.right() <= left);
+    let end = places.partition_point(|place| place.left < left + width);
+    start..end.max(start)
 }
 
 /// O que muda o texto composto de todas as colunas.
@@ -46,11 +51,16 @@ struct Look {
     columns: Rc<Vec<TableColumn>>,
     text: TextStyle,
     muted: Hsla,
+    /// As cores dos tons, na ordem de [`CellTone`].
+    tones: [Hsla; 4],
     version: u64,
 }
 
 /// O texto de uma célula, composto para uma largura de coluna. Guarda a posição
 /// dentro da coluna: mudar a coluna de lugar não refaz nada.
+///
+/// Sempre numa `Box`: com milhares de colunas, quase todas estão fora da vista, e
+/// o lugar reservado de cada uma tem de ser pequeno.
 struct ReadyCell {
     width: f32,
     x: f32,
@@ -61,7 +71,16 @@ struct ReadyCell {
 struct ReadyRow {
     ix: usize,
     texts: Vec<SharedString>,
-    cells: Vec<Option<ReadyCell>>,
+    tones: Vec<Option<CellTone>>,
+    cells: Vec<Option<Box<ReadyCell>>>,
+    /// O que o leitor de tela ouve, com todas as colunas: feito uma vez.
+    spoken: Option<Rc<str>>,
+}
+
+impl ReadyRow {
+    fn tone(&self, column: usize) -> Option<CellTone> {
+        self.tones.get(column).copied().flatten()
+    }
 }
 
 #[derive(Default)]
@@ -69,7 +88,9 @@ pub(super) struct Cache {
     look: Option<Look>,
     /// Em ordem, sem buracos: exatamente as linhas à vista.
     rows: VecDeque<ReadyRow>,
-    titles: Vec<Option<ReadyCell>>,
+    titles: Vec<Option<Box<ReadyCell>>>,
+    /// A ordem das colunas em `spoken` de cada linha.
+    spoken: Vec<usize>,
     buffer: RowCells,
 }
 
@@ -80,17 +101,29 @@ pub(super) struct Nodes {
     pub active: Option<accesskit::NodeId>,
 }
 
-/// O texto na coluna, cortado com reticências se não couber.
-fn compose(
-    text: &SharedString,
-    column: &TableColumn,
-    width: f32,
-    look: &Look,
-    header: bool,
-    window: &Window,
-) -> ReadyCell {
+fn tone_colors(theme: &crate::Theme) -> [Hsla; 4] {
+    [
+        CellTone::Success,
+        CellTone::Neutral,
+        CellTone::Destructive,
+        CellTone::Void,
+    ]
+    .map(|tone| tone.text(theme))
+}
+
+/// De onde é um texto.
+#[derive(Clone, Copy, PartialEq)]
+enum Of {
+    Title,
+    Cell(Option<CellTone>),
+}
+
+fn text_style(column: &TableColumn, look: &Look, of: Of) -> TextStyle {
+    let header = of == Of::Title;
     let mut style = look.text.clone();
-    if column.muted || header {
+    if let Of::Cell(Some(tone)) = of {
+        style.color = look.tones[tone as usize];
+    } else if column.muted || header {
         style.color = look.muted;
     }
     if !header {
@@ -102,6 +135,19 @@ fn compose(
     if column.medium || header {
         style.font_weight = FontWeight::MEDIUM;
     }
+    style
+}
+
+/// O texto na coluna, cortado com reticências se não couber.
+fn compose(
+    text: &SharedString,
+    column: &TableColumn,
+    width: f32,
+    look: &Look,
+    of: Of,
+    window: &Window,
+) -> ReadyCell {
+    let style = text_style(column, look, of);
     let shape = |text: SharedString| {
         let run = style.to_run(text.len());
         window
@@ -134,28 +180,32 @@ fn compose(
             shape(SharedString::from(format!("{}…", text[..end].trim_end())))
         };
     }
-    let x = if column.right {
-        width - CELL_PADDING - f32::from(line.width())
-    } else {
-        CELL_PADDING
+    let x = match column.align {
+        Align::Left => CELL_PADDING,
+        Align::Center => (width - f32::from(line.width())) / 2.,
+        Align::Right => width - CELL_PADDING - f32::from(line.width()),
     };
     ReadyCell { width, x, line }
 }
 
 /// Compõe `cell` se ela não está pronta para esta largura.
 fn ready(
-    cell: &mut Option<ReadyCell>,
+    cell: &mut Option<Box<ReadyCell>>,
     text: &SharedString,
     column: &TableColumn,
     width: f32,
     look: &Look,
-    header: bool,
+    of: Of,
     window: &Window,
 ) {
-    if text.is_empty() || cell.as_ref().is_some_and(|cell| cell.width == width) {
+    // O texto de uma célula que não se aplica é só do leitor de tela.
+    if of == Of::Cell(Some(CellTone::Void))
+        || text.is_empty()
+        || cell.as_ref().is_some_and(|cell| cell.width == width)
+    {
         return;
     }
-    *cell = Some(compose(text, column, width, look, header, window));
+    *cell = Some(Box::new(compose(text, column, width, look, of, window)));
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -258,16 +308,21 @@ impl Painter {
         if !gone {
             (self.source)(ix, buffer, cx);
         }
-        let texts = if buffer.pending {
-            Vec::new()
+        let (texts, tones) = if buffer.pending {
+            Default::default()
         } else {
             buffer.texts.truncate(self.columns.len());
-            buffer.texts.to_vec()
+            // Levados, e não copiados: a próxima linha começa com outra lista.
+            let len = buffer.texts.len();
+            let texts = std::mem::replace(&mut buffer.texts, Vec::with_capacity(len));
+            (texts, std::mem::take(&mut buffer.tones))
         };
         ReadyRow {
             ix,
             cells: texts.iter().map(|_| None).collect(),
             texts,
+            tones,
+            spoken: None,
         }
     }
 
@@ -308,18 +363,26 @@ impl Painter {
             node.set_column_index(at + boxes);
             out.nodes.push((name("title", place.column), node));
         }
-        let cache = frame.cache.borrow();
-        for row in &cache.rows {
+        let mut cache = frame.cache.borrow_mut();
+        let order = || frame.places.iter().map(|place| place.column);
+        if !cache.spoken.iter().copied().eq(order()) {
+            cache.spoken = order().collect();
+            cache.rows.iter_mut().for_each(|row| row.spoken = None);
+        }
+        for row in &mut cache.rows {
             // Na ordem em que as colunas aparecem: "White: Ibarra, Karl".
-            let label = frame
-                .places
-                .iter()
-                .filter_map(|place| {
-                    let text = row.texts.get(place.column).filter(|t| !t.is_empty())?;
-                    Some(format!("{}: {text}", self.columns[place.column].title))
+            let label = (row.spoken)
+                .get_or_insert_with(|| {
+                    order()
+                        .filter_map(|column| {
+                            let text = row.texts.get(column).filter(|t| !t.is_empty())?;
+                            Some(format!("{}: {text}", self.columns[column].title))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                        .into()
                 })
-                .collect::<Vec<_>>()
-                .join(", ");
+                .to_string();
             let area = Bounds::new(
                 point(
                     rows.area.left(),
@@ -378,7 +441,7 @@ impl Painter {
 
 /// Os textos de uma linha (ou os títulos), só os das colunas à vista.
 fn paint_cells(
-    cells: &[Option<ReadyCell>],
+    cells: &[Option<Box<ReadyCell>>],
     places: &[Place],
     origin: Point<Pixels>,
     (left, width): (f32, f32),
@@ -386,7 +449,7 @@ fn paint_cells(
     window: &mut Window,
     cx: &mut App,
 ) {
-    for place in places.iter().filter(|place| shown(place, left, width)) {
+    for place in &places[shown(places, left, width)] {
         if let Some(Some(cell)) = cells.get(place.column) {
             let x = origin.x + px(place.left - left + cell.x);
             cell.line
@@ -458,6 +521,7 @@ impl Element for Painter {
             columns: self.columns.clone(),
             text: window.text_style(),
             muted: cx.theme().muted_foreground,
+            tones: tone_colors(cx.theme()),
             version: state.version,
         };
         // O espaço da barra fica livre, com ou sem rolagem: as colunas não
@@ -504,7 +568,7 @@ impl Element for Painter {
             self.shared.left.set(Some(left));
             if !self.has_gestures() {
                 let mut cache = cache.borrow_mut();
-                for place in places.iter().filter(|p| shown(p, left, wide.into())) {
+                for place in &places[shown(&places, left, wide.into())] {
                     let column = &self.columns[place.column];
                     let cell = &mut cache.titles[place.column];
                     ready(
@@ -513,7 +577,7 @@ impl Element for Painter {
                         column,
                         place.width,
                         &look,
-                        true,
+                        Of::Title,
                         window,
                     );
                 }
@@ -560,11 +624,12 @@ impl Element for Painter {
         let mut taken = cache.take();
         self.fill(&mut taken, first..end, cx);
         for row in &mut taken.rows {
-            for place in places.iter().filter(|p| shown(p, left, wide.into())) {
+            for place in &places[shown(&places, left, wide.into())] {
                 if let Some(text) = row.texts.get(place.column) {
                     let column = &self.columns[place.column];
+                    let of = Of::Cell(row.tones.get(place.column).copied().flatten());
                     let cell = &mut row.cells[place.column];
-                    ready(cell, text, column, place.width, &look, false, window);
+                    ready(cell, text, column, place.width, &look, of, window);
                 }
             }
         }
@@ -647,6 +712,16 @@ impl Element for Painter {
                         divider: row.ix.saturating_add(1) < len,
                     };
                     paint_row(window, bounds, &theme, base, look);
+                    if !row.tones.is_empty() {
+                        for place in &frame.places[shown(&frame.places, left, wide)] {
+                            if let Some(tone) = row.tone(place.column) {
+                                let at = bounds.origin + point(px(place.left - left), px(0.));
+                                let cell = Bounds::new(at, size(px(place.width), px(height)));
+                                paint_tone(window, cell, &theme, tone);
+                            }
+                        }
+                    }
+                    paint_row_lines(window, bounds, &theme, look);
                 }
             });
             if self.options.column_lines
@@ -833,8 +908,8 @@ impl Painter {
         window: &mut Window,
         cx: &App,
     ) {
-        let between = places.len().saturating_sub(1);
-        for place in places[..between].iter() {
+        let between = &places[..places.len().saturating_sub(1)];
+        for place in &between[shown(between, left, width)] {
             let x = place.right() - left;
             if x > 0. && x < width {
                 paint_column_line(window, origin + px(x), y.clone(), cx.theme());
@@ -1008,6 +1083,76 @@ impl Painter {
             let left = phase == DispatchPhase::Capture && event.button == MouseButton::Left;
             if left && resizing.get().is_some() {
                 end_resize(&state, &handlers, true, window, cx);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_columns_in_view_are_found_without_walking_them() {
+        let places: Vec<Place> = (0..5)
+            .map(|column| Place {
+                column,
+                left: 26. + 50. * column as f32,
+                width: 50.,
+            })
+            .collect();
+        for left in (0..320).map(|x| x as f32) {
+            for width in [0., 1., 50., 120., 400.] {
+                let walked: Vec<usize> = (0..5)
+                    .filter(|&ix| {
+                        let place = &places[ix];
+                        place.right() > left && place.left < left + width
+                    })
+                    .collect();
+                let found: Vec<usize> = shown(&places, left, width).collect();
+                assert_eq!(found, walked, "{left} {width}");
+            }
+        }
+        assert_eq!(shown(&[], 0., 100.), 0..0);
+    }
+
+    #[gpui::test]
+    fn a_tone_colors_the_text_and_void_has_none(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let cx = cx.add_empty_window();
+        cx.update(|window, _| {
+            for theme in [crate::Theme::light(), crate::Theme::dark()] {
+                let look = Look {
+                    columns: Rc::default(),
+                    text: window.text_style(),
+                    muted: theme.muted_foreground,
+                    tones: tone_colors(&theme),
+                    version: 0,
+                };
+                let column = TableColumn::new("1").text_center();
+                let compose = |tone, column: &TableColumn| {
+                    let mut cell = None;
+                    let text = "1".into();
+                    ready(&mut cell, &text, column, 60., &look, Of::Cell(tone), window);
+                    cell
+                };
+                for (tone, color) in [
+                    (CellTone::Success, theme.success_foreground),
+                    (CellTone::Neutral, theme.muted_foreground),
+                    (CellTone::Destructive, theme.destructive_foreground),
+                ] {
+                    // O tom vale mais que a cor da coluna.
+                    for column in [column.clone(), column.clone().muted()] {
+                        let cell = compose(Some(tone), &column).unwrap();
+                        let style = text_style(&column, &look, Of::Cell(Some(tone)));
+                        assert_eq!(style.color, color, "{tone:?}");
+                        let sides = (cell.x, 60. - cell.x - f32::from(cell.line.width()));
+                        assert!((sides.0 - sides.1).abs() < 0.01, "{sides:?}");
+                    }
+                }
+                assert!(compose(Some(CellTone::Void), &column).is_none());
+                let plain = text_style(&column, &look, Of::Cell(None));
+                assert_eq!(plain.color, look.text.color);
             }
         });
     }

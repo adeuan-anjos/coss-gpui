@@ -101,6 +101,31 @@ pub struct Input {
     /// `border-transparent! bg-transparent! shadow-none before:hidden
     /// has-focus-visible:ring-0` (o `CommandInput`): a moldura sem desenho.
     bare: bool,
+    /// `rounded-md before:rounded-[calc(var(--radius-md)-1px)]` no `className`.
+    radius: Option<f32>,
+    /// `has-disabled:opacity-100` (o `ComboboxInput`, que esmaece por fora).
+    keep_opacity: bool,
+    /// O campo de um popup: o anel cresce quando ele aparece já com o foco.
+    grow_ring: bool,
+    /// O papel do campo (o Combobox troca).
+    access: InputAccess,
+}
+
+/// O que um campo diz ao leitor de tela. Sem papel, ele não aparece na árvore.
+#[derive(Clone, Copy)]
+pub(crate) struct InputAccess {
+    pub role: Option<Role>,
+    /// `aria-expanded`: se a lista do campo está aberta.
+    pub expanded: Option<bool>,
+}
+
+impl From<Role> for InputAccess {
+    fn from(role: Role) -> Self {
+        Self {
+            role: Some(role),
+            expanded: None,
+        }
+    }
 }
 
 impl Input {
@@ -120,6 +145,10 @@ impl Input {
             fit_content: false,
             sensitive: false,
             bare: false,
+            radius: None,
+            keep_opacity: false,
+            grow_ring: false,
+            access: Role::TextInput.into(),
         }
     }
 
@@ -186,6 +215,31 @@ impl Input {
         self
     }
 
+    /// Raio dos cantos no lugar do `rounded-lg` (`className="rounded-md
+    /// before:rounded-[calc(var(--radius-md)-1px)]"`).
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    /// `has-disabled:opacity-100`: desabilitado sem esmaecer (quem está em
+    /// volta esmaece).
+    pub(crate) fn keep_opacity(mut self) -> Self {
+        self.keep_opacity = true;
+        self
+    }
+
+    /// O campo de um popup que abre com o foco nele: o anel cresce ao abrir.
+    pub(crate) fn grow_ring(mut self) -> Self {
+        self.grow_ring = true;
+        self
+    }
+
+    pub(crate) fn access(mut self, access: InputAccess) -> Self {
+        self.access = access;
+        self
+    }
+
     pub(crate) fn current_size(&self) -> InputSize {
         self.size
     }
@@ -208,11 +262,12 @@ pub(crate) fn sync_state<M: crate::kit::base::input::InputModeKind>(
     state: &Entity<crate::kit::base::input::InputBaseState<M>>,
     disabled: bool,
     label: Option<SharedString>,
-    role: Role,
+    access: impl Into<InputAccess>,
     sensitive: bool,
     cx: &mut App,
 ) {
     let style = editor_style(cx.theme());
+    let access = access.into();
     state.update(cx, |state, cx| {
         state.set_editor_style(style);
         state.set_caret_height(Some(px(crate::field::CARET_HEIGHT)));
@@ -223,7 +278,8 @@ pub(crate) fn sync_state<M: crate::kit::base::input::InputModeKind>(
         let placeholder = state.presentation().placeholder().clone();
         let placeholder = (!placeholder.is_empty()).then_some(placeholder);
         state.set_accessibility(
-            InputAccessibility::new(Some(role))
+            InputAccessibility::new(access.role)
+                .with_expanded(access.expanded)
                 .with_label(label.or_else(|| placeholder.clone()))
                 .with_placeholder(placeholder)
                 .with_value_exposed(!sensitive),
@@ -239,7 +295,7 @@ impl RenderOnce for Input {
             &self.state,
             self.disabled,
             self.accessibility_label.clone(),
-            Role::TextInput,
+            self.access,
             self.sensitive,
             cx,
         );
@@ -299,24 +355,27 @@ impl RenderOnce for Input {
             .child(control)
             .into_any_element();
         }
-        frame(
+        crate::field::frame_with_radius(
             &theme,
             FrameState {
                 focused,
                 invalid: self.invalid,
                 disabled: self.disabled,
-                ring: crate::field::focus_progress(
+                ring: crate::field::focus_progress_from(
                     crate::kit::ElementId::NamedInteger(
                         "coss-input-ring".into(),
                         self.state.entity_id().as_u64(),
                     ),
+                    focused && !self.grow_ring,
                     focused,
                     window,
                     cx,
                 ),
             },
+            self.radius.unwrap_or(crate::theme::radius::LG),
             self.segment,
         )
+        .when(self.keep_opacity, |this| this.opacity(1.))
         .when(self.fit_content, |this| this.w_auto())
         .map(|this| crate::field::blur_on_outside_click(this, focus))
         .when(!self.disabled, |this| {

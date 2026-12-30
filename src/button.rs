@@ -471,6 +471,10 @@ pub struct Button {
     pressed: bool,
     in_input_group: bool,
     justify_start: bool,
+    justify_between: bool,
+    full_width: bool,
+    font_weight: Option<FontWeight>,
+    icon_end: Option<f32>,
     min_width: Option<f32>,
     auto_height: bool,
     padding_x: Option<f32>,
@@ -481,6 +485,7 @@ pub struct Button {
     icon_color: Option<Hsla>,
     scale: f32,
     mouse_only: bool,
+    combobox: Option<crate::combobox::TriggerAccess>,
 }
 
 impl Button {
@@ -503,6 +508,10 @@ impl Button {
             pressed: false,
             in_input_group: false,
             justify_start: false,
+            justify_between: false,
+            full_width: false,
+            font_weight: None,
+            icon_end: None,
             min_width: None,
             auto_height: false,
             padding_x: None,
@@ -513,6 +522,7 @@ impl Button {
             icon_color: None,
             scale: 1.,
             mouse_only: false,
+            combobox: None,
         }
     }
 
@@ -542,6 +552,32 @@ impl Button {
     /// centro (os links de menu do `p-drawer-11`, num botão esticado).
     pub fn justify_start(mut self) -> Self {
         self.justify_start = true;
+        self
+    }
+
+    /// `className="justify-between"`: o conteúdo nas duas pontas (o gatilho do
+    /// Combobox: o valor no começo e o ícone no fim).
+    pub fn justify_between(mut self) -> Self {
+        self.justify_between = true;
+        self
+    }
+
+    /// `className="w-full"`.
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
+    }
+
+    /// `className="font-normal"`: o peso do texto no lugar do `font-medium`.
+    pub fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.font_weight = Some(weight);
+        self
+    }
+
+    /// `className="-me-1!"` no ícone: a margem do fim dos ícones no lugar do
+    /// `-mx-0.5` (`-4.`).
+    pub fn icon_end_margin(mut self, margin: f32) -> Self {
+        self.icon_end = Some(margin);
         self
     }
 
@@ -690,6 +726,12 @@ impl Button {
     /// Spinner como conteúdo (composição manual de carregamento).
     pub fn spinner(mut self) -> Self {
         self.parts.push(Part::Spinner);
+        self
+    }
+
+    /// O gatilho de um [`crate::Combobox`], para o leitor de tela.
+    pub(crate) fn combobox(mut self, access: crate::combobox::TriggerAccess) -> Self {
+        self.combobox = Some(access);
         self
     }
 
@@ -1010,6 +1052,7 @@ impl RenderOnce for Button {
             .map(|part| match part {
                 Part::Icon(name, size) => div()
                     .mx(px(-2.))
+                    .when_some(self.icon_end, |this, margin| this.mr(px(margin)))
                     .flex_shrink_0()
                     .child(
                         Icon::new(name)
@@ -1034,7 +1077,8 @@ impl RenderOnce for Button {
         let hover_border = style.hover_border;
         let active_bg = style.active_bg;
         let underline = style.underline_on_hover;
-        let justify_start = self.justify_start;
+        let justify_between = self.justify_between;
+        let justify_start = self.justify_start || justify_between;
 
         crate::kit::base::Button::new(self.id)
             .disabled(disabled)
@@ -1049,6 +1093,9 @@ impl RenderOnce for Button {
                     },
                 )
             })
+            .when_some(self.combobox, |this, access| {
+                access.apply(this, self.accessibility_label.is_some(), disabled)
+            })
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })
@@ -1059,6 +1106,7 @@ impl RenderOnce for Button {
                 Some(padding) => this.px(px(padding)),
                 None => this.w(px(metrics.height)),
             })
+            .when(self.full_width, |this| this.w_full())
             .when_some(self.padding_y, |this, padding| this.py(px(padding)))
             .when_some(self.min_width, |this, width| this.min_w(px(width)))
             .gap(px(gap))
@@ -1079,7 +1127,7 @@ impl RenderOnce for Button {
             .when_some(bg, |this, bg| this.bg(bg))
             .text_color(content_color)
             .text_size(px(metrics.text_size))
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(self.font_weight.unwrap_or(FontWeight::MEDIUM))
             .whitespace_nowrap()
             .when(!disabled, |this| this.cursor_pointer())
             .shadow(shadows)
@@ -1140,6 +1188,7 @@ impl RenderOnce for Button {
                     .when(justify_start, |this| {
                         this.justify_start().flex_grow(1.).min_w_0()
                     })
+                    .when(justify_between, |this| this.justify_between())
                     .gap(px(gap))
                     .when(loading, |this| this.invisible())
                     .children(parts),

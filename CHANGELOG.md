@@ -5,6 +5,28 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+## v0.15.6 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.5. Sem quebra de API.
+
+- **`FolderTabs` que se arrasta**: com `on_reorder`, as abas mudam de lugar com o mouse ou com Ctrl+Shift+Page Up/Down, como na `PageTabs`, também com larguras diferentes. Com `dnd`, a aba sai da faixa como um cartão e é solta em qualquer alvo do mesmo `Dnd` (`DraggedTab` diz qual é; `drag_item` muda o cartão, o dado e o id). Com `on_receive`, a faixa abre espaço para uma aba de outra `FolderTabs`, ou para outro item, e avisa a posição; `accept_with` escolhe o que entra. Nenhuma parada do Tab a mais. Com `on_reorder` ou `dnd`, a aba abre ao apertar; sem eles, nada muda. Remover ou desabilitar a aba no meio do arraste o cancela.
+- `FolderTabs` e `PageTabs`: soltar uma aba arrastada não conta como clique em quem está em volta da faixa, e o Esc de outra janela não interfere.
+- **`Combobox`**: porte completo do `ui/combobox.tsx`, com os 15 exemplos do site. O campo com a lista embaixo; várias escolhas em etiquetas (`multiple`); ou um botão que abre a lista com a busca dentro do popup, já no foco (`trigger`, com um `Button`, também num `Group` pelo `segment`, ou com o `SelectButton`). Grupos com título, item escolhido marcado, ícone, limpar, tamanhos, destaque automático e todo o teclado do Base UI. O leitor de tela ouve se a lista está aberta, o item destacado e os desabilitados. Página "Combobox".
+- `Combobox`, extensões: `ComboboxItem::detail` põe um texto à direita do item (uma quantidade), e `footer` deixa uma faixa de botões fixa no fim do popup. `ComboboxState::cancel` fecha e desfaz o que mudou desde que abriu; `close` mantém.
+- `SelectButton`: o botão com a aparência do gatilho de um Select (parte do `ui/select.tsx`).
+- `Form`: porte do `ui/form.tsx`. Enviar confere os campos `required`, leva o foco ao primeiro vazio e só então chama `on_submit`. Por enquanto, confere o `Combobox`. Com um campo só, Enter envia mesmo sem botão.
+- `Button`: `full_width`, `justify_between`, `font_weight` e `icon_end_margin`. `Input`: `radius`.
+- `Autocomplete`: o Tab não para mais nos botões de dentro do campo (setas e limpar), como no Base UI; a seta do teclado não perde mais o destaque com o ponteiro parado sobre a lista, e a lista cede o espaço de um `AutocompleteStatus` (os últimos itens ficavam cortados numa lista comprida).
+- `DataTable`, tom por célula: `RowCells::push_toned(texto, CellTone)` pinta a célula inteira com `Success`, `Neutral` ou `Destructive`, ou com a hachura de `Void`, para a que não se aplica (o texto dela só vai para o leitor de tela). Hover, seleção, linha ativa, divisórias e desbotado continuam visíveis. Exemplo "Cell tones", uma tabela cruzada de 2.000 jogadores.
+- `DataTable`: `TableColumn::text_center` centraliza o texto e o título, e `columns` põe várias colunas de uma vez.
+- `DataTable` com milhares de colunas: o cabeçalho com gestos (ordenar, redimensionar, mover) monta só os títulos perto da vista, e uma linha nova ocupa muito menos memória. Antes, uma coluna ordenável bastava para montar todos a cada quadro. O Tab passa por todos os títulos e a tabela rola até cada um.
+- `ScrollArea`: com o foco num controle dentro da área, as setas, Home, End e Page Up/Down são primeiro dele. Antes a área rolava e, numa `Toolbar`, a seta não ia ao próximo botão. As teclas que o controle não usa continuam rolando a área, pelo atalho que o app definiu.
+- `Resizable`: cada divisória tem nome próprio para o leitor de tela, a orientação da linha e a ligação com o painel que ela controla, como no Window Splitter da W3C. O nome é o do painel antes dela, dado por `ResizablePanel::label`; sem ele, "Panel 1", "Panel 2" (antes todas eram "Resize"). O leitor de tela não lê mais o que está num painel recolhido a zero.
+- `Menu` e `ContextMenu`: com `default_open(true)`, o menu nasce com o teclado (setas, Enter, Esc) e devolve o foco ao fechar. O leitor de tela lê o item destacado, e o primeiro item habilitado aparece mesmo no fim de uma lista comprida.
+- `ContextMenu`: abre com a tecla Menu e com Shift+F10 quando o foco está dentro do gatilho, com o primeiro item destacado.
+
 ## v0.15.5 — 2026-12-29
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.4. Sem quebra de API.

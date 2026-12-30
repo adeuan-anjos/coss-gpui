@@ -136,6 +136,7 @@ pub struct DndRef {
     /// Onde ele está na janela, sem as animações.
     pub bounds: Bounds<Pixels>,
     pub(crate) data: Option<Rc<dyn Any>>,
+    pub(crate) strip: bool,
 }
 
 impl DndRef {
@@ -212,6 +213,7 @@ type Allow = Rc<dyn Fn(&DndEvent, &mut Window, &mut App) -> bool>;
 type Settle = Rc<dyn Fn(&DndEvent, &DndRef, &App) -> bool>;
 type Announce = Rc<dyn Fn(Announcement, &DndEvent) -> Option<SharedString>>;
 type Accepts = Rc<dyn Fn(&DndRef) -> bool>;
+pub(crate) type Take = Rc<dyn Fn(&DndEvent, &mut Window, &mut App) -> bool>;
 
 /// Os ouvintes e as opções da área, trocados a cada quadro.
 #[derive(Clone)]
@@ -276,6 +278,10 @@ pub(crate) struct Spec {
     pub transition_idle: bool,
     /// Com alça, o corpo do item também o pega.
     pub anywhere: bool,
+    /// Uma aba ou a faixa dela: como alvo, desenha de novo a cada movimento.
+    pub strip: bool,
+    /// Solto aqui. Devolve se ficou: sem cartão voando de volta.
+    pub on_drop: Option<Take>,
 }
 
 pub(crate) struct Node {
@@ -311,6 +317,7 @@ impl Node {
             label: spec.label.clone(),
             bounds: self.bounds.get(),
             data: spec.data.clone(),
+            strip: spec.strip,
         }
     }
 
@@ -396,6 +403,11 @@ impl Drag {
         self.initial + self.transform
     }
 
+    /// Do canto do item a onde o ponteiro o pegou.
+    fn grab(&self) -> Point<Pixels> {
+        self.origin - self.initial.origin
+    }
+
     fn event(&self, target: Option<DndRef>, canceled: bool) -> DndEvent {
         DndEvent {
             source: self.source.clone(),
@@ -418,6 +430,7 @@ struct Dropping {
     duration: Duration,
     overlay: Option<OverlayFn>,
     feedback: Feedback,
+    grab: Point<Pixels>,
 }
 
 #[derive(Default)]
@@ -445,6 +458,8 @@ struct Shared {
     /// A lista pode ter mudado e ainda não foi desenhada: as caixas e as
     /// posições guardadas são as de antes.
     stale: Cell<bool>,
+    /// A faixa de abas não tem mais a aba arrastada ([`Dnd::lose`]).
+    lost: Cell<bool>,
     /// O cartão flutuante está sendo montado: a alça dele é só o desenho.
     floating: Cell<bool>,
     /// Setas que chegaram antes de a anterior aparecer na tela.
@@ -566,6 +581,37 @@ impl Dnd {
             .drag
             .as_ref()
             .is_some_and(|d| d.target.as_ref() == Some(id))
+    }
+
+    /// O arraste de agora, com o alvo.
+    pub(crate) fn motion(&self) -> Option<DndEvent> {
+        let event = {
+            let state = self.0.state.borrow();
+            state.drag.as_ref()?.event(None, false)
+        };
+        let target = self.target().and_then(|id| self.reference(&id));
+        Some(DndEvent { target, ..event })
+    }
+
+    /// Do canto do item a onde o ponteiro o pegou, também ao soltar. O ponto do
+    /// ponteiro no aviso não conta os modificadores.
+    pub(crate) fn grab(&self) -> Point<Pixels> {
+        let state = self.0.state.borrow();
+        let drag = state.drag.as_ref().map(Drag::grab);
+        drag.or_else(|| state.dropping.as_ref().map(|drop| drop.grab))
+            .unwrap_or_default()
+    }
+
+    /// Se os dois são o mesmo arraste.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// O item arrastado saiu da lista: se nenhum outro lugar o desenhar neste
+    /// quadro, o arraste acaba. Só quem tem a lista toda sabe disso: numa lista
+    /// que desenha só as linhas à vista, sair da tela não é sair da lista.
+    pub(crate) fn lose(&self) {
+        self.0.lost.set(true);
     }
 
     /// Quantas buscas de alvo já rodaram; para medir.
@@ -1041,6 +1087,7 @@ impl Dnd {
             state.drag = Some(drag);
         }
         self.0.stale.set(false);
+        self.0.lost.set(false);
         self.0.steps.borrow_mut().clear();
         self.announce(Announcement::Start, &event);
         if let Some(start) = &handlers.start {
@@ -1118,7 +1165,8 @@ impl Dnd {
         }
     }
 
-    /// Sem cartão flutuante, quem anda é o próprio item, na view dele.
+    /// Sem cartão flutuante, quem anda é o próprio item, na view dele. Uma faixa
+    /// de abas abre o espaço no ponto do ponteiro.
     fn notify_moving(&self, cx: &mut App) {
         let source = {
             let state = self.0.state.borrow();
@@ -1126,10 +1174,10 @@ impl Dnd {
             drag.filter(|drag| drag.overlay.is_none())
                 .map(|drag| drag.source.id.clone())
         };
-        match &source {
-            Some(id) => self.notify(&[id], cx),
-            None => self.notify(&[], cx),
-        }
+        let strip = self.target().and_then(|id| self.reference(&id));
+        let strip = strip.filter(|target| target.strip).map(|target| target.id);
+        let ids: Vec<&DndId> = source.iter().chain(&strip).collect();
+        self.notify(&ids, cx);
     }
 
     /// Leva o ponteiro do arraste a `to`.
@@ -1270,8 +1318,35 @@ impl Dnd {
         let state = self.0.state.borrow();
         let drag = state.drag.as_ref()?;
         let nodes = state.nodes.values().filter_map(Weak::upgrade).collect();
-        let source = drag.source.clone();
+        let source = Self::offered(&state, drag);
         Some((nodes, source, drag.shape(), drag.position, drag.direction))
+    }
+
+    /// O item como um alvo o julga: o tipo e o dado de agora, que são os que ele
+    /// recebe, com o grupo e a posição de antes do arraste.
+    fn offered(state: &State, drag: &Drag) -> DndRef {
+        let mut source = drag.source.clone();
+        if let Some(node) = state.nodes.get(&source.id).and_then(Weak::upgrade) {
+            let spec = node.spec.borrow();
+            source.kind = spec.kind.clone();
+            source.data = spec.data.clone();
+        }
+        source
+    }
+
+    /// O alvo deixou de aceitar o item depois de escolhido: pelo teclado,
+    /// ninguém o procura de novo ao soltar.
+    fn refused(&self) -> bool {
+        let (source, target) = {
+            let state = self.0.state.borrow();
+            let Some(drag) = &state.drag else {
+                return false;
+            };
+            let target = drag.target.as_ref().filter(|id| **id != drag.source.id);
+            let target = target.and_then(|id| state.nodes.get(id)?.upgrade());
+            (Self::offered(&state, drag), target)
+        };
+        target.is_some_and(|target| !target.accepts(&source))
     }
 
     /// O alvo mudou por dentro (um grupo abriu): procura de novo no próximo
@@ -1672,9 +1747,12 @@ impl Dnd {
 
     fn finish(&self, canceled: bool, window: &mut Window, cx: &mut App) {
         let handlers = self.handlers();
-        let Some(drag) = self.0.state.borrow_mut().drag.take() else {
+        // Com o arraste ainda de pé: quem decide pode consultá-lo.
+        let refused = !canceled && self.refused();
+        let Some(mut drag) = self.0.state.borrow_mut().drag.take() else {
             return;
         };
+        let left = drag.target.take_if(|_| refused);
         let target = drag.target.as_ref().and_then(|id| self.reference(id));
         let event = self.live(drag.event(target, canceled));
         let now = crate::clock::instant();
@@ -1691,13 +1769,23 @@ impl Dnd {
             duration,
             overlay: drag.overlay.clone(),
             feedback: drag.feedback,
+            grab: drag.grab(),
         });
         self.announce(Announcement::End, &event);
+        let target = drag.target.as_ref().filter(|_| !canceled);
+        let on_drop = target
+            .and_then(|id| self.node(id))
+            .and_then(|node| node.spec.borrow().on_drop.clone());
+        if on_drop.is_some_and(|on_drop| on_drop(&event, window, cx))
+            && let Some(dropping) = &mut self.0.state.borrow_mut().dropping
+        {
+            dropping.duration = Duration::ZERO;
+        }
         if let Some(end) = &handlers.end {
             end(&event, window, cx);
         }
         let mut changed = vec![&drag.source.id];
-        changed.extend(&drag.target);
+        changed.extend(drag.target.iter().chain(&left));
         self.notify(&changed, cx);
     }
 
@@ -1845,17 +1933,18 @@ impl Dnd {
         self.0.state.borrow_mut().area = area;
         self.0.stale.set(false);
         self.follow(window, cx);
-        let (following, disabled) = {
+        let lost = self.0.lost.replace(false);
+        let (following, over) = {
             let state = self.0.state.borrow();
             let drag = state.drag.as_ref();
             let node = drag.and_then(|d| state.nodes.get(&d.source.id)?.upgrade());
             (
                 drag.is_some_and(|d| d.follow.is_some()),
-                node.is_some_and(|node| !node.spec.borrow().draggable),
+                node.map_or(lost, |node| !node.spec.borrow().draggable),
             )
         };
-        if disabled {
-            // Deixou de poder ser arrastado no meio do caminho.
+        if over {
+            // Deixou de poder ser arrastado, ou de existir, no meio do caminho.
             let dnd = self.clone();
             window.defer(cx, move |window, cx| dnd.abort(window, cx));
         }

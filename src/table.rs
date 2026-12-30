@@ -82,6 +82,10 @@ pub(crate) struct RowLook {
 /// "Card Style" (`has-data-checked:border-primary/48
 /// has-data-checked:bg-accent/50`).
 /// `base`: a cor por trás da tabela, `--background` no original.
+///
+/// O tom das células ([`paint_tone`]) vai entre este fundo e o
+/// [`paint_row_lines`]: é translúcido, e o hover e a seleção aparecem através
+/// dele.
 pub(crate) fn paint_row(
     window: &mut Window,
     bounds: Bounds<Pixels>,
@@ -92,6 +96,15 @@ pub(crate) fn paint_row(
     if let Some(color) = row_tint(theme, base, look.hovered, look.selected) {
         window.paint_quad(crate::kit::fill(bounds, color));
     }
+}
+
+/// A divisória e a linha ativa, por cima do fundo e do tom das células.
+pub(crate) fn paint_row_lines(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    theme: &Theme,
+    look: RowLook,
+) {
     // A borda vai por cima do fundo, como no CSS: ele é opaco.
     if look.divider {
         paint_divider(window, bounds, theme);
@@ -106,6 +119,56 @@ pub(crate) fn paint_row(
             crate::theme::with_alpha(theme.primary, 0.48),
         );
     }
+}
+
+/// O tom de uma célula da [`crate::DataTable`]
+/// ([`RowCells::push_toned`](crate::RowCells::push_toned)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CellTone {
+    Success,
+    Neutral,
+    Destructive,
+    /// A célula não se aplica (alguém contra si mesmo): só a hachura. O texto
+    /// não aparece; é o nome dela para o leitor de tela.
+    Void,
+}
+
+impl CellTone {
+    /// A cor do texto por cima do tom.
+    pub(crate) fn text(self, theme: &Theme) -> Hsla {
+        match self {
+            Self::Success => theme.success_foreground,
+            Self::Destructive => theme.destructive_foreground,
+            Self::Neutral | Self::Void => theme.muted_foreground,
+        }
+    }
+}
+
+/// O fundo de uma célula com tom, de borda a borda. As cores são as da
+/// [`crate::Badge`] (`bg-success/8 dark:bg-success/16`, o mesmo na destrutiva) e
+/// `bg-muted`.
+pub(crate) fn paint_tone(
+    window: &mut Window,
+    bounds: Bounds<Pixels>,
+    theme: &Theme,
+    tone: CellTone,
+) {
+    let tint = |color| crate::theme::with_alpha(color, if theme.is_dark { 0.16 } else { 0.08 });
+    let color = match tone {
+        CellTone::Success => tint(theme.success),
+        CellTone::Destructive => tint(theme.destructive),
+        CellTone::Neutral => theme.muted,
+        CellTone::Void => {
+            // Riscos de 1 px a cada 5 px, um retângulo só por célula. O GPUI
+            // conta essas medidas em pixels do monitor, na diagonal.
+            let diagonal = window.scale_factor() * std::f32::consts::SQRT_2;
+            let color = crate::theme::with_alpha(theme.muted_foreground, 0.24);
+            let slash = crate::kit::pattern_slash(color, diagonal, diagonal * 4.);
+            window.paint_quad(crate::kit::fill(bounds, slash));
+            return;
+        }
+    };
+    window.paint_quad(crate::kit::fill(bounds, color));
 }
 
 /// O `border-b` de uma linha: 1 px no pé dela.

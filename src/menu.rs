@@ -67,7 +67,10 @@ crate::kit::actions!(
         /// Seta para baixo no gatilho: abre com o primeiro item destacado.
         OpenFirst,
         /// Seta para cima no gatilho: abre com o último item destacado.
-        OpenLast
+        OpenLast,
+        /// Tecla Menu ou Shift+F10 com o foco dentro do gatilho de um
+        /// `ContextMenu`: abre com o primeiro item destacado.
+        OpenContext
     ]
 );
 
@@ -93,6 +96,8 @@ pub(crate) fn init(cx: &mut App) {
         // (uma foto, um botão) e não chegam ao `Confirm` do popover base.
         KeyBinding::new("enter", crate::kit::NoAction, Some(CONTEXT_TRIGGER_CONTEXT)),
         KeyBinding::new("space", crate::kit::NoAction, Some(CONTEXT_TRIGGER_CONTEXT)),
+        KeyBinding::new("menu", OpenContext, Some(CONTEXT_TRIGGER_CONTEXT)),
+        KeyBinding::new("shift-f10", OpenContext, Some(CONTEXT_TRIGGER_CONTEXT)),
     ]);
 }
 
@@ -472,6 +477,8 @@ struct Level {
     highlight_first: bool,
     /// Destacar o último item na próxima montagem (seta para cima no gatilho).
     highlight_last: bool,
+    /// A linha destacada ao abrir ainda não foi levada à vista.
+    reveal: bool,
     /// Estado dos checkboxes e radios sem controle da aplicação. Fica no nível
     /// raiz, que vive enquanto o gatilho do menu está na tela, e não se perde
     /// quando o popup fecha.
@@ -531,6 +538,7 @@ impl Level {
             parent: None,
             highlight_first: false,
             highlight_last: false,
+            reveal: false,
             checks: HashMap::new(),
             radios: HashMap::new(),
             pending_sub: None,
@@ -585,6 +593,16 @@ impl Level {
     fn highlight_and_reveal(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
         self.highlight(row, cx);
         if let Some(child) = row.and_then(|ix| self.row_children.get(ix)) {
+            self.scroll.scroll_to_item(*child);
+        }
+    }
+
+    /// Leva à vista a linha destacada ao abrir. Só com a altura do popup já
+    /// decidida: antes, tudo cabe e nada rola.
+    fn reveal(&mut self) {
+        if std::mem::take(&mut self.reveal)
+            && let Some(child) = self.highlighted.and_then(|ix| self.row_children.get(ix))
+        {
             self.scroll.scroll_to_item(*child);
         }
     }
@@ -968,6 +986,8 @@ struct RowContext {
     role: Role,
     label: SharedString,
     checked: Option<bool>,
+    /// A linha destacada do nível com o foco: é a que o leitor de tela lê.
+    current: bool,
     /// O aperto no gatilho que abriu o menu (do nível raiz).
     press: PressGesture,
 }
@@ -984,12 +1004,15 @@ fn interactive_row(
         role,
         label,
         checked,
+        current,
         press,
     } = context;
     let level = level.downgrade();
     row.role(role)
         .aria_label(label)
         .when_some(checked, |this, checked| this.aria_toggled(checked.into()))
+        // O foco fica no menu, e não na linha.
+        .when(current, |this| this.aria_active_descendant())
         .when(!enabled, |this| this.opacity(DISABLED_OPACITY))
         .when(enabled, |this| {
             this.on_hover(move |hovered, window, cx| {
@@ -1067,6 +1090,8 @@ fn render_level(
     } = *context;
     let highlighted = level.read(cx).highlighted;
     let open_sub = level.read(cx).open_sub;
+    let focused = level.read(cx).focus.is_focused(window);
+    let is_current = |index: usize| focused && highlighted == Some(index);
     let press = root.read(cx).press.clone();
     let weak_root = root.downgrade();
     let mut rows: Vec<Row> = Vec::new();
@@ -1138,6 +1163,7 @@ fn render_level(
                         role: Role::MenuItem,
                         label: item.label,
                         checked: None,
+                        current: is_current(index),
                         press: press.clone(),
                     },
                     !item.disabled,
@@ -1252,6 +1278,7 @@ fn render_level(
                         role: Role::MenuItemCheckBox,
                         label: item.label,
                         checked: Some(checked),
+                        current: is_current(index),
                         press: press.clone(),
                     },
                     !item.disabled,
@@ -1321,6 +1348,7 @@ fn render_level(
                             role: Role::MenuItemRadio,
                             label: radio.label,
                             checked: Some(checked),
+                            current: is_current(index),
                             press: press.clone(),
                         },
                         !radio.disabled,
@@ -1348,6 +1376,7 @@ fn render_level(
                     .role(Role::MenuItem)
                     .aria_label(sub.label.clone())
                     .aria_expanded(is_open)
+                    .when(is_current(index), |this| this.aria_active_descendant())
                     .text_color(fg)
                     .when_some(bg, |this, bg| this.bg(bg))
                     .when_some(sub.icon, |this, icon| this.child(icon_part(icon, fg)))
@@ -1403,6 +1432,7 @@ fn render_level(
                         window,
                         cx,
                     );
+                    sub_level.update(cx, |level, _| level.reveal());
                     let sub_hover = hover.cloned();
                     let sub_max_height = f32::from(window.viewport_size().height)
                         - 2. * crate::popup::COLLISION_PADDING;
@@ -1440,9 +1470,11 @@ fn render_level(
             let last = level.enabled().last();
             level.highlighted = last;
             level.highlight_first = false;
+            level.reveal = true;
         } else if std::mem::take(&mut level.highlight_first) {
             let first = level.enabled().next();
             level.highlighted = first;
+            level.reveal = true;
         }
     });
     elements
@@ -1495,6 +1527,8 @@ fn menu_body(
         .test_support()
         .role(Role::Menu)
         .key_context(CONTEXT)
+        // Num menu aberto, a tecla Menu não chega ao `ContextMenu` em volta.
+        .on_action(|_: &OpenContext, _, _| {})
         .track_focus(&focus)
         // `not-[class*='w-']:min-w-32`: o mínimo só vale sem largura dada.
         .map(|this| match options.width {
@@ -1705,6 +1739,9 @@ struct ContextPoint {
     at: Rc<Cell<Option<Point<Pixels>>>>,
     /// O canto do gatilho no último quadro (para tornar o clique relativo).
     origin: Rc<Cell<Point<Pixels>>>,
+    /// O centro da parte do gatilho que está à vista, relativo ao canto dele:
+    /// onde o menu abre pelo teclado.
+    center: Rc<Cell<Option<Point<Pixels>>>>,
     reference: crate::base_popup::PopupReference,
 }
 
@@ -1713,10 +1750,15 @@ struct ContextPoint {
 /// e desenha nele a caixa de tamanho zero que o menu segue. Sem clique ainda
 /// (aberto de início), o ponto é o centro do gatilho. Aberto, o fundo modal
 /// do Base UI cobre a janela.
+///
+/// Pela tecla Menu ou Shift+F10, com o foco em algo dentro do gatilho, o ponto é
+/// o centro da parte do gatilho à vista. O Chrome usa o centro do elemento
+/// focado; o GPUI não diz a caixa dele, só quem tem o foco.
 fn context_trigger(
     id: &ElementId,
     point: ContextPoint,
     trigger: AnyElement,
+    popover: Entity<PopoverState>,
     open: bool,
     window: &Window,
 ) -> AnyElement {
@@ -1742,11 +1784,26 @@ fn context_trigger(
         .on_mouse_down(MouseButton::Right, move |event, _, _| {
             record.set(Some(event.position - origin.get()));
         })
+        .on_action({
+            let (at, center) = (point.at.clone(), point.center.clone());
+            move |_: &OpenContext, window, cx| {
+                // Aberto, a tecla é do menu e não o muda de lugar.
+                if !popover.read(cx).is_open() {
+                    at.set(center.get());
+                    popover.update(cx, |state, cx| state.show(window, cx));
+                    window.refresh();
+                }
+            }
+        })
         .child(
             canvas(
                 {
-                    let origin = point.origin.clone();
-                    move |bounds, _, _| origin.set(bounds.origin)
+                    let (origin, center) = (point.origin.clone(), point.center.clone());
+                    move |bounds, window, _| {
+                        origin.set(bounds.origin);
+                        let visible = bounds.intersect(&window.content_mask().bounds);
+                        center.set(Some(visible.center() - bounds.origin));
+                    }
                 },
                 |_, _, _, _| {},
             )
@@ -1781,8 +1838,9 @@ impl RenderOnce for Menu {
         if let Some(hover) = &hover {
             let open = hover.read(cx).is_open();
             let last = window
+                // Nascer aberto não é uma mudança.
                 .use_keyed_state((self.id.clone(), "hover-notified"), cx, |_, _| {
-                    Rc::new(Cell::new(false))
+                    Rc::new(Cell::new(self.default_open))
                 })
                 .read(cx)
                 .clone();
@@ -1852,11 +1910,19 @@ impl RenderOnce for Menu {
         // guarda (o componente sem estado entra na pilha de ids pelo nome do
         // tipo): o gatilho do Menu abre no `mousedown`, não no clique.
         let default_open = self.default_open;
+        // `defaultOpen`: `PopoverState::new(true)` nasceria aberto sem dar o foco
+        // ao menu nem guardar quem o tinha. Aberto pela transição comum, ele
+        // recebe o teclado e o devolve ao fechar.
+        let mut created = false;
         let popover = window.with_id(std::any::type_name::<BasePopover>(), |window| {
             window.use_keyed_state(self.id.clone(), cx, |_, cx| {
-                PopoverState::new(default_open, cx)
+                created = true;
+                PopoverState::new(false, cx)
             })
         });
+        if created && default_open {
+            popover.update(cx, |state, cx| state.sync_open(true, window, cx));
+        }
         let trigger_id = self.id.clone();
         let full_width = self.full_width;
         let context_point = self.context.then(|| {
@@ -1936,7 +2002,7 @@ impl RenderOnce for Menu {
             })
             .trigger_with(move |open, window, _| {
                 if let Some(point) = context_point {
-                    return context_trigger(&trigger_id, point, trigger, open, window);
+                    return context_trigger(&trigger_id, point, trigger, popover, open, window);
                 }
                 // `modal` do Base UI (padrão do Menu): aberto pelo clique, um
                 // fundo invisível cobre a janela; um clique fora só fecha o
@@ -2042,6 +2108,9 @@ impl RenderOnce for Menu {
                     window,
                     cx,
                 );
+                if probe.settled() {
+                    level.update(cx, |level, _| level.reveal());
+                }
                 let popup = div()
                     .flex_shrink_0()
                     .id((id.clone(), "hover-content"))

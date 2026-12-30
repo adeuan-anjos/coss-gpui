@@ -78,11 +78,11 @@ use crate::theme::{ActiveTheme, Theme, radius};
 /// `max-h-[min(var(--available-height),23rem)]` do popup (sem a borda).
 pub const POPUP_MAX_HEIGHT: f32 = 368.;
 /// `sideOffset={4}` do `AutocompletePopup`.
-const SIDE_OFFSET: f32 = 4.;
+pub(crate) const SIDE_OFFSET: f32 = 4.;
 /// `start-px` + `ps-[calc(--spacing(3)-1px)]` (`sm`: `--spacing(2.5)-1px`).
-const START_ADDON_LEFT: (f32, f32) = (1. + 11., 1. + 9.); // start-px
+pub(crate) const START_ADDON_LEFT: (f32, f32) = (1. + 11., 1. + 9.); // start-px
 /// `opacity-80` do complemento e dos botões.
-const CONTROL_OPACITY: f32 = 0.8;
+pub(crate) const CONTROL_OPACITY: f32 = 0.8;
 /// `sm:size-7` dos botões do fim.
 const END_BUTTON: f32 = 28.;
 
@@ -181,7 +181,7 @@ impl AutocompleteGroup {
 
 type SelectHandler = Rc<dyn Fn(&AutocompleteItem, &mut Window, &mut App)>;
 type ValueHandler = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
-type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(crate) type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 type ContentBuilder = Rc<dyn Fn(&AutocompleteItem, bool, &Theme) -> AnyElement>;
 
 /// O que o estado precisa saber do último quadro para o teclado.
@@ -619,13 +619,13 @@ impl RenderOnce for AutocompleteStatus {
 }
 
 /// O que a lista mostra: itens soltos ou grupos.
-enum Entries {
+pub(crate) enum Entries {
     Items(Vec<AutocompleteItem>),
     Groups(Vec<AutocompleteGroup>),
 }
 
 /// Um filho da lista, na ordem.
-enum Block {
+pub(crate) enum Block {
     Label {
         text: SharedString,
         after_group: bool,
@@ -836,57 +836,68 @@ impl Autocomplete {
 
     /// Os itens que passam no filtro, na ordem, e os filhos da lista.
     fn filtered(&self, query: &str) -> (Vec<AutocompleteItem>, Vec<Block>) {
-        let query = query.trim();
-        let passes = |item: &AutocompleteItem| match self.filter {
-            AutocompleteFilter::Contains => filter::contains(&item.label, query),
-            AutocompleteFilter::None => true,
-        };
-        let limit = self.limit.unwrap_or(usize::MAX);
-        let mut rows = Vec::new();
-        let mut blocks = Vec::new();
-        match &self.entries {
-            Entries::Items(items) => {
-                for item in items.iter().filter(|item| passes(item)) {
-                    if rows.len() >= limit {
-                        break;
-                    }
+        filter_entries(&self.entries, query, self.filter, self.limit)
+    }
+}
+
+/// Os itens que passam no filtro, na ordem, e os filhos da lista (a mesma
+/// conta no Autocomplete e no Combobox).
+pub(crate) fn filter_entries(
+    entries: &Entries,
+    query: &str,
+    filter_by: AutocompleteFilter,
+    limit: Option<usize>,
+) -> (Vec<AutocompleteItem>, Vec<Block>) {
+    let query = query.trim();
+    let passes = |item: &AutocompleteItem| match filter_by {
+        AutocompleteFilter::Contains => filter::contains(&item.label, query),
+        AutocompleteFilter::None => true,
+    };
+    let limit = limit.unwrap_or(usize::MAX);
+    let mut rows = Vec::new();
+    let mut blocks = Vec::new();
+    match entries {
+        Entries::Items(items) => {
+            for item in items.iter().filter(|item| passes(item)) {
+                if rows.len() >= limit {
+                    break;
+                }
+                blocks.push(Block::Item(rows.len()));
+                rows.push(item.clone());
+            }
+        }
+        Entries::Groups(groups) => {
+            let mut last_was_group = false;
+            for group in groups {
+                let kept: Vec<&AutocompleteItem> = group
+                    .items
+                    .iter()
+                    .filter(|item| passes(item))
+                    .take(limit.saturating_sub(rows.len()))
+                    .collect();
+                if kept.is_empty() {
+                    continue;
+                }
+                blocks.push(Block::Label {
+                    text: group.label.clone(),
+                    after_group: last_was_group,
+                });
+                for item in kept {
                     blocks.push(Block::Item(rows.len()));
                     rows.push(item.clone());
                 }
-            }
-            Entries::Groups(groups) => {
-                let mut last_was_group = false;
-                for group in groups {
-                    let kept: Vec<&AutocompleteItem> = group
-                        .items
-                        .iter()
-                        .filter(|item| passes(item))
-                        .take(limit.saturating_sub(rows.len()))
-                        .collect();
-                    if kept.is_empty() {
-                        continue;
-                    }
-                    blocks.push(Block::Label {
-                        text: group.label.clone(),
-                        after_group: last_was_group,
-                    });
-                    for item in kept {
-                        blocks.push(Block::Item(rows.len()));
-                        rows.push(item.clone());
-                    }
-                    last_was_group = !group.separator;
-                    if group.separator {
-                        blocks.push(Block::Separator);
-                    }
+                last_was_group = !group.separator;
+                if group.separator {
+                    blocks.push(Block::Separator);
                 }
             }
         }
-        // `last:hidden`: o separador do fim não aparece.
-        if matches!(blocks.last(), Some(Block::Separator)) {
-            blocks.pop();
-        }
-        (rows, blocks)
     }
+    // `last:hidden`: o separador do fim não aparece.
+    if matches!(blocks.last(), Some(Block::Separator)) {
+        blocks.pop();
+    }
+    (rows, blocks)
 }
 
 impl RenderOnce for Autocomplete {
@@ -1020,19 +1031,29 @@ impl RenderOnce for Autocomplete {
             ),
         };
         let leave = state.clone();
+        // O desbotado segue os cantos de dentro do popup onde a lista encosta.
+        let corner = |touches: bool| px(if touches { radius::LG - 1. } else { 0. });
+        let top = corner(!inline && self.before_list.is_empty());
+        let bottom = corner(!inline && self.after_list.is_empty());
         let list = has_rows.then(|| {
             div()
                 .id((self.id.clone(), "list"))
                 .flex()
                 .flex_col()
                 .min_h_0()
-                .on_hover(move |hovered, _, cx| {
-                    if !*hovered {
+                .on_hover(move |hovered, window, cx| {
+                    // Uma tecla com o ponteiro parado aqui não é ele saindo.
+                    if !*hovered && !window.last_input_was_keyboard() {
                         leave.update(cx, |state, cx| state.leave(cx));
                     }
                 })
-                .child(
+                .child(crate::folder_tabs::Clip(
                     ScrollArea::new((self.id.clone(), "scroll"))
+                        // A área cede o espaço das outras partes do popup.
+                        .flex()
+                        .flex_col()
+                        .rounded_t(top)
+                        .rounded_b(bottom)
                         .track_scroll(&scroll)
                         .list(true)
                         .scrollbar_gutter(true)
@@ -1042,8 +1063,9 @@ impl RenderOnce for Autocomplete {
                         .content_padding(list_padding)
                         .max_height(list_max)
                         .surface(surface)
-                        .children(children),
-                )
+                        .children(children)
+                        .into_any_element(),
+                ))
         });
         let empty_padding = self.inline.as_ref().map_or(8., |list| list.empty_padding_y);
         let empty = (!has_rows)
@@ -1105,6 +1127,8 @@ impl RenderOnce for Autocomplete {
                         clear.update(cx, |state, cx| state.clear(window, cx));
                     }) as ClickHandler
                 }),
+                fade: false,
+                pressed: None,
             })
         } else if show_trigger {
             let toggle = state.clone();
@@ -1125,6 +1149,8 @@ impl RenderOnce for Autocomplete {
                         });
                     }) as ClickHandler
                 }),
+                fade: false,
+                pressed: None,
             })
         } else {
             None
@@ -1269,28 +1295,42 @@ impl RenderOnce for Autocomplete {
 
 /// `AutocompleteTrigger` e `AutocompleteClear`: botão de 28 px no fim do campo.
 #[derive(IntoElement)]
-struct EndButton {
-    id: ElementId,
+pub(crate) struct EndButton {
+    pub id: ElementId,
     /// A parte medida nos roteiros (`<id>/clear`, `<id>/trigger`).
-    key: String,
-    icon: IconName,
+    pub key: String,
+    pub icon: IconName,
     /// `end-0.5` (`sm`: `end-0`).
-    right: f32,
-    label: &'static str,
+    pub right: f32,
+    pub label: &'static str,
     /// Sem ação com o campo desabilitado.
-    on_click: Option<ClickHandler>,
+    pub on_click: Option<ClickHandler>,
     /// Age no aperto do botão em vez de no clique.
-    on_press: bool,
+    pub on_press: bool,
+    /// `transition-opacity` (o Combobox): a opacidade do hover anda 150 ms.
+    pub fade: bool,
+    /// Marcado no aperto, para o grupo em volta saber que não foi nele.
+    pub pressed: Option<Rc<Cell<bool>>>,
 }
 
 impl RenderOnce for EndButton {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let on_click = self.on_click;
         // O ícone com a cor cheia: a opacidade 80 % é a do botão (`opacity-80`),
         // não a do `Button` do coss (este é o `<button>` do Base UI).
         let glyph = Icon::new(self.icon).size(16.).color(theme.foreground);
         let key = self.key;
+        let hovered = window.use_keyed_state((self.id.clone(), "hover"), cx, |_, _| false);
+        let opacity = if self.fade {
+            let over = *hovered.read(cx);
+            let t = crate::field::focus_progress((self.id.clone(), "fade"), over, window, cx);
+            CONTROL_OPACITY + (1. - CONTROL_OPACITY) * t
+        } else {
+            CONTROL_OPACITY
+        };
+        let fade = self.fade;
+        let pressed = self.pressed;
         div()
             .absolute()
             .top_0()
@@ -1299,11 +1339,12 @@ impl RenderOnce for EndButton {
             .flex()
             .items_center()
             .child(
-                // O `<button>` do Base UI: focável pelo Tab, Enter e Espaço
-                // clicam.
+                // O `<button>` do Base UI, fora da ordem do Tab
+                // (`tabIndex={-1}`): o campo faz o mesmo pelo teclado.
                 crate::kit::base::Button::new(self.id)
                     .disabled(on_click.is_none())
                     .accessibility_label(self.label)
+                    .tab_stop(false)
                     .relative()
                     .size(px(END_BUTTON)) // sm:size-7
                     .flex()
@@ -1312,16 +1353,28 @@ impl RenderOnce for EndButton {
                     .rounded(px(radius::MD))
                     .border_1()
                     .border_color(crate::kit::transparent_black()) // border-transparent
-                    .opacity(CONTROL_OPACITY)
+                    .opacity(opacity)
                     .child(glyph)
+                    // `hover:opacity-100` vale também desabilitado, como no site.
+                    .when(fade, |this| {
+                        this.on_hover(move |over, _, cx| {
+                            hovered.update(cx, |hovered, cx| {
+                                *hovered = *over;
+                                cx.notify();
+                            });
+                        })
+                    })
                     .when_some(on_click, |this, on_click| {
                         let press = on_click.clone();
                         let on_press = self.on_press;
                         this.cursor_pointer()
-                            .hover(|this| this.opacity(1.))
+                            .when(!fade, |this| this.hover(|this| this.opacity(1.)))
                             // O campo fica com o foco; o gatilho age no aperto.
                             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                                 window.prevent_default();
+                                if let Some(pressed) = &pressed {
+                                    pressed.set(true);
+                                }
                                 if on_press {
                                     press(window, cx);
                                 }

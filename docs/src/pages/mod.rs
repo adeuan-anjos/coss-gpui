@@ -15,6 +15,7 @@ pub mod chat_reply;
 pub mod chat_text;
 pub mod checkbox;
 pub mod collapsible;
+pub mod combobox;
 pub mod command;
 pub mod composer;
 pub mod context_menu;

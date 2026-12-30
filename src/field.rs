@@ -47,11 +47,25 @@ pub(crate) fn focus_progress(
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
+    focus_progress_from(key, focused, focused, window, cx)
+}
+
+/// [`focus_progress`] de um campo que aparece agora: `start` diz se o anel já
+/// começa inteiro (`false`: o campo de um popup, que o navegador monta sem foco
+/// e foca em seguida).
+pub(crate) fn focus_progress_from(
+    key: impl Into<ElementId>,
+    start: bool,
+    focused: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
     let on = if focused { 1. } else { 0. };
+    let start = if start { 1. } else { 0. };
     let transition = window
         .use_keyed_state(key, cx, move |_, _| {
             Rc::new(RefCell::new(Transition::at(
-                on,
+                start,
                 TRANSITION,
                 Duration::ZERO,
                 ease,

@@ -17,9 +17,10 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | ChatImage, ChatVideo, ChatSticker, ChatVoice, ChatDocument, ChatLocation, MediaImageCache, `ChatMessage::attachment` | não existe no coss (extensão) | feito: anexo encostado no balão (`p-1`, cantos concêntricos, legenda com o recuo do texto), tamanho final antes de carregar, download (botão, Spinner, Progress), áudio com forma de onda (o Slider com `waveform`) e velocidade 1×/1,5×/2×, documento com quadrado colorido do tipo, páginas, tamanho e prévia da primeira página, cache de fotos com teto e decodificação no tamanho de exibição, textos fixos traduzíveis (`ChatMediaText`); sem álbuns |
 | Checkbox | `ui/checkbox.tsx` | feito: marcado, indeterminado, desabilitado, inválido, rótulos clicáveis; `CheckboxMark` pinta a caixa sem elemento |
 | Collapsible | `ui/collapsible.tsx` | feito: gatilho, painel com altura animada (200 ms), controlado ou não |
+| Combobox | `ui/combobox.tsx` | feito: campo com gatilho e limpar, tamanhos, ícone, `autoHighlight`, grupos, várias escolhas em etiquetas (teclado incluído), botão com a busca dentro do popup (`trigger`, também num Group e com o `SelectButton`), digitar no botão fechado, `required` no Form; extensões: texto à direita do item (`detail`) e rodapé com botões (`footer`); sem `grid`, `readOnly`, `modal`, `inline` nem lista virtual |
 | Command | `ui/command.tsx` | feito: paleta no alto da janela (Dialog), campo de busca, painel com grupos e atalhos, rodapé com dicas, ⌘J/Ctrl+J no exemplo; a escala de abrir não (só a opacidade, como no Dialog) |
 | Composer | `ui/composer.tsx` | feito: layouts empilhado e adaptativo, linhas mín./máx., envio por Enter, `ComposerSubmit`, desabilitado/somente leitura, menções e ações (tokens, chips), filtro, emoji, resultados assíncronos; falta o exemplo de pessoas e tags e o do Drawer |
-| ContextMenu | `ui/context-menu.tsx` | feito: as mesmas peças do Menu (as classes do `context-menu.tsx` são as do `menu.tsx`), abre no ponto do clique direito, embaixo e centrado (`sideOffset` 4), fundo modal, teclado; sem o toque longo nem a tecla de menu |
+| ContextMenu | `ui/context-menu.tsx` | feito: as mesmas peças do Menu (as classes do `context-menu.tsx` são as do `menu.tsx`), abre no ponto do clique direito, embaixo e centrado (`sideOffset` 4), fundo modal, teclado, tecla Menu e Shift+F10; sem o toque longo |
 | Dialog | `ui/dialog.tsx` | em porte |
 | Drawer | `ui/drawer.tsx` | feito: quatro lados, variantes default/straight/inset, cabeçalho, painel rolável, rodapé, alça, botão de fechar, modal com foco preso, Escape e clique fora, entrada e saída animadas, gavetas aninhadas (altura, deslocamento e escurecimento); gesto de arrastar, pontos de parada, escala das de trás e DrawerMenu pendentes |
 | Empty | `ui/empty.tsx` | feito: cabeçalho, mídia com cartões inclinados, título, descrição, conteúdo |
@@ -38,9 +39,9 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Slider, SliderValue | `ui/slider.tsx` | feito: um polegar horizontal, `thumbAlignment="edge"`, controlado ou não, arrasto, teclado, `step`/`largeStep`; sem faixa nem vertical; extensão `waveform` (forma de onda do áudio do chat) |
 | Spinner | `ui/spinner.tsx` | feito |
 | Switch | `ui/switch.tsx` | feito: estado próprio ou controlado, tamanho do polegar |
-| DataTable, DataTableState, RowSet | não existe no coss (extensão) | feito: a Table para milhões de linhas; só as visíveis existem, posição em `f64`, linha ativa, teclado, marcas em intervalos, leitor de tela; opções de selecionar várias linhas, ordenar, redimensionar, reorganizar, rolar para os lados, linha entre colunas e bordas desbotadas; medido com 10 milhões de linhas (`tools/dev.ps1 bench-table`) |
-| Resizable, ResizablePanel, ResizableState | não existe no coss (extensão) | feito: painéis com divisória que se arrasta; px ou proporção, mínimo, máximo, recolher, teclado, Esc, dois cliques, arranjo para guardar, grupos aninhados |
-| FolderTabs | não existe no coss (extensão) | feito: abas em pasta ligadas ao painel; rolagem para os lados com desbotado e setas que seguem a posição, lados retos para encostar noutra peça (`attached`), teclado, 3 tamanhos; sem direita para a esquerda (RTL) |
+| DataTable, DataTableState, RowSet | não existe no coss (extensão) | feito: a Table para milhões de linhas; só as visíveis existem, posição em `f64`, linha ativa, teclado, marcas em intervalos, leitor de tela; opções de selecionar várias linhas, ordenar, redimensionar, reorganizar, rolar para os lados, linha entre colunas, bordas desbotadas e tom por célula (`push_toned`); medido com 10 milhões de linhas (`tools/dev.ps1 bench-table`) |
+| Resizable, ResizablePanel, ResizableState | não existe no coss (extensão) | feito: painéis com divisória que se arrasta; px ou proporção, mínimo, máximo, recolher, teclado, Esc, dois cliques, arranjo para guardar, grupos aninhados; nome, orientação e painel de cada divisória para o leitor de tela |
+| FolderTabs | não existe no coss (extensão) | feito: abas em pasta ligadas ao painel; rolagem para os lados com desbotado e setas que seguem a posição, lados retos para encostar noutra peça (`attached`), teclado, 3 tamanhos; reordenar arrastando ou pelo teclado (`on_reorder`), levar abas para fora e receber de fora pelo `Dnd` (`dnd`, `on_receive`); sem direita para a esquerda (RTL) |
 | PageTabs, PageTab | não existe no coss (extensão) | feito: a faixa das páginas abertas, sobre a FolderTabs; fechar, "+", arrastar, não salva, largura dividida, rolagem, teclado |
 | Table | `ui/table.tsx` | feito: variantes comum e `card`, larguras como no navegador, seleção, rodapé, legenda, no Frame e no CardFrame; sem rolagem horizontal própria |
 | Tabs, TabsList, TabsTab, TabsPanel | `ui/tabs.tsx` | feito: 2 variantes, 3 tamanhos, horizontal/vertical, indicador deslizante, teclado, ícones, badges, tooltips |
@@ -52,8 +53,8 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 
 Cada página da documentação termina com "Not ported" quando algo do original
 ficou de fora. Ainda não portados: Accordion, Alert, Breadcrumb, Calendar,
-Checkbox, Checkbox Group, Combobox, Fieldset, Form, Meter, Number Field, OTP
-Field, Pagination, Preview Card, Radio Group, Select, Sheet e Table.
+Checkbox Group, Fieldset, Meter, Number Field, OTP
+Field, Pagination, Preview Card, Radio Group, Select (só o `SelectButton`) e Sheet.
 
 ## Tema
 
