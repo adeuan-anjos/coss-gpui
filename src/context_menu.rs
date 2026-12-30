@@ -36,7 +36,7 @@
 //! ```
 
 use crate::kit::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
-use crate::menu::{Menu, MenuCheckboxItem, MenuItem, MenuRadioGroup, MenuSub};
+use crate::menu::{Menu, MenuCheckboxItem, MenuItem, MenuOpener, MenuRadioGroup, MenuSub};
 
 /// ContextMenu (`ContextMenu.Root` + `ContextMenuTrigger` + `ContextMenuPopup`).
 #[derive(IntoElement)]
@@ -50,6 +50,12 @@ impl ContextMenu {
         Self {
             menu: Menu::new(id, trigger).context_trigger(),
         }
+    }
+
+    /// Quem abre é `opener`, e não um clique no conteúdo.
+    pub(crate) fn opener(mut self, opener: &MenuOpener) -> Self {
+        self.menu = self.menu.opener(opener);
+        self
     }
 
     /// ContextMenuItem (ContextMenuLinkItem com [`MenuItem::href`]).

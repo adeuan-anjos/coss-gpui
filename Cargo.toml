@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.10"
+version = "0.15.11"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -97,6 +97,14 @@ required-features = ["headless"]
 
 [[test]]
 name = "keyboard"
+required-features = ["headless"]
+
+[[test]]
+name = "activity_calendar"
+required-features = ["headless"]
+
+[[test]]
+name = "split_bar"
 required-features = ["headless"]
 
 [[test]]

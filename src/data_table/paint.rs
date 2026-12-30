@@ -10,8 +10,8 @@ use std::rc::Rc;
 use super::columns::{Align, Place, TableColumn, place};
 use super::header::visible_titles;
 use super::{
-    DataTableState, Drawing, Handlers, Options, RowCells, RowSource, Select, Shared, Slice,
-    activate, check, end_resize, open_row, select,
+    DataTableState, Drawing, Handlers, Options, RowCells, RowMenu, RowSource, Select, Shared,
+    activate, check, end_resize, open_menu, open_row, select,
 };
 use crate::checkbox::{CheckState, CheckboxMark, SIZE as CHECK_SIZE};
 use crate::kit::{
@@ -22,11 +22,12 @@ use crate::kit::{
     Window, accesskit, point, px, relative, size,
 };
 use crate::scroll_area::{FADE_SIZE, GUTTER, paint_fade};
+use crate::split_bar::{Slice, part_lines};
 use crate::table::{
     CELL_PADDING, CellTone, HEAD_HEIGHT, RowLook, SPLIT_HEIGHT, TEXT_SIZE, paint_column_line,
     paint_divider, paint_row, paint_row_lines, paint_split, paint_tone,
 };
-use crate::theme::{ActiveTheme, text_on, with_alpha};
+use crate::theme::{ActiveTheme, with_alpha};
 
 /// A coluna das caixas: `p-2.5` à esquerda e nada à direita, como no coss.
 const CHECK_COLUMN: f32 = CELL_PADDING + CHECK_SIZE;
@@ -36,9 +37,6 @@ const CHECK_COLUMN: f32 = CELL_PADDING + CHECK_SIZE;
 /// conteúdo traz o próprio respiro; aqui uma coluna pode ser cortada no limite.
 const BAR_ROOM: f32 = GUTTER + 4.;
 
-/// O texto de uma parte da barra dividida (`text-xs`), e a folga até as divisas.
-const PART_TEXT: f32 = 12.;
-const PART_PADDING: f32 = 4.;
 /// A barra de proporção, e o que ela mais o vão até o texto tiram da altura
 /// dele: os dois juntos ficam no meio da linha.
 const SHARE_HEIGHT: f32 = 4.;
@@ -259,8 +257,7 @@ fn compose(
     }
 }
 
-/// Os textos das partes de uma barra dividida, cada um no meio da sua. O que não
-/// cabe inteiro não aparece: "4…" no lugar de "42%" enganaria.
+/// Os textos das partes de uma barra dividida.
 fn compose_split(
     parts: &[Slice],
     column: &TableColumn,
@@ -270,44 +267,20 @@ fn compose_split(
 ) -> ReadyCell {
     let room = (width - CELL_PADDING * 2.).max(0.);
     let mut style = look.text.clone();
-    style.font_weight = FontWeight::MEDIUM;
     if let Some(font) = &column.font {
         style.font_family = font.clone();
     }
-    let mut before = 0.;
-    let mut lines = Vec::new();
-    let parts = if split_height(look.height - 1.) >= PART_TEXT {
-        parts
-    } else {
-        &[]
-    };
-    for part in parts {
-        let from = std::mem::replace(&mut before, part.to);
-        let space = room * (part.to - from);
-        // Nenhuma letra tem menos de 1 px: um texto enorme não chega a ser
-        // composto.
-        let most = space - PART_PADDING * 2.;
-        if most <= 0. || part.text.is_empty() || part.text.len() as f32 > most * 4. {
-            continue;
-        }
-        let color = text_on(look.behind.blend(part.color));
-        style.color = with_alpha(color, column.opacity);
-        let text = if part.text.contains(['\n', '\r']) {
-            SharedString::from(part.text.replace(['\n', '\r'], " "))
-        } else {
-            part.text.clone()
-        };
-        let run = style.to_run(text.len());
-        let line = window
-            .text_system()
-            .shape_line(text, px(PART_TEXT), &[run], None);
-        let long = f32::from(line.width());
-        if long <= most {
-            let x = CELL_PADDING + room * from + (space - long) / 2.;
-            lines.push((x, line));
-        }
-    }
-    let mut lines = lines.into_iter();
+    let tall = split_height(look.height - 1.);
+    let mut lines = part_lines(
+        parts,
+        (room, tall),
+        &style,
+        look.behind,
+        column.opacity,
+        window,
+    )
+    .into_iter()
+    .map(|(x, line)| (CELL_PADDING + x, line));
     let (x, line) = lines.next().unwrap_or_default();
     ReadyCell {
         width,
@@ -367,6 +340,7 @@ pub(super) struct Painter {
     pub part: Part,
     pub shared: Rc<Shared>,
     pub handlers: Handlers,
+    pub menu: Option<RowMenu>,
 }
 
 /// O que as linhas guardam entre os quadros.
@@ -1152,6 +1126,30 @@ impl Painter {
             len,
         } = rows;
         let height = self.height;
+        if let Some(menu) = self.menu.clone() {
+            menu.area.set(area);
+            let (state, handlers) = (self.state.clone(), self.handlers.clone());
+            let (hitbox, multi) = (hitbox.clone(), self.options.multi_select);
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                let at = event.position;
+                if phase != DispatchPhase::Bubble
+                    || event.button != MouseButton::Right
+                    || !hitbox.is_hovered(window)
+                    || at.x >= area.right()
+                {
+                    return;
+                }
+                let Some(ix) = row_at(area, (first, top), height, len, at.y) else {
+                    return;
+                };
+                // O menu é da linha, e não de um `ContextMenu` em volta. Quem dá o
+                // foco à tabela no aperto o tiraria do menu.
+                cx.stop_propagation();
+                let focus = state.read(cx).focus.clone();
+                focus.focus(window, cx);
+                open_menu(&menu, &state, &handlers, ix, multi, |_| at, window, cx);
+            });
+        }
         let row_at = move |y: Pixels| row_at(area, (first, top), height, len, y);
         // A área da caixa vai até a metade do espaço antes do texto.
         let selectable = self.options.selectable;
@@ -1411,13 +1409,17 @@ mod tests {
                 height: 35.,
                 version: 0,
             };
-            let part = |value, text: &'static str| {
-                super::super::BarPart::new(value, theme.success).text(text)
-            };
+            let part =
+                |value, text: &'static str| crate::BarPart::new(value, theme.success).text(text);
             let column = TableColumn::new("a");
-            let count = |parts: Vec<super::super::BarPart>, width, look: &Look| {
-                let cell =
-                    compose_split(&super::super::slices(parts), &column, width, look, window);
+            let count = |parts: Vec<crate::BarPart>, width, look: &Look| {
+                let cell = compose_split(
+                    &crate::split_bar::slices(parts),
+                    &column,
+                    width,
+                    look,
+                    window,
+                );
                 usize::from(cell.line.width() > px(0.)) + cell.more.len()
             };
             assert_eq!(
@@ -1438,7 +1440,7 @@ mod tests {
         });
         for step in 0..=255 {
             let gray = crate::theme::solid(step * 0x010101);
-            let (text, under) = (text_on(gray), crate::theme::luminance(gray));
+            let (text, under) = (crate::theme::text_on(gray), crate::theme::luminance(gray));
             let text = crate::theme::luminance(text);
             let ratio = (text.max(under) + 0.05) / (text.min(under) + 0.05);
             assert!(ratio >= 4.5, "{step}: {ratio}");

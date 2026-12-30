@@ -22,9 +22,10 @@
 //! |---|---|
 //! | linha, divisória, medidas do cabeçalho e das células | [`crate::table`] |
 //! | tom de uma célula ([`RowCells::push_toned`]) | as cores da [`crate::Badge`], em [`crate::table`] |
-//! | barra dividida ([`RowCells::push_split`]) | [`crate::table`], com a borda do tema |
+//! | barra dividida ([`RowCells::push_split`]) | a mesma da [`crate::SplitBar`], pintada por [`crate::table`] |
 //! | barra de proporção ([`RowCells::push_share`]) | a da [`crate::Progress`], mais fina |
 //! | caixa de seleção | [`crate::checkbox::CheckboxMark`]; a do cabeçalho é o [`Checkbox`] |
+//! | menu da linha ([`DataTable::row_menu`]) | o [`ContextMenu`] |
 //! | rolagem e barras | [`ScrollArea`] |
 //! | título que ordena | o dos exemplos ordenáveis da Table do coss (`flex h-full cursor-pointer items-center justify-between gap-2`, chevron de 16 px a 80%) |
 //! | título que muda de lugar | [`crate::dnd`], com a superfície do Menu na mão |
@@ -61,14 +62,19 @@ pub use crate::table::CellTone;
 pub use columns::{TableColumn, TableLayout, TableSort};
 pub use rows::RowSet;
 
+use crate::context_menu::ContextMenu;
 use crate::dnd::Dnd;
 use crate::kit::{
-    App, Context, ElementId, Entity, FocusHandle, Focusable, Hsla, InteractiveElement as _,
-    IntoElement, KeyBinding, ParentElement as _, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    App, Bounds, Context, ElementId, Entity, EntityId, FocusHandle, Focusable, Hsla,
+    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, Point,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    point, prelude::FluentBuilder as _, px,
 };
+use crate::menu::MenuOpener;
 use crate::scroll_area::ScrollArea;
 use crate::smooth_wheel::{RowScroll, Running};
+pub use crate::split_bar::BarPart;
+use crate::split_bar::{Slice, slices};
 use crate::table::{HEAD_HEIGHT, ROW_HEIGHT, TEXT_SIZE};
 use crate::theme::ActiveTheme;
 use paint::{Nodes, Painter, Part};
@@ -102,7 +108,8 @@ crate::kit::actions!(
         CheckAll,
         SideLeft,
         SideRight,
-        CancelGesture
+        CancelGesture,
+        OpenRowMenu
     ]
 );
 
@@ -127,69 +134,9 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("left", SideLeft, context),
         KeyBinding::new("right", SideRight, context),
         KeyBinding::new("escape", CancelGesture, context),
+        KeyBinding::new("menu", OpenRowMenu, context),
+        KeyBinding::new("shift-f10", OpenRowMenu, context),
     ]);
-}
-
-/// Uma parte da barra de [`RowCells::push_split`].
-#[derive(Clone, Debug, PartialEq)]
-pub struct BarPart {
-    value: f32,
-    color: Hsla,
-    text: SharedString,
-}
-
-impl BarPart {
-    /// `value` conta em relação à soma das partes: porcentagens ou quantidades
-    /// dão no mesmo. Negativo, infinito ou `NaN` vale zero.
-    pub fn new(value: f32, color: impl Into<Hsla>) -> Self {
-        let value = if value.is_finite() { value.max(0.) } else { 0. };
-        Self {
-            value,
-            color: color.into(),
-            text: SharedString::default(),
-        }
-    }
-
-    /// O texto dentro da parte, claro ou escuro conforme a cor dela. Some
-    /// quando não cabe.
-    pub fn text(mut self, text: impl Into<SharedString>) -> Self {
-        self.text = text.into();
-        self
-    }
-}
-
-/// Uma [`BarPart`] já no lugar dela.
-#[derive(Clone, Debug)]
-struct Slice {
-    /// Onde ela acaba, de 0 a 1; começa onde a anterior acabou.
-    to: f32,
-    color: Hsla,
-    text: SharedString,
-}
-
-/// A soma é em `f64`: valores enormes não a estouram. Sem nada a mostrar, todas
-/// acabam em zero.
-fn slices(parts: impl IntoIterator<Item = BarPart>) -> Box<[Slice]> {
-    let mut before = 0_f64;
-    let mut ends = Vec::new();
-    let mut slices: Box<[Slice]> = parts
-        .into_iter()
-        .map(|part| {
-            before += f64::from(part.value);
-            ends.push(before);
-            Slice {
-                to: 0.,
-                color: part.color,
-                text: part.text,
-            }
-        })
-        .collect();
-    if before > 0. {
-        for (slice, end) in slices.iter_mut().zip(ends) {
-            slice.to = (end / before) as f32;
-        }
-    }
-    slices
 }
 
 /// O que uma célula tem além do texto.
@@ -277,6 +224,7 @@ impl RowCells {
 }
 
 type RowSource = Rc<dyn Fn(usize, &mut RowCells, &mut App)>;
+type BuildMenu = Rc<dyn Fn(usize, ContextMenu) -> ContextMenu>;
 type RowHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type CheckHandler = Rc<dyn Fn(&RowSet, &mut Window, &mut App)>;
 type RangeHandler = Rc<dyn Fn(Range<usize>, &mut Window, &mut App)>;
@@ -294,6 +242,33 @@ struct Resize {
     before: Option<f32>,
     /// A janela estava ativa: se deixar de estar, o gesto acaba.
     focused: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct MenuRow {
+    ix: usize,
+    table: EntityId,
+    order: u64,
+}
+
+impl MenuRow {
+    fn new(ix: usize, state: &Entity<DataTableState>, cx: &App) -> Self {
+        Self {
+            ix,
+            table: state.entity_id(),
+            order: state.read(cx).order,
+        }
+    }
+}
+
+/// O menu das linhas: um só, porque elas não são elementos.
+#[derive(Clone, Default)]
+struct RowMenu {
+    opener: MenuOpener,
+    /// A linha para a qual ele abriu, de qual tabela e em que ordem dos dados.
+    row: Rc<Cell<Option<MenuRow>>>,
+    /// Onde estão as linhas, no último quadro.
+    area: Rc<Cell<Bounds<Pixels>>>,
 }
 
 /// O que o cabeçalho e as linhas dividem num quadro.
@@ -319,6 +294,8 @@ pub struct DataTableState {
     /// De onde o Shift estende as marcas.
     anchor: Option<usize>,
     version: u64,
+    /// Muda quando um número pode passar a ser o de outra linha.
+    order: u64,
     visible: Rc<Cell<(usize, usize)>>,
     /// Linha pedida antes do primeiro layout, quando não há altura ainda.
     reveal: Rc<Cell<Option<usize>>>,
@@ -341,6 +318,7 @@ impl DataTableState {
             checked: Rc::default(),
             anchor: None,
             version: 0,
+            order: 0,
             visible: Rc::default(),
             reveal: Rc::default(),
             focus: cx.focus_handle(),
@@ -373,8 +351,11 @@ impl DataTableState {
 
     /// Os dados mudaram (outra ordem, outro filtro): pede o texto das linhas à
     /// vista de novo.
+    /// Fecha o menu de uma linha ([`DataTable::row_menu`]): o número dela pode ser
+    /// agora o de outra.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         self.version += 1;
+        self.order += 1;
         cx.notify();
     }
 
@@ -382,7 +363,8 @@ impl DataTableState {
     pub fn reload_rows(&mut self, rows: Range<usize>, cx: &mut Context<Self>) {
         let (start, end) = self.visible.get();
         if rows.start < end && start < rows.end {
-            self.reload(cx);
+            self.version += 1;
+            cx.notify();
         }
     }
 
@@ -503,6 +485,7 @@ pub struct DataTable {
     header: bool,
     label: Option<SharedString>,
     handlers: Handlers,
+    row_menu: Option<BuildMenu>,
 }
 
 impl DataTable {
@@ -518,6 +501,7 @@ impl DataTable {
             header: true,
             label: None,
             handlers: Handlers::default(),
+            row_menu: None,
         }
     }
 
@@ -654,6 +638,24 @@ impl DataTable {
     /// A pessoa mudou uma largura ou a ordem das colunas: a hora de guardar.
     pub fn on_layout(mut self, f: impl Fn(&TableLayout, &mut Window, &mut App) + 'static) -> Self {
         self.handlers.layout = Some(Rc::new(f));
+        self
+    }
+
+    /// O menu do botão direito numa linha: recebe o número dela e um
+    /// [`ContextMenu`] vazio, e o devolve preenchido. Abre também com a tecla Menu
+    /// e com Shift+F10, na linha ativa.
+    ///
+    /// Antes de abrir, a linha fica ativa e, com o
+    /// [`multi_select`](Self::multi_select), selecionada sozinha; se já estava
+    /// entre as selecionadas, todas continuam. Só com as caixas
+    /// ([`selectable`](Self::selectable)), as marcas não mudam. No cabeçalho e no
+    /// espaço sem linhas ele não abre.
+    ///
+    /// Só é chamado com o menu aberto, a cada quadro. Se os dados mudam com ele
+    /// aberto ([`DataTableState::reload`], [`DataTableState::set_len`]), ele fecha:
+    /// o número pode ser agora o de outra linha.
+    pub fn row_menu(mut self, menu: impl Fn(usize, ContextMenu) -> ContextMenu + 'static) -> Self {
+        self.row_menu = Some(Rc::new(menu));
         self
     }
 
@@ -812,6 +814,35 @@ fn select(
     }
 }
 
+/// Abre o menu de `ix` em `at`, com a linha já selecionada.
+#[allow(clippy::too_many_arguments)]
+fn open_menu(
+    menu: &RowMenu,
+    state: &Entity<DataTableState>,
+    handlers: &Handlers,
+    ix: usize,
+    multi: bool,
+    at: impl FnOnce(&App) -> Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    // Uma coluna na mão: o gesto continua.
+    if state.read(cx).resizing.get().is_some() {
+        return;
+    }
+    let row = MenuRow::new(ix, state, cx);
+    if multi && !state.read(cx).checked.contains(ix) {
+        select(state, handlers, ix, Select::Only, window, cx);
+    }
+    activate(state, handlers, ix, window, cx);
+    // Quem ouve pode ter mudado a lista: o número já seria o de outra linha.
+    if ix < state.read(cx).len && row == MenuRow::new(ix, state, cx) {
+        menu.row.set(Some(row));
+        let at = at(cx);
+        menu.opener.open_at(at, window, cx);
+    }
+}
+
 fn check_all(
     state: &Entity<DataTableState>,
     handlers: &Handlers,
@@ -924,6 +955,12 @@ impl RenderOnce for DataTable {
             }
         };
         let (left, right) = (side(-SIDE_STEP), side(SIDE_STEP));
+        let menu = self.row_menu.as_ref().map(|_| {
+            window
+                .use_keyed_state((self.id.clone(), "row-menu"), cx, |_, _| RowMenu::default())
+                .read(cx)
+                .clone()
+        });
         let columns = Rc::new(self.columns);
         let part = |part: Part| Painter {
             id: self.id.clone(),
@@ -936,7 +973,9 @@ impl RenderOnce for DataTable {
             part,
             shared: shared.clone(),
             handlers: handlers.clone(),
+            menu: menu.clone(),
         };
+        let (menu_own, menu_handlers) = (own.clone(), handlers.clone());
         let spoken = shared.clone();
         let table = div()
             .id(self.id.clone())
@@ -1030,6 +1069,45 @@ impl RenderOnce for DataTable {
                         .rows(&scroll, part(Part::Rows)),
                 ),
             );
+        let table = table.when_some(menu.zip(self.row_menu), |this, (menu, build)| {
+            let id = SharedString::from(format!("{}-row-menu", self.id));
+            let empty = ContextMenu::new(id, div()).opener(&menu.opener);
+            let row = menu.row.get().filter(|_| menu.opener.is_open(cx));
+            let filled = match row {
+                Some(row) if row.ix < rows && row == MenuRow::new(row.ix, &state, cx) => {
+                    build(row.ix, empty)
+                }
+                Some(_) => {
+                    // Os dados mudaram.
+                    let opener = menu.opener.clone();
+                    window.defer(cx, move |window, cx| opener.close(window, cx));
+                    empty
+                }
+                None => empty,
+            };
+            let state = state.clone();
+            this.on_action(move |_: &OpenRowMenu, window, cx| {
+                if !menu_own(window, cx) {
+                    return;
+                }
+                let Some(ix) = state.read(cx).active else {
+                    return cx.propagate();
+                };
+                let at = |cx: &App| {
+                    // `activate` pediu a linha à vista: já, para saber onde ela fica.
+                    let state = state.read(cx);
+                    let tall = f64::from(height);
+                    state.reveal_now(tall);
+                    let area = menu.area.get();
+                    let top = (ix as f64 * tall - state.scroll.top()) as f32;
+                    let middle = (top + height / 2.).clamp(0., f32::from(area.size.height));
+                    point(area.center().x, area.top() + px(middle))
+                };
+                let multi = options.multi_select;
+                open_menu(&menu, &state, &menu_handlers, ix, multi, at, window, cx);
+            })
+            .child(div().absolute().top_0().left_0().size_0().child(filled))
+        });
         table.when(ring, |this| {
             this.child(
                 div()
