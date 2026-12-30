@@ -131,6 +131,14 @@ pub enum IconName {
     RotateCw,
     Undo2,
     Images,
+    Palette,
+    FolderInput,
+    FolderOpen,
+    FileDown,
+    BookMarked,
+    CopyCheck,
+    Trash2,
+    HardDrive,
 }
 
 impl IconName {
@@ -250,6 +258,14 @@ impl IconName {
             Self::RotateCw => include_str!("icons/rotate-cw.svg"),
             Self::Undo2 => include_str!("icons/undo-2.svg"),
             Self::Images => include_str!("icons/images.svg"),
+            Self::Palette => include_str!("icons/palette.svg"),
+            Self::FolderInput => include_str!("icons/folder-input.svg"),
+            Self::FolderOpen => include_str!("icons/folder-open.svg"),
+            Self::FileDown => include_str!("icons/file-down.svg"),
+            Self::BookMarked => include_str!("icons/book-marked.svg"),
+            Self::CopyCheck => include_str!("icons/copy-check.svg"),
+            Self::Trash2 => include_str!("icons/trash-2.svg"),
+            Self::HardDrive => include_str!("icons/hard-drive.svg"),
         }
     }
 }
