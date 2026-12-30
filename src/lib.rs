@@ -113,7 +113,7 @@ pub mod window_controls;
 pub mod zoom_controls;
 
 pub use ai::{
-    AgentBot, AgentPlan, AgentQuestion, AgentQuestions, AgentQueue, AgentStatus, AgentTask,
+    AgentBot, AgentPlan, AgentQuestion, AgentQuestions, AgentQueue, AgentStatus, AgentTask, AiText,
     AnswerVersions, Appear, ArtifactCard, ArtifactPanel, ArtifactSplit, BotMood, BotShape,
     ChainOfThought, ChainStep, Checkpoint, CodeBlock, CodeDiff, ComposerVoice, ComposerVoiceMode,
     Confirmation, ConfirmationAnswer, ContextUsage, DictationButton, DictationState, FONT_MONO,

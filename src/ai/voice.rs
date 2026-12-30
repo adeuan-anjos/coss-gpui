@@ -9,7 +9,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use crate::kit::SharedString;
+use crate::kit::{App, SharedString};
+
+use super::AiText;
 
 /// Em que pé está uma conversa por voz.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,16 +29,8 @@ pub enum VoiceState {
 }
 
 impl VoiceState {
-    pub fn label(self) -> SharedString {
-        match self {
-            Self::Connecting => "Connecting",
-            Self::Listening => "Listening",
-            Self::Thinking => "Thinking",
-            Self::Speaking => "Speaking",
-            Self::Muted => "Muted",
-            Self::Ended => "Call ended",
-        }
-        .into()
+    pub fn label(self, cx: &App) -> SharedString {
+        (AiText::current(cx).voice_state)(self)
     }
 
     /// Há som a mostrar.

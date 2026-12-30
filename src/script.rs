@@ -1325,8 +1325,6 @@ fn type_char(cx: &mut AsyncWindowContext, c: char) {
     .ok();
 }
 
-/// Redesenha a janela e espera o quadro novo terminar (as medidas dele), no
-/// máximo 500 ms. Antes era um tempo fixo de 120 ms.
 /// O maior tranco: quanto o passo de uma das quatro bordas muda de um
 /// quadro para o seguinte, nas partes desses tipos. Um movimento contínuo, mesmo
 /// rápido, muda pouco a cada quadro; um salto sai do zero e volta a ele. Uma parte
@@ -1385,6 +1383,8 @@ fn biggest_jerk(frames: &[crate::probe::Frame], kinds: &[String]) -> Option<(f32
     worst
 }
 
+/// Redesenha a janela e espera o quadro novo terminar (as medidas dele), no
+/// máximo 500 ms. Antes era um tempo fixo de 120 ms.
 async fn next_frame(cx: &mut AsyncWindowContext) {
     let before = crate::probe::frame();
     cx.update(|window, _| window.refresh()).ok();

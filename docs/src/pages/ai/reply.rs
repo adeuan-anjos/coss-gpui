@@ -129,7 +129,7 @@ pub const QUESTIONS: &[Block] = &[
     Block::Bullets(&[
         "Nothing is sent before the end. The arrows go back and forth, and each question keeps its answer.",
         "The options are a guess. The field takes an answer of your own, or a comment on the one you picked.",
-        "Skip leaves a question empty. `QuestionAnswer::text` turns an answer into words for the model.",
+        "Skip leaves a question empty. `QuestionAnswer::text` turns an answer into words for the model, empty when it was skipped.",
         "Keyboard: the numbers pick, the left and right arrows change the question, Enter in the field goes on.",
         "For a yes or no before doing something, use Confirmation.",
     ]),

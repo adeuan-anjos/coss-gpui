@@ -11,6 +11,7 @@ use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::icon::IconName;
 use crate::kit::{App, ElementId, IntoElement, RenderOnce, Window, prelude::FluentBuilder as _};
 
+use super::AiText;
 use super::voice::VoiceLevel;
 use super::voice_wave::{VoiceWave, VoiceWaveKind};
 
@@ -66,7 +67,8 @@ impl DictationButton {
 }
 
 impl RenderOnce for DictationButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let words = AiText::current(cx);
         let id = self.id;
         let listening = self.state == DictationState::Listening;
         let button = Button::new((id.clone(), "button"))
@@ -79,9 +81,9 @@ impl RenderOnce for DictationButton {
             .disabled(self.disabled)
             .loading(self.state == DictationState::Transcribing)
             .accessibility_label(match self.state {
-                DictationState::Idle => "Start dictation",
-                DictationState::Listening => "Stop dictation",
-                DictationState::Transcribing => "Transcribing",
+                DictationState::Idle => words.start_dictation.clone(),
+                DictationState::Listening => words.stop_dictation.clone(),
+                DictationState::Transcribing => words.transcribing.clone(),
             })
             .map(|this| match (&self.level, listening) {
                 (Some(level), true) => this.child(

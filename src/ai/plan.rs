@@ -12,7 +12,7 @@ use crate::kit::{
     AnyElement, App, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, Window,
 };
 
-use super::{AgentStatus, Trace, TraceCollapsible, TraceLine};
+use super::{AgentStatus, AiText, Trace, TraceCollapsible, TraceLine};
 
 /// Uma tarefa do plano ou da fila.
 #[derive(Clone, Debug)]
@@ -104,7 +104,7 @@ impl AgentPlan {
 }
 
 impl RenderOnce for AgentPlan {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let done = count(&self.tasks, AgentStatus::Complete);
         let line = TraceLine::new((self.id.clone(), "line"), self.title)
             .icon(IconName::Route)
@@ -114,7 +114,7 @@ impl RenderOnce for AgentPlan {
                 AgentStatus::Pending => AgentStatus::Complete,
                 status => status,
             })
-            .description(format!("{done} of {} done", self.tasks.len()));
+            .description((AiText::current(cx).tasks_done)(done, self.tasks.len()));
         let (id, tasks) = (self.id.clone(), self.tasks);
         TraceCollapsible::new(self.id, line)
             .default_open(self.default_open)
@@ -160,29 +160,37 @@ impl AgentQueue {
 }
 
 impl RenderOnce for AgentQueue {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let words = AiText::current(cx);
         let tasks = Rc::new(self.tasks);
-        let group = |part: &'static str, icon: IconName, name: &str, done: bool| {
-            let belongs = move |task: &AgentTask| (task.status == AgentStatus::Complete) == done;
-            let count = tasks.iter().filter(|task| belongs(task)).count();
-            if count == 0 {
-                return None;
-            }
-            let id = ElementId::from((self.id.clone(), part));
-            let line = TraceLine::new((id.clone(), "line"), format!("{count} {name}")).icon(icon);
-            let (list, tasks) = (self.id.clone(), tasks.clone());
-            Some(
-                TraceCollapsible::new(id, line)
-                    .default_open(self.default_open)
-                    .lazy(move |_, _| {
-                        let lines = tasks.iter().enumerate().filter(|(_, task)| belongs(task));
-                        Trace::new().children(lines.map(|(ix, task)| task.line(&list, ix)))
-                    }),
-            )
-        };
+        let group =
+            |part: &'static str, icon: IconName, name: fn(usize) -> SharedString, done: bool| {
+                let belongs =
+                    move |task: &AgentTask| (task.status == AgentStatus::Complete) == done;
+                let count = tasks.iter().filter(|task| belongs(task)).count();
+                if count == 0 {
+                    return None;
+                }
+                let id = ElementId::from((self.id.clone(), part));
+                let line = TraceLine::new((id.clone(), "line"), name(count)).icon(icon);
+                let (list, tasks) = (self.id.clone(), tasks.clone());
+                Some(
+                    TraceCollapsible::new(id, line)
+                        .default_open(self.default_open)
+                        .lazy(move |_, _| {
+                            let lines = tasks.iter().enumerate().filter(|(_, task)| belongs(task));
+                            Trace::new().children(lines.map(|(ix, task)| task.line(&list, ix)))
+                        }),
+                )
+            };
         Trace::new()
-            .children(group("todo", IconName::ListTodo, "to do", false))
-            .children(group("done", IconName::ListChecks, "completed", true))
+            .children(group("todo", IconName::ListTodo, words.queue_to_do, false))
+            .children(group(
+                "done",
+                IconName::ListChecks,
+                words.queue_completed,
+                true,
+            ))
     }
 }
 

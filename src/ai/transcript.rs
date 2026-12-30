@@ -14,6 +14,7 @@ use crate::kit::{
 use crate::style::tabular_nums;
 use crate::theme::ActiveTheme;
 
+use super::AiText;
 use super::mix;
 use super::tinted_text::TintedText;
 
@@ -99,6 +100,7 @@ impl RenderOnce for Transcript {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let id = self.id;
+        let play_from = AiText::current(cx).play_from;
         let (at, on_seek) = (self.at, self.on_seek);
         let rows: Vec<_> = self
             .lines
@@ -136,7 +138,7 @@ impl RenderOnce for Transcript {
                             Button::new((id.clone(), SharedString::from(part.clone())))
                                 .variant(ButtonVariant::Ghost)
                                 .size(ButtonSize::Xs)
-                                .accessibility_label(format!("Play from {time}"))
+                                .accessibility_label(play_from(&time))
                                 .label(time)
                                 .on_click(move |_, window, cx| on_seek(start, window, cx)),
                             move || crate::probe::key(&key, &part),
@@ -195,7 +197,7 @@ impl RenderOnce for Transcript {
         div()
             .id(id)
             .role(Role::List)
-            .aria_label("Transcript")
+            .aria_label(AiText::current(cx).transcript.clone())
             .flex()
             .flex_col()
             .w_full()

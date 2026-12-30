@@ -20,7 +20,7 @@ use crate::style::focus_ring;
 use crate::theme::ActiveTheme;
 
 use super::trace::{Body, Row, chevron, leading};
-use super::{AgentStatus, CodeBlock, Shimmer, TraceCollapsible, TraceLine, format_elapsed};
+use super::{AgentStatus, AiText, CodeBlock, Shimmer, TraceCollapsible, TraceLine};
 
 /// Em que ponto está a chamada.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,15 +39,8 @@ pub enum ToolStatus {
 
 impl ToolStatus {
     /// O nome do estado.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Pending => "Pending",
-            Self::Running => "Running",
-            Self::AwaitingApproval => "Awaiting approval",
-            Self::Complete => "Completed",
-            Self::Denied => "Denied",
-            Self::Error => "Error",
-        }
+    pub fn label(self, cx: &App) -> SharedString {
+        (AiText::current(cx).tool_status)(self)
     }
 
     fn agent(self) -> AgentStatus {
@@ -170,7 +163,7 @@ impl ParentElement for ToolCall {
 }
 
 /// Um bloco com o nome dele em cima.
-fn section(label: &'static str, block: CodeBlock) -> AnyElement {
+fn section(label: SharedString, block: CodeBlock) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -197,13 +190,21 @@ impl RenderOnce for ToolCall {
             input.is_some() || output.is_some() || error.is_some() || !children.is_empty();
         let body: Option<Body> = has_body.then(|| -> Body {
             let id = id.clone();
-            Box::new(move |_, _| {
+            Box::new(move |_, cx| {
+                let words = AiText::current(cx);
                 let block = |part: &'static str, text| CodeBlock::new((id.clone(), part), text);
                 let mut body: Vec<AnyElement> = Vec::new();
-                body.extend(input.map(|text| section("Input", block("input", text).wrap(true))));
-                body.extend(output.map(|text| section("Output", block("output", text).wrap(true))));
+                body.extend(input.map(|text| {
+                    section(words.tool_input.clone(), block("input", text).wrap(true))
+                }));
+                body.extend(output.map(|text| {
+                    section(words.tool_output.clone(), block("output", text).wrap(true))
+                }));
                 body.extend(error.map(|text| {
-                    section("Error", block("error", text).wrap(true).destructive(true))
+                    section(
+                        words.tool_error.clone(),
+                        block("error", text).wrap(true).destructive(true),
+                    )
                 }));
                 body.extend(children);
                 body
@@ -212,14 +213,12 @@ impl RenderOnce for ToolCall {
 
         let status = self.status;
         let icon = self.icon.or(status.icon());
-        let elapsed = self.duration.map(format_elapsed);
+        let elapsed = self.duration.map(AiText::current(cx).elapsed);
         if !self.card {
             // O giro e a cor já dizem o estado; escrito, só o que eles não
             // dizem.
             let detail = match status {
-                ToolStatus::AwaitingApproval | ToolStatus::Denied => {
-                    Some(SharedString::from(status.label()))
-                }
+                ToolStatus::AwaitingApproval | ToolStatus::Denied => Some(status.label(cx)),
                 _ => elapsed,
             };
             let line = TraceLine::new((id.clone(), "line"), self.title)
@@ -233,6 +232,7 @@ impl RenderOnce for ToolCall {
         }
 
         let title = self.title;
+        let state = status.label(cx);
         let head = move |id: &ElementId| {
             let running = status == ToolStatus::Running;
             div()
@@ -261,7 +261,7 @@ impl RenderOnce for ToolCall {
                 .child(
                     Badge::new((id.clone(), "status"))
                         .variant(status.badge())
-                        .label(status.label()),
+                        .label(state),
                 )
                 .when_some(elapsed, |this, elapsed| {
                     this.child(

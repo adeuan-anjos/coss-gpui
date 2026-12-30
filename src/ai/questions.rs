@@ -31,7 +31,7 @@ use crate::theme::ActiveTheme;
 
 use super::motion::{HeightHandle, frame_now, smooth_height};
 use super::slide::{Slider, arrows, slide};
-use super::{TraceCollapsible, TraceLine};
+use super::{AiText, TraceCollapsible, TraceLine};
 
 /// Uma pergunta com as opções que o agente propõe.
 #[derive(Clone, Debug)]
@@ -39,7 +39,8 @@ pub struct AgentQuestion {
     title: SharedString,
     options: Vec<(SharedString, Option<SharedString>)>,
     multiple: bool,
-    note: Option<SharedString>,
+    note: bool,
+    placeholder: Option<SharedString>,
 }
 
 impl AgentQuestion {
@@ -48,7 +49,8 @@ impl AgentQuestion {
             title: title.into(),
             options: Vec::new(),
             multiple: false,
-            note: Some("Something else? Write it here…".into()),
+            note: true,
+            placeholder: None,
         }
     }
 
@@ -76,7 +78,8 @@ impl AgentQuestion {
     /// O texto do campo livre vazio. `None` tira o campo: só quando as opções cobrem
     /// mesmo tudo.
     pub fn note(mut self, placeholder: Option<SharedString>) -> Self {
-        self.note = placeholder;
+        self.note = placeholder.is_some();
+        self.placeholder = placeholder;
         self
     }
 }
@@ -95,21 +98,18 @@ impl QuestionAnswer {
         self.chosen.is_empty() && self.note.is_none()
     }
 
-    /// A resposta por escrito, para mostrar ou mandar ao modelo.
+    /// A resposta por escrito, para mostrar ou mandar ao modelo; vazia se a pessoa pulou.
     pub fn text(&self, question: &AgentQuestion) -> SharedString {
         let labels = self
             .chosen
             .iter()
             .filter_map(|ix| question.options.get(*ix))
             .map(|(label, _)| label.to_string());
-        let parts: Vec<String> = labels
+        labels
             .chain(self.note.iter().map(|note| note.to_string()))
-            .collect();
-        if parts.is_empty() {
-            "Skipped".into()
-        } else {
-            parts.join(", ").into()
-        }
+            .collect::<Vec<_>>()
+            .join(", ")
+            .into()
     }
 }
 
@@ -178,7 +178,7 @@ impl Asking {
             .notes
             .get(ix)
             .and_then(Option::as_ref)
-            .filter(|_| asked.note.is_some())
+            .filter(|_| asked.note)
             .map(|note| note.read(cx).text().trim().to_string())
             .filter(|note| !note.is_empty());
         QuestionAnswer {
@@ -297,7 +297,7 @@ impl Moves {
 
     /// O campo da pergunta, criado na primeira vez.
     fn note(&self, ix: usize, window: &mut Window, cx: &mut App) -> Option<Entity<ComposerState>> {
-        self.questions.get(ix)?.note.as_ref()?;
+        self.questions.get(ix).filter(|asked| asked.note)?;
         if let Some(note) = self.state.read(cx).notes[ix].clone() {
             return Some(note);
         }
@@ -381,7 +381,7 @@ impl RenderOnce for AgentQuestions {
         let whole = state.read(cx).whole.clone();
         let content = match self.answers {
             _ if count == 0 => div().into_any_element(),
-            Some(answers) => summary(self.id, &self.questions, &answers),
+            Some(answers) => summary(self.id, &self.questions, &answers, AiText::current(cx)),
             None => {
                 let moves = Moves {
                     id: self.id,
@@ -397,29 +397,31 @@ impl RenderOnce for AgentQuestions {
 }
 
 /// Respondidas: uma linha, com as respostas dentro.
-fn summary(id: ElementId, questions: &[AgentQuestion], answers: &[QuestionAnswer]) -> AnyElement {
+fn summary(
+    id: ElementId,
+    questions: &[AgentQuestion],
+    answers: &[QuestionAnswer],
+    words: &AiText,
+) -> AnyElement {
     // As respostas de perguntas que o app já tirou não aparecem, nem contam.
     let given = questions
         .iter()
         .zip(answers)
         .filter(|(_, answer)| !answer.is_empty())
         .count();
-    let title: SharedString = match given {
-        0 => "Skipped the questions".into(),
-        1 => "Answered 1 question".into(),
-        given => format!("Answered {given} questions").into(),
-    };
+    let title = (words.questions_answered)(given);
     let rows: Vec<_> = questions
         .iter()
         .zip(answers)
         .map(|(question, answer)| {
+            let text = Some(answer.text(question)).filter(|text| !text.is_empty());
             div()
                 .flex()
                 .flex_col()
                 .min_w_0()
                 .gap(px(2.))
                 .child(FrameDescription::new(question.title.clone()))
-                .child(answer.text(question))
+                .child(text.unwrap_or_else(|| words.question_skipped.clone()))
         })
         .collect();
     let line = TraceLine::new((id.clone(), "line"), title).icon(IconName::ListChecks);
@@ -454,6 +456,7 @@ fn asking(moves: Moves, window: &mut Window, cx: &mut App) -> AnyElement {
     let now = frame_now(window, cx);
     let reduce = cx.reduce_motion();
     let count = moves.questions.len();
+    let words = AiText::current(cx).clone();
     let passage = moves
         .state
         .update(cx, |state, _| state.step.step(now, reduce));
@@ -487,11 +490,11 @@ fn asking(moves: Moves, window: &mut Window, cx: &mut App) -> AnyElement {
             .line_height(px(16.))
             .text_color(theme.muted_foreground)
             .font_features(tabular_nums())
-            .child(format!("Question {} of {count}", step + 1))
+            .child((words.question_place)(step + 1, count))
             .child(arrows(
                 &moves.id,
                 (step, count),
-                ("Previous question", "Next question"),
+                (words.previous_question, words.next_question),
                 None,
                 "question-control",
                 Rc::new({
@@ -512,7 +515,7 @@ fn asking(moves: Moves, window: &mut Window, cx: &mut App) -> AnyElement {
             Button::new((moves.id.clone(), "skip"))
                 .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Ghost)
-                .label("Skip")
+                .label(words.question_skip)
                 .on_click(move |_, window, cx| skip.skip(window, cx)),
             None,
         ))
@@ -524,9 +527,9 @@ fn asking(moves: Moves, window: &mut Window, cx: &mut App) -> AnyElement {
                 // Na última, basta alguma ter resposta: a de agora pode ficar vazia.
                 .disabled(if last { !any } else { empty })
                 .label(match (last, count) {
-                    (true, 1) => "Send",
-                    (true, _) => "Send answers",
-                    _ => "Next",
+                    (true, 1) => words.question_send,
+                    (true, _) => words.question_send_all,
+                    _ => words.question_next,
                 })
                 .on_click(move |_, window, cx| next.next(window, cx)),
             Some(if last { 1. } else { 0. }),
@@ -673,7 +676,13 @@ fn question(moves: &Moves, ix: usize, cx: &mut App) -> AnyElement {
         moves.questions.clone(),
         moves.on_submit.clone(),
     );
-    let field = asked.note.clone().zip(note).map(|(placeholder, note)| {
+    let words = AiText::current(cx);
+    let placeholder = asked
+        .placeholder
+        .as_ref()
+        .unwrap_or(&words.question_note)
+        .clone();
+    let field = note.filter(|_| asked.note).map(|note| {
         Composer::new(&note)
             .min_rows(1)
             .max_rows(5)
@@ -699,7 +708,7 @@ fn question(moves: &Moves, ix: usize, cx: &mut App) -> AnyElement {
             .input(
                 ComposerInput::new()
                     .placeholder(placeholder)
-                    .accessibility_label("Your own answer"),
+                    .accessibility_label(words.question_answer.clone()),
             )
     });
     div()
@@ -718,7 +727,7 @@ fn question(moves: &Moves, ix: usize, cx: &mut App) -> AnyElement {
                 .text_color(theme.foreground)
                 .child(FrameTitle::new(asked.title.clone()))
                 .when(asked.multiple, |this| {
-                    this.child(FrameDescription::new("Choose as many as you like."))
+                    this.child(FrameDescription::new(words.question_multiple.clone()))
                 }),
         )
         .child(
@@ -765,9 +774,9 @@ mod tests {
             "End to end, only login"
         );
         assert_eq!(answer(&[], Some("neither")).text(&question), "neither");
-        assert_eq!(answer(&[], None).text(&question), "Skipped");
+        assert_eq!(answer(&[], None).text(&question), "");
         // Uma opção que não existe mais não derruba nada.
-        assert_eq!(answer(&[7], None).text(&question), "Skipped");
+        assert_eq!(answer(&[7], None).text(&question), "");
         assert!(answer(&[], None).is_empty() && !answer(&[], Some("x")).is_empty());
     }
 }

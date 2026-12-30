@@ -21,6 +21,7 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
   - Fluidez: linha nova, passo novo e pedido respondido deslizam em vez de saltar (`Appear`, `Trace::growing`); o movimento segue o relógio do monitor. Uma conversa com raciocínio, ferramentas, terminal e resposta ao mesmo tempo leva ~0,6 ms por quadro, e um terminal de 5 mil linhas, ~0,2 ms.
 - `Collapsible`: a abertura segue o relógio do monitor (`frame_time`); pela hora de início do quadro, os passos saíam desiguais.
 - `tools/dev.ps1 bench-ai` mede esses componentes (quadro inteiro, só CPU, atrasos e consumo no ritmo do monitor), e o passo `smooth` dos roteiros reprova trancos em qualquer quadro.
+- `AiText`: os textos fixos das peças de agentes, os que aparecem e os que o leitor de tela ouve, trocados pelo app de uma vez com `cx.set_global(AiText { .. })`. O padrão é em inglês; os textos com número ou nome são funções, para o plural de cada língua.
 - `Item::checked`: a opção escolhida entre várias, com a borda e o fundo do cartão de rádio do coss.
 - `Item`: um texto comprido no `header` ou no `footer` quebra a linha; antes saía do cartão e levava os botões junto.
 - Ícones novos: `Bookmark`, `Bot`, `Brain`, `Circle`, `CircleX`, `File`, `FlaskConical`, `Folder`, `Globe`, `ListChecks`, `ListTodo`, `Terminal`, `Wrench`, `MicOff`, `PhoneOff`, `Captions`, `AudioLines` e `Code`.

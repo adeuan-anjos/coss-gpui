@@ -18,6 +18,7 @@ use crate::separator::Separator;
 use crate::style::tabular_nums;
 use crate::theme::{ActiveTheme, Theme, with_alpha};
 
+use super::AiText;
 use super::status_spinner::paint_arc;
 
 const RING: f32 = 16.;
@@ -44,7 +45,7 @@ pub struct ContextUsage {
     id: ElementId,
     used: u64,
     limit: u64,
-    rows: Rc<Vec<(SharedString, SharedString)>>,
+    rows: Rc<Vec<(SharedString, u64)>>,
     footer: Option<(SharedString, SharedString)>,
     show_label: bool,
     default_open: bool,
@@ -65,7 +66,7 @@ impl ContextUsage {
 
     /// Uma linha da conta: entrada, saída, raciocínio, cache.
     pub fn row(mut self, label: impl Into<SharedString>, tokens: u64) -> Self {
-        Rc::make_mut(&mut self.rows).push((label.into(), format_tokens(tokens)));
+        Rc::make_mut(&mut self.rows).push((label.into(), tokens));
         self
     }
 
@@ -142,6 +143,8 @@ impl RenderOnce for ContextUsage {
         let percent =
             percentage(Some(self.used as f32), 0., self.limit.max(1) as f32).unwrap_or_default();
         let text = format_percentage(percent);
+        let words = AiText::current(cx);
+        let (tokens, used) = (words.tokens, words.context_used.clone());
         let trigger = Button::new((self.id.clone(), "trigger"))
             .variant(ButtonVariant::Ghost)
             .size(if self.show_label {
@@ -149,18 +152,14 @@ impl RenderOnce for ContextUsage {
             } else {
                 ButtonSize::IconSm
             })
-            .accessibility_label(format!("Context: {text} used"))
+            .accessibility_label((words.context_summary)(&text))
             .child(ring(
                 percent,
                 tone(percent, &theme),
                 with_alpha(theme.foreground, 0.16),
             ))
             .when(self.show_label, |this| this.label(text.clone()));
-        let total = SharedString::from(format!(
-            "{} / {}",
-            format_tokens(self.used),
-            format_tokens(self.limit)
-        ));
+        let total = SharedString::from(format!("{} / {}", tokens(self.used), tokens(self.limit)));
         let (rows, footer) = (self.rows, self.footer);
         let progress = ElementId::from((self.id.clone(), "progress"));
         Popover::new(self.id, trigger)
@@ -192,13 +191,13 @@ impl RenderOnce for ContextUsage {
                     .child(
                         Progress::new(Some(percent))
                             .id(progress.clone())
-                            .accessibility_label("Context used"),
+                            .accessibility_label(used.clone()),
                     )
                     .when(!rows.is_empty(), |this| {
                         this.child(
                             div().flex().flex_col().gap(px(4.)).children(
                                 rows.iter()
-                                    .map(|(label, value)| line(label.clone(), value.clone())),
+                                    .map(|(label, value)| line(label.clone(), tokens(*value))),
                             ),
                         )
                     })

@@ -16,7 +16,7 @@ use crate::kit::{
 use crate::style::{Transition, ease, tabular_nums};
 use crate::theme::{ActiveTheme, with_alpha};
 
-use super::{AgentStatus, MatrixLoader, MatrixPattern, Shimmer, StatusSpinner, format_elapsed};
+use super::{AgentStatus, AiText, MatrixLoader, MatrixPattern, Shimmer, StatusSpinner};
 
 const TEXT: f32 = 14.;
 const LINE: f32 = 20.;
@@ -135,7 +135,7 @@ impl RenderOnce for ThinkingStates {
             .states
             .first()
             .cloned()
-            .unwrap_or_else(|| "Thinking".into());
+            .unwrap_or_else(|| AiText::current(cx).thinking.clone());
         let state = {
             let width = measure(&first, window);
             window.use_keyed_state((self.id.clone(), "states"), cx, |_, _| State {
@@ -164,7 +164,7 @@ impl RenderOnce for ThinkingStates {
         });
         let label = if done {
             self.done_label
-                .unwrap_or_else(|| super::thought_for(elapsed))
+                .unwrap_or_else(|| (AiText::current(cx).thought_for)(elapsed))
         } else if self.states.len() > 1 {
             let turn = elapsed.as_millis() / self.interval.as_millis();
             self.states[turn as usize % self.states.len()].clone()
@@ -291,7 +291,7 @@ impl RenderOnce for ThinkingStates {
                         .flex_none()
                         .font_features(tabular_nums())
                         .text_color(with_alpha(color, 0.8))
-                        .child(format_elapsed(elapsed)),
+                        .child((AiText::current(cx).elapsed)(elapsed)),
                 )
             })
     }

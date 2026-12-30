@@ -28,7 +28,7 @@ use crate::style::{Transition, ease};
 use crate::theme::ActiveTheme;
 
 use super::motion::frame_now;
-use super::{AgentStatus, StatusSpinner};
+use super::{AgentStatus, AiText, StatusSpinner};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 type OnView = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
@@ -89,7 +89,13 @@ impl ArtifactCard {
 }
 
 impl RenderOnce for ArtifactCard {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let text = AiText::current(cx);
+        let spoken = if self.open {
+            text.artifact_close
+        } else {
+            text.artifact_open
+        };
         let id = self.id;
         let mut content = ItemContent::new().title(self.title.clone());
         if let Some(text) = self.description {
@@ -110,11 +116,7 @@ impl RenderOnce for ArtifactCard {
             .media(ItemMedia::icon(self.icon))
             .content(content)
             .action(end)
-            .accessibility_label(format!(
-                "{} {}",
-                if self.open { "Close" } else { "Open" },
-                self.title
-            ))
+            .accessibility_label(spoken(&self.title))
             .when_some(self.on_click, |this, handler| {
                 this.on_click(move |_, window, cx| handler(window, cx))
             });
@@ -219,7 +221,7 @@ impl RenderOnce for ArtifactPanel {
             self.views.into_iter().fold(
                 SegmentedControl::new((id.clone(), "views"))
                     .size(SegmentedControlSize::Sm)
-                    .accessibility_label("View")
+                    .accessibility_label(AiText::current(cx).artifact_view.clone())
                     .value(Some(self.view))
                     .on_change(move |value, window, cx| {
                         // Clicar na aba de agora não a desliga: sempre há uma vista.
@@ -243,7 +245,7 @@ impl RenderOnce for ArtifactPanel {
                     .size(ButtonSize::IconSm)
                     .variant(ButtonVariant::Ghost)
                     .icon(IconName::X)
-                    .accessibility_label(format!("Close {}", self.title))
+                    .accessibility_label((AiText::current(cx).artifact_close)(&self.title))
                     .on_click(move |_, window, cx| handler(window, cx)),
                 move || crate::probe::key(&key, "close"),
                 "artifact-control",
@@ -558,7 +560,7 @@ impl RenderOnce for ArtifactSplit {
                 div()
                     .id("panel")
                     .role(Role::Group)
-                    .aria_label("Panel")
+                    .aria_label(AiText::current(cx).artifact_panel.clone())
                     .track_focus(&panel_focus)
                     .absolute()
                     .top_0()

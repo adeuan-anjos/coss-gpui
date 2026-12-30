@@ -26,6 +26,7 @@ use crate::scroll_area::ScrollArea;
 use crate::style::tabular_nums;
 use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
 
+use super::AiText;
 use super::ansi::Runs;
 use super::code_block::{
     CODE_LINE, CODE_SIZE, FONT_MONO, code_header, columns, copy_control, mono, mono_font, runs_in,
@@ -943,6 +944,7 @@ impl RenderOnce for CodeDiff {
             theme,
         };
 
+        let words = AiText::current(cx).clone();
         let top = -f32::from(scroll.offset().y);
         // Com sobra dos dois lados: a rolagem ainda anda depois de o quadro ser montado.
         const SPARE: f32 = 12. * CODE_LINE;
@@ -971,12 +973,10 @@ impl RenderOnce for CodeDiff {
                     let row = &rows[ix];
                     let text = line_of(row, &self.old, &self.new, &lines);
                     let label = match (row.kind, row.new, row.old) {
-                        (Kind::Added, Some(line), _) => format!("Added line {}: {text}", line + 1),
-                        (Kind::Removed, _, Some(line)) => {
-                            format!("Removed line {}: {text}", line + 1)
-                        }
-                        (_, Some(line), _) => format!("Line {}: {text}", line + 1),
-                        _ => text.to_string(),
+                        (Kind::Added, Some(line), _) => (words.diff_added)(line + 1, text),
+                        (Kind::Removed, _, Some(line)) => (words.diff_removed)(line + 1, text),
+                        (_, Some(line), _) => (words.diff_line)(line + 1, text),
+                        _ => text.to_string().into(),
                     };
                     div()
                         .id(("line", ix))
@@ -996,7 +996,7 @@ impl RenderOnce for CodeDiff {
             let state = state.clone();
             let part = format!("fold-{first}");
             let key = crate::probe::key(&self.id, &part);
-            let label = format!("{count} unchanged lines");
+            let label = (words.diff_unchanged)(count);
             div()
                 .absolute()
                 .top(px(y))
@@ -1012,7 +1012,7 @@ impl RenderOnce for CodeDiff {
                         .size(ButtonSize::Xs)
                         .h_auto()
                         .padding_y(0.)
-                        .accessibility_label(format!("Show {label}"))
+                        .accessibility_label((words.diff_show_unchanged)(count))
                         .icon_sized(IconName::ChevronsUpDown, 12.)
                         .icon_color(theme.muted_foreground)
                         .child(div().text_color(theme.muted_foreground).child(label))
@@ -1041,11 +1041,14 @@ impl RenderOnce for CodeDiff {
             .children(spoken)
             .children(folds);
 
-        let name = self.title.clone().unwrap_or_else(|| "Changes".into());
+        let name = self
+            .title
+            .clone()
+            .unwrap_or_else(|| words.diff_changes.clone());
         let summary = if added + removed == 0 && self.old != self.new {
-            format!("{name}: only line endings changed")
+            format!("{name}: {}", words.diff_endings).into()
         } else {
-            format!("{name}: {added} added, {removed} removed")
+            (words.diff_summary)(&name, added, removed)
         };
         let count = |value: usize, sign: &str, color: Hsla| {
             (value > 0).then(|| div().text_color(color).child(format!("{sign}{value}")))
@@ -1059,7 +1062,7 @@ impl RenderOnce for CodeDiff {
                 .flex_none()
                 .gap(px(6.))
                 .font_features(tabular_nums())
-                .when(endings, |this| this.child("Only line endings changed"))
+                .when(endings, |this| this.child(words.diff_endings.clone()))
                 .children(count(added, "+", theme.success_foreground))
                 .children(count(removed, "−", theme.destructive_foreground))
                 .into_any_element(),
@@ -1071,7 +1074,11 @@ impl RenderOnce for CodeDiff {
                 } else {
                     BadgeVariant::Outline
                 })
-                .label(if accepted { "Accepted" } else { "Rejected" })
+                .label(if accepted {
+                    words.diff_accepted.clone()
+                } else {
+                    words.diff_rejected.clone()
+                })
                 .into_any_element()
         }));
         end.extend(self.title_end);
@@ -1087,7 +1094,7 @@ impl RenderOnce for CodeDiff {
             .on_decide
             .filter(|_| self.decision.is_none())
             .map(|handler| {
-                let button = |part: &'static str, label, variant, accepted| {
+                let button = |part: &'static str, label: SharedString, variant, accepted| {
                     let handler = handler.clone();
                     let key = self.id.clone();
                     crate::probe::wrap(
@@ -1108,8 +1115,18 @@ impl RenderOnce for CodeDiff {
                     .gap(px(8.))
                     .px(px(10.))
                     .pt(px(10.))
-                    .child(button("reject", "Reject", ButtonVariant::Ghost, false))
-                    .child(button("accept", "Accept", ButtonVariant::Default, true))
+                    .child(button(
+                        "reject",
+                        words.diff_reject.clone(),
+                        ButtonVariant::Ghost,
+                        false,
+                    ))
+                    .child(button(
+                        "accept",
+                        words.diff_accept.clone(),
+                        ButtonVariant::Default,
+                        true,
+                    ))
             });
         let key = self.id.clone();
         div()

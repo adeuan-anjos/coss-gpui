@@ -1099,6 +1099,20 @@ pub const AGENT: &[Block] = &[
             ],
         ],
     },
+    Block::H2("Your own language"),
+    Block::Text(
+        "The fixed words, on the screen and for a screen reader, come from `AiText`. They are in English until your app sets its own, once, for every component. Words that carry a number or a name are functions, because plurals and word order change with the language.",
+    ),
+    Block::Code(
+        r#"cx.set_global(AiText {
+    thinking: "Pensando".into(),
+    sources: |count| match count {
+        1 => "Usou 1 fonte".into(),
+        _ => format!("Usou {count} fontes").into(),
+    },
+    ..AiText::default()
+});"#,
+    ),
     Block::H2("How they fit together"),
     Block::Bullets(&[
         "Status Spinner, Shimmer, Trace and Code Block are the base; the others are made of them. A step of your own should start from Trace.",

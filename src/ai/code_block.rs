@@ -20,6 +20,7 @@ use crate::kit::{
 use crate::scroll_area::ScrollArea;
 use crate::theme::{ActiveTheme, over, radius};
 
+use super::AiText;
 use super::ansi::Runs;
 use super::motion::{Glide, follow_end, frame_now};
 
@@ -315,6 +316,13 @@ fn copy_button(
     let is_copied = copied
         .read(cx)
         .is_some_and(|at| crate::clock::since(at) < COPIED_FOR);
+    let words = AiText::current(cx);
+    let name = if is_copied {
+        &words.copied
+    } else {
+        &words.copy
+    }
+    .clone();
     let button = Button::new(id)
         .variant(ButtonVariant::Ghost)
         .size(ButtonSize::IconXs)
@@ -323,7 +331,7 @@ fn copy_button(
         } else {
             IconName::Copy
         })
-        .accessibility_label(if is_copied { "Copied" } else { "Copy" })
+        .accessibility_label(name)
         .on_click(move |_, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
             copied.update(cx, |at, cx| {

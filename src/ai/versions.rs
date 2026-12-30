@@ -13,6 +13,7 @@ use crate::kit::{
 use crate::style::tabular_nums;
 use crate::theme::ActiveTheme;
 
+use super::AiText;
 use super::code_block::copy_control;
 use super::motion::{HeightHandle, frame_now, smooth_height};
 use super::slide::{Go, Slider, arrows, slide};
@@ -91,6 +92,7 @@ impl RenderOnce for AnswerVersions {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let now = frame_now(window, cx);
+        let words = AiText::current(cx).clone();
         let reduce = cx.reduce_motion();
         let (id, current, count) = (self.id, self.current, self.count);
         let state = window.use_keyed_state((id.clone(), "versions"), cx, |_, _| {
@@ -140,7 +142,7 @@ impl RenderOnce for AnswerVersions {
             arrows(
                 &id,
                 (current, count),
-                ("Previous version", "Next version"),
+                (words.previous_version.clone(), words.next_version.clone()),
                 Some(place),
                 "answer-control",
                 Rc::new(move |to, window: &mut Window, cx: &mut App| {
@@ -166,7 +168,7 @@ impl RenderOnce for AnswerVersions {
                     .variant(ButtonVariant::Ghost)
                     .icon(IconName::RefreshCw)
                     .disabled(busy)
-                    .accessibility_label("Generate again")
+                    .accessibility_label(words.regenerate.clone())
                     .on_click(move |_, window, cx| handler(window, cx)),
             )
         });

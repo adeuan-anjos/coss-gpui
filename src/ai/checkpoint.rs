@@ -13,6 +13,8 @@ use crate::kit::{
 use crate::separator::Separator;
 use crate::theme::ActiveTheme;
 
+use super::AiText;
+
 type OnRestore = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// A marca entre duas mensagens.
@@ -20,7 +22,7 @@ type OnRestore = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Checkpoint {
     id: ElementId,
     label: SharedString,
-    action: SharedString,
+    action: Option<SharedString>,
     on_restore: Option<OnRestore>,
 }
 
@@ -29,14 +31,14 @@ impl Checkpoint {
         Self {
             id: id.into(),
             label: label.into(),
-            action: "Restore".into(),
+            action: None,
             on_restore: None,
         }
     }
 
     /// O texto do botão (padrão: "Restore").
     pub fn action_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.action = label.into();
+        self.action = Some(label.into());
         self
     }
 
@@ -52,12 +54,15 @@ impl RenderOnce for Checkpoint {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let id = self.id;
+        let action = self
+            .action
+            .unwrap_or_else(|| AiText::current(cx).restore.clone());
         let button = self.on_restore.map(|on_restore| {
             let button = Button::new((id.clone(), "restore"))
                 .variant(ButtonVariant::Outline)
                 .size(ButtonSize::Xs)
-                .accessibility_label(format!("{}: {}", self.action, self.label))
-                .label(self.action)
+                .accessibility_label(format!("{action}: {}", self.label))
+                .label(action)
                 .on_click(move |_, window, cx| on_restore(window, cx));
             crate::probe::wrap(
                 button,

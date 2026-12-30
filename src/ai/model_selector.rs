@@ -12,6 +12,8 @@ use crate::kit::{
 use crate::menu::{Menu, MenuRadioGroup, MenuRadioItem};
 use crate::popup::{Align, Side};
 
+use super::AiText;
+
 /// Um modelo, ou um nível de esforço.
 #[derive(Clone, Debug)]
 pub struct ModelOption {
@@ -38,7 +40,6 @@ impl ModelOption {
 type OnChange = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
 struct Choice {
-    title: SharedString,
     options: Vec<ModelOption>,
     value: SharedString,
     on_change: OnChange,
@@ -52,9 +53,9 @@ impl Choice {
             .map(|option| option.label.clone())
     }
 
-    fn add_to(self, menu: Menu) -> Menu {
+    fn add_to(self, title: SharedString, menu: Menu) -> Menu {
         let on_change = self.on_change;
-        menu.label(self.title).radio_group(
+        menu.label(title).radio_group(
             self.options.into_iter().fold(
                 MenuRadioGroup::new()
                     .value(self.value)
@@ -100,7 +101,6 @@ impl ModelSelector {
         on_change: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.model = Some(Choice {
-            title: "Model".into(),
             options: options.into_iter().collect(),
             value: value.into(),
             on_change: Rc::new(on_change),
@@ -116,7 +116,6 @@ impl ModelSelector {
         on_change: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.effort = Some(Choice {
-            title: "Effort".into(),
             options: options.into_iter().collect(),
             value: value.into(),
             on_change: Rc::new(on_change),
@@ -136,7 +135,9 @@ impl ModelSelector {
 }
 
 impl RenderOnce for ModelSelector {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let words = AiText::current(cx);
+        let (model_title, effort_title) = (words.model.clone(), words.effort.clone());
         let model = self.model.as_ref().and_then(Choice::label);
         let effort = self.effort.as_ref().and_then(Choice::label);
         let label = [model, effort]
@@ -150,17 +151,19 @@ impl RenderOnce for ModelSelector {
             .size(ButtonSize::Sm)
             .disabled(self.disabled)
             .label(if label.is_empty() {
-                "Model".to_string()
+                model_title.clone()
             } else {
-                label
+                label.into()
             })
             .icon_sized(IconName::ChevronDown, 14.);
         let both = self.model.is_some() && self.effort.is_some();
         Menu::new(self.id, trigger)
             .side(self.side)
             .align(Align::Start)
-            .when_some(self.model, |menu, model| model.add_to(menu))
+            .when_some(self.model, |menu, model| model.add_to(model_title, menu))
             .when(both, |menu| menu.separator())
-            .when_some(self.effort, |menu, effort| effort.add_to(menu))
+            .when_some(self.effort, |menu, effort| {
+                effort.add_to(effort_title, menu)
+            })
     }
 }

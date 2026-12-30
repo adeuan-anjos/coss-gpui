@@ -309,21 +309,53 @@ pub const NAV: &[NavGroup] = &[
     },
 ];
 
-/// O que há de novo numa página.
+/// O que há de novo numa página: as seções, pelo título (`News(&["Row menu"])`), ou a
+/// página inteira ([`News::PAGE`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum News {
-    /// A página inteira.
-    Page,
-    /// Só estas seções, pelo título.
-    Sections(&'static [&'static str]),
+pub struct News(&'static [&'static str]);
+
+impl News {
+    pub const PAGE: Self = Self(&[]);
 }
 
-/// As novidades mais recentes, da v0.15.11: a barra lateral as marca. **Quando uma
-/// versão traz peças novas, troque a lista pela delas** (skill `coss-release`).
+/// As novidades mais recentes, os componentes para agentes de IA: a barra lateral as
+/// marca. **Quando uma versão traz peças novas, troque a lista pela delas** (skill
+/// `coss-release`).
 const NEWS: &[(PageId, News)] = &[
-    (PageId::ActivityCalendar, News::Page),
-    (PageId::SplitBar, News::Page),
-    (PageId::DataTable, News::Sections(&["Row menu"])),
+    (PageId::AiAgent, News::PAGE),
+    (PageId::AgentBot, News::PAGE),
+    (PageId::VoiceOrb, News::PAGE),
+    (PageId::VoiceWave, News::PAGE),
+    (PageId::Dictation, News::PAGE),
+    (PageId::VoiceCall, News::PAGE),
+    (PageId::VoiceSelector, News::PAGE),
+    (PageId::Transcript, News::PAGE),
+    (PageId::StatusSpinner, News::PAGE),
+    (PageId::MatrixLoader, News::PAGE),
+    (PageId::Shimmer, News::PAGE),
+    (PageId::ThinkingStates, News::PAGE),
+    (PageId::StreamingText, News::PAGE),
+    (PageId::Trace, News::PAGE),
+    (PageId::Reasoning, News::PAGE),
+    (PageId::ChainOfThought, News::PAGE),
+    (PageId::ToolCall, News::PAGE),
+    (PageId::AgentPlan, News::PAGE),
+    (PageId::Subagent, News::PAGE),
+    (PageId::AgentQuestions, News::PAGE),
+    (PageId::Confirmation, News::PAGE),
+    (PageId::Artifact, News::PAGE),
+    (PageId::CodeDiff, News::PAGE),
+    (PageId::AnswerVersions, News::PAGE),
+    (PageId::Sources, News::PAGE),
+    (PageId::Suggestions, News::PAGE),
+    (PageId::ModelSelector, News::PAGE),
+    (PageId::ContextUsage, News::PAGE),
+    (PageId::Checkpoint, News::PAGE),
+    (PageId::CodeBlock, News::PAGE),
+    (PageId::Terminal, News::PAGE),
+    (PageId::FileTree, News::PAGE),
+    (PageId::TestResults, News::PAGE),
+    (PageId::StackTrace, News::PAGE),
 ];
 
 /// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam
@@ -346,7 +378,7 @@ impl PageId {
 
     /// A seção com este título é nova.
     pub fn section_is_new(self, title: &str) -> bool {
-        matches!(self.news(), Some(News::Sections(titles)) if titles.contains(&title))
+        self.news().is_some_and(|news| news.0.contains(&title))
     }
 
     pub fn name(self) -> &'static str {
@@ -595,11 +627,8 @@ mod tests {
     #[test]
     fn every_new_section_exists() {
         for (page, news) in NEWS {
-            let News::Sections(titles) = news else {
-                continue;
-            };
             let blocks = toc(page.blocks());
-            for title in *titles {
+            for title in news.0 {
                 assert!(blocks.iter().any(|entry| entry.title == *title), "{title}");
             }
         }

@@ -15,6 +15,7 @@ use crate::kit::{
     Window, div, prelude::FluentBuilder as _, px,
 };
 
+use super::AiText;
 use super::motion::{HeightHandle, smooth_height};
 use super::{AgentStatus, TraceLine};
 
@@ -39,7 +40,7 @@ pub struct Confirmation {
     answer: Option<ConfirmationAnswer>,
     destructive: bool,
     always: bool,
-    labels: [SharedString; 3],
+    labels: Option<[SharedString; 3]>,
     on_answer: Option<OnAnswer>,
     children: Vec<AnyElement>,
 }
@@ -55,7 +56,7 @@ impl Confirmation {
             answer: None,
             destructive: false,
             always: false,
-            labels: ["Approve".into(), "Always allow".into(), "Deny".into()],
+            labels: None,
             on_answer: None,
             children: Vec::new(),
         }
@@ -97,7 +98,7 @@ impl Confirmation {
         always: impl Into<SharedString>,
         deny: impl Into<SharedString>,
     ) -> Self {
-        self.labels = [approve.into(), always.into(), deny.into()];
+        self.labels = Some([approve.into(), always.into(), deny.into()]);
         self
     }
 
@@ -130,25 +131,29 @@ impl RenderOnce for Confirmation {
             let answer = self.answer;
             state.update(cx, |state, _| state.1 = answer);
         }
-        let content = self.content();
+        let content = self.content(cx);
         smooth_height(&height, changed, false, content, window, cx).0
     }
 }
 
 impl Confirmation {
-    fn content(self) -> AnyElement {
+    fn content(self, cx: &App) -> AnyElement {
+        let words = AiText::current(cx);
         if let Some(answer) = self.answer {
             let denied = answer == ConfirmationAnswer::Denied;
             return TraceLine::new((self.id, "answer"), self.title)
                 .status(AgentStatus::Complete)
                 .when(denied, |this| this.icon(IconName::Ban))
                 .description(match answer {
-                    ConfirmationAnswer::Approved => "Approved",
-                    ConfirmationAnswer::Always => "Always allowed",
-                    ConfirmationAnswer::Denied => "Denied",
+                    ConfirmationAnswer::Approved => words.approved.clone(),
+                    ConfirmationAnswer::Always => words.always_allowed.clone(),
+                    ConfirmationAnswer::Denied => words.denied.clone(),
                 })
                 .into_any_element();
         }
+        let labels = self.labels.unwrap_or_else(|| {
+            [&words.approve, &words.always_allow, &words.deny].map(SharedString::clone)
+        });
         let id = self.id.clone();
         let on_answer = self.on_answer;
         let button = |part: &'static str,
@@ -174,7 +179,7 @@ impl Confirmation {
                 true,
             )
         };
-        let [approve, always, deny] = &self.labels;
+        let [approve, always, deny] = &labels;
         let actions = div()
             .flex()
             .flex_wrap()

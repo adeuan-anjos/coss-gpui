@@ -16,7 +16,7 @@ use crate::kit::{
 use crate::scroll_area::ScrollArea;
 
 use super::motion::{follow_end, wake_in};
-use super::{AgentStatus, StreamingText, TraceCollapsible, TraceLine, format_elapsed};
+use super::{AgentStatus, AiText, StreamingText, TraceCollapsible, TraceLine};
 
 /// Entre o fim do raciocínio e o fechar.
 const CLOSE_DELAY: Duration = Duration::from_millis(1000);
@@ -32,7 +32,7 @@ pub struct Reasoning {
     default_open: bool,
     auto_close: bool,
     duration: Option<Duration>,
-    label: SharedString,
+    label: Option<SharedString>,
     icon: Option<IconName>,
     max_height: f32,
     surface: Option<Hsla>,
@@ -48,7 +48,7 @@ impl Reasoning {
             default_open: false,
             auto_close: true,
             duration: None,
-            label: "Thinking".into(),
+            label: None,
             icon: None,
             max_height: MAX_HEIGHT,
             surface: None,
@@ -81,7 +81,7 @@ impl Reasoning {
 
     /// O título enquanto pensa (padrão: "Thinking").
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = label.into();
+        self.label = Some(label.into());
         self
     }
 
@@ -184,10 +184,11 @@ impl RenderOnce for Reasoning {
         }
 
         let elapsed = self.duration.or(elapsed);
+        let words = AiText::current(cx);
         let title = match elapsed {
-            _ if streaming => self.label,
-            Some(elapsed) => super::thought_for(elapsed),
-            None => "Thought for a few seconds".into(),
+            _ if streaming => self.label.unwrap_or_else(|| words.thinking.clone()),
+            Some(elapsed) => (words.thought_for)(elapsed),
+            None => words.thought_briefly.clone(),
         };
         let line = TraceLine::new((self.id.clone(), "line"), title)
             .slide()
@@ -198,7 +199,7 @@ impl RenderOnce for Reasoning {
             })
             .when_some(self.icon, |this, icon| this.icon(icon))
             .when_some(elapsed.filter(|_| streaming), |this, elapsed| {
-                this.description(format_elapsed(elapsed))
+                this.description((words.elapsed)(elapsed))
             });
         let body = (!self.text.trim().is_empty()).then(|| {
             ScrollArea::new((self.id.clone(), "scroll"))

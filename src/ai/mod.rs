@@ -24,6 +24,8 @@
 //! que vira ✓), [`Shimmer`] (o brilho que corre no texto), [`Trace`] (a linha
 //! de cada passo) e [`CodeBlock`]. Peça nova se monta com elas.
 //!
+//! Os textos fixos vêm do [`AiText`], que o app troca de uma vez.
+//!
 //! Os componentes não chamam modelo nenhum: o app entrega o texto e o estado a
 //! cada quadro, e eles cuidam do desenho e do movimento.
 
@@ -63,6 +65,7 @@ mod suggestions;
 mod swap_text;
 mod terminal;
 mod test_results;
+mod text;
 mod thinking_states;
 mod tinted_text;
 mod tool_call;
@@ -104,6 +107,7 @@ pub use subagent::Subagent;
 pub use suggestions::Suggestions;
 pub use terminal::Terminal;
 pub use test_results::{TestCase, TestResults, TestSuite};
+pub use text::AiText;
 pub use thinking_states::{ThinkingIndicator, ThinkingStates};
 pub use tool_call::{ToolCall, ToolStatus};
 pub use trace::{Trace, TraceCollapsible, TraceLine};
@@ -136,15 +140,6 @@ pub fn format_elapsed(elapsed: Duration) -> SharedString {
         (h, m, _) => format!("{h}h {m:02}m"),
     }
     .into()
-}
-
-/// O texto completo do tempo, para a frase "Thought for 5 seconds".
-fn thought_for(elapsed: Duration) -> SharedString {
-    match elapsed.as_secs() {
-        0 | 1 => "Thought for a second".into(),
-        s if s < 60 => format!("Thought for {s} seconds").into(),
-        _ => format!("Thought for {}", format_elapsed(elapsed)).into(),
-    }
 }
 
 /// Há quanto tempo as animações em loop correm. Um relógio só para todas:
@@ -188,11 +183,5 @@ mod tests {
         assert_eq!(text(4), "4s");
         assert_eq!(text(65), "1m 05s");
         assert_eq!(text(7380), "2h 03m");
-        assert_eq!(
-            thought_for(Duration::from_millis(400)),
-            "Thought for a second"
-        );
-        assert_eq!(thought_for(Duration::from_secs(5)), "Thought for 5 seconds");
-        assert_eq!(thought_for(Duration::from_secs(65)), "Thought for 1m 05s");
     }
 }

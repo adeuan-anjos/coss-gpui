@@ -17,7 +17,7 @@ use crate::menu::{Menu, MenuRadioGroup, MenuRadioItem};
 use crate::popup::{Align, Side};
 use crate::theme::ActiveTheme;
 
-use super::{AgentBot, BotMood, BotShape};
+use super::{AgentBot, AiText, BotMood, BotShape};
 
 type OnValue = Rc<dyn Fn(&SharedString, &mut Window, &mut App)>;
 
@@ -167,9 +167,9 @@ impl RenderOnce for VoiceSelector {
                 let (on_preview, value) = (on_preview.clone(), voice.value.clone());
                 let key = part(&voice.value, "preview");
                 let label = if playing {
-                    format!("Stop {}", voice.name)
+                    (AiText::current(cx).voice_stop)(&voice.name)
                 } else {
-                    format!("Listen to {}", voice.name)
+                    (AiText::current(cx).voice_listen)(&voice.name)
                 };
                 item = item.action_control(crate::probe::wrap(
                     Button::new(key.clone())
@@ -241,12 +241,13 @@ impl MicSelector {
 }
 
 impl RenderOnce for MicSelector {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let words = AiText::current(cx);
         let name = self
             .devices
             .iter()
             .find(|(value, _)| *value == self.value)
-            .map_or_else(|| "No microphone".into(), |(_, name)| name.clone());
+            .map_or_else(|| words.no_microphone.clone(), |(_, name)| name.clone());
         let trigger = Button::new((self.id.clone(), "trigger"))
             .variant(ButtonVariant::Outline)
             .disabled(self.devices.is_empty())
@@ -265,7 +266,7 @@ impl RenderOnce for MicSelector {
         Menu::new(self.id, trigger)
             .side(self.side)
             .align(Align::Start)
-            .label("Microphone")
+            .label(words.microphone.clone())
             .radio_group(
                 self.devices
                     .into_iter()

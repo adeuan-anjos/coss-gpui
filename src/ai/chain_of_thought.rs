@@ -15,7 +15,7 @@ use crate::separator::Separator;
 use crate::theme::{ActiveTheme, Theme, with_alpha};
 
 use super::trace::leading;
-use super::{AgentStatus, Shimmer, TraceCollapsible, TraceLine};
+use super::{AgentStatus, AiText, Shimmer, TraceCollapsible, TraceLine};
 
 /// Um passo.
 pub struct ChainStep {
@@ -72,7 +72,7 @@ impl ParentElement for ChainStep {
 #[derive(IntoElement)]
 pub struct ChainOfThought {
     id: ElementId,
-    title: SharedString,
+    title: Option<SharedString>,
     icon: IconName,
     default_open: bool,
     steps: Vec<ChainStep>,
@@ -82,7 +82,7 @@ impl ChainOfThought {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            title: "Chain of thought".into(),
+            title: None,
             icon: IconName::Brain,
             default_open: false,
             steps: Vec::new(),
@@ -90,7 +90,7 @@ impl ChainOfThought {
     }
 
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
-        self.title = title.into();
+        self.title = Some(title.into());
         self
     }
 
@@ -192,7 +192,10 @@ impl RenderOnce for ChainOfThought {
             .steps
             .iter()
             .any(|step| step.status == AgentStatus::Running);
-        let line = TraceLine::new((self.id.clone(), "line"), self.title)
+        let title = self
+            .title
+            .unwrap_or_else(|| AiText::current(cx).chain_of_thought.clone());
+        let line = TraceLine::new((self.id.clone(), "line"), title)
             .icon(self.icon)
             .status(if running {
                 AgentStatus::Running

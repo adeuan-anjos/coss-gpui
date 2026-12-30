@@ -13,7 +13,7 @@ use crate::kit::{
     prelude::FluentBuilder as _,
 };
 
-use super::{AgentStatus, CodeBlock, Trace, TraceCollapsible, TraceLine};
+use super::{AgentStatus, AiText, CodeBlock, Trace, TraceCollapsible, TraceLine};
 
 /// Um teste. `Pending` é o que foi pulado.
 #[derive(Clone, Debug)]
@@ -109,7 +109,7 @@ impl TestResults {
 }
 
 /// Testes são rápidos: `42ms`, `1.3s`.
-fn format_test_time(duration: Duration) -> SharedString {
+pub(super) fn format_test_time(duration: Duration) -> SharedString {
     if duration < Duration::from_secs(1) {
         format!("{}ms", duration.as_millis()).into()
     } else {
@@ -118,7 +118,9 @@ fn format_test_time(duration: Duration) -> SharedString {
 }
 
 impl RenderOnce for TestResults {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let words = AiText::current(cx);
+        let test_time = words.test_time;
         let id = self.id;
         let total = |status| self.suites.iter().map(|s| s.count(status)).sum::<usize>();
         let (passed, failed, skipped) = (
@@ -127,25 +129,35 @@ impl RenderOnce for TestResults {
             total(AgentStatus::Pending),
         );
         let running = total(AgentStatus::Running) > 0;
-        let badge = |part: &'static str, count: usize, variant: BadgeVariant| {
-            Badge::new((id.clone(), part))
-                .variant(variant)
-                .label(format!("{count} {part}"))
+        let badge = |part: &'static str, label: SharedString, variant: BadgeVariant| {
+            Badge::new((id.clone(), part)).variant(variant).label(label)
         };
-        let summary = TraceLine::new((id.clone(), "line"), "Tests")
+        let summary = TraceLine::new((id.clone(), "line"), words.tests.clone())
             .icon(IconName::FlaskConical)
             .when(running, |this| this.status(AgentStatus::Running))
             .when(passed > 0, |this| {
-                this.end(badge("passed", passed, BadgeVariant::Success))
+                this.end(badge(
+                    "passed",
+                    (words.tests_passed)(passed),
+                    BadgeVariant::Success,
+                ))
             })
             .when(failed > 0, |this| {
-                this.end(badge("failed", failed, BadgeVariant::Error))
+                this.end(badge(
+                    "failed",
+                    (words.tests_failed)(failed),
+                    BadgeVariant::Error,
+                ))
             })
             .when(skipped > 0, |this| {
-                this.end(badge("skipped", skipped, BadgeVariant::Secondary))
+                this.end(badge(
+                    "skipped",
+                    (words.tests_skipped)(skipped),
+                    BadgeVariant::Secondary,
+                ))
             })
             .when_some(self.duration, |this, duration| {
-                this.description(format_test_time(duration))
+                this.description(test_time(duration))
             });
         let (suites, key) = (self.suites, id.clone());
         TraceCollapsible::new(id, summary)
@@ -172,7 +184,7 @@ impl RenderOnce for TestResults {
                                 let line = TraceLine::new((id.clone(), "line"), case.name)
                                     .status(case.status)
                                     .when_some(case.duration, |this, duration| {
-                                        this.description(format_test_time(duration))
+                                        this.description(test_time(duration))
                                     });
                                 let error = case.error.map(|error| {
                                     CodeBlock::new((id.clone(), "error"), error)

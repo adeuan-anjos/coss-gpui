@@ -31,7 +31,7 @@ use super::motion::frame_now;
 use super::swap_text::SwapText;
 use super::voice::{VoiceLevel, VoiceState};
 use super::voice_wave::VoiceWave;
-use super::{AgentStatus, StatusSpinner};
+use super::{AgentStatus, AiText, StatusSpinner};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -93,7 +93,7 @@ pub struct ComposerVoice {
     end: Vec<AnyElement>,
     elapsed: Option<Duration>,
     muted: bool,
-    waiting: SharedString,
+    waiting: Option<SharedString>,
     on_cancel: Option<Handler>,
     on_done: Option<Handler>,
     on_mute: Option<Handler>,
@@ -115,7 +115,7 @@ impl ComposerVoice {
             end: Vec::new(),
             elapsed: None,
             muted: false,
-            waiting: "Transcribing".into(),
+            waiting: None,
             on_cancel: None,
             on_done: None,
             on_mute: None,
@@ -150,7 +150,7 @@ impl ComposerVoice {
 
     /// O texto da espera (padrão: "Transcribing").
     pub fn waiting(mut self, text: impl Into<SharedString>) -> Self {
-        self.waiting = text.into();
+        self.waiting = Some(text.into());
         self
     }
 
@@ -207,6 +207,7 @@ impl RenderOnce for ComposerVoice {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let now = frame_now(window, cx);
+        let words = AiText::current(cx).clone();
         let reduce = cx.reduce_motion();
         let id = self.id;
         let wanted = if self.mode == ComposerVoiceMode::Off {
@@ -323,7 +324,7 @@ impl RenderOnce for ComposerVoice {
                     _ => None,
                 };
                 let button = |part: &'static str,
-                              label: &'static str,
+                              label: SharedString,
                               icon: IconName,
                               variant: ButtonVariant,
                               value: Option<f32>,
@@ -346,16 +347,20 @@ impl RenderOnce for ComposerVoice {
                 };
                 let left = if call.is_some() {
                     let (label, icon, variant) = if self.muted {
-                        ("Unmute", IconName::MicOff, ButtonVariant::Secondary)
+                        (
+                            words.unmute.clone(),
+                            IconName::MicOff,
+                            ButtonVariant::Secondary,
+                        )
                     } else {
-                        ("Mute", IconName::Mic, ButtonVariant::Ghost)
+                        (words.mute.clone(), IconName::Mic, ButtonVariant::Ghost)
                     };
                     let value = if self.muted { 1. } else { 0. };
                     button("mute", label, icon, variant, Some(value), on_mute)
                 } else {
                     button(
                         "cancel",
-                        "Cancel dictation",
+                        words.cancel_dictation.clone(),
                         IconName::X,
                         ButtonVariant::Ghost,
                         None,
@@ -365,7 +370,7 @@ impl RenderOnce for ComposerVoice {
                 let right = if call.is_some() {
                     button(
                         "end",
-                        "End call",
+                        words.end_call.clone(),
                         IconName::PhoneOff,
                         ButtonVariant::Destructive,
                         None,
@@ -382,7 +387,7 @@ impl RenderOnce for ComposerVoice {
                         .when(check > 0., |this| {
                             this.child(div().opacity(check).child(button(
                                 "done",
-                                "Finish dictation",
+                                words.finish_dictation.clone(),
                                 IconName::Check,
                                 ButtonVariant::Default,
                                 None,
@@ -409,7 +414,9 @@ impl RenderOnce for ComposerVoice {
                 let time = elapsed.map(format_duration);
                 let (kind, text) = match call {
                     // Mudo só enquanto é a vez da pessoa.
-                    Some(VoiceState::Listening) if self.muted => ("muted", "Muted".into()),
+                    Some(VoiceState::Listening) if self.muted => {
+                        ("muted", (words.voice_state)(VoiceState::Muted))
+                    }
                     Some(state) => (
                         match state {
                             VoiceState::Connecting => "connecting",
@@ -418,11 +425,14 @@ impl RenderOnce for ComposerVoice {
                             VoiceState::Speaking => "speaking",
                             _ => "muted",
                         },
-                        state.label(),
+                        (words.voice_state)(state),
                     ),
-                    None if mode == ComposerVoiceMode::Transcribing => {
-                        ("waiting", self.waiting.clone())
-                    }
+                    None if mode == ComposerVoiceMode::Transcribing => (
+                        "waiting",
+                        self.waiting
+                            .clone()
+                            .unwrap_or_else(|| words.transcribing.clone()),
+                    ),
                     None => ("time", time.clone().unwrap_or_default()),
                 };
                 let status = text.clone();
@@ -437,7 +447,9 @@ impl RenderOnce for ComposerVoice {
                         .role(Role::Status)
                         // O tempo não: o leitor falaria a cada segundo.
                         .when(kind != "time", |this| this.aria_label(status))
-                        .when(kind == "time", |this| this.aria_label("Listening"))
+                        .when(kind == "time", |this| {
+                            this.aria_label((words.voice_state)(VoiceState::Listening))
+                        })
                         .absolute()
                         .inset_0()
                         .flex()

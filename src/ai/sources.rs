@@ -19,7 +19,7 @@ use crate::kit::{
 use crate::popover::Popover;
 use crate::separator::Separator;
 
-use super::{TraceCollapsible, TraceLine};
+use super::{AiText, TraceCollapsible, TraceLine};
 
 /// Uma página que o agente usou.
 #[derive(Clone, Debug)]
@@ -91,11 +91,11 @@ impl Sources {
 }
 
 impl RenderOnce for Sources {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let count = self.sources.len();
-        let label = self.label.unwrap_or_else(|| {
-            format!("Used {count} source{}", if count == 1 { "" } else { "s" }).into()
-        });
+        let label = self
+            .label
+            .unwrap_or_else(|| (AiText::current(cx).sources)(count));
         let (id, sources) = (self.id.clone(), self.sources);
         TraceCollapsible::new(
             self.id.clone(),

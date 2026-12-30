@@ -634,7 +634,7 @@ fn page_list(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Statefu
                                 .on_click(cx.listener(move |this, _, _, cx| this.open(page, cx)))
                                 .child(page.name())
                                 .children(page.news().map(|_| dot(theme)))
-                                .when(page.news() == Some(News::Page), |this| {
+                                .when(page.news() == Some(News::PAGE), |this| {
                                     this.child(div().flex_1())
                                         .child(new_badge(("nav-new", page as usize)))
                                 })

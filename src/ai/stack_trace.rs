@@ -14,7 +14,7 @@ use crate::kit::{
 use crate::theme::ActiveTheme;
 
 use super::code_block::{FONT_MONO, mono};
-use super::{AgentStatus, TraceCollapsible, TraceLine};
+use super::{AgentStatus, AiText, TraceCollapsible, TraceLine};
 
 /// Uma chamada da pilha.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,7 +119,7 @@ impl RenderOnce for StackTrace {
             TraceLine::new((id, "line"), self.message).status(AgentStatus::Error),
         )
         .default_open(self.default_open)
-        .lazy(move |_, _| {
+        .lazy(move |_, cx| {
             let id = key;
             let rows: Vec<_> = frames
                 .into_iter()
@@ -163,13 +163,11 @@ impl RenderOnce for StackTrace {
                 })
                 .collect();
             let toggle = (hidden > 0).then(|| {
+                let words = AiText::current(cx);
                 let label = if show_all {
-                    "Hide library frames".to_string()
+                    words.hide_library_frames.clone()
                 } else {
-                    format!(
-                        "Show {hidden} library frame{}",
-                        if hidden == 1 { "" } else { "s" }
-                    )
+                    (words.show_library_frames)(hidden)
                 };
                 let key = id.clone();
                 crate::probe::wrap(

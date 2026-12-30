@@ -15,7 +15,7 @@ use crate::theme::ActiveTheme;
 
 use super::ansi::Output;
 use super::code_block::{CodeBlock, FONT_MONO, mono};
-use super::{AgentStatus, StatusSpinner};
+use super::{AgentStatus, AiText, StatusSpinner};
 
 /// Um comando e a saída dele.
 #[derive(IntoElement)]
@@ -122,17 +122,18 @@ impl RenderOnce for Terminal {
                 this.title_end(
                     Badge::new((self.id.clone(), "exit"))
                         .variant(BadgeVariant::Error)
-                        .label(format!("exit {code}")),
+                        .label((AiText::current(cx).terminal_exit)(code)),
                 )
             })
             .when_some(status, |this, status| {
+                let words = AiText::current(cx);
                 this.title_end(
                     StatusSpinner::new((self.id.clone(), "status"), status)
                         .size(14.)
                         .accessibility_label(match status {
-                            AgentStatus::Running => "Running",
-                            AgentStatus::Error => "Failed",
-                            _ => "Finished",
+                            AgentStatus::Running => words.terminal_running.clone(),
+                            AgentStatus::Error => words.terminal_failed.clone(),
+                            _ => words.terminal_finished.clone(),
                         }),
                 )
             })

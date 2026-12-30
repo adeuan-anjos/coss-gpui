@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::icon::IconName;
 use crate::kit::{
-    AnyElement, App, Div, ElementId, ParentElement as _, Styled as _, Window, div,
+    AnyElement, App, Div, ElementId, ParentElement as _, SharedString, Styled as _, Window, div,
     prelude::FluentBuilder as _, px,
 };
 
@@ -143,12 +143,12 @@ pub(super) type Go = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 pub(super) fn arrows(
     id: &ElementId,
     (step, count): (usize, usize),
-    labels: (&'static str, &'static str),
+    labels: (SharedString, SharedString),
     between: Option<AnyElement>,
     kind: &'static str,
     go: Go,
 ) -> Div {
-    let arrow = |part: &'static str, label: &'static str, icon, to: Option<usize>| {
+    let arrow = |part: &'static str, label: SharedString, icon, to: Option<usize>| {
         let go = go.clone();
         let key = id.clone();
         crate::probe::wrap(

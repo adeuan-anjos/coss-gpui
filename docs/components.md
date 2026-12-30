@@ -81,6 +81,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | VoiceCaption | não existe no coss (extensão) | feito: o que o agente diz, frase por frase, em cima do Composer; precisa de saber até onde a fala chegou |
 | VoiceSelector, MicSelector | não existe no coss (extensão) | feito: vozes com amostra, e o microfone num Menu |
 | Transcript | não existe no coss (extensão) | feito: falas com a hora, palavras que se acendem com o áudio; clicar na hora leva até ela |
+| AiText | não existe no coss (extensão) | feito: os textos fixos das peças de agentes, trocados pelo app de uma vez |
 | Resizable, ResizablePanel, ResizableState | não existe no coss (extensão) | feito: painéis com divisória que se arrasta; px ou proporção, mínimo, máximo, recolher, teclado, Esc, dois cliques, arranjo para guardar, grupos aninhados; nome, orientação e painel de cada divisória para o leitor de tela |
 | FolderTabs | não existe no coss (extensão) | feito: abas em pasta ligadas ao painel; rolagem para os lados com desbotado e setas que seguem a posição, lados retos para encostar noutra peça (`attached`), teclado, 3 tamanhos; reordenar arrastando ou pelo teclado (`on_reorder`), levar abas para fora e receber de fora pelo `Dnd` (`dnd`, `on_receive`); sem direita para a esquerda (RTL) |
 | PageTabs, PageTab | não existe no coss (extensão) | feito: a faixa das páginas abertas, sobre a FolderTabs; fechar, "+", arrastar, não salva, largura dividida, rolagem, teclado |

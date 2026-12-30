@@ -23,7 +23,7 @@ use crate::theme::ActiveTheme;
 
 use super::voice::{VoiceLevel, VoiceState};
 use super::voice_wave::{VoiceWave, VoiceWaveKind};
-use super::{AgentBot, Shimmer, StreamingText, VoiceOrb};
+use super::{AgentBot, AiText, Shimmer, StreamingText, VoiceOrb};
 
 type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -31,8 +31,8 @@ type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 const CAPTION: f32 = 72.;
 
 /// O estado em palavras, com o tempo ao lado.
-fn status(state: VoiceState, elapsed: Option<Duration>) -> impl IntoElement {
-    let label = state.label();
+fn status(state: VoiceState, elapsed: Option<Duration>, cx: &App) -> impl IntoElement {
+    let label = state.label(cx);
     let busy = matches!(state, VoiceState::Connecting | VoiceState::Thinking);
     div()
         .id("status")
@@ -58,7 +58,7 @@ fn status(state: VoiceState, elapsed: Option<Duration>) -> impl IntoElement {
 fn control(
     id: &ElementId,
     part: &'static str,
-    (label, icon): (&'static str, IconName),
+    (label, icon): (SharedString, IconName),
     variant: ButtonVariant,
     size: ButtonSize,
     value: Option<f32>,
@@ -82,11 +82,18 @@ fn control(
     .into_any_element()
 }
 
-fn mute(id: &ElementId, muted: bool, size: ButtonSize, handler: Option<Handler>) -> AnyElement {
+fn mute(
+    id: &ElementId,
+    muted: bool,
+    size: ButtonSize,
+    handler: Option<Handler>,
+    cx: &App,
+) -> AnyElement {
+    let words = AiText::current(cx);
     let face = if muted {
-        ("Unmute", IconName::MicOff)
+        (words.unmute.clone(), IconName::MicOff)
     } else {
-        ("Mute", IconName::Mic)
+        (words.mute.clone(), IconName::Mic)
     };
     let variant = if muted {
         ButtonVariant::Secondary
@@ -236,7 +243,7 @@ impl RenderOnce for VoiceCall {
                                 .variant(ButtonVariant::Outline)
                                 .size(ButtonSize::Lg)
                                 .icon(IconName::Phone)
-                                .label("Call again")
+                                .label(AiText::current(cx).call_again.clone())
                                 .on_click(move |_, window, cx| handler(window, cx)),
                             move || crate::probe::key(&key, "restart"),
                             "voice-control",
@@ -250,12 +257,13 @@ impl RenderOnce for VoiceCall {
                     self.muted || state == VoiceState::Muted,
                     ButtonSize::IconXl,
                     self.on_mute,
+                    cx,
                 ))
                 .children(self.controls)
                 .child(control(
                     &id,
                     "end",
-                    ("End call", IconName::PhoneOff),
+                    (AiText::current(cx).end_call.clone(), IconName::PhoneOff),
                     ButtonVariant::Destructive,
                     ButtonSize::IconXl,
                     None,
@@ -287,11 +295,11 @@ impl RenderOnce for VoiceCall {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(self.name),
                     )
-                    .child(
-                        div()
-                            .text_color(theme.muted_foreground)
-                            .child(status(state, self.elapsed)),
-                    ),
+                    .child(div().text_color(theme.muted_foreground).child(status(
+                        state,
+                        self.elapsed,
+                        cx,
+                    ))),
             )
             .when(self.captions, |this| {
                 // A altura não muda com o texto: os botões não saem do lugar. O que
@@ -407,7 +415,7 @@ impl RenderOnce for VoiceCallBar {
                 .into_any_element()
         });
         let row = ConversationRow::new(id.clone(), self.name)
-            .preview(status(state, self.elapsed))
+            .preview(status(state, self.elapsed, cx))
             .item(face, cx.theme().muted_foreground)
             .variant(ItemVariant::Outline)
             .size(ItemSize::Sm);
@@ -416,7 +424,7 @@ impl RenderOnce for VoiceCallBar {
                 Some(handler) => row.action(control(
                     &id,
                     "restart",
-                    ("Call again", IconName::Phone),
+                    (AiText::current(cx).call_again.clone(), IconName::Phone),
                     ButtonVariant::Outline,
                     ButtonSize::Icon,
                     None,
@@ -436,11 +444,12 @@ impl RenderOnce for VoiceCallBar {
             self.muted || state == VoiceState::Muted,
             ButtonSize::Icon,
             self.on_mute,
+            cx,
         ))
         .action(control(
             &id,
             "end",
-            ("End call", IconName::PhoneOff),
+            (AiText::current(cx).end_call.clone(), IconName::PhoneOff),
             ButtonVariant::Destructive,
             ButtonSize::Icon,
             None,

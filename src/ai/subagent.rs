@@ -13,7 +13,7 @@ use crate::kit::{
 };
 use crate::theme::ActiveTheme;
 
-use super::{AgentStatus, Trace, TraceCollapsible, TraceLine, format_elapsed};
+use super::{AgentStatus, AiText, Trace, TraceCollapsible, TraceLine};
 
 /// O trabalho de um subagente.
 #[derive(IntoElement)]
@@ -85,7 +85,7 @@ impl RenderOnce for Subagent {
             .icon(self.icon)
             .status(self.status)
             .when_some(self.duration, |this, duration| {
-                this.description(format_elapsed(duration))
+                this.description((AiText::current(cx).elapsed)(duration))
             });
         TraceCollapsible::new(self.id, line)
             .default_open(self.default_open)
