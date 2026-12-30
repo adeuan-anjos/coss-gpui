@@ -7,6 +7,8 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- **`FanMenu`**: um botão redondo ("+") que se divide num leque de ações, como um líquido. As bolas saem uma depois da outra, presas por um pescoço que se rompe, e voltam juntas ao fechar; o "+" gira e vira "×". Usa os mesmos `RadialMenuItem` do `RadialMenu`. `side` diz para onde abrir, e perto da borda ele vira para onde cabe. Nome de cada ação no Tooltip, teclado e leitor de tela completos, movimento reduzido. Página "Fan Menu".
+
 ## v0.15.7 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.6. Sem quebra de API.

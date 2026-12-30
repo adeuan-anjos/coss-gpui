@@ -27,6 +27,7 @@ pub mod drag_and_drop;
 pub mod drawer;
 pub mod empty;
 pub mod expandable_search;
+pub mod fan_menu;
 pub mod folder_tabs;
 pub mod frame;
 pub mod group;

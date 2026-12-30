@@ -104,6 +104,10 @@ name = "radial_menu"
 required-features = ["headless"]
 
 [[test]]
+name = "fan_menu"
+required-features = ["headless"]
+
+[[test]]
 name = "resizable"
 required-features = ["headless"]
 

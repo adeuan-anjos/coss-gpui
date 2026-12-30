@@ -42,6 +42,7 @@ pub mod drawer;
 pub mod empty;
 mod engine;
 pub mod expandable_search;
+pub mod fan_menu;
 mod field;
 pub mod folder_tabs;
 pub mod form;
@@ -171,6 +172,7 @@ pub use drawer::{
     DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
+pub use fan_menu::FanMenu;
 pub use folder_tabs::{DraggedTab, FolderTabs};
 pub use form::{Form, FormControl};
 pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};

@@ -219,6 +219,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Text(
         "Not part of coss ui: a coss-gpui extension, made of the ported Menu (surface, item colors, modal backdrop) and Button.",
     ),
+    Block::Text("For an \"add\" button that splits into its actions, see Fan Menu."),
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),
     Block::H2("Usage"),

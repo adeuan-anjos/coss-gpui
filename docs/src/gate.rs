@@ -574,6 +574,11 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "radial-keys", "Radial Menu", "dark", Some("Current option"), None,
         "click-part radial-status/radial-trigger; wait 250; expect radial-status/option-0 == 1; key right; expect radial-status/option-1 == 1; expect radial-status/option-0 == 0; key end; key right; expect radial-status/option-0 == 1; key left; key enter; wait 250; expect radial-status/wheel absent; click-part radial-status/radial-trigger; wait 250; expect radial-status/option-3 == 1; key escape; contracts".into(),
     ));
+    // O leque: escolher, fechar pelo botão e abrir de novo no meio do caminho.
+    list.push(scenario(
+        "fan-click", "Fan Menu", "dark", None, None,
+        "click-part fan/fan-trigger; wait 500; click-part fan/action-1; wait 300; expect fan/picked == 1; expect fan/action-1 absent; click-part fan/fan-trigger; wait 500; click-part fan/fan-close; wait 60; click-part fan/fan-trigger; wait 500; key right; expect fan/action-0 == 1; key end; key enter; wait 300; expect fan/picked == 2; contracts".into(),
+    ));
     // Painéis redimensionáveis: arrastar até os limites, desfazer com Esc, dois
     // cliques, o teclado, recolher e abrir, e um grupo dentro do outro.
     list.push(scenario(

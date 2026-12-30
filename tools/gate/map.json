@@ -147,6 +147,7 @@
     "radial-click": ["src/radial_menu.rs", "src/menu.rs", "src/button.rs", "src/base_popup.rs", "src/style.rs", "docs/src/pages/radial_menu.rs"],
     "radial-hold": ["src/radial_menu.rs", "src/menu.rs", "src/button.rs", "src/base_popup.rs", "src/style.rs", "docs/src/pages/radial_menu.rs"],
     "radial-keys": ["src/radial_menu.rs", "src/menu.rs", "src/button.rs", "src/base_popup.rs", "src/style.rs", "docs/src/pages/radial_menu.rs"],
+    "fan-click": ["src/fan_menu.rs", "src/radial_menu.rs", "src/menu.rs", "src/button.rs", "src/tooltip.rs", "src/base_popup.rs", "src/style.rs", "docs/src/pages/fan_menu.rs"],
     "resizable-drag": ["src/resizable.rs", "src/separator.rs", "docs/src/pages/resizable.rs"],
     "resizable-collapse": ["src/resizable.rs", "src/separator.rs", "src/sidebar.rs", "docs/src/pages/resizable.rs"],
     "resizable-nested": ["src/resizable.rs", "src/separator.rs", "docs/src/pages/resizable.rs"],
