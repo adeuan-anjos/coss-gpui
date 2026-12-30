@@ -167,17 +167,15 @@ pub struct TableLayout {
 impl TableLayout {
     /// Acerta o arranjo com uma tabela de `count` colunas: tira o que não
     /// existe e o que se repete, põe no fim as que faltam e esquece as larguras
-    /// que não são uma medida. Chamado a cada quadro: não aloca se está certo.
+    /// que não são uma medida. Chamado a cada quadro, também com milhares de
+    /// colunas: o custo cresce com elas, e não com o quadrado.
     pub(super) fn fit(&mut self, count: usize) {
-        let right = |order: &[usize]| {
-            order.len() == count
-                && order
-                    .iter()
-                    .enumerate()
-                    .all(|(at, ix)| *ix < count && !order[..at].contains(ix))
-        };
-        if !right(&self.order) {
-            let mut seen = vec![false; count];
+        let mut seen = vec![false; count];
+        let right = self.order.len() == count
+            && (self.order.iter())
+                .all(|ix| *ix < count && !std::mem::replace(&mut seen[*ix], true));
+        if !right {
+            seen.fill(false);
             self.order
                 .retain(|ix| *ix < count && !std::mem::replace(&mut seen[*ix], true));
             self.order.extend((0..count).filter(|ix| !seen[*ix]));

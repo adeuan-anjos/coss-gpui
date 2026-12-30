@@ -477,6 +477,8 @@ struct Level {
     highlight_first: bool,
     /// Destacar o último item na próxima montagem (seta para cima no gatilho).
     highlight_last: bool,
+    /// A linha destacada ao abrir ainda não foi levada à vista.
+    reveal: bool,
     /// Estado dos checkboxes e radios sem controle da aplicação. Fica no nível
     /// raiz, que vive enquanto o gatilho do menu está na tela, e não se perde
     /// quando o popup fecha.
@@ -536,6 +538,7 @@ impl Level {
             parent: None,
             highlight_first: false,
             highlight_last: false,
+            reveal: false,
             checks: HashMap::new(),
             radios: HashMap::new(),
             pending_sub: None,
@@ -590,6 +593,16 @@ impl Level {
     fn highlight_and_reveal(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
         self.highlight(row, cx);
         if let Some(child) = row.and_then(|ix| self.row_children.get(ix)) {
+            self.scroll.scroll_to_item(*child);
+        }
+    }
+
+    /// Leva à vista a linha destacada ao abrir. Só com a altura do popup já
+    /// decidida: antes, tudo cabe e nada rola.
+    fn reveal(&mut self) {
+        if std::mem::take(&mut self.reveal)
+            && let Some(child) = self.highlighted.and_then(|ix| self.row_children.get(ix))
+        {
             self.scroll.scroll_to_item(*child);
         }
     }
@@ -973,6 +986,8 @@ struct RowContext {
     role: Role,
     label: SharedString,
     checked: Option<bool>,
+    /// A linha destacada do nível com o foco: é a que o leitor de tela lê.
+    current: bool,
     /// O aperto no gatilho que abriu o menu (do nível raiz).
     press: PressGesture,
 }
@@ -989,12 +1004,15 @@ fn interactive_row(
         role,
         label,
         checked,
+        current,
         press,
     } = context;
     let level = level.downgrade();
     row.role(role)
         .aria_label(label)
         .when_some(checked, |this, checked| this.aria_toggled(checked.into()))
+        // O foco fica no menu, e não na linha.
+        .when(current, |this| this.aria_active_descendant())
         .when(!enabled, |this| this.opacity(DISABLED_OPACITY))
         .when(enabled, |this| {
             this.on_hover(move |hovered, window, cx| {
@@ -1072,6 +1090,8 @@ fn render_level(
     } = *context;
     let highlighted = level.read(cx).highlighted;
     let open_sub = level.read(cx).open_sub;
+    let focused = level.read(cx).focus.is_focused(window);
+    let is_current = |index: usize| focused && highlighted == Some(index);
     let press = root.read(cx).press.clone();
     let weak_root = root.downgrade();
     let mut rows: Vec<Row> = Vec::new();
@@ -1143,6 +1163,7 @@ fn render_level(
                         role: Role::MenuItem,
                         label: item.label,
                         checked: None,
+                        current: is_current(index),
                         press: press.clone(),
                     },
                     !item.disabled,
@@ -1257,6 +1278,7 @@ fn render_level(
                         role: Role::MenuItemCheckBox,
                         label: item.label,
                         checked: Some(checked),
+                        current: is_current(index),
                         press: press.clone(),
                     },
                     !item.disabled,
@@ -1326,6 +1348,7 @@ fn render_level(
                             role: Role::MenuItemRadio,
                             label: radio.label,
                             checked: Some(checked),
+                            current: is_current(index),
                             press: press.clone(),
                         },
                         !radio.disabled,
@@ -1353,6 +1376,7 @@ fn render_level(
                     .role(Role::MenuItem)
                     .aria_label(sub.label.clone())
                     .aria_expanded(is_open)
+                    .when(is_current(index), |this| this.aria_active_descendant())
                     .text_color(fg)
                     .when_some(bg, |this, bg| this.bg(bg))
                     .when_some(sub.icon, |this, icon| this.child(icon_part(icon, fg)))
@@ -1408,6 +1432,7 @@ fn render_level(
                         window,
                         cx,
                     );
+                    sub_level.update(cx, |level, _| level.reveal());
                     let sub_hover = hover.cloned();
                     let sub_max_height = f32::from(window.viewport_size().height)
                         - 2. * crate::popup::COLLISION_PADDING;
@@ -1445,9 +1470,11 @@ fn render_level(
             let last = level.enabled().last();
             level.highlighted = last;
             level.highlight_first = false;
+            level.reveal = true;
         } else if std::mem::take(&mut level.highlight_first) {
             let first = level.enabled().next();
             level.highlighted = first;
+            level.reveal = true;
         }
     });
     elements
@@ -1811,8 +1838,9 @@ impl RenderOnce for Menu {
         if let Some(hover) = &hover {
             let open = hover.read(cx).is_open();
             let last = window
+                // Nascer aberto não é uma mudança.
                 .use_keyed_state((self.id.clone(), "hover-notified"), cx, |_, _| {
-                    Rc::new(Cell::new(false))
+                    Rc::new(Cell::new(self.default_open))
                 })
                 .read(cx)
                 .clone();
@@ -2080,6 +2108,9 @@ impl RenderOnce for Menu {
                     window,
                     cx,
                 );
+                if probe.settled() {
+                    level.update(cx, |level, _| level.reveal());
+                }
                 let popup = div()
                     .flex_shrink_0()
                     .id((id.clone(), "hover-content"))

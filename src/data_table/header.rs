@@ -8,6 +8,7 @@
 //! | mudar a largura | 10 px sobre a borda; a linha é a [`Separator`] |
 //! | marcar todas | [`Checkbox`] |
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use super::columns::{Align, Place, TableSort};
@@ -62,15 +63,28 @@ impl Painter {
             return None;
         }
         let titles = gestures.then(|| {
-            // Com um título na mão, todos: o que a pessoa segura não pode sumir.
-            let held = self.options.reorderable && self.state.read(cx).dnd.is_dragging();
-            let seen = if held {
-                0..places.len()
-            } else {
-                let seen = shown(places, left, width.into());
-                seen.start.saturating_sub(SPARE)..(seen.end + SPARE).min(places.len())
+            let seen = shown(places, left, width.into());
+            let seen = seen.start.saturating_sub(SPARE)..(seen.end + SPARE).min(places.len());
+            // O que está na mão e o que tem o foco existem também longe da vista:
+            // sem eles, o gesto e as teclas perderiam o dono.
+            let (source, focused) = {
+                let state = self.state.read(cx);
+                (state.dnd.source(), state.title.take())
             };
-            self.titles(places, seen, left, window, cx)
+            let kept = |place: &Place| {
+                focused == Some(place.column)
+                    || (source.as_ref()).is_some_and(|source| source.id == dnd_id(place.column))
+            };
+            let far: Vec<usize> = if source.is_some() || focused.is_some() {
+                (0..places.len())
+                    .filter(|at| !seen.contains(at) && kept(&places[*at]))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let titles = self.titles(places, seen, &far, left, window, cx);
+            self.reveal_title(focused, places, left, window, cx);
+            titles
         });
         let head = div()
             .id("head")
@@ -113,15 +127,60 @@ impl Painter {
             )
     }
 
+    /// O Tab chegou a um título: a tabela rola até ele, como o navegador. Os
+    /// seguintes passam a existir, e o Tab anda por todos.
+    fn reveal_title(
+        &self,
+        before: Option<usize>,
+        places: &[Place],
+        left: f32,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        let state = self.state.read(cx);
+        let now = state.title.get();
+        if now == before || !window.last_input_was_keyboard() || state.dnd.is_dragging() {
+            return;
+        }
+        let Some(place) = places.iter().find(|place| Some(place.column) == now) else {
+            return;
+        };
+        let view = f32::from(state.scroll.view().width);
+        let to = if place.left < left || place.width > view {
+            place.left
+        } else if place.right() > left + view {
+            place.right() - view
+        } else {
+            return;
+        };
+        state.wheel.stop();
+        if state.scroll.scroll_to_left(f64::from(to)) {
+            window.request_animation_frame();
+        }
+    }
+
+    /// Os títulos `seen`, em fila, e os `far`, cada um no lugar dele.
     fn titles(
         &self,
         places: &[Place],
         seen: Range<usize>,
+        far: &[usize],
         left: f32,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
         let first = seen.start;
+        let far: Vec<AnyElement> = far
+            .iter()
+            .map(|&at| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(px(places[at].left - left))
+                    .child(self.title(at, &places[at], window, cx))
+                    .into_any_element()
+            })
+            .collect();
         let places = &places[seen];
         let start = places.first().map_or(0., |place| place.left);
         let row = div()
@@ -145,6 +204,7 @@ impl Painter {
             .relative()
             .size_full()
             .child(row)
+            .children(far)
             .children(grips.into_iter().flatten());
         if !self.options.reorderable {
             return titles.into_any_element();
@@ -163,10 +223,9 @@ impl Painter {
             )])
         };
         let order = |groups: &SortableGroups, now: &[usize]| -> Vec<usize> {
-            groups
-                .items(&GROUP.into())
-                .iter()
-                .filter_map(|id| now.iter().copied().find(|ix| dnd_id(*ix) == *id))
+            let columns: HashMap<DndId, usize> = now.iter().map(|ix| (dnd_id(*ix), *ix)).collect();
+            (groups.items(&GROUP.into()).iter())
+                .filter_map(|id| columns.get(id).copied())
                 .collect()
         };
         DndArea::new("columns", &dnd)
@@ -201,7 +260,26 @@ impl Painter {
             .into_any_element()
     }
 
-    fn title(&self, at: usize, place: &Place, _: &mut Window, cx: &mut App) -> AnyElement {
+    /// Um título, que diz ao estado se tem o foco.
+    fn title(&self, at: usize, place: &Place, window: &mut Window, cx: &mut App) -> AnyElement {
+        let ix = place.column;
+        let focus = window
+            .use_keyed_state(("title-focus", ix), cx, |_, cx| {
+                cx.focus_handle().tab_stop(false)
+            })
+            .read(cx)
+            .clone();
+        if focus.contains_focused(window, cx) {
+            self.state.read(cx).title.set(Some(ix));
+        }
+        div()
+            .track_focus(&focus)
+            .flex_shrink_0()
+            .child(self.title_alone(at, place, cx))
+            .into_any_element()
+    }
+
+    fn title_alone(&self, at: usize, place: &Place, cx: &mut App) -> AnyElement {
         let theme = *cx.theme();
         let column = &self.columns[place.column];
         let ix = place.column;
@@ -230,22 +308,34 @@ impl Painter {
             .flex_1()
             .truncate()
             .when(right, |this| this.text_right())
-            .when(center, |this| this.text_center())
+            // Do tamanho do texto, no meio: ver o espaço do outro lado, abaixo.
+            .when(center, |this| {
+                this.flex_none().flex_shrink(1.).text_center()
+            })
             .child(title.clone());
         let content = div()
             .size_full()
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(8.))
             .px(px(CELL_PADDING))
-            .when(right, |this| this.flex_row_reverse())
-            // Do outro lado do chevron, o mesmo espaço: o título não sai do meio.
-            .when(center && sort.is_some(), |this| {
-                this.child(div().w(px(16.)).flex_shrink_0())
-            })
-            .child(text)
-            .children(chevron);
+            .map(|this| {
+                if !center {
+                    return this
+                        .justify_between()
+                        .gap(px(8.))
+                        .when(right, |this| this.flex_row_reverse())
+                        .child(text)
+                        .children(chevron);
+                }
+                // Do outro lado do chevron, o mesmo espaço: o título não sai do
+                // meio. Numa coluna estreita, é esse espaço que cede primeiro.
+                this.justify_center()
+                    .when(chevron.is_some(), |this| {
+                        this.child(div().w(px(20.)).min_w_0().flex_shrink(1000.))
+                    })
+                    .child(text)
+                    .children(chevron.map(|icon| div().flex_shrink_0().pl(px(4.)).child(icon)))
+            });
         let spoken = match sort {
             Some(sort) if sort.descending => format!("{title}, sorted descending").into(),
             Some(_) => format!("{title}, sorted ascending").into(),

@@ -38,7 +38,7 @@
 //! aparecem. As teclas rolam sem a animação de 150 ms do teclado (o
 //! `ListState` não anima `scroll_by`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -813,7 +813,7 @@ impl ScrollArea {
 }
 
 /// O que uma tecla de rolagem pede.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum ScrollKey {
     /// Um passo, em (x, y).
     Line(f32, f32),
@@ -824,22 +824,6 @@ enum ScrollKey {
 }
 
 impl ScrollKey {
-    /// A tecla sem modificador. O Espaço não entra: num botão ou campo dentro
-    /// da área, ele é deles.
-    fn from_key(key: &str) -> Option<Self> {
-        Some(match key {
-            "up" => Self::Line(0., -1.),
-            "down" => Self::Line(0., 1.),
-            "left" => Self::Line(-1., 0.),
-            "right" => Self::Line(1., 0.),
-            "pageup" => Self::Page(-1.),
-            "pagedown" => Self::Page(1.),
-            "home" => Self::Start,
-            "end" => Self::End,
-            _ => return None,
-        })
-    }
-
     /// Rola; devolve se andou.
     fn scroll(self, scroller: &Scroller, window: &mut Window, cx: &mut App) -> bool {
         match self {
@@ -861,9 +845,11 @@ impl ScrollKey {
 ///
 /// Com o foco na própria viewport, as teclas são ações. Com o foco num filho,
 /// a tecla é primeiro dele: o GPUI despacha as ações antes do `on_key_down`, e
-/// uma ação daqui tiraria as setas de uma Toolbar. Por isso a ação passa
-/// adiante e a área só rola no `on_key_down`, na volta, se nenhum filho a
-/// pegou (no navegador, a rolagem também é o que sobra da tecla).
+/// uma ação daqui tiraria as setas de uma Toolbar. Por isso a ação só anota o
+/// que foi pedido e passa adiante; a área rola no `on_key_down`, na volta, se
+/// nenhum filho pegou a tecla (no navegador, a rolagem também é o que sobra
+/// dela). A tecla vem sempre do atalho, e não do nome dela: um atalho trocado ou
+/// desligado pelo app vale também aqui.
 fn scroll_keys<E: InteractiveElement + Styled>(
     this: E,
     scroller: &Scroller,
@@ -871,12 +857,22 @@ fn scroll_keys<E: InteractiveElement + Styled>(
     ring: Vec<BoxShadow>,
     radius: Pixels,
 ) -> E {
+    let asked = Rc::new(Cell::new(None::<ScrollKey>));
+    // `$left`: se a tecla que um filho deixou também rola. O Espaço não: num
+    // botão ou campo dentro da área, ele é deles.
     macro_rules! on {
-        ($element:expr, $($action:ty => $key:expr),* $(,)?) => {
+        ($element:expr, $($action:ty => $key:expr, $left:expr);* $(;)?) => {
             $element$(.on_action({
                 let (scroller, focus) = (scroller.clone(), focus.clone());
+                let asked = asked.clone();
                 move |_: &$action, window, cx| {
                     let own = focus.is_focused(window);
+                    if !own && $left {
+                        asked.set(Some($key));
+                        // Vale só para esta tecla.
+                        let asked = asked.clone();
+                        window.defer(cx, move |_, _| asked.set(None));
+                    }
                     let moved = own && $key.scroll(&scroller, window, cx);
                     scroll_key(moved, cx)
                 }
@@ -889,23 +885,21 @@ fn scroll_keys<E: InteractiveElement + Styled>(
         .rounded(radius)
         .focus_visible(move |s| s.shadow(ring));
     let scroller_below = scroller.clone();
+    let left = asked.clone();
     on!(this,
-        ScrollLineUp => ScrollKey::Line(0., -1.),
-        ScrollLineDown => ScrollKey::Line(0., 1.),
-        ScrollLineLeft => ScrollKey::Line(-1., 0.),
-        ScrollLineRight => ScrollKey::Line(1., 0.),
-        ScrollPageUp => ScrollKey::Page(-1.),
-        ScrollPageDown => ScrollKey::Page(1.),
-        SpacePageUp => ScrollKey::Page(-1.),
-        SpacePageDown => ScrollKey::Page(1.),
-        ScrollToStart => ScrollKey::Start,
-        ScrollToEnd => ScrollKey::End,
+        ScrollLineUp => ScrollKey::Line(0., -1.), true;
+        ScrollLineDown => ScrollKey::Line(0., 1.), true;
+        ScrollLineLeft => ScrollKey::Line(-1., 0.), true;
+        ScrollLineRight => ScrollKey::Line(1., 0.), true;
+        ScrollPageUp => ScrollKey::Page(-1.), true;
+        ScrollPageDown => ScrollKey::Page(1.), true;
+        SpacePageUp => ScrollKey::Page(-1.), false;
+        SpacePageDown => ScrollKey::Page(1.), false;
+        ScrollToStart => ScrollKey::Start, true;
+        ScrollToEnd => ScrollKey::End, true;
     )
-    .on_key_down(move |event, window, cx| {
-        if event.keystroke.modifiers.modified() {
-            return;
-        }
-        if let Some(key) = ScrollKey::from_key(&event.keystroke.key)
+    .on_key_down(move |_, window, cx| {
+        if let Some(key) = left.take()
             && key.scroll(&scroller_below, window, cx)
         {
             cx.stop_propagation();

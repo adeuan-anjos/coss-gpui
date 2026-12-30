@@ -1142,3 +1142,102 @@ fn a_screen_reader_hears_the_name_of_a_void_cell(cx: &mut TestAppContext) {
     let tree = tree.unwrap();
     assert!(tree.contains("a: Ada, b: Same player, d: 1"), "{tree}");
 }
+
+/// Mil colunas ordenáveis de 50 px.
+fn thousand(table: DataTable) -> DataTable {
+    table.scroll_x(true).columns((0..1000).map(|n| {
+        TableColumn::new(format!("c{n}."))
+            .width(50.)
+            .text_center()
+            .sortable()
+    }))
+}
+
+/// O título com o foco continua existindo longe da vista: a tecla é dele.
+#[gpui::test]
+fn a_focused_title_survives_the_scroll(cx: &mut TestAppContext) {
+    let sorts = Rc::new(RefCell::new(Vec::new()));
+    let (_, _, cx) = open_with(100, cx, {
+        let sorts = sorts.clone();
+        move |table| {
+            let sorts = sorts.clone();
+            thousand(table).on_sort(move |sort, _, _| sorts.borrow_mut().push(sort))
+        }
+    });
+    click(cx, head(75.), 1, false);
+    wheel(cx, ScrollDelta::Pixels(point(px(-20_000.), px(0.))));
+    for _ in 0..40 {
+        frame(cx);
+    }
+    press(cx, "enter");
+    let columns: Vec<_> = (sorts.borrow().iter())
+        .map(|sort| sort.map(|sort| (sort.column, sort.descending)))
+        .collect();
+    assert_eq!(columns, [Some((1, false)), Some((1, true))]);
+}
+
+/// O Tab anda por todos os títulos, e a tabela rola até cada um.
+#[gpui::test]
+fn tab_reaches_every_title_and_shows_it(cx: &mut TestAppContext) {
+    let sorts = Rc::new(RefCell::new(Vec::new()));
+    let (state, _, cx) = open_with(100, cx, {
+        let sorts = sorts.clone();
+        move |table| {
+            let sorts = sorts.clone();
+            thousand(table).on_sort(move |sort, _, _| {
+                sorts.borrow_mut().push(sort.map(|sort| sort.column));
+            })
+        }
+    });
+    click(cx, head(25.), 1, false);
+    for _ in 0..120 {
+        // O que o Tab faz.
+        cx.simulate_keystrokes("tab");
+        cx.update(|window, cx| window.focus_next(cx));
+        frame(cx);
+        frame(cx);
+    }
+    press(cx, "enter");
+    assert_eq!(*sorts.borrow(), [Some(0), Some(120)]);
+    // À vista: um clique na borda direita da área cai nele.
+    click(cx, head(600. - 14. - 25.), 1, false);
+    assert_eq!(sorts.borrow().last(), Some(&Some(120)));
+    let _ = state;
+}
+
+/// O que o leitor ouve de uma linha acompanha a ordem e os dados.
+#[gpui::test]
+fn the_spoken_row_follows_the_columns(cx: &mut TestAppContext) {
+    let word = Rc::new(Cell::new("one"));
+    let (state, _, cx) = open_with(1, cx, {
+        let word = word.clone();
+        move |table| {
+            let word = word.clone();
+            table
+                .columns(["a", "b"].map(TableColumn::new))
+                .rows(move |_, row, _| {
+                    row.push(word.get());
+                    row.push("two");
+                })
+        }
+    });
+    cx.simulate_accessibility_activation();
+    let hears = |cx: &mut VisualTestContext, text: &str| {
+        cx.update(|window, _| window.refresh());
+        frame(cx);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        assert!(tree.contains(text), "{text}: {tree}");
+    };
+    hears(cx, "a: one, b: two");
+    let layout = TableLayout {
+        order: vec![1, 0],
+        widths: Vec::new(),
+    };
+    state.update(cx, |state, cx| state.set_layout(layout, cx));
+    hears(cx, "b: two, a: one");
+    word.set("three");
+    state.update(cx, |state, cx| state.reload(cx));
+    hears(cx, "b: two, a: three");
+}

@@ -39,7 +39,8 @@
 //! - Leitor de tela, como no Window Splitter da W3C: cada divisória tem o nome do
 //!   painel antes dela ([`ResizablePanel::label`]; sem ele, "Panel 1"), a
 //!   orientação da linha, o tamanho desse painel e a ligação com ele
-//!   (`aria-controls`).
+//!   (`aria-controls`). Se esse painel tem tamanho fixo, a divisória muda o
+//!   anterior que não tem, e é dele que ela fala ("Players, after Clock").
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -737,6 +738,15 @@ impl Shared {
         }
     }
 
+    /// O painel que a divisória muda: o de antes dela ou, se ele tem tamanho
+    /// fixo, o anterior que não tem.
+    fn controlled(&self, handle: usize) -> usize {
+        let fixed = |spec: &Spec| spec.max <= spec.min && spec.closed.is_none();
+        (0..=handle)
+            .rfind(|&ix| !fixed(&self.specs[ix]))
+            .unwrap_or(handle)
+    }
+
     /// As teclas da divisória `handle`, no elemento dela.
     fn keys(&self, element: Stateful<Div>, handle: usize, axis: Axis) -> Stateful<Div> {
         macro_rules! on {
@@ -851,6 +861,12 @@ impl Shared {
             .is_some_and(|drag| drag.handle == handle);
         let focused = focus.is_focused(window) && window.last_input_was_keyboard();
         let slots = self.slots(cx);
+        let controlled = self.controlled(handle);
+        let name = if controlled == handle {
+            self.names[handle].clone()
+        } else {
+            format!("{}, after {}", self.names[controlled], self.names[handle]).into()
+        };
         let limit = |delta: f32| {
             let firm: Vec<Slot> = (slots.iter())
                 .map(|slot| Slot {
@@ -858,7 +874,7 @@ impl Shared {
                     ..*slot
                 })
                 .collect();
-            moved(&firm, handle, delta)[handle].size as f64
+            moved(&firm, handle, delta)[controlled].size as f64
         };
         let line = |axis: Axis| match axis {
             Axis::Horizontal => Separator::vertical(),
@@ -875,15 +891,15 @@ impl Shared {
             .map(|this| if along { this.h_full() } else { this.w_full() })
             .track_focus(&focus.tab_index(0).tab_stop(true))
             .role(Role::Splitter)
-            .aria_label(self.names[handle].clone())
+            .aria_label(name)
             // A orientação é a da linha, não a do grupo.
             .aria_orientation(match axis {
                 Axis::Horizontal => accesskit::Orientation::Vertical,
                 Axis::Vertical => accesskit::Orientation::Horizontal,
             })
             // O painel vem antes da divisória na tela: o nó dele já existe.
-            .a11y_synthetic_children(move |tree| nodes.link(handle, tree.parent_node()))
-            .aria_numeric_value(slots[handle].size as f64)
+            .a11y_synthetic_children(move |tree| nodes.link(controlled, tree.parent_node()))
+            .aria_numeric_value(slots[controlled].size as f64)
             .aria_min_numeric_value(limit(f32::MIN))
             .aria_max_numeric_value(limit(f32::MAX))
             .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
@@ -1073,11 +1089,15 @@ impl RenderOnce for Resizable {
                 shell
                     .child(
                         div()
+                            .id("content")
                             .size_full()
                             .overflow_hidden()
-                            // Fora da vista, também fora do Tab e do leitor de tela.
+                            // Fora da vista, também fora do Tab e do leitor de tela
+                            // (invisível, o GPUI ainda conta os filhos a ele).
                             .when(collapsed[ix] && spec.closed == Some(0.), |this| {
                                 this.invisible()
+                                    .role(Role::Group)
+                                    .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
                             })
                             .children(panel.children),
                     )

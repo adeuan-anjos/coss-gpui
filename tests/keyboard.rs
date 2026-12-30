@@ -6,11 +6,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use coss_gpui::kit::{
-    AnyElement, App, Context, FocusHandle, InteractiveElement as _, IntoElement, Modifiers,
-    MouseButton, ParentElement as _, Render, ScrollHandle, Styled as _, Window, div, point, px,
-    size,
+    AnyElement, App, Context, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
+    Modifiers, MouseButton, NoAction, ParentElement as _, Render, ScrollHandle, Styled as _,
+    Window, div, point, px, size,
 };
-use coss_gpui::{Button, ContextMenu, Menu, MenuItem, ScrollArea, Toolbar, ToolbarGroup};
+use coss_gpui::{Button, ContextMenu, Menu, MenuItem, MenuSub, ScrollArea, Toolbar, ToolbarGroup};
 use gpui::{TestAppContext, VisualTestContext};
 
 type Build = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
@@ -375,4 +375,118 @@ fn the_keyboard_opens_it_over_the_visible_part_of_the_trigger(cx: &mut TestAppCo
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
     settle(cx);
     assert_eq!(*log.borrow(), ["first"]);
+}
+
+/// O leitor de tela lê a linha destacada, também num submenu.
+#[gpui::test]
+fn a_screen_reader_follows_the_highlighted_item(cx: &mut TestAppContext) {
+    let cx = open(cx, |_, _| {
+        Menu::new("menu", Button::new("trigger").label("Open"))
+            .default_open(true)
+            .item(MenuItem::new("one"))
+            .submenu(MenuSub::new("more").item(MenuItem::new("deep")))
+            .into_any_element()
+    });
+    cx.simulate_accessibility_activation();
+    settle(cx);
+    let read = |cx: &mut VisualTestContext| {
+        settle(cx);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        let of = tree.split("\"active_descendant_focus\":").nth(1);
+        let id = of.and_then(|rest| rest.split('"').nth(1)).unwrap_or("");
+        let node = tree.split(&format!("\"{id}\": {{")).nth(1).unwrap_or("");
+        let label = node.split("\"label\": \"").nth(1).unwrap_or("");
+        label.split('"').next().unwrap_or("").to_owned()
+    };
+    for (key, name) in [
+        ("down", "one"),
+        ("down", "more"),
+        ("right", "deep"),
+        ("left", "more"),
+    ] {
+        press(cx, key);
+        assert_eq!(read(cx), name, "{key}");
+    }
+}
+
+/// Aberto pelo teclado, o primeiro item habilitado aparece mesmo que haja uma
+/// lista comprida de desabilitados antes: Enter não executa o que não se vê.
+#[gpui::test]
+fn the_first_enabled_item_is_brought_into_view(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let [child] = handles(cx);
+    let cx = open(cx, {
+        let (log, child) = (log.clone(), child.clone());
+        move |_, _| {
+            (0..40)
+                .fold(ContextMenu::new("menu", target(&child)), |menu, _| {
+                    menu.item(MenuItem::new("off").disabled(true))
+                })
+                .item(log_item("on", &log))
+                .into_any_element()
+        }
+    });
+    focus(cx, &child);
+    press(cx, "menu");
+    // A última linha fica no pé do popup, 5 px acima da borda da janela.
+    let at = point(px(300.), px(400. - 5. - 1. - 4. - 14.));
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(*log.borrow(), ["on"]);
+}
+
+/// Um atalho trocado ou desligado pelo app vale também com o foco num filho.
+#[gpui::test]
+fn the_area_follows_the_bindings_of_the_app(cx: &mut TestAppContext) {
+    let scroll = ScrollHandle::new();
+    let [child] = handles(cx);
+    let cx = open(cx, {
+        let (scroll, child) = (scroll.clone(), child.clone());
+        move |_, _| {
+            let quiet = div().key_context("Quiet").child(target(&child));
+            area(&scroll, quiet).into_any_element()
+        }
+    });
+    cx.update(|_, cx| {
+        cx.bind_keys([
+            KeyBinding::new(
+                "j",
+                coss_gpui::scroll_area::ScrollLineDown,
+                Some("CossScrollArea"),
+            ),
+            KeyBinding::new("down", NoAction, Some("Quiet")),
+        ]);
+    });
+    focus(cx, &child);
+    press(cx, "down");
+    assert_eq!(offset(&scroll), (0., 0.));
+    press(cx, "j");
+    assert_eq!(offset(&scroll), (0., 40.));
+    press(cx, "x");
+    assert_eq!(offset(&scroll), (0., 40.));
+}
+
+#[gpui::test]
+fn a_hover_menu_born_open_reports_no_change(cx: &mut TestAppContext) {
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let cx = open(cx, {
+        let changes = changes.clone();
+        move |_, _| {
+            let changes = changes.clone();
+            Menu::new("menu", Button::new("trigger").label("Open"))
+                .default_open(true)
+                .open_on_hover(true)
+                .on_open_change(move |open, _, _| changes.borrow_mut().push(open))
+                .item(MenuItem::new("one"))
+                .into_any_element()
+        }
+    });
+    assert_eq!(*changes.borrow(), [true; 0]);
+    press(cx, "escape");
+    assert_eq!(*changes.borrow(), [false]);
 }

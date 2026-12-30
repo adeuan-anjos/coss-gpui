@@ -73,6 +73,8 @@ struct ReadyRow {
     texts: Vec<SharedString>,
     tones: Vec<Option<CellTone>>,
     cells: Vec<Option<Box<ReadyCell>>>,
+    /// O que o leitor de tela ouve, com todas as colunas: feito uma vez.
+    spoken: Option<Rc<str>>,
 }
 
 impl ReadyRow {
@@ -87,6 +89,8 @@ pub(super) struct Cache {
     /// Em ordem, sem buracos: exatamente as linhas à vista.
     rows: VecDeque<ReadyRow>,
     titles: Vec<Option<Box<ReadyCell>>>,
+    /// A ordem das colunas em `spoken` de cada linha.
+    spoken: Vec<usize>,
     buffer: RowCells,
 }
 
@@ -318,6 +322,7 @@ impl Painter {
             cells: texts.iter().map(|_| None).collect(),
             texts,
             tones,
+            spoken: None,
         }
     }
 
@@ -358,18 +363,26 @@ impl Painter {
             node.set_column_index(at + boxes);
             out.nodes.push((name("title", place.column), node));
         }
-        let cache = frame.cache.borrow();
-        for row in &cache.rows {
+        let mut cache = frame.cache.borrow_mut();
+        let order = || frame.places.iter().map(|place| place.column);
+        if !cache.spoken.iter().copied().eq(order()) {
+            cache.spoken = order().collect();
+            cache.rows.iter_mut().for_each(|row| row.spoken = None);
+        }
+        for row in &mut cache.rows {
             // Na ordem em que as colunas aparecem: "White: Ibarra, Karl".
-            let label = frame
-                .places
-                .iter()
-                .filter_map(|place| {
-                    let text = row.texts.get(place.column).filter(|t| !t.is_empty())?;
-                    Some(format!("{}: {text}", self.columns[place.column].title))
+            let label = (row.spoken)
+                .get_or_insert_with(|| {
+                    order()
+                        .filter_map(|column| {
+                            let text = row.texts.get(column).filter(|t| !t.is_empty())?;
+                            Some(format!("{}: {text}", self.columns[column].title))
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                        .into()
                 })
-                .collect::<Vec<_>>()
-                .join(", ");
+                .to_string();
             let area = Bounds::new(
                 point(
                     rows.area.left(),

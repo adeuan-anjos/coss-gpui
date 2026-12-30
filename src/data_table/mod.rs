@@ -224,6 +224,8 @@ pub struct DataTableState {
     sort: Option<TableSort>,
     layout: TableLayout,
     resizing: Rc<Cell<Option<Resize>>>,
+    /// A coluna do título com o foco, para ela não sumir ao rolar.
+    title: Rc<Cell<Option<usize>>>,
     dnd: Dnd,
 }
 
@@ -243,6 +245,7 @@ impl DataTableState {
             sort: None,
             layout: TableLayout::default(),
             resizing: Rc::default(),
+            title: Rc::default(),
             dnd: Dnd::new(),
         }
     }

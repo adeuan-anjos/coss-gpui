@@ -494,3 +494,34 @@ fn a_screen_reader_tells_the_dividers_apart(cx: &mut TestAppContext) {
         assert_eq!(found.count(), 1, "{name}: {dividers:#?}");
     }
 }
+
+/// Depois de um painel de tamanho fixo, a divisória fala do que ela muda.
+#[gpui::test]
+fn a_divider_after_a_fixed_panel_speaks_of_the_one_it_changes(cx: &mut TestAppContext) {
+    let state = state(cx);
+    let cx = open(602., cx, move |_, _| {
+        Resizable::horizontal(&state)
+            .panel(ResizablePanel::new().label("Players"))
+            .panel(ResizablePanel::new().label("Clock").size(100.).max(100.))
+            .panel(ResizablePanel::new().label("Board"))
+            .into_any_element()
+    });
+    cx.simulate_accessibility_activation();
+    let value = |cx: &mut VisualTestContext| {
+        frame(cx);
+        frame(cx);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        let node = (tree.split("\"accesskit_id\""))
+            .find(|node| node.contains("Players, after Clock"))
+            .unwrap_or_else(|| panic!("{tree}"))
+            .to_owned();
+        let value = node.split("\"numeric_value\": ").nth(1).unwrap();
+        let end = value.find([',', '\n']).unwrap();
+        value[..end].parse::<f32>().unwrap()
+    };
+    let before = value(cx);
+    drag(cx, at(before + 101.5), at(before + 131.5));
+    assert_eq!(value(cx) - before, 30.);
+}
