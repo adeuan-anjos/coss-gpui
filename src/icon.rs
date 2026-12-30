@@ -137,6 +137,7 @@ pub enum IconName {
     FileDown,
     BookMarked,
     CopyCheck,
+    ClipboardPaste,
     Trash2,
     HardDrive,
 }
@@ -264,6 +265,7 @@ impl IconName {
             Self::FileDown => include_str!("icons/file-down.svg"),
             Self::BookMarked => include_str!("icons/book-marked.svg"),
             Self::CopyCheck => include_str!("icons/copy-check.svg"),
+            Self::ClipboardPaste => include_str!("icons/clipboard-paste.svg"),
             Self::Trash2 => include_str!("icons/trash-2.svg"),
             Self::HardDrive => include_str!("icons/hard-drive.svg"),
         }

@@ -580,6 +580,16 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "chart-pie", "Chart", "dark", Some("Donut"), None,
         "wait 600; hover-part chart-donut/plot 0.6 0.2; expect chart-donut/plot == 0; hover-part chart-donut/plot 0.5 0.5; expect chart-donut/plot == -1; click-part chart-donut/legend-0; expect chart-donut/legend-0 == 0; contracts".into(),
     ));
+    // O calendário de atividade: a dica, o clique num dia e as setas; estreito,
+    // ele rola até o dia.
+    list.push(scenario(
+        "activity-days", "Activity Calendar", "light", None, None,
+        "wait 600; expect activity/plot == -1; expect activity/picked == 0; hover-part activity/plot 0.5 0.5; expect activity/plot > 150; click-part activity/plot 0.5 0.5; expect activity/picked > 600; key home; expect activity/plot == 0; key right; key down; expect activity/plot == 8; key enter; expect activity/picked == 109; key end; expect activity/plot == 364; key escape; expect activity/plot == -1; contracts".into(),
+    ));
+    list.push(scenario(
+        "activity-scroll", "Activity Calendar", "dark", Some("Little room"), None,
+        "wait 600; origin-part activity-narrow/plot; focus 60 60; key end; expect activity-narrow/plot == 364; key pageup; expect activity-narrow/plot == 333; key home; expect activity-narrow/plot == 0; contracts".into(),
+    ));
     // A roda de opções: clicar e clicar, remover pelo meio, segurar e soltar,
     // e o teclado.
     list.push(scenario(
@@ -603,6 +613,12 @@ pub fn scenarios() -> Vec<DocsScenario> {
     list.push(scenario(
         "data-table-bars", "Data Table", "light", Some("Cell bars"), table,
         "click-part data-table-bars/row-3 0.6 0.5; expect data-table-bars/active == 3; click-part data-table-bars/title-2; expect data-table-bars/title-2 == 1; click-part data-table-bars/title-1; expect data-table-bars/title-1 == 1; click-part data-table-bars/row-1 0.6 0.5; key end; wait 400; expect data-table-bars/row-99999 present; contracts".into(),
+    ));
+    // O menu da linha: seleciona antes de abrir, guarda as selecionadas, e a
+    // tecla abre na linha ativa.
+    list.push(scenario(
+        "data-table-menu", "Data Table", "light", Some("Row menu"), table,
+        "expect-any menu-item absent; right-click-part data-table-menu/row-2 0.6 0.5; wait 100; expect-count menu-item ==3; expect data-table-menu/active == 2; expect data-table-menu/check-2 == 1; click-part data-table-menu-row-menu/menu-item-0; wait 100; expect-any menu-item absent; expect data-table-menu/done == 1; click-part data-table-menu/check-4; expect data-table-menu/check-4 == 1; right-click-part data-table-menu/check-4 0.5 0.5; wait 100; expect data-table-menu/check-2 == 1; expect data-table-menu/check-4 == 1; key escape; wait 100; expect-any menu-item absent; key shift-f10; wait 100; expect-count menu-item ==3; key end; key enter; wait 100; expect data-table-menu/done == 2; contracts".into(),
     ));
     // Painéis redimensionáveis: arrastar até os limites, desfazer com Esc, dois
     // cliques, o teclado, recolher e abrir, e um grupo dentro do outro.

@@ -5,8 +5,8 @@ use coss_gpui::kit::{
     Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    ActiveTheme as _, BarPart, CellTone, DataTable, DataTableState, RowCells, RowSet, Switch,
-    TableColumn, TableSort,
+    ActiveTheme as _, BarPart, CellTone, DataTable, DataTableState, IconName, MenuItem, RowCells,
+    RowSet, Switch, TableColumn, TableSort,
 };
 
 use crate::page::{Block, Preview};
@@ -144,6 +144,63 @@ fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
                 .line_height(px(16.))
                 .text_color(muted)
                 .child(status),
+        )
+        .into_any_element()
+}
+
+/// O que o menu fez por último, e com quantas partidas.
+fn row_menu(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-menu-state", SOME, window, cx);
+    let done = window.use_keyed_state("data-table-menu-done", cx, |_, _| None::<(&str, usize)>);
+    let text: SharedString = match *done.read(cx) {
+        Some((what, 1)) => format!("{what}: 1 game.").into(),
+        Some((what, count)) => format!("{what}: {count} games.").into(),
+        None => "Right-click a row.".into(),
+    };
+    let probe = coss_gpui::probe::here(
+        || "data-table-menu/done".into(),
+        "data-table-done",
+        coss_gpui::probe::square(),
+        Some(done.read(cx).map_or(0., |(_, count)| count as f32)),
+    );
+    let rows = table.clone();
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(
+            div().h(px(320.)).child(
+                games("data-table-menu", &table)
+                    .multi_select(true)
+                    .surface(behind(cx))
+                    .row_menu(move |row, menu| {
+                        let item = |name: &'static str| {
+                            let (rows, done) = (rows.clone(), done.clone());
+                            MenuItem::new(name).on_click(move |_, cx| {
+                                let count = rows.read(cx).checked().len();
+                                done.update(cx, |done, cx| {
+                                    *done = Some((name, count));
+                                    cx.notify();
+                                })
+                            })
+                        };
+                        menu.label(format!("Game {}", row + 1))
+                            .item(item("Copy").icon(IconName::Copy))
+                            .item(item("Export").icon(IconName::FileDown))
+                            .separator()
+                            .item(item("Delete").icon(IconName::Trash2).destructive())
+                    }),
+            ),
+        )
+        .child(
+            div()
+                .relative()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(cx.theme().muted_foreground)
+                .child(text)
+                .children(probe),
         )
         .into_any_element()
 }
@@ -592,6 +649,23 @@ pub const BLOCKS: &[Block] = &[
         "Follow the W3C table guide: text on the left and numbers on the right (`text_right`). The title takes the alignment of its column.",
     ),
     Block::H2("Examples"),
+    Block::H3("Row menu"),
+    Block::Text(
+        "`row_menu` receives the number of the row and an empty ContextMenu, and gives it back filled. It opens with the right button, and with the Menu key or Shift+F10 on the active row. The row is selected first; when it already was, all the selected ones stay. The titles have no menu. When the data changes (`reload`, `set_len`), an open menu closes: the number could be another row's by then.",
+    ),
+    Block::Showcase(Preview {
+        id: "data_table-menu",
+        width: Some(960.),
+        code: r#"DataTable::new("games", &table)
+    .multi_select(true)
+    .row_menu(move |row, menu| {
+        menu.label(format!("Game {}", row + 1))
+            .item(MenuItem::new("Copy").on_click(move |_, cx| copy_checked(cx)))
+            .separator()
+            .item(MenuItem::new("Delete").destructive())
+    })"#,
+        render: |_, window, cx| row_menu(window, cx),
+    }),
     Block::H3("Sorting and arranging columns"),
     Block::Text(
         "Everything about the columns is an option, off until you ask for it. Click a title to sort, drag it to move the column, and drag its edge to change the width. `scroll_fade` fades the top and the bottom where there are more rows, and `scroll_fade_x` the sides; give them the color behind the table (`surface`) when that is not the background.",
@@ -747,6 +821,12 @@ pub const BLOCKS: &[Block] = &[
             ],
             &["on_open", "Fn(usize, ..)", "-", "Double click or Enter"],
             &["on_check", "Fn(&RowSet, ..)", "-", "The checks changed"],
+            &[
+                "row_menu",
+                "Fn(usize, ContextMenu) -> ContextMenu",
+                "-",
+                "The menu of the right button on a row, asked for while it is open",
+            ],
             &[
                 "on_visible",
                 "Fn(Range<usize>, ..)",

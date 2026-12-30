@@ -11,8 +11,8 @@ use coss_gpui::kit::{
     ScrollDelta, Styled as _, Window, div, point, px, size,
 };
 use coss_gpui::{
-    ActiveTheme as _, BarPart, CellTone, DataTable, DataTableState, RowSet, TableColumn,
-    TableLayout, TableSort,
+    ActiveTheme as _, BarPart, CellTone, ContextMenu, DataTable, DataTableState, MenuItem, RowSet,
+    TableColumn, TableLayout, TableSort,
 };
 use gpui::{ScrollEvent, TestAppContext, VisualTestContext};
 
@@ -1468,4 +1468,228 @@ fn a_screen_reader_hears_the_bars(cx: &mut TestAppContext) {
     let tree = tree.unwrap();
     let said = "a: 1,234, 37%, b: 37%, c: won 60%, lost 40%, d: 60%, 40%, e: 9, f: 10% off, 75%";
     assert!(tree.contains(said) && !tree.contains("ghost"), "{tree}");
+}
+
+type Picked = Rc<RefCell<Vec<usize>>>;
+
+/// Um menu com um item, que guarda a linha para a qual abriu.
+fn picks(table: DataTable, picked: &Picked) -> DataTable {
+    let picked = picked.clone();
+    table.row_menu(move |row, menu| {
+        let picked = picked.clone();
+        menu.item(MenuItem::new("Pick").on_click(move |_, _| picked.borrow_mut().push(row)))
+    })
+}
+
+fn right_click(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    frame(cx);
+    frame(cx);
+}
+
+/// Escolhe o item do menu, se ele está aberto, e fecha.
+fn pick(cx: &mut VisualTestContext, picked: &Picked) -> Vec<usize> {
+    cx.simulate_keystrokes("down enter");
+    frame(cx);
+    frame(cx);
+    picked.take()
+}
+
+fn checked(state: &Entity<DataTableState>, cx: &VisualTestContext) -> Vec<usize> {
+    state.read_with(cx, |state, _| {
+        (0..state.len())
+            .filter(|ix| state.checked().contains(*ix))
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn the_row_menu_selects_the_row_first(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, seen, cx) = open_with(50, cx, move |table| {
+        let table = table
+            .selectable(true)
+            .multi_select(true)
+            .column(TableColumn::new("Row").width(100.));
+        picks(table, &log)
+    });
+    right_click(cx, row(3));
+    assert_eq!(checked(&state, cx), [3]);
+    assert_eq!(*seen.active.borrow(), [3]);
+    assert_eq!(pick(cx, &picked), [3]);
+    // Entre as selecionadas, todas continuam, também pela caixa.
+    click(cx, row(5), 1, true);
+    assert_eq!(checked(&state, cx), [3, 4, 5]);
+    let on_box = |n| point(px(18.), row(n).y);
+    for at in [row(4), on_box(4)] {
+        right_click(cx, at);
+        assert_eq!(checked(&state, cx), [3, 4, 5]);
+        assert_eq!(pick(cx, &picked), [4]);
+    }
+    right_click(cx, on_box(7));
+    assert_eq!(checked(&state, cx), [7], "a caixa seleciona, não alterna");
+    assert_eq!(pick(cx, &picked), [7]);
+    // O foco volta à tabela, e as setas seguem dali.
+    cx.simulate_keystrokes("down");
+    frame(cx);
+    assert_eq!(checked(&state, cx), [8]);
+    // No cabeçalho e no espaço da barra, nada.
+    for at in [point(px(60.), px(20.)), point(px(597.), row(2).y)] {
+        right_click(cx, at);
+        assert_eq!(checked(&state, cx), [8]);
+        cx.simulate_keystrokes("enter");
+        frame(cx);
+        assert!(picked.take().is_empty());
+    }
+    assert_eq!(
+        *seen.opened.borrow(),
+        [8, 8],
+        "os Enter foram para a tabela"
+    );
+}
+
+#[gpui::test]
+fn the_menu_key_opens_on_the_active_row(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, _, cx) = open_with(MILLIONS, cx, move |table| {
+        let table = table.multi_select(true).column(TableColumn::new("Row"));
+        picks(table, &log)
+    });
+    cx.update(|window, cx| window.focus_next(cx));
+    frame(cx);
+    cx.simulate_keystrokes("shift-f10 enter");
+    frame(cx);
+    assert!(picked.take().is_empty(), "sem linha ativa");
+    click(cx, row(2), 1, false);
+    // Fora da vista, a linha volta a ela antes de o menu abrir.
+    state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
+    frame(cx);
+    for key in ["menu", "shift-f10"] {
+        cx.simulate_keystrokes(key);
+        frame(cx);
+        frame(cx);
+        assert_eq!(visible(&state, cx).0, 2, "{key}");
+        cx.simulate_keystrokes("enter");
+        frame(cx);
+        assert_eq!(picked.take(), [2], "{key}");
+    }
+}
+
+/// Só com as caixas, as marcas são da pessoa: o menu não mexe nelas.
+#[gpui::test]
+fn without_multi_select_the_menu_keeps_the_checks(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, _, cx) = open_with(50, cx, move |table| {
+        picks(table.selectable(true).column(TableColumn::new("Row")), &log)
+    });
+    click(cx, point(px(18.), row(1).y), 1, false);
+    right_click(cx, row(4));
+    assert_eq!(checked(&state, cx), [1]);
+    assert_eq!(state.read_with(cx, |s, _| s.active()), Some(4));
+    assert_eq!(pick(cx, &picked), [4]);
+}
+
+/// Os dados mudam com o menu aberto: ele fecha, para não agir noutra linha. Os
+/// que só chegam não o fecham.
+#[gpui::test]
+fn the_menu_closes_when_the_data_changes(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, _, cx) = open_with(50, cx, move |table| {
+        let table = table.column(TableColumn::new("Row"));
+        let limit = log.clone();
+        picks(table, &limit)
+    });
+    type Change = fn(&mut DataTableState, &mut Context<DataTableState>);
+    let changes: [(Change, &[usize]); 4] = [
+        (|state, cx| state.reload_rows(0..9, cx), &[6]),
+        (|state, cx| state.reload(cx), &[]),
+        (|state, cx| state.set_len(49, cx), &[]),
+        (|state, cx| state.set_len(3, cx), &[]),
+    ];
+    for (ix, (change, found)) in changes.into_iter().enumerate() {
+        right_click(cx, row(6));
+        state.update(cx, change);
+        frame(cx);
+        frame(cx);
+        assert_eq!(pick(cx, &picked), found, "{ix}");
+    }
+    right_click(cx, row(1));
+    assert_eq!(pick(cx, &picked), [1]);
+}
+
+/// Dentro de outro menu de contexto, a linha abre o dela, e o título, o de fora.
+#[gpui::test]
+fn the_row_menu_wins_over_the_one_around(cx: &mut TestAppContext) {
+    let (inner, outer) = (Picked::default(), Picked::default());
+    cx.update(coss_gpui::init);
+    let state = cx.new(|cx| DataTableState::new(50, cx));
+    let (_, cx) = cx.add_window_view({
+        let (inner, outer) = (inner.clone(), outer.clone());
+        move |_, _| Around {
+            state,
+            inner,
+            outer,
+        }
+    });
+    cx.simulate_resize(size(px(600.), px(390.)));
+    frame(cx);
+    right_click(cx, row(2));
+    assert_eq!(pick(cx, &inner), [2]);
+    assert!(outer.take().is_empty());
+    right_click(cx, point(px(60.), px(20.)));
+    assert_eq!(pick(cx, &outer), [99]);
+    assert!(inner.take().is_empty());
+}
+
+struct Around {
+    state: Entity<DataTableState>,
+    inner: Picked,
+    outer: Picked,
+}
+
+impl Render for Around {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let table = DataTable::new("table", &self.state)
+            .column(TableColumn::new("Row"))
+            .rows(|ix, row, _| row.push(ix.to_string()));
+        let outer = self.outer.clone();
+        let content = div().h(px(390.)).child(picks(table, &self.inner));
+        div().size_full().child(
+            ContextMenu::new("around", content)
+                .item(MenuItem::new("Out").on_click(move |_, _| outer.borrow_mut().push(99))),
+        )
+    }
+}
+
+/// Quem ouve a seleção muda a ordem: o menu já seria o de outra linha.
+#[gpui::test]
+fn a_change_while_selecting_opens_no_menu(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let shared: Rc<RefCell<Option<Entity<DataTableState>>>> = Rc::default();
+    let table = shared.clone();
+    let (state, _, cx) = open_with(50, cx, move |view| {
+        let table = table.clone();
+        let view = view
+            .multi_select(true)
+            .column(TableColumn::new("Row"))
+            .on_check(move |_, _, cx| {
+                if let Some(state) = &*table.borrow() {
+                    state.update(cx, |state, cx| state.reload(cx));
+                }
+            });
+        picks(view, &log)
+    });
+    shared.replace(Some(state));
+    right_click(cx, row(4));
+    assert!(pick(cx, &picked).is_empty());
+    // Sem menu, a seta foi da tabela. Já selecionada, nada muda, e ele abre.
+    right_click(cx, row(5));
+    assert_eq!(pick(cx, &picked), [5]);
 }

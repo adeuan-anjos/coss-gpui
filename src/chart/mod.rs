@@ -1,5 +1,6 @@
 //! Chart — **Não existe no coss ui** (extensão do coss-gpui): gráficos de
-//! linha ([`LineChart`]), de barras ([`BarChart`]) e de pizza ([`PieChart`]).
+//! linha ([`LineChart`]), de barras ([`BarChart`]) e de pizza ([`PieChart`]), e
+//! o calendário de atividade ([`ActivityCalendar`]).
 //!
 //! O coss só tem as cinco cores `--chart-N` no tema, sem componente nenhum.
 //! Duas delas são quase a mesma no tema claro, e cada uma muda de matiz do
@@ -30,11 +31,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+mod activity;
 mod bar;
 mod line;
 mod pie;
 mod scale;
 
+pub use activity::ActivityCalendar;
 pub use bar::{BarChart, BarClick, BarSeries};
 pub use line::{ChartCurve, ChartPoint, ChartSeries, LineChart};
 pub use pie::{PieChart, PieSlice};
@@ -492,10 +495,50 @@ trait Plot: Sized + 'static {
     fn tip_outside(&self) -> bool {
         false
     }
+    /// A dica fica em cima do ponto, no meio dele, e não ao lado; o número é a
+    /// altura do ponto, para ela ir para baixo quando não cabe em cima.
+    fn tip_above(&self, _: &Scene<Self::Marks>) -> Option<f32> {
+        None
+    }
     /// As setas para cima e para baixo também andam.
     fn sideways(&self) -> bool {
         false
     }
+    /// Para onde uma tecla leva; `None` deixa a tecla para quem está em volta (a
+    /// rolagem).
+    fn go(&self, at: Option<usize>, step: Step) -> Option<usize> {
+        let last = self.len().checked_sub(1)?;
+        let page = (self.len() / 10).max(1);
+        let forward = |by: usize| at.map_or(0, |at| at.saturating_add(by));
+        let back = |by: usize| at.map_or(last, |at| at.saturating_sub(by));
+        let to = match step {
+            Step::Next => forward(1),
+            Step::Previous => back(1),
+            Step::Down if self.sideways() => forward(1),
+            Step::Up if self.sideways() => back(1),
+            Step::Down | Step::Up => return None,
+            Step::PageNext => forward(page),
+            Step::PagePrevious => back(page),
+            Step::First => 0,
+            Step::Last => last,
+        };
+        Some(to.min(last))
+    }
+    /// O teclado chegou ao ponto `ix`: ele pode estar fora da área que rola.
+    fn reveal(&self, _: &Scene<Self::Marks>, _ix: usize) {}
+}
+
+/// O que cada tecla pede.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Next,
+    Previous,
+    Down,
+    Up,
+    PageNext,
+    PagePrevious,
+    First,
+    Last,
 }
 
 /// O ponto em destaque.
@@ -887,17 +930,20 @@ fn balloon(readout: Readout, theme: &Theme) -> AnyElement {
                     .child(value),
             )
     };
+    let alone = readout.rows.is_empty() && readout.total.is_none();
     div()
         .flex()
         .flex_col()
-        .min_w(px(112.))
+        .when(!alone, |this| this.min_w(px(112.)))
         .max_w(px(304.))
         .py(px(2.))
         .gap(px(4.))
         .children(readout.title.map(|title| {
+            // Sozinho, ele é a frase inteira do app.
             div()
-                .truncate()
-                .font_weight(FontWeight::MEDIUM)
+                .when(!alone, |this| {
+                    this.truncate().font_weight(FontWeight::MEDIUM)
+                })
                 .child(title)
         }))
         .children(readout.rows.into_iter().map(|row| {
@@ -1096,6 +1142,7 @@ impl<P: Plot> Shell<P> {
                         });
                     if let (Some(tip), Some(((at, gap), opacity))) = (tip, place) {
                         let area = scene.axes.plot;
+                        let above = plot.tip_above(scene);
                         let edge = if plot.tip_outside() {
                             window.viewport_size().width - bounds.left()
                         } else {
@@ -1106,24 +1153,35 @@ impl<P: Plot> Shell<P> {
                             tip,
                             opacity,
                             |tip| {
-                                let right = at.x + px(gap.abs());
-                                let left = at.x - px(gap.abs()) - tip.width;
-                                let fits_left = bounds.left() + left >= px(0.);
-                                let room = |spare: f32| right + tip.width + px(spare) <= edge;
-                                // Do lado pedido, ou do outro se não cabe; uma
-                                // vez do outro, só volta com folga.
-                                let to_right = if gap < 0. {
-                                    !fits_left
-                                } else if appearing || glide.right {
-                                    room(0.) || !fits_left
+                                let to = if let Some(under) = above {
+                                    let over = at.y - px(gap) - tip.height;
+                                    let edge = px(crate::popup::COLLISION_PADDING);
+                                    let y = if bounds.top() + over < edge {
+                                        at.y + px(under + gap)
+                                    } else {
+                                        over
+                                    };
+                                    point(at.x - tip.width / 2., y)
                                 } else {
-                                    room(SIDE_ROOM) || !fits_left
+                                    let right = at.x + px(gap.abs());
+                                    let left = at.x - px(gap.abs()) - tip.width;
+                                    let fits_left = bounds.left() + left >= px(0.);
+                                    let room = |spare: f32| right + tip.width + px(spare) <= edge;
+                                    // Do lado pedido, ou do outro se não cabe; uma
+                                    // vez do outro, só volta com folga.
+                                    let to_right = if gap < 0. {
+                                        !fits_left
+                                    } else if appearing || glide.right {
+                                        room(0.) || !fits_left
+                                    } else {
+                                        room(SIDE_ROOM) || !fits_left
+                                    };
+                                    glide.right = to_right;
+                                    let top = (at.y - tip.height / 2.)
+                                        .min(area.bottom() - tip.height)
+                                        .max(area.top());
+                                    point(if to_right { right } else { left }, top)
                                 };
-                                glide.right = to_right;
-                                let top = (at.y - tip.height / 2.)
-                                    .min(area.bottom() - tip.height)
-                                    .max(area.top());
-                                let to = point(if to_right { right } else { left }, top);
                                 // A partir do canto do gráfico: rolando a página,
                                 // a dica vai junto.
                                 glide.tip = if appearing || resized {
@@ -1164,24 +1222,17 @@ impl<P: Plot> Shell<P> {
         };
 
         let step = {
-            let (state, plot) = (state.clone(), plot.clone());
-            move |go: &dyn Fn(Option<usize>, usize) -> usize, cx: &mut App| {
-                match plot.len().checked_sub(1) {
-                    Some(last) => state.update(cx, |state, cx| {
-                        let next = go(state.active, last).min(last);
-                        state.point_at(Some(next), true, cx);
-                    }),
-                    // Sem pontos, a tecla é de quem está em volta (a rolagem).
-                    None => cx.propagate(),
+            let (state, store, plot) = (state.clone(), store.clone(), plot.clone());
+            move |step: Step, cx: &mut App| {
+                let Some(next) = plot.go(state.read(cx).active, step) else {
+                    return cx.propagate();
+                };
+                state.update(cx, |state, cx| state.point_at(Some(next), true, cx));
+                if let Some(scene) = &store.borrow().scene {
+                    plot.reveal(scene, next);
                 }
             }
         };
-        let forward = |by: usize| move |at: Option<usize>, _: usize| at.map_or(0, |at| at + by);
-        let back = |by: usize| {
-            move |at: Option<usize>, last: usize| at.map_or(last, |at| at.saturating_sub(by))
-        };
-        let page = (count / 10).max(1);
-        let sideways = plot.sideways();
 
         let find = {
             let (store, plot) = (store, plot);
@@ -1238,39 +1289,33 @@ impl<P: Plot> Shell<P> {
             })
             .on_action({
                 let step = step.clone();
-                move |_: &Next, _, cx| step(&forward(1), cx)
+                move |_: &Next, _, cx| step(Step::Next, cx)
             })
             .on_action({
                 let step = step.clone();
-                move |_: &Previous, _, cx| step(&back(1), cx)
+                move |_: &Previous, _, cx| step(Step::Previous, cx)
             })
             .on_action({
                 let step = step.clone();
-                move |_: &Down, _, cx| match sideways {
-                    true => step(&forward(1), cx),
-                    false => cx.propagate(),
-                }
+                move |_: &Down, _, cx| step(Step::Down, cx)
             })
             .on_action({
                 let step = step.clone();
-                move |_: &Up, _, cx| match sideways {
-                    true => step(&back(1), cx),
-                    false => cx.propagate(),
-                }
+                move |_: &Up, _, cx| step(Step::Up, cx)
             })
             .on_action({
                 let step = step.clone();
-                move |_: &PageNext, _, cx| step(&forward(page), cx)
+                move |_: &PageNext, _, cx| step(Step::PageNext, cx)
             })
             .on_action({
                 let step = step.clone();
-                move |_: &PagePrevious, _, cx| step(&back(page), cx)
+                move |_: &PagePrevious, _, cx| step(Step::PagePrevious, cx)
             })
             .on_action({
                 let step = step.clone();
-                move |_: &First, _, cx| step(&|_, _| 0, cx)
+                move |_: &First, _, cx| step(Step::First, cx)
             })
-            .on_action(move |_: &Last, _, cx| step(&|_, last| last, cx))
+            .on_action(move |_: &Last, _, cx| step(Step::Last, cx))
             .on_action({
                 let state = state.clone();
                 move |_: &Dismiss, _, cx| {

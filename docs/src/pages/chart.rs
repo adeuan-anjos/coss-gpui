@@ -364,6 +364,7 @@ pub fn example(name: &str, window: &mut Window, cx: &mut App) -> Option<AnyEleme
         "stacked" => stacked(window, cx),
         "dense" => dense(),
         "donut" => donut(cx),
+        "calendar" => crate::pages::activity_calendar::bench(),
         _ => return None,
     })
 }

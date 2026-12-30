@@ -92,6 +92,7 @@ pub mod slider;
 pub mod smooth_wheel;
 pub mod sortable_list;
 pub mod spinner;
+pub mod split_bar;
 pub mod sticky;
 pub mod style;
 pub mod switch;
@@ -128,8 +129,8 @@ pub use card::{
     CardTitle,
 };
 pub use chart::{
-    BarChart, BarClick, BarSeries, ChartCurve, ChartDate, ChartPoint, ChartSeries, DateUnit,
-    LineChart, PieChart, PieSlice,
+    ActivityCalendar, BarChart, BarClick, BarSeries, ChartCurve, ChartDate, ChartPoint,
+    ChartSeries, DateUnit, LineChart, PieChart, PieSlice,
 };
 pub use chat::*;
 pub use chat_album::{AlbumMedia, ChatAlbum, ChatAlbumItem};
@@ -162,8 +163,7 @@ pub use composer::{
 pub use context_menu::ContextMenu;
 pub use conversation_row::{ConversationRow, ConversationStatus};
 pub use data_table::{
-    BarPart, CellTone, DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout,
-    TableSort,
+    CellTone, DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout, TableSort,
 };
 pub use dialog::{
     Dialog, DialogChangeReason, DialogClose, DialogDescription, DialogFooter, DialogFooterVariant,
@@ -234,6 +234,7 @@ pub use sortable_list::{
     SortableChange, SortableGroup, SortableList, SortableListState, SortableRow,
 };
 pub use spinner::Spinner;
+pub use split_bar::{BarPart, SplitBar};
 pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};
 pub use table::Table;
