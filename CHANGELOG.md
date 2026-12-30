@@ -7,6 +7,9 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- **`RadialMenu`**: uma roda de opções em volta do ponteiro, como o seletor de armas de um jogo. Clicar abre e outro clique escolhe; ou segurar, apontar para o lado da opção e soltar. `on_remove` põe um botão de remover no meio (também pelo Delete). Perto da borda da janela a roda vai para dentro. Aceita ícone ou outro desenho (`child`), opção em uso (`selected`), só ícones, com o nome no meio (`show_labels(false)`), cada opção numa fatia solta (`separated`), fundo translúcido com desfoque (`translucent`), outro diâmetro (`size`) e o botão direito (`mouse_button`). Teclado e leitor de tela completos. Página "Radial Menu".
+- `ContextMenu`: um gatilho fechado não pede mais um quadro a cada rolagem; numa lista com um menu por linha, eram muitos.
+
 ## v0.15.6 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.5. Sem quebra de API.

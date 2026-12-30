@@ -7,6 +7,8 @@
 //! ([`reflection`]). O anel ([`ring`]) continua sendo a borda de um elemento
 //! absoluto.
 
+#[allow(unused_imports)] // só sem o recurso `gpui-anjos`
+use crate::engine::prelude::*;
 use crate::kit::{BoxShadow, Div, Hsla, ParentElement, Styled, div, hsla, point, px};
 use crate::theme::Theme;
 
@@ -341,7 +343,60 @@ pub fn popup_surface(theme: &Theme, radius: f32, shadows: Vec<BoxShadow>) -> Div
 /// A superfície do Menu (`rounded-lg border bg-popover shadow-lg/5`), sem o
 /// menu: o título de um grupo enquanto é arrastado.
 pub(crate) fn menu_surface(theme: &Theme) -> Div {
-    popup_surface(theme, crate::theme::radius::LG, shadow_lg(0.05))
+    floating_surface(theme, crate::theme::radius::LG)
+}
+
+/// A mesma superfície com outro raio: a roda do [`crate::RadialMenu`].
+pub(crate) fn floating_surface(theme: &Theme, radius: f32) -> Div {
+    popup_surface(theme, radius, shadow_lg(0.05))
+}
+
+/// A opacidade do fundo de uma superfície flutuante translúcida.
+/// O menor passo de 0,02 com contraste de texto (4,5:1) sobre branco e sobre
+/// preto, nos dois temas, também na linha destacada (teste abaixo).
+const TRANSLUCENT: f32 = 0.66;
+/// `backdrop-blur-sm`.
+const TRANSLUCENT_BLUR: f32 = 8.;
+
+/// [`floating_surface`] que deixa ver o que está atrás, desfocado: a receita da
+/// pílula de data do chat (`bg-popover/90 backdrop-blur-xs`), mais transparente.
+pub(crate) fn translucent_surface(theme: &Theme, radius: f32) -> Div {
+    floating_surface(theme, radius)
+        .bg(crate::theme::with_alpha(theme.popover, TRANSLUCENT))
+        .backdrop_blur(px(TRANSLUCENT_BLUR))
+}
+
+/// Só o desfoque da [`translucent_surface`], para um desenho por cima.
+pub(crate) fn translucent_blur(radius: f32) -> Div {
+    div()
+        .rounded(px(radius))
+        .backdrop_blur(px(TRANSLUCENT_BLUR))
+}
+
+/// A superfície flutuante num contorno qualquer: `bg-popover` e a borda de 1 px.
+/// `edge` é o mesmo contorno meio pixel para dentro, por onde passa a borda.
+pub(crate) fn paint_floating_shape(
+    theme: &Theme,
+    fill: &[crate::kit::Point<crate::kit::Pixels>],
+    edge: &[crate::kit::Point<crate::kit::Pixels>],
+    translucent: bool,
+    window: &mut crate::kit::Window,
+) {
+    use crate::kit::PathBuilder;
+    let background = if translucent {
+        crate::theme::with_alpha(theme.popover, TRANSLUCENT)
+    } else {
+        theme.popover
+    };
+    for (mut path, points, color) in [
+        (PathBuilder::fill(), fill, background),
+        (PathBuilder::stroke(px(1.)), edge, theme.border),
+    ] {
+        path.add_polygon(points, true);
+        if let Ok(path) = path.build() {
+            window.paint_path(path, color);
+        }
+    }
 }
 
 /// A sombra das superfícies flutuantes do coss (`shadow-lg/5` do Menu e do
@@ -497,5 +552,54 @@ mod tests {
         }
         // Valor de referência do Chrome para `ease` (0.25, 0.1, 0.25, 1) em 50%.
         assert!((cubic_bezier(0.25, 0.1, 0.25, 1., 0.5) - 0.8024).abs() < 2e-3);
+    }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::*;
+    use crate::kit::Rgba;
+
+    fn over(top: Hsla, alpha: f32, under: [f32; 3]) -> [f32; 3] {
+        let top = Rgba::from(top);
+        let a = top.a * alpha;
+        [top.r, top.g, top.b]
+            .into_iter()
+            .zip(under)
+            .map(|(t, u)| t * a + u * (1. - a))
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap()
+    }
+
+    fn luminance(color: [f32; 3]) -> f32 {
+        let [r, g, b] = color.map(|c| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /// O texto de uma superfície translúcida se lê sobre qualquer fundo.
+    #[test]
+    fn translucent_text_keeps_its_contrast() {
+        for theme in [Theme::light(), Theme::dark()] {
+            for under in [[0.; 3], [1.; 3]] {
+                let surface = over(theme.popover, TRANSLUCENT, under);
+                let lit = over(theme.accent, 1., surface);
+                for (fg, bg) in [(theme.foreground, surface), (theme.accent_foreground, lit)] {
+                    let (a, b) = (luminance(over(fg, 1., bg)), luminance(bg));
+                    let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                    assert!(
+                        ratio >= 4.5,
+                        "escuro: {}, atrás {under:?}: {ratio}",
+                        theme.is_dark
+                    );
+                }
+            }
+        }
     }
 }

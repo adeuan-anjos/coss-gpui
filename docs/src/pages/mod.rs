@@ -48,6 +48,7 @@ pub mod page_tabs;
 pub mod photo_editor;
 pub mod popover;
 pub mod progress;
+pub mod radial_menu;
 pub mod rendering;
 pub mod resizable;
 pub mod scroll_area;

@@ -41,7 +41,7 @@ const CONTEXT: &str = "CossMenu";
 /// O gatilho com o foco (as setas abrem o menu).
 const TRIGGER_CONTEXT: &str = "CossMenuTrigger";
 /// O gatilho do `ContextMenu` (clique direito): Enter e Espaço não abrem.
-const CONTEXT_TRIGGER_CONTEXT: &str = "CossContextMenuTrigger";
+pub(crate) const CONTEXT_TRIGGER_CONTEXT: &str = "CossContextMenuTrigger";
 /// Atraso para abrir um submenu pelo hover (`delay` do `SubmenuTrigger`).
 const SUBMENU_DELAY: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -1642,7 +1642,7 @@ fn open_from_trigger(window: &mut Window, cx: &mut App) {
 /// toda, abaixo dos popups, e segura o ponteiro e a roda do mouse. Com
 /// `cutout` (a caixa do gatilho), deixa essa caixa de fora, como o `cutout`
 /// do Base UI: o gatilho com `openOnHover` continua sob o ponteiro.
-fn modal_backdrop(window: &Window, cutout: Option<Bounds<Pixels>>) -> AnyElement {
+pub(crate) fn modal_backdrop(window: &Window, cutout: Option<Bounds<Pixels>>) -> AnyElement {
     let size = window.viewport_size();
     let hole = cutout.unwrap_or_default();
     let (left, right) = (hole.left().max(px(0.)), hole.right().min(size.width));
@@ -1735,14 +1735,55 @@ fn release_outside(
 /// posiciona: o `anchor` virtual do `ContextMenuTrigger` do Base UI (um
 /// `getBoundingClientRect` de largura e altura 0 em `clientX`/`clientY`).
 #[derive(Clone, Default)]
-struct ContextPoint {
+pub(crate) struct ContextPoint {
     at: Rc<Cell<Option<Point<Pixels>>>>,
     /// O canto do gatilho no último quadro (para tornar o clique relativo).
     origin: Rc<Cell<Point<Pixels>>>,
     /// O centro da parte do gatilho que está à vista, relativo ao canto dele:
     /// onde o menu abre pelo teclado.
     center: Rc<Cell<Option<Point<Pixels>>>>,
-    reference: crate::base_popup::PopupReference,
+    pub(crate) reference: crate::base_popup::PopupReference,
+}
+
+impl ContextPoint {
+    /// Abre onde o ponteiro apertou.
+    pub(crate) fn at_pointer(&self, position: Point<Pixels>) {
+        self.at.set(Some(position - self.origin.get()));
+    }
+
+    /// Abre no centro da parte do gatilho que está à vista.
+    pub(crate) fn at_center(&self) {
+        self.at.set(self.center.get());
+    }
+
+    /// O que vai dentro do gatilho (com `relative`): a medida da caixa dele e
+    /// a caixa de tamanho zero no ponto, só com o menu aberto (fechada, ela
+    /// pediria um quadro por gatilho a cada rolagem).
+    pub(crate) fn layers(&self, open: bool) -> (AnyElement, Option<AnyElement>) {
+        let (origin, center) = (self.origin.clone(), self.center.clone());
+        let measure = canvas(
+            move |bounds, window, _| {
+                origin.set(bounds.origin);
+                let visible = bounds.intersect(&window.content_mask().bounds);
+                center.set(Some(visible.center() - bounds.origin));
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+        let marker = || {
+            div().absolute().size_0().map(|this| match self.at.get() {
+                Some(at) => this.left(at.x).top(at.y),
+                None => this
+                    .left(crate::kit::relative(0.5))
+                    .top(crate::kit::relative(0.5)),
+            })
+        };
+        (
+            measure.into_any_element(),
+            open.then(|| marker().child(self.reference.measure()).into_any_element()),
+        )
+    }
 }
 
 /// O `ContextMenuTrigger`: um bloco em volta do conteúdo que guarda o ponto do
@@ -1769,50 +1810,28 @@ fn context_trigger(
         crate::probe::square(),
         Some(if open { 1. } else { 0. }),
     );
-    let at = point.at.get();
-    let origin = point.origin.clone();
-    let record = point.at.clone();
-    let marker = div().absolute().size_0().map(|this| match at {
-        Some(at) => this.left(at.x).top(at.y),
-        None => this
-            .left(crate::kit::relative(0.5))
-            .top(crate::kit::relative(0.5)),
-    });
+    let (measure, marker) = point.layers(open);
+    let record = point.clone();
     div()
         .relative()
         .key_context(CONTEXT_TRIGGER_CONTEXT)
         .on_mouse_down(MouseButton::Right, move |event, _, _| {
-            record.set(Some(event.position - origin.get()));
+            record.at_pointer(event.position);
         })
         .on_action({
-            let (at, center) = (point.at.clone(), point.center.clone());
             move |_: &OpenContext, window, cx| {
                 // Aberto, a tecla é do menu e não o muda de lugar.
                 if !popover.read(cx).is_open() {
-                    at.set(center.get());
+                    point.at_center();
                     popover.update(cx, |state, cx| state.show(window, cx));
                     window.refresh();
                 }
             }
         })
-        .child(
-            canvas(
-                {
-                    let (origin, center) = (point.origin.clone(), point.center.clone());
-                    move |bounds, window, _| {
-                        origin.set(bounds.origin);
-                        let visible = bounds.intersect(&window.content_mask().bounds);
-                        center.set(Some(visible.center() - bounds.origin));
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0(),
-        )
+        .child(measure)
         .child(trigger)
         .children(probe)
-        .child(marker.child(point.reference.measure()))
+        .children(marker)
         .when(open, |this| this.child(modal_backdrop(window, None)))
         .into_any_element()
 }

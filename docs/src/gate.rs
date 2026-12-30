@@ -560,6 +560,20 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "data-table-tones", "Data Table", "dark", Some("Cell tones"), table,
         "expect data-table-tones/fade-left == 0; expect data-table-tones/fade-right == 24; click-part data-table-tones/row-3 0.6 0.5; expect data-table-tones/active == 3; key right; key right; wait 400; expect data-table-tones/fade-left == 24; key end; wait 400; expect data-table-tones/row-1999 present; expect data-table-tones/fade-bottom == 0; contracts".into(),
     ));
+    // A roda de opções: clicar e clicar, remover pelo meio, segurar e soltar,
+    // e o teclado.
+    list.push(scenario(
+        "radial-click", "Radial Menu", "light", None, None,
+        "expect radial-slot-1/slot == -1; click-part radial-slot-1/radial-trigger; wait 250; expect radial-slot-1/remove absent; hover-part radial-slot-1/option-2; expect radial-slot-1/option-2 == 1; click-part radial-slot-1/option-2; wait 250; expect radial-slot-1/wheel absent; expect radial-slot-1/slot == 2; click-part radial-slot-1/radial-trigger; wait 250; click-part radial-slot-1/remove; wait 250; expect radial-slot-1/slot == -1; expect radial-slot-0/slot == 0; contracts".into(),
+    ));
+    list.push(scenario(
+        "radial-hold", "Radial Menu", "dark", None, None,
+        "down-part radial-slot-1/radial-trigger; wait 250; up-part radial-slot-1/option-3; wait 250; expect radial-slot-1/wheel absent; expect radial-slot-1/slot == 3; down-part radial-slot-1/radial-trigger; wait 250; up-part radial-slot-1/radial-trigger; wait 100; expect radial-slot-1/wheel present; key escape; expect radial-slot-1/wheel absent; expect radial-slot-1/slot == 3; contracts".into(),
+    ));
+    list.push(scenario(
+        "radial-keys", "Radial Menu", "dark", Some("Current option"), None,
+        "click-part radial-status/radial-trigger; wait 250; expect radial-status/option-0 == 1; key right; expect radial-status/option-1 == 1; expect radial-status/option-0 == 0; key end; key right; expect radial-status/option-0 == 1; key left; key enter; wait 250; expect radial-status/wheel absent; click-part radial-status/radial-trigger; wait 250; expect radial-status/option-3 == 1; key escape; contracts".into(),
+    ));
     // Painéis redimensionáveis: arrastar até os limites, desfazer com Esc, dois
     // cliques, o teclado, recolher e abrir, e um grupo dentro do outro.
     list.push(scenario(
