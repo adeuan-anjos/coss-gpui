@@ -71,11 +71,13 @@ pub fn toc(blocks: &[Block]) -> Vec<TocEntry> {
 pub enum PageId {
     Introduction,
     Rendering,
+    ActivityCalendar,
     Autocomplete,
     Avatar,
     Badge,
     Button,
     Card,
+    Chart,
     Chat,
     ChatHistory,
     ChatMedia,
@@ -124,6 +126,7 @@ pub enum PageId {
     Menu,
     Popover,
     Progress,
+    FanMenu,
     RadialMenu,
     Resizable,
     ScrollArea,
@@ -133,6 +136,7 @@ pub enum PageId {
     Skeleton,
     Slider,
     Spinner,
+    SplitBar,
     Switch,
     Tabs,
     Textarea,
@@ -189,11 +193,13 @@ pub const NAV: &[NavGroup] = &[
     NavGroup {
         name: "Components",
         pages: &[
+            PageId::ActivityCalendar,
             PageId::Autocomplete,
             PageId::Avatar,
             PageId::Badge,
             PageId::Button,
             PageId::Card,
+            PageId::Chart,
             PageId::Chat,
             PageId::ChatHistory,
             PageId::ChatMedia,
@@ -242,6 +248,7 @@ pub const NAV: &[NavGroup] = &[
             PageId::Menu,
             PageId::Popover,
             PageId::Progress,
+            PageId::FanMenu,
             PageId::RadialMenu,
             PageId::Resizable,
             PageId::ScrollArea,
@@ -251,6 +258,7 @@ pub const NAV: &[NavGroup] = &[
             PageId::Skeleton,
             PageId::Slider,
             PageId::Spinner,
+            PageId::SplitBar,
             PageId::Switch,
             PageId::Tabs,
             PageId::Textarea,
@@ -301,11 +309,51 @@ pub const NAV: &[NavGroup] = &[
     },
 ];
 
+/// O que há de novo numa página.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum News {
+    /// A página inteira.
+    Page,
+    /// Só estas seções, pelo título.
+    Sections(&'static [&'static str]),
+}
+
+/// As novidades da versão atual: a barra lateral as marca. **A cada versão, troque
+/// a lista pela das novas** (skill `coss-release`).
+const NEWS: &[(PageId, News)] = &[
+    (PageId::ActivityCalendar, News::Page),
+    (PageId::SplitBar, News::Page),
+    (PageId::DataTable, News::Sections(&["Row menu"])),
+];
+
+/// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam
+/// ("datatable" acha "Data Table").
+pub fn matches(name: &str, query: &str) -> bool {
+    let name = name.to_lowercase();
+    let joined = name.replace(' ', "");
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| name.contains(word) || joined.contains(word))
+}
+
 impl PageId {
+    pub fn news(self) -> Option<News> {
+        NEWS.iter()
+            .find(|(page, _)| *page == self)
+            .map(|(_, news)| *news)
+    }
+
+    /// A seção com este título é nova.
+    pub fn section_is_new(self, title: &str) -> bool {
+        matches!(self.news(), Some(News::Sections(titles)) if titles.contains(&title))
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Introduction => "Introduction",
             Self::Rendering => "Browser vs GPUI",
+            Self::ActivityCalendar => "Activity Calendar",
             Self::Autocomplete => "Autocomplete",
             Self::Avatar => "Avatar",
             Self::Badge => "Badge",
@@ -333,6 +381,7 @@ impl PageId {
             Self::ChatText => "Chat Text",
             Self::Composer => "Composer",
             Self::Card => "Card",
+            Self::Chart => "Chart",
             Self::Collapsible => "Collapsible",
             Self::Drawer => "Drawer",
             Self::Empty => "Empty",
@@ -357,6 +406,7 @@ impl PageId {
             Self::Menu => "Menu",
             Self::Popover => "Popover",
             Self::Progress => "Progress",
+            Self::FanMenu => "Fan Menu",
             Self::RadialMenu => "Radial Menu",
             Self::Resizable => "Resizable",
             Self::FolderTabs => "Folder Tabs",
@@ -368,6 +418,7 @@ impl PageId {
             Self::Skeleton => "Skeleton",
             Self::Slider => "Slider",
             Self::Spinner => "Spinner",
+            Self::SplitBar => "Split Bar",
             Self::Switch => "Switch",
             Self::Tabs => "Tabs",
             Self::Textarea => "Textarea",
@@ -416,6 +467,7 @@ impl PageId {
         match self {
             Self::Introduction => crate::pages::introduction::BLOCKS,
             Self::Rendering => crate::pages::rendering::BLOCKS,
+            Self::ActivityCalendar => crate::pages::activity_calendar::BLOCKS,
             Self::Autocomplete => crate::pages::autocomplete::BLOCKS,
             Self::Avatar => crate::pages::avatar::BLOCKS,
             Self::Badge => crate::pages::badge::BLOCKS,
@@ -443,6 +495,7 @@ impl PageId {
             Self::ChatText => crate::pages::chat_text::BLOCKS,
             Self::Composer => crate::pages::composer::BLOCKS,
             Self::Card => crate::pages::card::BLOCKS,
+            Self::Chart => crate::pages::chart::BLOCKS,
             Self::Collapsible => crate::pages::collapsible::BLOCKS,
             Self::Drawer => crate::pages::drawer::BLOCKS,
             Self::Empty => crate::pages::empty::BLOCKS,
@@ -467,6 +520,7 @@ impl PageId {
             Self::Menu => crate::pages::menu::BLOCKS,
             Self::Popover => crate::pages::popover::BLOCKS,
             Self::Progress => crate::pages::progress::BLOCKS,
+            Self::FanMenu => crate::pages::fan_menu::BLOCKS,
             Self::RadialMenu => crate::pages::radial_menu::BLOCKS,
             Self::Resizable => crate::pages::resizable::BLOCKS,
             Self::FolderTabs => crate::pages::folder_tabs::BLOCKS,
@@ -478,6 +532,7 @@ impl PageId {
             Self::Skeleton => crate::pages::skeleton::BLOCKS,
             Self::Slider => crate::pages::slider::BLOCKS,
             Self::Spinner => crate::pages::spinner::BLOCKS,
+            Self::SplitBar => crate::pages::split_bar::BLOCKS,
             Self::Switch => crate::pages::switch::BLOCKS,
             Self::Tabs => crate::pages::tabs::BLOCKS,
             Self::Textarea => crate::pages::textarea::BLOCKS,
@@ -519,6 +574,34 @@ impl PageId {
             Self::FileTree => crate::pages::ai::code::FILE_TREE,
             Self::TestResults => crate::pages::ai::code::TEST_RESULTS,
             Self::StackTrace => crate::pages::ai::code::STACK_TRACE,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_search_ignores_case_and_spaces() {
+        for query in ["", "  ", "data", "TABLE data", "datatable", "ata tab"] {
+            assert!(matches("Data Table", query), "{query}");
+        }
+        for query in ["dates", "data chart", "table2"] {
+            assert!(!matches("Data Table", query), "{query}");
+        }
+    }
+
+    #[test]
+    fn every_new_section_exists() {
+        for (page, news) in NEWS {
+            let News::Sections(titles) = news else {
+                continue;
+            };
+            let blocks = toc(page.blocks());
+            for title in *titles {
+                assert!(blocks.iter().any(|entry| entry.title == *title), "{title}");
+            }
         }
     }
 }

@@ -16,7 +16,7 @@
 //!     .item(MenuItem::new("Delete").destructive());
 //! ```
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -271,6 +271,7 @@ impl MenuCheckboxItem {
 pub struct MenuRadioItem {
     value: SharedString,
     label: SharedString,
+    swatch: Option<Hsla>,
     disabled: bool,
 }
 
@@ -279,8 +280,16 @@ impl MenuRadioItem {
         Self {
             value: value.into(),
             label: label.into(),
+            swatch: None,
             disabled: false,
         }
+    }
+
+    /// Extensão: uma bolinha desta cor antes do texto, para escolher uma cor. O
+    /// leitor de tela só lê o texto: diga nele o nome da cor.
+    pub fn swatch(mut self, color: Hsla) -> Self {
+        self.swatch = Some(color);
+        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -779,6 +788,8 @@ pub struct Menu {
     /// O gatilho é o de um [`crate::ContextMenu`]: abre com o botão direito,
     /// no ponto do clique.
     context: bool,
+    /// Quem abre o de contexto num ponto qualquer ([`MenuOpener`]).
+    opener: Option<MenuOpener>,
     full_width: bool,
 }
 
@@ -802,6 +813,7 @@ impl Menu {
             on_open_change: Vec::new(),
             anchor_to: None,
             context: false,
+            opener: None,
             full_width: false,
         }
     }
@@ -816,6 +828,13 @@ impl Menu {
     /// O gatilho do `ContextMenu.Trigger` do Base UI ([`crate::ContextMenu`]).
     pub(crate) fn context_trigger(mut self) -> Self {
         self.context = true;
+        self
+    }
+
+    /// O menu de contexto abre por `opener`; o gatilho só diz de onde o ponto é
+    /// contado.
+    pub(crate) fn opener(mut self, opener: &MenuOpener) -> Self {
+        self.opener = Some(opener.clone());
         self
     }
 
@@ -1339,6 +1358,22 @@ fn render_level(
                             .flex_shrink_0()
                             .when(checked, |this| this.child(check_mark(fg))),
                     )
+                    .children(radio.swatch.map(|color| {
+                        div()
+                            .flex_shrink_0()
+                            // gpui: extensão; a borda separa a cor de um fundo igual.
+                            .size(px(12.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(with_alpha(theme.foreground, 0.16))
+                            .bg(color)
+                            .children(crate::probe::here(
+                                || crate::probe::key(id, &format!("swatch-{entry_ix}-{radio_ix}")),
+                                "menu-swatch",
+                                crate::probe::square(),
+                                None,
+                            ))
+                    }))
                     .child(radio.label.clone());
                     elements.push(interactive_row(
                         row,
@@ -1786,6 +1821,44 @@ impl ContextPoint {
     }
 }
 
+/// Abre um [`crate::ContextMenu`] num ponto da janela, para conteúdo que não é
+/// elemento (as linhas da [`crate::DataTable`]).
+#[derive(Clone, Default)]
+pub(crate) struct MenuOpener {
+    point: ContextPoint,
+    /// O do menu no último quadro.
+    popover: Rc<RefCell<WeakPopover>>,
+}
+
+type WeakPopover = Option<WeakEntity<PopoverState>>;
+
+impl MenuOpener {
+    fn popover(&self) -> Option<Entity<PopoverState>> {
+        self.popover.borrow().as_ref()?.upgrade()
+    }
+
+    pub(crate) fn is_open(&self, cx: &App) -> bool {
+        self.popover()
+            .is_some_and(|popover| popover.read(cx).is_open())
+    }
+
+    /// Abre em `position`, com o primeiro item destacado se foi pelo teclado.
+    pub(crate) fn open_at(&self, position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some(popover) = self.popover() {
+            self.point.at_pointer(position);
+            popover.update(cx, |state, cx| state.show(window, cx));
+            window.refresh();
+        }
+    }
+
+    pub(crate) fn close(&self, window: &mut Window, cx: &mut App) {
+        if let Some(popover) = self.popover() {
+            popover.update(cx, |state, cx| state.dismiss(window, cx));
+            window.refresh();
+        }
+    }
+}
+
 /// O `ContextMenuTrigger`: um bloco em volta do conteúdo que guarda o ponto do
 /// clique direito (antes de o popover abrir, que trata o mesmo aperto depois)
 /// e desenha nele a caixa de tamanho zero que o menu segue. Sem clique ainda
@@ -1797,19 +1870,24 @@ impl ContextPoint {
 /// focado; o GPUI não diz a caixa dele, só quem tem o foco.
 fn context_trigger(
     id: &ElementId,
-    point: ContextPoint,
+    (point, opened_elsewhere): (ContextPoint, bool),
     trigger: AnyElement,
     popover: Entity<PopoverState>,
     open: bool,
     window: &Window,
 ) -> AnyElement {
     // Para os roteiros: o gatilho responde ao botão direito.
-    let probe = crate::probe::here_interactive(
-        || crate::probe::key(id, "context-trigger"),
-        "context-trigger",
-        crate::probe::square(),
-        Some(if open { 1. } else { 0. }),
-    );
+    // Com quem o abra de fora, ele não responde a nada.
+    let probe = (!opened_elsewhere)
+        .then(|| {
+            crate::probe::here_interactive(
+                || crate::probe::key(id, "context-trigger"),
+                "context-trigger",
+                crate::probe::square(),
+                Some(if open { 1. } else { 0. }),
+            )
+        })
+        .flatten();
     let (measure, marker) = point.layers(open);
     let record = point.clone();
     div()
@@ -1944,7 +2022,12 @@ impl RenderOnce for Menu {
         }
         let trigger_id = self.id.clone();
         let full_width = self.full_width;
+        let elsewhere = self.opener.is_some();
         let context_point = self.context.then(|| {
+            if let Some(opener) = &self.opener {
+                opener.popover.replace(Some(popover.downgrade()));
+                return opener.point.clone();
+            }
             window
                 .use_keyed_state((self.id.clone(), "context-point"), cx, |_, _| {
                     ContextPoint::default()
@@ -2021,7 +2104,14 @@ impl RenderOnce for Menu {
             })
             .trigger_with(move |open, window, _| {
                 if let Some(point) = context_point {
-                    return context_trigger(&trigger_id, point, trigger, popover, open, window);
+                    return context_trigger(
+                        &trigger_id,
+                        (point, elsewhere),
+                        trigger,
+                        popover,
+                        open,
+                        window,
+                    );
                 }
                 // `modal` do Base UI (padrão do Menu): aberto pelo clique, um
                 // fundo invisível cobre a janela; um clique fora só fecha o

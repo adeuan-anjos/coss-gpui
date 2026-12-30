@@ -8,15 +8,18 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use coss_gpui::kit::{
-    AnyElement, Context, Div, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollHandle, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, StyledText, Subscription, Window, canvas, div, prelude::FluentBuilder as _, px,
-    relative,
+    AnyElement, AppContext as _, Context, Div, ElementId, Entity, FontWeight, HighlightStyle,
+    InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, StyledText, Subscription, Window, canvas, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 use coss_gpui::theme::radius;
-use coss_gpui::{ActiveTheme, Button, ButtonSize, ButtonVariant, IconName, Theme};
+use coss_gpui::{
+    ActiveTheme, Badge, BadgeSize, BadgeVariant, Button, ButtonSize, ButtonVariant, IconName,
+    Input, InputGroup, InputGroupAddon, InputSize, InputState, Theme,
+};
 
-use crate::page::{Block, NAV, PageId, Preview, TocEntry, toc};
+use crate::page::{Block, NAV, News, PageId, Preview, TocEntry, matches, toc};
 
 /// Medidas do layout da documentação do coss.
 mod layout {
@@ -51,6 +54,9 @@ const LEADING_ROWS: usize = 2;
 pub struct DocsApp {
     page: PageId,
     dark: bool,
+    /// A busca da barra lateral.
+    query: Entity<InputState>,
+    _query: Subscription,
     scroll: ScrollHandle,
     /// Previews mostrando a aba "Code".
     code_tabs: HashSet<&'static str>,
@@ -154,7 +160,29 @@ impl DocsApp {
                 cx.notify();
             }
         });
+        let query = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Search")
+                .clean_on_escape()
+        });
+        let on_query = cx.subscribe_in(&query, window, |this, query, event, _, cx| match event {
+            coss_gpui::kit::base::input::InputEvent::Change => cx.notify(),
+            // Enter abre a primeira.
+            coss_gpui::kit::base::input::InputEvent::PressEnter { .. } => {
+                let text = query.read(cx).value();
+                let first = NAV
+                    .iter()
+                    .flat_map(|group| group.pages)
+                    .find(|page| matches(page.name(), &text));
+                if let Some(page) = first.filter(|_| !text.trim().is_empty()) {
+                    this.open(*page, cx);
+                }
+            }
+            _ => {}
+        });
         let mut app = Self {
+            query,
+            _query: on_query,
             page: PageId::Button,
             dark: cx.theme().is_dark,
             scroll: ScrollHandle::new(),
@@ -487,18 +515,77 @@ fn header(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Div {
 
 // ---------------------------------------------------------------- navegação
 
-fn sidebar(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Stateful<Div> {
+/// A marca do que é novo: um ponto, para a pessoa achar de relance.
+fn dot(theme: &Theme) -> Div {
     div()
-        .id("docs-sidebar")
+        .flex_shrink_0()
+        .size(px(6.))
+        .rounded_full()
+        .bg(theme.info)
+}
+
+fn new_badge(id: impl Into<ElementId>) -> Badge {
+    Badge::new(id)
+        .variant(BadgeVariant::Info)
+        .size(BadgeSize::Sm)
+        .label("New")
+}
+
+/// A busca, parada no alto, e a lista das páginas que ela deixa.
+fn sidebar(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Div {
+    let search = InputGroup::new("docs-search")
+        .input(
+            Input::new(&app.query)
+                .size(InputSize::Sm)
+                .accessibility_label("Search the pages"),
+        )
+        .addon(InputGroupAddon::new().icon(IconName::Search));
+    div()
         .w(px(layout::SIDEBAR))
         .h_full()
         .flex_shrink_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex_shrink_0()
+                .px(px(16.))
+                .pt(px(layout::TOP_SPACING))
+                .pb(px(8.))
+                .child(search),
+        )
+        .child(page_list(app, theme, cx))
+}
+
+fn page_list(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Stateful<Div> {
+    let query = app.query.read(cx).value();
+    let groups: Vec<(&str, Vec<PageId>)> = NAV
+        .iter()
+        .map(|group| {
+            let pages = group.pages.iter().copied();
+            let found = pages.filter(|page| matches(page.name(), &query));
+            (group.name, found.collect())
+        })
+        .filter(|(_, pages): &(_, Vec<_>)| !pages.is_empty())
+        .collect();
+    div()
+        .id("docs-sidebar")
+        .flex_1()
+        .min_h_0()
         .overflow_y_scroll()
         .smooth_wheel_scroll()
         .px(px(16.))
-        .py(px(8.))
-        .child(div().h(px(layout::TOP_SPACING)))
-        .children(NAV.iter().map(|group| {
+        .pb(px(8.))
+        .when(groups.is_empty(), |this| {
+            this.child(
+                div()
+                    .py(px(8.))
+                    .text_size(px(14.))
+                    .text_color(theme.muted_foreground)
+                    .child("No pages found."),
+            )
+        })
+        .children(groups.into_iter().map(|(name, pages)| {
             div()
                 .flex()
                 .flex_col()
@@ -513,14 +600,14 @@ fn sidebar(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Stateful<
                         .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.sidebar_accent_foreground)
-                        .child(group.name),
+                        .child(name),
                 )
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .children(group.pages.iter().map(|&page| {
+                        .children(pages.into_iter().map(|page| {
                             let active = page == app.page;
                             // SidebarMenuButton: `h-8 p-2 ps-3.5 rounded-lg text-sm`.
                             div()
@@ -528,6 +615,7 @@ fn sidebar(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Stateful<
                                 .h(px(32.))
                                 .flex()
                                 .items_center()
+                                .gap(px(8.))
                                 .pl(px(14.))
                                 .pr(px(8.))
                                 .rounded(px(radius::LG))
@@ -545,6 +633,11 @@ fn sidebar(app: &DocsApp, theme: &Theme, cx: &mut Context<DocsApp>) -> Stateful<
                                 .hover(|style| style.text_color(theme.sidebar_accent_foreground))
                                 .on_click(cx.listener(move |this, _, _, cx| this.open(page, cx)))
                                 .child(page.name())
+                                .children(page.news().map(|_| dot(theme)))
+                                .when(page.news() == Some(News::Page), |this| {
+                                    this.child(div().flex_1())
+                                        .child(new_badge(("nav-new", page as usize)))
+                                })
                         })),
                 )
         }))
@@ -635,7 +728,13 @@ fn table_of_contents(
                                         this.scroll.scroll_to_top_of_item(target);
                                         cx.notify();
                                     }))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
                                     .child(entry.title)
+                                    .when(app.page.section_is_new(entry.title), |this| {
+                                        this.child(dot(theme))
+                                    })
                             })),
                     )
                 }),
@@ -879,7 +978,11 @@ fn block(
             .text_size(px(16.))
             .line_height(px(24.))
             .font_weight(FontWeight::SEMIBOLD)
+            .when(app.page.section_is_new(text), |this| {
+                this.flex().items_center().gap(px(8.))
+            })
             .child(text)
+            .children(app.page.section_is_new(text).then(|| new_badge(text)))
             .into_any_element(),
         Block::Text(text) => div()
             .pt(px(16.))

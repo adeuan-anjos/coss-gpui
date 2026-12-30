@@ -485,8 +485,11 @@ pub struct Button {
     icon_color: Option<Hsla>,
     scale: f32,
     mouse_only: bool,
+    theme: Option<crate::Theme>,
     combobox: Option<crate::combobox::TriggerAccess>,
-    menu_item: Option<bool>,
+    menu_item: Option<(bool, Option<bool>)>,
+    expanded: Option<bool>,
+    toggled: Option<bool>,
 }
 
 impl Button {
@@ -523,8 +526,11 @@ impl Button {
             icon_color: None,
             scale: 1.,
             mouse_only: false,
+            theme: None,
             combobox: None,
             menu_item: None,
+            expanded: None,
+            toggled: None,
         }
     }
 
@@ -540,6 +546,12 @@ impl Button {
     /// direto, mesmo com o botão escondido por uma rolagem.
     pub(crate) fn mouse_only(mut self) -> Self {
         self.mouse_only = true;
+        self
+    }
+
+    /// Outro tema no lugar do tema do app.
+    pub(crate) fn theme(mut self, theme: crate::Theme) -> Self {
+        self.theme = Some(theme);
         self
     }
 
@@ -738,9 +750,23 @@ impl Button {
     }
 
     /// Um item de menu para o leitor de tela; `current`: o destacado, com o foco
-    /// no menu (o botão do meio do [`crate::RadialMenu`]).
-    pub(crate) fn menu_item(mut self, current: bool) -> Self {
-        self.menu_item = Some(current);
+    /// no menu (o botão do meio do [`crate::RadialMenu`]). `checked`: uma escolha
+    /// entre as opções, e se é esta.
+    pub(crate) fn menu_item(mut self, current: bool, checked: Option<bool>) -> Self {
+        self.menu_item = Some((current, checked));
+        self
+    }
+
+    /// O gatilho de um menu: diz ao leitor de tela se ele está aberto.
+    pub(crate) fn expanded(mut self, open: bool) -> Self {
+        self.expanded = Some(open);
+        self
+    }
+
+    /// Um botão que liga e desliga, para o leitor de tela (a legenda de um
+    /// gráfico). A aparência é de quem usa.
+    pub(crate) fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
         self
     }
 
@@ -921,7 +947,7 @@ pub(crate) fn lerp_shadow(from: &BoxShadow, to: &BoxShadow, t: f32) -> BoxShadow
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.theme();
+        let theme = self.theme.unwrap_or(*cx.theme());
         let mut metrics = self.size.metrics();
         metrics.height *= self.scale;
         metrics.icon_size *= self.scale;
@@ -1105,10 +1131,15 @@ impl RenderOnce for Button {
             .when_some(self.combobox, |this, access| {
                 access.apply(this, self.accessibility_label.is_some(), disabled)
             })
-            .when_some(self.menu_item, |this, current| {
-                this.role(Role::MenuItem)
-                    .when(current, |this| this.aria_active_descendant())
+            .when_some(self.menu_item, |this, (current, checked)| {
+                match checked {
+                    Some(checked) => this.role(Role::MenuItemRadio).aria_toggled(checked.into()),
+                    None => this.role(Role::MenuItem),
+                }
+                .when(current, |this| this.aria_active_descendant())
             })
+            .when_some(self.expanded, |this, open| this.aria_expanded(open))
+            .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })

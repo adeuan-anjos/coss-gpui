@@ -118,13 +118,14 @@ const TOOLS: [(&str, IconName); 12] = [
     ("Settings", IconName::Settings),
 ];
 
-fn tools() -> AnyElement {
-    let button = Button::new("radial-tools-button")
+fn tools(id: &'static str, remove: bool) -> AnyElement {
+    let button = Button::new(SharedString::from(format!("{id}-button")))
         .variant(ButtonVariant::Outline)
         .label("Tools");
-    RadialMenu::new("radial-tools", button)
+    RadialMenu::new(id, button)
         .accessibility_label("Tools")
         .show_labels(false)
+        .when(remove, |this| this.separated(true).on_remove(|_, _| {}))
         .items(TOOLS.iter().map(|(name, icon)| {
             RadialMenuItem::new(*name)
                 .icon(*icon)
@@ -219,6 +220,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Text(
         "Not part of coss ui: a coss-gpui extension, made of the ported Menu (surface, item colors, modal backdrop) and Button.",
     ),
+    Block::Text("For an \"add\" button that splits into its actions, see Fan Menu."),
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),
     Block::H2("Usage"),
@@ -238,6 +240,7 @@ pub const BLOCKS: &[Block] = &[
     Block::Bullets(&[
         "The wheel is 256 px wide and centered on the click. Near the edge of the window it moves inside, 5 px away; in a small window it shrinks.",
         "The first option is at the top and the others follow clockwise, all with the same angle.",
+        "With many options they move away from the center, where each slice is wider, until the content fits or reaches the rim.",
         "Within 36 px of the center no option is picked. Releasing the button before moving 8 px and out of the part where it went down keeps the wheel open: near an edge, where the press lands on an option, a small drag picks nothing.",
     ]),
     Block::H2("Examples"),
@@ -255,7 +258,7 @@ pub const BLOCKS: &[Block] = &[
     }),
     Block::H3("Icons only"),
     Block::Text(
-        "With many options (up to about 12) the names do not fit: `show_labels(false)` leaves the icons, and the middle tells the name of the option under the pointer (when it has no remove button).",
+        "With many options (up to about 12) the names do not fit: `show_labels(false)` leaves the icons, and the middle tells the name of the option under the pointer. With a remove button in the middle, the name goes in a balloon above the wheel (or beside it, near the edge of the window).",
     ),
     Block::Preview(Preview {
         id: "radial-tools",
@@ -263,7 +266,17 @@ pub const BLOCKS: &[Block] = &[
         code: r#"RadialMenu::new("tools", button)
     .show_labels(false)
     .items(TOOLS.map(|(name, icon)| RadialMenuItem::new(name).icon(icon)))"#,
-        render: |_, _, _| tools(),
+        render: |_, _, _| tools("radial-tools", false),
+    }),
+    Block::Preview(Preview {
+        id: "radial-tools-remove",
+        width: None,
+        code: r#"RadialMenu::new("tools", button)
+    .show_labels(false)
+    .separated(true)
+    .on_remove(|_, _| {})
+    .items(TOOLS.map(|(name, icon)| RadialMenuItem::new(name).icon(icon)))"#,
+        render: |_, _, _| tools("radial-tools-remove", true),
     }),
     Block::H3("Separated"),
     Block::Text(
@@ -333,6 +346,32 @@ pub const BLOCKS: &[Block] = &[
                 "The wheel's name for a screen reader",
             ],
             &["size", "f32", "256", "Diameter in px"],
+            &[
+                "hole",
+                "f32",
+                "36",
+                "Radius of the opening in the middle; a larger one makes the slices short and wide",
+            ],
+            &[
+                "center_on",
+                "Fn(Option<Point<Pixels>>, &App) -> Point<Pixels>",
+                "the pointer",
+                "Where the center goes, in the window; gets the click, or None from the keyboard",
+            ],
+            &["remove_icon", "IconName", "Trash", "Its icon"],
+            &[
+                "remove_variant",
+                "ButtonVariant",
+                "DestructiveOutline",
+                "Its colors",
+            ],
+            &["style", "RadialMenuStyle", "-", "The table below"],
+            &[
+                "show_caption",
+                "bool",
+                "true",
+                "Without names under the icons, shows the name of the option pointed at",
+            ],
             &["show_labels", "bool", "true", "The name under each icon"],
             &[
                 "separated",
@@ -357,6 +396,83 @@ pub const BLOCKS: &[Block] = &[
                 "Fn(bool, …)",
                 "-",
                 "The wheel opened or closed",
+            ],
+        ],
+    },
+    Block::H3("RadialMenuStyle"),
+    Block::Text(
+        "A struct with a `Default`: `RadialMenuStyle { gap: 6., ..Default::default() }`. A value that does not fit the wheel becomes the closest one that does.",
+    ),
+    Block::Table {
+        head: &["Field", "Type", "Default", "Description"],
+        rows: &[
+            &["corner_radius", "f32", "6", "Corners of each slice"],
+            &["gap", "f32", "4", "Between two slices"],
+            &[
+                "hub_gap",
+                "f32",
+                "4",
+                "Between the slices and the middle circle",
+            ],
+            &[
+                "inset",
+                "f32",
+                "4",
+                "From the rim of the wheel to the slices",
+            ],
+            &[
+                "content_offset",
+                "Option<f32>",
+                "None",
+                "Moves the content outwards (or inwards, negative) from the middle of the ring; None lets the wheel decide",
+            ],
+            &[
+                "start_angle",
+                "f32",
+                "0",
+                "Degrees from the top to the first option, clockwise",
+            ],
+            &[
+                "theme",
+                "Option<Theme>",
+                "the app's",
+                "Theme of the wheel alone; the trigger and `child` keep the app's",
+            ],
+            &[
+                "background, hub_background",
+                "Option<Hsla>",
+                "the Menu's",
+                "Fill of the slices and of the middle circle",
+            ],
+            &[
+                "highlight",
+                "Option<Hsla>",
+                "the Menu's",
+                "Painted over the option pointed at",
+            ],
+            &[
+                "border, border_width",
+                "Option<Hsla>, f32",
+                "the Menu's, 1",
+                "0 removes the border",
+            ],
+            &[
+                "opacity, blur",
+                "f32, f32",
+                "0.66, 8",
+                "With `translucent`: how much the fills cover, and the blur behind them",
+            ],
+            &[
+                "enter",
+                "Duration",
+                "150 ms",
+                "Duration::ZERO, or reduced motion: no entrance",
+            ],
+            &[
+                "window_margin",
+                "f32",
+                "5",
+                "The least distance from the edge of the window",
             ],
         ],
     },

@@ -11,7 +11,7 @@ use coss_gpui::kit::{
     MouseUpEvent, ParentElement as _, Pixels, Point, Render, StatefulInteractiveElement as _,
     Styled as _, Window, div, point, prelude::FluentBuilder as _, px, size,
 };
-use coss_gpui::{RadialMenu, RadialMenuItem};
+use coss_gpui::{RadialMenu, RadialMenuItem, RadialMenuStyle};
 use gpui::{TestAppContext, VisualTestContext};
 
 type Log = Rc<RefCell<Vec<String>>>;
@@ -602,5 +602,416 @@ fn a_screen_reader_follows_the_keyboard(cx: &mut TestAppContext) {
         let node = tree.split(&format!("\"{id}\": {{")).nth(1).unwrap_or("");
         let label = node.split("\"label\": \"").nth(1).unwrap_or("");
         assert_eq!(label.split('"').next(), Some(name), "{key}");
+    }
+}
+
+/// Só com ícones e com o botão no meio, o nome da opção apontada fica num balão
+/// fora da roda, do lado em que cabe. Sem o botão, no meio; com os nomes à
+/// vista, em lugar nenhum.
+#[gpui::test]
+fn the_name_leaves_the_middle_to_the_button(cx: &mut TestAppContext) {
+    cx.update(coss_gpui::init);
+    coss_gpui::probe::enable();
+    let executor = cx.executor();
+    coss_gpui::clock::set_source(Some(Box::new(move || executor.now())));
+    let setup = Rc::new(std::cell::Cell::new((280., true, false)));
+    let build: Build = Rc::new({
+        let setup = setup.clone();
+        move |_, _| {
+            let (top, removable, labels) = setup.get();
+            let menu = RadialMenu::new("wheel", div().size(px(40.)))
+                .show_labels(labels)
+                .when(removable, |menu| menu.on_remove(|_, _| {}))
+                .items((0..12).map(|ix| RadialMenuItem::new(format!("Name {ix}"))));
+            div()
+                .absolute()
+                .left(px(280.))
+                .top(px(top))
+                .child(menu)
+                .into_any_element()
+        }
+    });
+    let (_, cx) = cx.add_window_view(move |_, _| View(build));
+    cx.simulate_resize(size(px(600.), px(600.)));
+    // Só o que o quadro de agora desenha.
+    let bounds = |cx: &mut VisualTestContext, kind: &str| {
+        coss_gpui::probe::clear();
+        settle(cx);
+        coss_gpui::probe::parts()
+            .into_iter()
+            .find(|part| part.kind == kind)
+            .map(|part| part.bounds)
+    };
+    for (top, removable, labels, side) in [
+        (280., true, false, Some("above")),
+        (0., true, false, Some("below")),
+        (280., false, false, None),
+        (280., true, true, None),
+    ] {
+        setup.set((top, removable, labels));
+        settle(cx);
+        click(cx, 300., top + 20.);
+        assert_eq!(bounds(cx, "radial-balloon"), None, "nada apontado");
+        let wheel = bounds(cx, "radial-wheel").expect("a roda aberta");
+        hover(cx, 380., f32::from(wheel.center().y), None);
+        let balloon = bounds(cx, "radial-balloon");
+        match side {
+            None => assert_eq!(balloon, None),
+            Some(side) => {
+                let balloon = balloon.expect("o balão");
+                let above = balloon.bottom() <= wheel.top();
+                assert_eq!(above, side == "above");
+                assert!(above || balloon.top() >= wheel.bottom());
+                assert!(balloon.top() >= px(0.) && balloon.bottom() <= px(600.));
+            }
+        }
+        // De volta ao meio, o nome some.
+        hover(cx, 300., f32::from(wheel.center().y), None);
+        assert_eq!(bounds(cx, "radial-balloon"), None);
+        press(cx, "escape");
+    }
+}
+
+/// Uma roda de `count` opções ("0", "1"…) com o botão do meio, do jeito que
+/// `shape` pedir, sobre uma casa de 40 px no meio de uma janela de `window` px.
+fn shaped(
+    cx: &mut TestAppContext,
+    count: usize,
+    window: f32,
+    shape: impl Fn(RadialMenu) -> RadialMenu + 'static,
+) -> (&mut VisualTestContext, Log, FocusHandle) {
+    cx.update(coss_gpui::init);
+    coss_gpui::probe::enable();
+    let executor = cx.executor();
+    coss_gpui::clock::set_source(Some(Box::new(move || executor.now())));
+    let log = Log::default();
+    let focus = cx.update(|cx| cx.focus_handle());
+    let build: Build = Rc::new({
+        let (log, focus) = (log.clone(), focus.clone());
+        move |_, _| {
+            let note = |text: String| {
+                let log = log.clone();
+                move |_: &mut Window, _: &mut App| log.borrow_mut().push(text.clone())
+            };
+            let cell = div()
+                .size(px(40.))
+                .track_focus(&focus.clone().tab_stop(true));
+            let menu =
+                RadialMenu::new("wheel", cell)
+                    .show_labels(false)
+                    .items((0..count).map(|ix| {
+                        RadialMenuItem::new(ix.to_string()).on_click(note(ix.to_string()))
+                    }))
+                    .on_remove(note("remove".into()));
+            div()
+                .absolute()
+                .left(px(window / 2. - 20.))
+                .top(px(window / 2. - 20.))
+                .child(shape(menu))
+                .into_any_element()
+        }
+    });
+    let (_, cx) = cx.add_window_view(move |_, _| View(build));
+    cx.simulate_resize(size(px(window), px(window)));
+    settle(cx);
+    (cx, log, focus)
+}
+
+/// O ponto a `away` px do centro (400, 400), `degrees` graus do alto.
+fn polar(degrees: f32, away: f32) -> (f32, f32) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    (400. + sin * away, 400. - cos * away)
+}
+
+fn part(cx: &mut VisualTestContext, kind: &str) -> Option<gpui::Bounds<Pixels>> {
+    coss_gpui::probe::clear();
+    settle(cx);
+    coss_gpui::probe::parts()
+        .into_iter()
+        .find(|part| part.kind == kind)
+        .map(|part| part.bounds)
+}
+
+/// A roda do Xadrez Digital: vão grande, fatias curtas, meia fatia de giro.
+fn board_wheel(menu: RadialMenu) -> RadialMenu {
+    menu.size(300.)
+        .hole(72.)
+        .show_caption(false)
+        .separated(true)
+        .translucent(true)
+        .style(RadialMenuStyle {
+            corner_radius: 12.,
+            gap: 6.,
+            hub_gap: 6.,
+            inset: 0.,
+            content_offset: Some(-4.),
+            start_angle: 15.,
+            theme: Some(coss_gpui::Theme::light()),
+            opacity: 0.45,
+            blur: 12.,
+            border_width: 2.,
+            enter: Duration::ZERO,
+            window_margin: 20.,
+            ..Default::default()
+        })
+}
+
+#[gpui::test]
+fn the_three_ways_work_on_a_customized_wheel(cx: &mut TestAppContext) {
+    let left = MouseButton::Left;
+    let (cx, log, focus) = shaped(cx, 12, 800., board_wheel);
+    for ix in 0..12 {
+        // Logo depois de uma divisão e logo antes da outra.
+        for part in [1., 29.] {
+            let (x, y) = polar(ix as f32 * 30. + part, 110.);
+            click(cx, 400., 400.);
+            click(cx, x, y);
+            assert_eq!(take(&log), [ix.to_string()], "clicar");
+            down(cx, 400., 400., left, 1);
+            hover(cx, x, y, Some(left));
+            up(cx, x, y, left, 1);
+            assert_eq!(take(&log), [ix.to_string()], "segurar");
+        }
+    }
+    cx.update(|window, cx| focus.focus(window, cx));
+    settle(cx);
+    for (keys, picked) in [
+        ("enter enter", "0"),
+        ("enter right right enter", "2"),
+        ("enter left left enter", "11"),
+        ("enter delete", "remove"),
+    ] {
+        for key in keys.split(' ') {
+            press(cx, key);
+        }
+        assert_eq!(take(&log), [picked], "{keys}");
+    }
+}
+
+#[gpui::test]
+fn the_center_goes_where_the_app_says(cx: &mut TestAppContext) {
+    let left = MouseButton::Left;
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let (cx, log, focus) = shaped(cx, 4, 800., {
+        let asked = asked.clone();
+        move |menu| {
+            let asked = asked.clone();
+            menu.center_on(move |pointer, _| {
+                asked.borrow_mut().push(pointer);
+                match pointer {
+                    Some(_) => at(400., 400.),
+                    None => at(300., 500.),
+                }
+            })
+        }
+    });
+    // No canto da casa, a roda abre no meio dela.
+    click(cx, 385., 385.);
+    assert_eq!(asked.take(), [Some(at(385., 385.))]);
+    let wheel = part(cx, "radial-wheel").expect("a roda");
+    assert_eq!(wheel.center(), at(400., 400.));
+    click(cx, 480., 400.);
+    assert_eq!(take(&log), ["1"]);
+    // Segurando desde o canto, vale a direção a partir do meio da casa.
+    down(cx, 385., 385., left, 1);
+    hover(cx, 385., 300., Some(left));
+    up(cx, 385., 300., left, 1);
+    assert_eq!(take(&log), ["0"]);
+    asked.take();
+    cx.update(|window, cx| focus.focus(window, cx));
+    settle(cx);
+    press(cx, "enter");
+    assert_eq!(asked.take(), [None]);
+    let wheel = part(cx, "radial-wheel").expect("a roda");
+    assert_eq!(wheel.center(), at(300., 500.));
+    press(cx, "escape");
+}
+
+/// Com o centro longe do aperto, o gesto pode começar já na fatia: puxar reto
+/// para fora escolhe; ficar no lugar ou puxar para dentro, não.
+#[gpui::test]
+fn a_drag_that_starts_on_a_slice_picks_it(cx: &mut TestAppContext) {
+    let left = MouseButton::Left;
+    let (cx, log, _) = shaped(cx, 12, 800., |menu| menu.center_on(|_, _| at(370., 424.)));
+    // A 38 px do centro, na opção 2.
+    let (x, y) = (400., 400.);
+    for (to, picked) in [
+        ((460., 352.), Some("2")),
+        ((402., 399.), None),
+        ((392., 406.), None),
+    ] {
+        down(cx, x, y, left, 1);
+        hover(cx, to.0, to.1, Some(left));
+        up(cx, to.0, to.1, left, 1);
+        let picked: Vec<String> = picked.into_iter().map(Into::into).collect();
+        assert_eq!(take(&log), picked, "{to:?}");
+        press(cx, "escape");
+    }
+}
+
+/// Numa janela em que o balão não cabe fora da roda, ele não cobre as opções.
+#[gpui::test]
+fn the_name_never_covers_an_option(cx: &mut TestAppContext) {
+    let (cx, _, _) = shaped(cx, 12, 266., |menu| menu);
+    click(cx, 133., 133.);
+    hover(cx, 133., 40., None);
+    let balloon = part(cx, "radial-balloon").expect("o nome");
+    assert_eq!(balloon.center().y, px(133.));
+}
+
+/// Um centro perto da borda, ou que não é número, não tira a roda da janela.
+#[gpui::test]
+fn a_wild_center_stays_in_the_window(cx: &mut TestAppContext) {
+    for (x, y, center) in [
+        (-500., 9000., (133., 667.)),
+        (f32::NAN, 0., (390., 390.)),
+        (f32::INFINITY, 0., (390., 390.)),
+    ] {
+        let (cx, _, _) = shaped(cx, 4, 800., move |menu| {
+            menu.center_on(move |_, _| at(x, y))
+        });
+        click(cx, 390., 390.);
+        let wheel = part(cx, "radial-wheel").expect("a roda");
+        assert_eq!(wheel.center(), at(center.0, center.1));
+    }
+}
+
+#[gpui::test]
+fn the_window_margin_keeps_the_wheel_away(cx: &mut TestAppContext) {
+    for (margin, left) in [(5., 5.), (40., 40.), (0., 0.), (-9., 0.)] {
+        let (cx, log, _) = shaped(cx, 4, 800., move |menu| {
+            menu.separated(true)
+                .center_on(|_, _| at(0., 400.))
+                .style(RadialMenuStyle {
+                    window_margin: margin,
+                    ..Default::default()
+                })
+        });
+        click(cx, 400., 400.);
+        let wheel = part(cx, "radial-wheel").expect("a roda");
+        assert_eq!(wheel.left(), px(left), "{margin}");
+        // O mouse usa o centro de verdade.
+        click(cx, left + 128., 320.);
+        assert_eq!(take(&log), ["0"], "{margin}");
+    }
+}
+
+/// O nome pode sair do meio e do balão; o leitor de tela continua com ele.
+#[gpui::test]
+fn the_caption_can_be_turned_off(cx: &mut TestAppContext) {
+    for show in [true, false] {
+        let (cx, _, _) = shaped(cx, 4, 800., move |menu| menu.show_caption(show));
+        cx.simulate_accessibility_activation();
+        click(cx, 400., 400.);
+        hover(cx, 480., 400., None);
+        assert_eq!(part(cx, "radial-balloon").is_some(), show);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        assert!(tree.contains("\"label\": \"1\""), "{show}");
+    }
+}
+
+/// O deslocamento leva o conteúdo na direção da opção, e o giro também.
+#[gpui::test]
+fn the_content_moves_along_its_slice(cx: &mut TestAppContext) {
+    let place = |cx: &mut TestAppContext, offset, angle| {
+        let (cx, _, _) = shaped(cx, 4, 800., move |menu| {
+            menu.separated(true).style(RadialMenuStyle {
+                content_offset: Some(offset),
+                start_angle: angle,
+                ..Default::default()
+            })
+        });
+        click(cx, 400., 400.);
+        part(cx, "radial-wheel");
+        let option = coss_gpui::probe::parts()
+            .into_iter()
+            .find(|part| part.key.ends_with("option-0"))
+            .expect("a opção")
+            .bounds
+            .center();
+        (f32::from(option.x) - 400., f32::from(option.y) - 400.)
+    };
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1) < 0.6;
+    assert!(near(place(cx, 0., 0.), (0., -84.)));
+    assert!(near(place(cx, 12., 0.), (0., -96.)));
+    assert!(near(place(cx, -12., 90.), (72., 0.)));
+    // Uma volta inteira, e para trás.
+    assert!(near(place(cx, 0., 450.), (84., 0.)));
+    assert!(near(place(cx, 0., -90.), (-84., 0.)));
+    assert!(near(place(cx, 0., f32::NAN), (0., -84.)));
+}
+
+/// Num disco só, a borda mais grossa não empurra as opções.
+#[gpui::test]
+fn a_thick_border_leaves_the_options_in_place(cx: &mut TestAppContext) {
+    let place = |cx: &mut TestAppContext, width| {
+        let (cx, _, _) = shaped(cx, 4, 800., move |menu| {
+            menu.style(RadialMenuStyle {
+                border_width: width,
+                ..Default::default()
+            })
+        });
+        click(cx, 400., 400.);
+        part(cx, "radial-option").expect("uma opção");
+        let mut options: Vec<_> = coss_gpui::probe::parts()
+            .into_iter()
+            .filter(|part| part.kind == "radial-option")
+            .map(|part| (part.key, part.bounds))
+            .collect();
+        options.sort_by(|a, b| a.0.cmp(&b.0));
+        format!("{options:?}")
+    };
+    let usual = place(cx, 1.);
+    assert_eq!(place(cx, 4.), usual);
+    assert_eq!(place(cx, 0.), usual);
+}
+
+/// Nenhum valor quebra a roda: ela abre inteira na janela, e o teclado escolhe.
+#[gpui::test]
+fn extreme_values_still_make_a_wheel(cx: &mut TestAppContext) {
+    let wild = [0., -50., 1e9, f32::INFINITY, f32::NEG_INFINITY, f32::NAN];
+    for value in wild {
+        for count in [0, 1, 2, 16] {
+            for window in [150., 800.] {
+                let (cx, log, focus) = shaped(cx, count, window, move |menu| {
+                    menu.size(value)
+                        .hole(value)
+                        .separated(true)
+                        .translucent(true)
+                        .style(RadialMenuStyle {
+                            corner_radius: value,
+                            gap: value,
+                            hub_gap: value,
+                            inset: value,
+                            content_offset: Some(value),
+                            start_angle: value,
+                            border_width: value,
+                            opacity: value,
+                            blur: value,
+                            window_margin: value,
+                            ..Default::default()
+                        })
+                });
+                cx.update(|window, cx| focus.focus(window, cx));
+                settle(cx);
+                press(cx, "enter");
+                let wheel = part(cx, "radial-wheel").expect("a roda");
+                let what = format!("{value}, {count} opções, {window} px: {wheel:?}");
+                assert!(wheel.size.width >= px(120.), "{what}");
+                assert!(
+                    wheel.left() >= px(0.) && wheel.right() <= px(window),
+                    "{what}"
+                );
+                assert!(
+                    wheel.top() >= px(0.) && wheel.bottom() <= px(window),
+                    "{what}"
+                );
+                press(cx, "enter");
+                let first = if count == 0 { "remove" } else { "0" };
+                assert_eq!(take(&log), [first], "{what}");
+            }
+        }
     }
 }

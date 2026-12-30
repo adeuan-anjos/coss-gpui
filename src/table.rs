@@ -37,7 +37,7 @@ use crate::kit::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Style, Styled as _, Window,
     accesskit, div, hsla, point, prelude::FluentBuilder as _, px, relative, size,
 };
-use crate::style::{edge_shadows, paint_box, shadow_xs};
+use crate::style::{clip_columns, edge_shadows, on_pixels, paint_box, shadow_xs};
 use crate::theme::{ActiveTheme, Theme, over, radius};
 
 /// `text-sm`.
@@ -169,6 +169,47 @@ pub(crate) fn paint_tone(
         }
     };
     window.paint_quad(crate::kit::fill(bounds, color));
+}
+
+/// A altura da barra dividida de uma célula: a da [`crate::Badge`] (`h-5`).
+pub(crate) const SPLIT_HEIGHT: f32 = 20.;
+
+/// Uma barra dividida em partes: onde cada uma acaba, de 0 a 1, e a cor dela,
+/// opaca. Cada parte é a barra inteira recortada: os cantos saem redondos também
+/// quando a primeira é mais estreita que o raio.
+pub(crate) fn paint_split(
+    window: &mut Window,
+    bar: Bounds<Pixels>,
+    theme: &Theme,
+    parts: impl Iterator<Item = (f32, Hsla)>,
+) {
+    let scale = window.scale_factor();
+    let bar = on_pixels(bar, scale);
+    let corners = Corners::all(px(crate::theme::radius::SM).min(bar.size.height / 2.));
+    let wide = (f32::from(bar.size.width) * scale).round();
+    let mut from = 0.;
+    for (end, color) in parts {
+        let to = (wide * end).round();
+        if to > from {
+            clip_columns(window, bar, (from, to), |window| {
+                window.paint_quad(crate::kit::fill(bar, color).corner_radii(corners));
+            });
+            from = to;
+        }
+    }
+    if from == 0. {
+        window.paint_quad(crate::kit::fill(bar, theme.input).corner_radii(corners));
+    }
+    // Uma parte da cor do fundo ainda mostra onde acaba.
+    let none = crate::theme::with_alpha(theme.border, 0.);
+    paint_box(
+        window,
+        bar,
+        corners,
+        Some(none),
+        Edges::all(px(1.)),
+        theme.border,
+    );
 }
 
 /// O `border-b` de uma linha: 1 px no pé dela.

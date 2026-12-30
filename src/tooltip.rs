@@ -30,9 +30,13 @@ use crate::base_popup::Popup;
 #[allow(unused_imports)]
 use crate::engine::prelude::*;
 use crate::kit::{
-    AnyElement, App, ElementId, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, Styled, Window,
-    base::TestSupportExt as _, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, AvailableSpace, ElementId, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, RenderOnce, SharedString, Size, StatefulInteractiveElement as _,
+    Styled, Window,
+    base::{POPUP_PRIORITY, TestSupportExt as _},
+    div, point,
+    prelude::FluentBuilder as _,
+    px, size,
 };
 use crate::popup::{Align, Side, anchor, focus_visible_within, hover_state};
 use crate::style::{TRANSITION, ease, popup_surface, shadow_md};
@@ -52,6 +56,32 @@ pub(crate) fn tooltip_surface(theme: &crate::Theme, content: AnyElement) -> crat
         .text_size(px(12.))
         .line_height(px(16.))
         .child(div().relative().px(px(8.)).py(px(4.)).child(content))
+}
+
+/// O balão sem gatilho, por cima de tudo, onde `place` disser a partir do
+/// tamanho dele: a dica que segue os pontos de um gráfico. Chame no `prepaint`.
+/// Não recebe o ponteiro.
+pub(crate) fn defer_balloon(
+    theme: &crate::Theme,
+    content: AnyElement,
+    opacity: f32,
+    place: impl FnOnce(Size<Pixels>) -> Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let mut balloon = tooltip_surface(theme, content)
+        .opacity(opacity)
+        .into_any_element();
+    let free = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+    let wide = balloon.layout_as_root(free, window, cx);
+    let view = window.viewport_size();
+    let edge = px(crate::popup::COLLISION_PADDING);
+    let at = place(wide);
+    let at = point(
+        at.x.min(view.width - edge - wide.width).max(edge),
+        at.y.min(view.height - edge - wide.height).max(edge),
+    );
+    window.defer_draw(balloon, at, POPUP_PRIORITY, None);
 }
 
 #[derive(IntoElement)]

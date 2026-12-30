@@ -46,11 +46,38 @@ use crate::kit::{
     StyleRefinement, Styled, Window, base::StyledExt as _, canvas, div, fill,
     prelude::FluentBuilder as _, px,
 };
-use crate::style::{Transition, ease, tabular_nums};
+use crate::style::{Transition, clip_columns, ease, on_pixels, tabular_nums};
 use crate::theme::ActiveTheme;
 
 /// `duration-500` do `transition-all` do indicador.
 const INDICATOR_TRANSITION: Duration = Duration::from_millis(500);
+
+/// O trilho e o indicador pintados direto, sem elemento nem transição: a barra
+/// fina de uma célula da [`crate::DataTable`]. O indicador é o trilho inteiro
+/// recortado, como o `overflow-hidden` faz no navegador.
+pub(crate) fn paint_progress(
+    window: &mut Window,
+    track: Bounds<Pixels>,
+    theme: &crate::Theme,
+    share: f32,
+) {
+    let scale = window.scale_factor();
+    let track = on_pixels(track, scale);
+    let round = |color| fill(track, color).corner_radii(track.size.height / 2.);
+    window.paint_quad(round(theme.input));
+    // Vazia só em 0, cheia só em 1: 99% ainda mostra um resto.
+    let wide = (f32::from(track.size.width) * scale).round();
+    let done = match (wide * share).round() {
+        _ if share <= 0. => 0.,
+        _ if share >= 1. => wide,
+        done => done.min(wide - 1.).max(1.),
+    };
+    if done > 0. {
+        clip_columns(window, track, (0., done), |window| {
+            window.paint_quad(round(theme.primary));
+        });
+    }
+}
 
 /// O estado do `Progress.Root` que as partes leem.
 #[derive(Clone, Debug, PartialEq)]

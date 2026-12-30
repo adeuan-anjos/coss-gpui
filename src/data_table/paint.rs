@@ -10,8 +10,8 @@ use std::rc::Rc;
 use super::columns::{Align, Place, TableColumn, place};
 use super::header::visible_titles;
 use super::{
-    DataTableState, Handlers, Options, RowCells, RowSource, Select, Shared, activate, check,
-    end_resize, open_row, select,
+    DataTableState, Drawing, Handlers, Options, RowCells, RowMenu, RowSource, Select, Shared,
+    activate, check, end_resize, open_menu, open_row, select,
 };
 use crate::checkbox::{CheckState, CheckboxMark, SIZE as CHECK_SIZE};
 use crate::kit::{
@@ -22,9 +22,10 @@ use crate::kit::{
     Window, accesskit, point, px, relative, size,
 };
 use crate::scroll_area::{FADE_SIZE, GUTTER, paint_fade};
+use crate::split_bar::{Slice, part_lines};
 use crate::table::{
-    CELL_PADDING, CellTone, HEAD_HEIGHT, RowLook, TEXT_SIZE, paint_column_line, paint_divider,
-    paint_row, paint_row_lines, paint_tone,
+    CELL_PADDING, CellTone, HEAD_HEIGHT, RowLook, SPLIT_HEIGHT, TEXT_SIZE, paint_column_line,
+    paint_divider, paint_row, paint_row_lines, paint_split, paint_tone,
 };
 use crate::theme::{ActiveTheme, with_alpha};
 
@@ -35,6 +36,13 @@ const CHECK_COLUMN: f32 = CELL_PADDING + CHECK_SIZE;
 /// de dentro, a mesma folga de 4 px (`m-1`) que ela tem até a borda. Lá o
 /// conteúdo traz o próprio respiro; aqui uma coluna pode ser cortada no limite.
 const BAR_ROOM: f32 = GUTTER + 4.;
+
+/// A barra de proporção, e o que ela mais o vão até o texto tiram da altura
+/// dele: os dois juntos ficam no meio da linha.
+const SHARE_HEIGHT: f32 = 4.;
+const SHARE_ROOM: f32 = SHARE_HEIGHT + 2.;
+/// A linha do texto por cima da barra de proporção (`leading-4`).
+const SHARE_LINE: f32 = 16.;
 
 /// Das colunas, em ordem, as que aparecem numa área de `width` px rolada `left`
 /// px. Por busca: com milhares, percorrer todas em cada linha custaria mais que
@@ -53,6 +61,12 @@ struct Look {
     muted: Hsla,
     /// As cores dos tons, na ordem de [`CellTone`].
     tones: [Hsla; 4],
+    /// O que está atrás da tabela: uma parte translúcida o deixa ver.
+    behind: Hsla,
+    /// Quem dá as linhas pode usar qualquer cor do tema.
+    theme: crate::Theme,
+    /// A altura da linha: numa baixa, a barra não cabe com o texto.
+    height: f32,
     version: u64,
 }
 
@@ -65,6 +79,10 @@ struct ReadyCell {
     width: f32,
     x: f32,
     line: ShapedLine,
+    /// Os textos das outras partes de uma barra dividida.
+    more: Vec<(f32, ShapedLine)>,
+    /// O que a barra de proporção tira da altura do texto.
+    room: f32,
 }
 
 /// Uma linha à vista. As células são compostas quando a coluna delas aparece.
@@ -72,6 +90,7 @@ struct ReadyRow {
     ix: usize,
     texts: Vec<SharedString>,
     tones: Vec<Option<CellTone>>,
+    drawings: Vec<(usize, Drawing)>,
     cells: Vec<Option<Box<ReadyCell>>>,
     /// O que o leitor de tela ouve, com todas as colunas: feito uma vez.
     spoken: Option<Rc<str>>,
@@ -81,6 +100,48 @@ impl ReadyRow {
     fn tone(&self, column: usize) -> Option<CellTone> {
         self.tones.get(column).copied().flatten()
     }
+
+    fn drawing(&self, column: usize) -> Option<&Drawing> {
+        drawing(&self.drawings, column)
+    }
+
+    /// O que o leitor de tela ouve da célula.
+    fn say(&self, column: usize) -> Option<SharedString> {
+        let text = self.texts.get(column)?;
+        let text = match self.drawing(column) {
+            Some(Drawing::Split(parts)) if text.is_empty() => {
+                let texts = parts.iter().map(|part| part.text.as_ref());
+                let texts: Vec<&str> = texts.filter(|text| !text.is_empty()).collect();
+                texts.join(", ").into()
+            }
+            Some(Drawing::Share(share)) if !is_percent(text) => {
+                let share = (share * 100.).round();
+                if text.is_empty() {
+                    format!("{share}%").into()
+                } else {
+                    format!("{text}, {share}%").into()
+                }
+            }
+            _ => text.clone(),
+        };
+        (!text.is_empty()).then_some(text)
+    }
+}
+
+/// "37%", "37,2 %" ou "%37", e não um texto que só fala de uma porcentagem.
+fn is_percent(text: &str) -> bool {
+    text.contains('%') && !text.contains(char::is_alphabetic)
+}
+
+/// A altura útil da linha, sem a divisória, dá para o texto e a barra fina?
+fn has_share(height: f32) -> bool {
+    height >= TEXT_SIZE + SHARE_ROOM
+}
+
+/// Em ordem de coluna, e nenhuma na maioria das linhas.
+fn drawing(drawings: &[(usize, Drawing)], column: usize) -> Option<&Drawing> {
+    let at = drawings.binary_search_by_key(&column, |(ix, _)| *ix).ok()?;
+    Some(&drawings[at].1)
 }
 
 #[derive(Default)]
@@ -91,6 +152,8 @@ pub(super) struct Cache {
     titles: Vec<Option<Box<ReadyCell>>>,
     /// A ordem das colunas em `spoken` de cada linha.
     spoken: Vec<usize>,
+    /// As colunas com alguma célula composta.
+    composed: Vec<usize>,
     buffer: RowCells,
 }
 
@@ -185,27 +248,78 @@ fn compose(
         Align::Center => (width - f32::from(line.width())) / 2.,
         Align::Right => width - CELL_PADDING - f32::from(line.width()),
     };
-    ReadyCell { width, x, line }
+    ReadyCell {
+        width,
+        x,
+        line,
+        more: Vec::new(),
+        room: 0.,
+    }
 }
 
+/// Os textos das partes de uma barra dividida.
+fn compose_split(
+    parts: &[Slice],
+    column: &TableColumn,
+    width: f32,
+    look: &Look,
+    window: &Window,
+) -> ReadyCell {
+    let room = (width - CELL_PADDING * 2.).max(0.);
+    let mut style = look.text.clone();
+    if let Some(font) = &column.font {
+        style.font_family = font.clone();
+    }
+    let tall = split_height(look.height - 1.);
+    let mut lines = part_lines(
+        parts,
+        (room, tall),
+        &style,
+        look.behind,
+        column.opacity,
+        window,
+    )
+    .into_iter()
+    .map(|(x, line)| (CELL_PADDING + x, line));
+    let (x, line) = lines.next().unwrap_or_default();
+    ReadyCell {
+        width,
+        x,
+        line,
+        more: lines.collect(),
+        room: 0.,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 /// Compõe `cell` se ela não está pronta para esta largura.
 fn ready(
     cell: &mut Option<Box<ReadyCell>>,
     text: &SharedString,
+    drawing: Option<&Drawing>,
     column: &TableColumn,
     width: f32,
     look: &Look,
     of: Of,
     window: &Window,
 ) {
-    // O texto de uma célula que não se aplica é só do leitor de tela.
-    if of == Of::Cell(Some(CellTone::Void))
-        || text.is_empty()
-        || cell.as_ref().is_some_and(|cell| cell.width == width)
-    {
+    if cell.as_ref().is_some_and(|cell| cell.width == width) {
         return;
     }
-    *cell = Some(Box::new(compose(text, column, width, look, of, window)));
+    // O texto de uma barra dividida, como o de uma célula que não se aplica, é
+    // só do leitor de tela.
+    if let Some(Drawing::Split(parts)) = drawing {
+        *cell = Some(Box::new(compose_split(parts, column, width, look, window)));
+        return;
+    }
+    if of == Of::Cell(Some(CellTone::Void)) || text.is_empty() {
+        return;
+    }
+    let mut ready = compose(text, column, width, look, of, window);
+    if matches!(drawing, Some(Drawing::Share(_))) && has_share(look.height - 1.) {
+        ready.room = SHARE_ROOM;
+    }
+    *cell = Some(Box::new(ready));
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -226,6 +340,7 @@ pub(super) struct Painter {
     pub part: Part,
     pub shared: Rc<Shared>,
     pub handlers: Handlers,
+    pub menu: Option<RowMenu>,
 }
 
 /// O que as linhas guardam entre os quadros.
@@ -308,20 +423,28 @@ impl Painter {
         if !gone {
             (self.source)(ix, buffer, cx);
         }
-        let (texts, tones) = if buffer.pending {
+        let (texts, tones, drawings) = if buffer.pending {
             Default::default()
         } else {
             buffer.texts.truncate(self.columns.len());
             // Levados, e não copiados: a próxima linha começa com outra lista.
             let len = buffer.texts.len();
+            // Uma célula além das colunas não aparece nunca.
+            let columns = self.columns.len();
+            buffer.drawings.retain(|(column, _)| *column < columns);
             let texts = std::mem::replace(&mut buffer.texts, Vec::with_capacity(len));
-            (texts, std::mem::take(&mut buffer.tones))
+            (
+                texts,
+                std::mem::take(&mut buffer.tones),
+                std::mem::take(&mut buffer.drawings),
+            )
         };
         ReadyRow {
             ix,
             cells: texts.iter().map(|_| None).collect(),
             texts,
             tones,
+            drawings,
             spoken: None,
         }
     }
@@ -371,18 +494,15 @@ impl Painter {
         }
         for row in &mut cache.rows {
             // Na ordem em que as colunas aparecem: "White: Ibarra, Karl".
-            let label = (row.spoken)
-                .get_or_insert_with(|| {
-                    order()
-                        .filter_map(|column| {
-                            let text = row.texts.get(column).filter(|t| !t.is_empty())?;
-                            Some(format!("{}: {text}", self.columns[column].title))
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                        .into()
-                })
-                .to_string();
+            if row.spoken.is_none() {
+                let said = order().filter_map(|column| {
+                    let text = row.say(column)?;
+                    Some(format!("{}: {text}", self.columns[column].title))
+                });
+                let said: Vec<String> = said.collect();
+                row.spoken = Some(said.join(", ").into());
+            }
+            let label = row.spoken.as_deref().unwrap_or_default().to_string();
             let area = Bounds::new(
                 point(
                     rows.area.left(),
@@ -439,6 +559,47 @@ impl Painter {
     }
 }
 
+/// A altura da barra dividida numa linha com `height` de altura útil.
+fn split_height(height: f32) -> f32 {
+    SPLIT_HEIGHT.min(height - 2.).max(0.)
+}
+
+/// O desenho de uma célula: `at` é o canto dela, já com a folga do lado, e
+/// `height` a altura sem a divisória.
+fn paint_drawing(
+    window: &mut Window,
+    at: Point<Pixels>,
+    width: f32,
+    height: f32,
+    (theme, behind): (&crate::Theme, Hsla),
+    drawing: &Drawing,
+) {
+    if width <= 0. {
+        return;
+    }
+    let bar =
+        |top: f32, tall: f32| Bounds::new(at + point(px(0.), px(top)), size(px(width), px(tall)));
+    match drawing {
+        Drawing::Split(parts) => {
+            let tall = split_height(height);
+            if tall == 0. {
+                return;
+            }
+            // Já misturada com o fundo da tabela: o hover e a seleção não mudam
+            // a cor, e o texto se lê igual em todas as linhas.
+            let parts = parts.iter().map(|part| (part.to, behind.blend(part.color)));
+            paint_split(window, bar((height - tall) / 2., tall), theme, parts);
+        }
+        Drawing::Share(share) if has_share(height) => {
+            // O texto e a barra, juntos, no meio da linha.
+            let bottom = ((height + SHARE_LINE + SHARE_ROOM) / 2.).min(height);
+            let track = bar(bottom - SHARE_HEIGHT, SHARE_HEIGHT);
+            crate::progress::paint_progress(window, track, theme, *share);
+        }
+        Drawing::Share(_) => {}
+    }
+}
+
 /// Os textos de uma linha (ou os títulos), só os das colunas à vista.
 fn paint_cells(
     cells: &[Option<Box<ReadyCell>>],
@@ -451,17 +612,14 @@ fn paint_cells(
 ) {
     for place in &places[shown(places, left, width)] {
         if let Some(Some(cell)) = cells.get(place.column) {
-            let x = origin.x + px(place.left - left + cell.x);
-            cell.line
-                .paint(
-                    point(x, origin.y),
-                    px(height),
-                    TextAlign::Left,
-                    None,
-                    window,
-                    cx,
-                )
-                .ok();
+            let from = origin.x + px(place.left - left);
+            let height = px((height - cell.room).max(0.));
+            let first = std::iter::once((cell.x, &cell.line));
+            for (x, line) in first.chain(cell.more.iter().map(|(x, line)| (*x, line))) {
+                let at = point(from + px(x), origin.y);
+                line.paint(at, height, TextAlign::Left, None, window, cx)
+                    .ok();
+            }
         }
     }
 }
@@ -522,6 +680,9 @@ impl Element for Painter {
             text: window.text_style(),
             muted: cx.theme().muted_foreground,
             tones: tone_colors(cx.theme()),
+            behind: self.surface.unwrap_or(cx.theme().background),
+            theme: *cx.theme(),
+            height: self.height,
             version: state.version,
         };
         // O espaço da barra fica livre, com ou sem rolagem: as colunas não
@@ -574,6 +735,7 @@ impl Element for Painter {
                     ready(
                         cell,
                         &column.title,
+                        None,
                         column,
                         place.width,
                         &look,
@@ -623,13 +785,31 @@ impl Element for Painter {
         // Fora da tabela enquanto quem usa dá o texto: ele pode olhar o estado.
         let mut taken = cache.take();
         self.fill(&mut taken, first..end, cx);
+        // Só o que está à vista, e uma tela para cada lado: rolando por milhares
+        // de colunas, os textos das que ficaram para trás não se acumulam.
+        let near = |by: f32| &places[shown(&places, left - by, f32::from(wide) + 2. * by)];
+        let kept: Vec<usize> = near(wide.into()).iter().map(|p| p.column).collect();
+        if taken.composed != kept {
+            let gone: Vec<usize> = (taken.composed.iter().copied())
+                .filter(|column| !kept.contains(column))
+                .collect();
+            for row in &mut taken.rows {
+                for column in &gone {
+                    if let Some(cell) = row.cells.get_mut(*column) {
+                        *cell = None;
+                    }
+                }
+            }
+            taken.composed = kept;
+        }
         for row in &mut taken.rows {
             for place in &places[shown(&places, left, wide.into())] {
                 if let Some(text) = row.texts.get(place.column) {
                     let column = &self.columns[place.column];
                     let of = Of::Cell(row.tones.get(place.column).copied().flatten());
+                    let drawing = drawing(&row.drawings, place.column);
                     let cell = &mut row.cells[place.column];
-                    ready(cell, text, column, place.width, &look, of, window);
+                    ready(cell, text, drawing, column, place.width, &look, of, window);
                 }
             }
         }
@@ -722,6 +902,24 @@ impl Element for Painter {
                         }
                     }
                     paint_row_lines(window, bounds, &theme, look);
+                    // Por cima do véu da linha ativa, que mudaria as cores.
+                    if !row.drawings.is_empty() {
+                        for place in &frame.places[shown(&frame.places, left, wide)] {
+                            if let Some(drawing) = row.drawing(place.column) {
+                                let x = bounds.left() + px(place.left - left + CELL_PADDING);
+                                let width = place.width - CELL_PADDING * 2.;
+                                let at = point(x, bounds.top());
+                                paint_drawing(
+                                    window,
+                                    at,
+                                    width,
+                                    height - 1.,
+                                    (&theme, base),
+                                    drawing,
+                                );
+                            }
+                        }
+                    }
                 }
             });
             if self.options.column_lines
@@ -928,6 +1126,30 @@ impl Painter {
             len,
         } = rows;
         let height = self.height;
+        if let Some(menu) = self.menu.clone() {
+            menu.area.set(area);
+            let (state, handlers) = (self.state.clone(), self.handlers.clone());
+            let (hitbox, multi) = (hitbox.clone(), self.options.multi_select);
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                let at = event.position;
+                if phase != DispatchPhase::Bubble
+                    || event.button != MouseButton::Right
+                    || !hitbox.is_hovered(window)
+                    || at.x >= area.right()
+                {
+                    return;
+                }
+                let Some(ix) = row_at(area, (first, top), height, len, at.y) else {
+                    return;
+                };
+                // O menu é da linha, e não de um `ContextMenu` em volta. Quem dá o
+                // foco à tabela no aperto o tiraria do menu.
+                cx.stop_propagation();
+                let focus = state.read(cx).focus.clone();
+                focus.focus(window, cx);
+                open_menu(&menu, &state, &handlers, ix, multi, |_| at, window, cx);
+            });
+        }
         let row_at = move |y: Pixels| row_at(area, (first, top), height, len, y);
         // A área da caixa vai até a metade do espaço antes do texto.
         let selectable = self.options.selectable;
@@ -1127,13 +1349,25 @@ mod tests {
                     text: window.text_style(),
                     muted: theme.muted_foreground,
                     tones: tone_colors(&theme),
+                    behind: theme.background,
+                    theme,
+                    height: 35.,
                     version: 0,
                 };
                 let column = TableColumn::new("1").text_center();
                 let compose = |tone, column: &TableColumn| {
                     let mut cell = None;
                     let text = "1".into();
-                    ready(&mut cell, &text, column, 60., &look, Of::Cell(tone), window);
+                    ready(
+                        &mut cell,
+                        &text,
+                        None,
+                        column,
+                        60.,
+                        &look,
+                        Of::Cell(tone),
+                        window,
+                    );
                     cell
                 };
                 for (tone, color) in [
@@ -1155,5 +1389,61 @@ mod tests {
                 assert_eq!(plain.color, look.text.color);
             }
         });
+    }
+
+    /// O texto de uma parte: só quando cabe, com a opacidade da coluna, e legível
+    /// sobre qualquer cor.
+    #[gpui::test]
+    fn the_text_of_a_part_fits_and_is_readable(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let cx = cx.add_empty_window();
+        cx.update(|window, _| {
+            let theme = crate::Theme::light();
+            let mut look = Look {
+                columns: Rc::default(),
+                text: window.text_style(),
+                muted: theme.muted_foreground,
+                tones: tone_colors(&theme),
+                behind: theme.background,
+                theme,
+                height: 35.,
+                version: 0,
+            };
+            let part =
+                |value, text: &'static str| crate::BarPart::new(value, theme.success).text(text);
+            let column = TableColumn::new("a");
+            let count = |parts: Vec<crate::BarPart>, width, look: &Look| {
+                let cell = compose_split(
+                    &crate::split_bar::slices(parts),
+                    &column,
+                    width,
+                    look,
+                    window,
+                );
+                usize::from(cell.line.width() > px(0.)) + cell.more.len()
+            };
+            assert_eq!(
+                count(vec![part(1., "50%"), part(1., "50%")], 200., &look),
+                2
+            );
+            assert_eq!(
+                count(vec![part(9., "90%"), part(1., "10%")], 120., &look),
+                1
+            );
+            assert_eq!(
+                count(vec![part(1e37, "50%"), part(1e37, "50%")], 200., &look),
+                2
+            );
+            assert_eq!(count(vec![part(0., "0%")], 200., &look), 0);
+            look.height = 14.;
+            assert_eq!(count(vec![part(1., "100%")], 200., &look), 0);
+        });
+        for step in 0..=255 {
+            let gray = crate::theme::solid(step * 0x010101);
+            let (text, under) = (crate::theme::text_on(gray), crate::theme::luminance(gray));
+            let text = crate::theme::luminance(text);
+            let ratio = (text.max(under) + 0.05) / (text.min(under) + 0.05);
+            assert!(ratio >= 4.5, "{step}: {ratio}");
+        }
     }
 }

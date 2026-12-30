@@ -25,7 +25,7 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.7" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.11" }
 ```
 
 It builds on the official GPUI. For blurred backdrops and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
@@ -90,7 +90,7 @@ These do not exist in coss ui. They are built from the same parts and follow the
 - **Chat:** virtualized history, text selection, link previews, photos, albums, videos, stickers, voice messages, documents, locations, attachments
 - **Media:** Media Viewer, Photo Editor, player controls, thumbnail strip, page navigator, zoom controls
 - **AI agents:** Status Spinner (spinner to check), Matrix Loader, Shimmer, Thinking States, Reasoning, Chain of Thought, Tool Call, Plan, Subagent, Terminal, Streaming Text, Sources, Answer Versions, Code Diff, Artifact, Code Block, Agent Questions, Confirmation, Suggestions, Model Selector, Context Usage, Agent Bot, Voice Orb, Voice Wave, Dictation (live text in the Composer), Voice Call, Voice Caption, Voice Selector, Transcript
-- **App:** Item, Item List, Sortable List, Data Table (millions of rows), Resizable panels, Radial Menu, Folder Tabs, Page Tabs (close, add, drag), Drag and Drop, Conversation Row, Expandable Search, Search Results, Dialog Navigation, Window Controls
+- **App:** Item, Item List, Sortable List, Data Table (millions of rows), Charts (line, area, bar, pie), Activity Calendar, Split Bar, Resizable panels, Radial Menu, Fan Menu, Folder Tabs, Page Tabs (close, add, drag), Drag and Drop, Conversation Row, Expandable Search, Search Results, Dialog Navigation, Window Controls
 
 ### Not ported yet
 
@@ -127,7 +127,7 @@ To use it, enable the feature and patch GPUI in your app. Cargo only applies pat
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.7", features = ["gpui-anjos"] }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.11", features = ["gpui-anjos"] }
 
 [patch.crates-io]
 gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }

@@ -10,9 +10,11 @@
 mod app;
 mod bench;
 mod bench_ai;
+mod bench_chart;
 mod bench_sort;
 mod bench_table;
 mod bench_tabs;
+mod bench_wheel;
 mod gate;
 #[cfg(test)]
 mod headless;
@@ -90,11 +92,13 @@ fn main() {
             || bench_table::rows().is_some()
             || bench_tabs::tabs().is_some()
             || bench_ai::frames().is_some()
+            || bench_chart::on()
+            || bench_wheel::on()
         {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(720.), px(900.)),
+                    size(px(if bench_chart::on() { 1440. } else { 720. }), px(900.)),
                     cx,
                 ))),
                 titlebar: Some(TitlebarOptions {
@@ -115,6 +119,14 @@ fn main() {
             };
             if let Some(frames) = bench_ai::frames() {
                 bench_ai::open(frames, options, test_title, cx);
+                return;
+            }
+            if bench_wheel::on() {
+                bench_wheel::open(options, test_title, cx);
+                return;
+            }
+            if bench_chart::on() {
+                bench_chart::open(options, test_title, cx);
                 return;
             }
             if let Some(tabs) = bench_tabs::tabs() {

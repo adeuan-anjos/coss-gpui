@@ -23,8 +23,49 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - `tools/dev.ps1 bench-ai` mede esses componentes (quadro inteiro, só CPU, atrasos e consumo no ritmo do monitor), e o passo `smooth` dos roteiros reprova trancos em qualquer quadro.
 - `Item::checked`: a opção escolhida entre várias, com a borda e o fundo do cartão de rádio do coss.
 - `Item`: um texto comprido no `header` ou no `footer` quebra a linha; antes saía do cartão e levava os botões junto.
-- Ícones novos: `Bookmark`, `Bot`, `Brain`, `Circle`, `CircleX`, `File`, `FlaskConical`, `Folder`, `FolderOpen`, `Globe`, `ListChecks`, `ListTodo`, `Terminal`, `Wrench`, `MicOff`, `PhoneOff`, `Captions`, `AudioLines` e `Code`.
+- Ícones novos: `Bookmark`, `Bot`, `Brain`, `Circle`, `CircleX`, `File`, `FlaskConical`, `Folder`, `Globe`, `ListChecks`, `ListTodo`, `Terminal`, `Wrench`, `MicOff`, `PhoneOff`, `Captions`, `AudioLines` e `Code`.
 - `ComposerActionGroup::fill`: o grupo ocupa a largura que sobra (é onde o ditado troca de lugar com os botões).
+
+## v0.15.11 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.10. Sem quebra de API.
+
+- `ActivityCalendar`: um ano de atividade, um quadradinho por dia, como o calendário de contribuições do GitHub. Recebe o ano e a lista de (`ChartDate`, quantidade); os nomes dos meses e dias, a legenda e a dica vêm do app. Cinco níveis de uma cor (`color`), por quartos do maior dia ou pelos cortes do app (`cuts`); semana a partir de domingo ou de segunda (`monday_first`); clique, teclado e leitor de tela. Enche a largura e, com menos de 8 px por dia, rola para os lados. O ano inteiro é um elemento só.
+- `SplitBar`: a barra dividida de `RowCells::push_split` fora da tabela, com as mesmas `BarPart`, para um cartão. Altura ajustável (`height`).
+- `DataTable::row_menu`: menu do botão direito na linha, que recebe o número dela e um `ContextMenu` vazio. Com o `multi_select`, a linha é selecionada antes de abrir, e se já estava entre as selecionadas todas continuam, também em cima da caixa. Abre com a tecla Menu e Shift+F10 na linha ativa; no cabeçalho, não. Se os dados mudam com ele aberto (`reload`, `set_len`), ele fecha. Exemplo "Row menu".
+- Ícone `ClipboardPaste`.
+- Documentação: um ponto e "New" no que chegou na versão, na lista de páginas e nas seções, e uma busca no alto da lista.
+
+## v0.15.10 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.9. Sem quebra de API.
+
+- `RadialMenu` customizável, sem mudar quem não pede nada:
+  - `hole` (raio do vão do meio), `center_on` (onde fica o centro, também pelo teclado) e `show_caption` (tira o nome da opção apontada, menos do leitor de tela);
+  - `remove_icon` e `remove_variant`: outro ícone e outras cores no botão do meio;
+  - `style(RadialMenuStyle { .. })`: cantos, vãos, recuo, posição do conteúdo, ângulo inicial, tema só da roda, cores, borda, opacidade e desfoque do `translucent`, duração da entrada e distância da borda da janela. Um valor que não cabe vira o mais próximo que cabe.
+- `RadialMenu` mais rápido e com o tempo de quadro mais constante: os contornos das fatias ficam guardados, e os ícones são preparados um por quadro antes da primeira abertura, que caiu de cerca de 3 ms para 0,7 ms. Medida nova: `tools/dev.ps1 bench-wheel`.
+- `RadialMenu`: segurando perto da borda da janela, puxar para fora da roda também escolhe a opção daquele lado.
+- `SortableList::group_menu`: menu do clique direito no título de um grupo, também pela tecla Menu e Shift+F10.
+- `MenuRadioItem::swatch`: uma bolinha de cor antes do texto.
+- Ícones `Palette`, `FolderInput`, `FolderOpen`, `FileDown`, `BookMarked`, `CopyCheck`, `Trash2` e `HardDrive`.
+- `RadialMenu` com muitas opções: elas se afastam do centro, onde cada fatia é mais larga, até o conteúdo caber ou chegar à borda. Com 12, os ícones têm mais folga e menos nomes saem cortados. Rodas com até 6 nomes ou 8 ícones, no tamanho padrão, não mudam.
+- `RadialMenu` só com ícones e com o botão de remover: o nome da opção apontada, que não cabia no meio, aparece num balão em cima da roda (embaixo ou ao lado, perto da borda da janela).
+
+## v0.15.9 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.8. Sem quebra de API.
+
+- `DataTable`, células com desenho: `RowCells::push_split` enche a célula com uma barra dividida em partes (`BarPart`: valor, cor e texto), e `push_share` põe uma barra fina de proporção embaixo de um número. O texto de cada parte fica claro ou escuro conforme a cor e some quando não cabe. O leitor de tela ouve o texto dado à barra dividida, e o número com a porcentagem na de proporção. Pintadas direto, só nas linhas à vista. Exemplo "Cell bars", com 100 mil linhas e ordenação.
+- `DataTable`: rolando para os lados por milhares de colunas, os textos das que saíram da vista são descartados; antes, a memória só crescia. Outra cor no tema refaz as linhas à vista.
+
+## v0.15.8 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.7. Só quebra quem monta um `Theme` campo a campo: preencha `series`.
+
+- **`FanMenu`**: um botão redondo ("+") que se divide num leque de ações, como um líquido. As bolas saem uma depois da outra, presas por um pescoço que se rompe, e voltam juntas ao fechar; o "+" gira e vira "×". Usa os mesmos `RadialMenuItem` do `RadialMenu`. `side` diz para onde abrir, e perto da borda ele vira para onde cabe. Nome de cada ação no Tooltip, teclado e leitor de tela completos, movimento reduzido. Página "Fan Menu".
+- **`LineChart`, `BarChart` e `PieChart`**: gráficos de linha, de barras e de pizza (ou rosca), com os mesmos eixos, grade, legenda, dica, teclado e leitor de tela. Na linha, o eixo X é de datas com o espaço proporcional ao tempo e cada série tem as próprias datas; o Y tem marcas redondas, com começo e fim que o app pode fixar; reta, curva ou degraus, com área e pontos opcionais. Barras lado a lado, empilhadas com o total na dica, deitadas, com valores negativos e com `on_click`. A legenda liga e desliga cada série, os rótulos nunca se encostam, e o app escreve os números e as datas (`format_value`, `format_date`). Funciona sem dado nenhum, com um ponto só e com valores iguais. A linha apontada, os pontos e a dica deslizam de um dado ao outro. Uma linha com milhares de pontos desenha só o que a tela mostra, e o ponteiro não refaz o traço: 4 × 5.000 pontos levam 0,3 ms por quadro (`tools/dev.ps1 bench-chart`); parado, não pede quadro. Página "Chart".
+- `Theme::series`: seis cores para as séries de um gráfico, com o mesmo matiz no claro e no escuro. Quem monta um `Theme` campo a campo precisa preencher este também.
 
 ## v0.15.7 — 2026-12-30
 

@@ -5,8 +5,8 @@ use coss_gpui::kit::{
     Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    ActiveTheme as _, CellTone, DataTable, DataTableState, RowCells, RowSet, Switch, TableColumn,
-    TableSort,
+    ActiveTheme as _, BarPart, CellTone, DataTable, DataTableState, IconName, MenuItem, RowCells,
+    RowSet, Switch, TableColumn, TableSort,
 };
 
 use crate::page::{Block, Preview};
@@ -144,6 +144,63 @@ fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
                 .line_height(px(16.))
                 .text_color(muted)
                 .child(status),
+        )
+        .into_any_element()
+}
+
+/// O que o menu fez por último, e com quantas partidas.
+fn row_menu(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-menu-state", SOME, window, cx);
+    let done = window.use_keyed_state("data-table-menu-done", cx, |_, _| None::<(&str, usize)>);
+    let text: SharedString = match *done.read(cx) {
+        Some((what, 1)) => format!("{what}: 1 game.").into(),
+        Some((what, count)) => format!("{what}: {count} games.").into(),
+        None => "Right-click a row.".into(),
+    };
+    let probe = coss_gpui::probe::here(
+        || "data-table-menu/done".into(),
+        "data-table-done",
+        coss_gpui::probe::square(),
+        Some(done.read(cx).map_or(0., |(_, count)| count as f32)),
+    );
+    let rows = table.clone();
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .child(
+            div().h(px(320.)).child(
+                games("data-table-menu", &table)
+                    .multi_select(true)
+                    .surface(behind(cx))
+                    .row_menu(move |row, menu| {
+                        let item = |name: &'static str| {
+                            let (rows, done) = (rows.clone(), done.clone());
+                            MenuItem::new(name).on_click(move |_, cx| {
+                                let count = rows.read(cx).checked().len();
+                                done.update(cx, |done, cx| {
+                                    *done = Some((name, count));
+                                    cx.notify();
+                                })
+                            })
+                        };
+                        menu.label(format!("Game {}", row + 1))
+                            .item(item("Copy").icon(IconName::Copy))
+                            .item(item("Export").icon(IconName::FileDown))
+                            .separator()
+                            .item(item("Delete").icon(IconName::Trash2).destructive())
+                    }),
+            ),
+        )
+        .child(
+            div()
+                .relative()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(cx.theme().muted_foreground)
+                .child(text)
+                .children(probe),
         )
         .into_any_element()
 }
@@ -307,6 +364,140 @@ fn tones(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// Quantos jogadores há no exemplo das barras.
+const RECORDS: usize = 100_000;
+
+/// Vitórias, empates e derrotas do jogador `ix`, inventados do número dele.
+fn record(ix: usize) -> [u32; 3] {
+    let mut seed = (ix as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut next = |count: u64| {
+        seed = (seed ^ (seed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        seed ^= seed >> 27;
+        ((seed >> 8) % count) as u32
+    };
+    let games = 20 + next(480);
+    let wins = games * (15 + next(55)) / 100;
+    let draws = (games - wins) * (5 + next(60)) / 100;
+    [wins, draws, games - wins - draws]
+}
+
+/// O mais que alguém jogou: a barra cheia.
+const MOST: f32 = 499.;
+
+fn percents(record: [u32; 3]) -> [f32; 3] {
+    let games: u32 = record.iter().sum();
+    let [wins, draws, _] = record.map(|part| (part as f32 * 100. / games as f32).round());
+    // O resto: as três somam 100.
+    [wins, draws, 100. - wins - draws]
+}
+
+/// A tabela do exemplo das barras, também na bancada (`bench_table.rs`).
+/// `bars`: quantas colunas de resultados; `drawn`: com barras, ou com os mesmos
+/// textos sem elas; `order`: o jogador de cada linha.
+pub fn records(
+    id: &'static str,
+    state: &Entity<DataTableState>,
+    bars: usize,
+    drawn: bool,
+    order: impl Fn(usize, &App) -> usize + 'static,
+) -> DataTable {
+    DataTable::new(id, state)
+        .accessibility_label("Players")
+        .column(TableColumn::new("Player").min_width(140.).sortable())
+        .column(
+            TableColumn::new("Games")
+                .width(120.)
+                .text_right()
+                .sortable(),
+        )
+        .column(
+            TableColumn::new("Results")
+                .flex(2.)
+                .min_width(200.)
+                .sortable(),
+        )
+        .rows(move |row_ix, row, cx| {
+            let ix = order(row_ix, cx);
+            let theme = cx.theme();
+            let colors = [theme.success, theme.muted_foreground, theme.destructive]
+                .map(|color| color.opacity(0.64));
+            let record = record(ix);
+            let games: u32 = record.iter().sum();
+            let [wins, draws, losses] = percents(record);
+            row.push(player(ix));
+            if !drawn {
+                row.push(games.to_string());
+                for _ in 0..bars {
+                    row.push(format!("{wins}% {draws}% {losses}%"));
+                }
+                return;
+            }
+            row.push_share(games.to_string(), games as f32 / MOST);
+            for _ in 0..bars {
+                row.push_split(
+                    format!("won {wins}%, drew {draws}%, lost {losses}%"),
+                    [wins, draws, losses]
+                        .into_iter()
+                        .zip(colors)
+                        .map(|(part, color)| BarPart::new(part, color).text(format!("{part}%"))),
+                );
+            }
+        })
+}
+
+fn player(ix: usize) -> String {
+    let family = FAMILY[ix * 7 % FAMILY.len()];
+    format!("{family}, {} {}", GIVEN[ix * 5 % GIVEN.len()], ix + 1)
+}
+
+/// A tabela só diz por qual coluna; quem ordena é a página, pelos números, e
+/// não pelos textos: a dos resultados, por quem ganha mais.
+fn ranked(sort: Option<TableSort>) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..RECORDS as u32).collect();
+    let Some(TableSort { column, descending }) = sort else {
+        return order;
+    };
+    match column {
+        0 => order.sort_by_cached_key(|ix| player(*ix as usize)),
+        1 => order.sort_by_cached_key(|ix| record(*ix as usize).iter().sum::<u32>()),
+        _ => {
+            let rate = |ix: &u32| {
+                let record = record(*ix as usize);
+                f64::from(record[0]) / f64::from(record.iter().sum::<u32>())
+            };
+            let rates: Vec<f64> = order.iter().map(rate).collect();
+            order.sort_by(|a, b| rates[*a as usize].total_cmp(&rates[*b as usize]));
+        }
+    }
+    if descending {
+        order.reverse();
+    }
+    order
+}
+
+fn bars(window: &mut Window, cx: &mut App) -> AnyElement {
+    let table = state("data-table-bars-state", RECORDS, window, cx);
+    let order = window.use_keyed_state("data-table-bars-order", cx, |_, _| ranked(None));
+    let rows = order.clone();
+    let grid = records("data-table-bars", &table, 1, true, move |ix, cx| {
+        rows.read(cx)[ix] as usize
+    })
+    .resizable(true)
+    .scroll_fade(true)
+    .surface(behind(cx))
+    .on_sort({
+        let table = table.clone();
+        move |sort, _, cx| {
+            order.update(cx, |order, _| *order = ranked(sort));
+            table.update(cx, |table, cx| {
+                table.set_active(None, cx);
+                table.reload(cx)
+            });
+        }
+    });
+    div().w_full().h(px(390.)).child(grid).into_any_element()
+}
+
 fn plain(window: &mut Window, cx: &mut App) -> AnyElement {
     let table = state("data-table-plain-state", 40, window, cx);
     div()
@@ -397,6 +588,28 @@ const PENDING_CODE: &str = r#"DataTable::new("games", &table)
 // When the data arrives:
 table.update(cx, |table, cx| table.reload_rows(rows, cx));"#;
 
+const BARS_CODE: &str = r#"DataTable::new("players", &table)
+    .column(TableColumn::new("Player").sortable())
+    .column(TableColumn::new("Games").width(120.).text_right().sortable())
+    .column(TableColumn::new("Results").flex(2.).sortable())
+    .rows(move |ix, row, cx| {
+        let player = &players[order[ix]];
+        row.push(&player.name);
+        // The number, and how much of the bar under it is full.
+        row.push_share(player.games.to_string(), player.games / most);
+        // What a screen reader hears, and the parts.
+        row.push_split(
+            format!("won {}%, drew {}%, lost {}%", player.won, player.drew, player.lost),
+            [
+                BarPart::new(player.won, green).text(format!("{}%", player.won)),
+                BarPart::new(player.drew, gray).text(format!("{}%", player.drew)),
+                BarPart::new(player.lost, red).text(format!("{}%", player.lost)),
+            ],
+        );
+    })
+    // The app sorts by its own numbers.
+    .on_sort(move |sort, _, cx| { /* … */ })"#;
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Data Table",
@@ -430,12 +643,29 @@ pub const BLOCKS: &[Block] = &[
     ]),
     Block::H2("Layout rules"),
     Block::Text(
-        "The measures of Table: a 40 px header, 35 px rows with the 1 px divider, 14 px text and 10 px on each side of a cell. The scrollbar has 4 px on each side, so 14 px stay free at the right, and at the bottom when the table scrolls sideways. Columns with a width keep it, and the others share what is left.",
+        "The measures of Table: a 40 px header, 35 px rows with the 1 px divider, 14 px text and 10 px on each side of a cell. A split bar is 20 px tall, or the row minus 3 px in a low one, where its texts disappear. A share bar is 4 px and needs a row of 21 px. The scrollbar has 4 px on each side, so 14 px stay free at the right, and at the bottom when the table scrolls sideways. Columns with a width keep it, and the others share what is left.",
     ),
     Block::Text(
         "Follow the W3C table guide: text on the left and numbers on the right (`text_right`). The title takes the alignment of its column.",
     ),
     Block::H2("Examples"),
+    Block::H3("Row menu"),
+    Block::Text(
+        "`row_menu` receives the number of the row and an empty ContextMenu, and gives it back filled. It opens with the right button, and with the Menu key or Shift+F10 on the active row. The row is selected first; when it already was, all the selected ones stay. The titles have no menu. When the data changes (`reload`, `set_len`), an open menu closes: the number could be another row's by then.",
+    ),
+    Block::Showcase(Preview {
+        id: "data_table-menu",
+        width: Some(960.),
+        code: r#"DataTable::new("games", &table)
+    .multi_select(true)
+    .row_menu(move |row, menu| {
+        menu.label(format!("Game {}", row + 1))
+            .item(MenuItem::new("Copy").on_click(move |_, cx| copy_checked(cx)))
+            .separator()
+            .item(MenuItem::new("Delete").destructive())
+    })"#,
+        render: |_, window, cx| row_menu(window, cx),
+    }),
     Block::H3("Sorting and arranging columns"),
     Block::Text(
         "Everything about the columns is an option, off until you ask for it. Click a title to sort, drag it to move the column, and drag its edge to change the width. `scroll_fade` fades the top and the bottom where there are more rows, and `scroll_fade_x` the sides; give them the color behind the table (`surface`) when that is not the background.",
@@ -455,6 +685,19 @@ pub const BLOCKS: &[Block] = &[
         width: Some(960.),
         code: TONES_CODE,
         render: |_, window, cx| tones(window, cx),
+    }),
+    Block::H3("Cell bars"),
+    Block::Text(
+        "`push_split` fills the cell with a bar divided into parts, each with a value, a color and a text. The text turns dark or light with the color under it, and disappears when it does not fit. `push_share` puts a thin bar under a number, full up to a share from 0 to 1. Both are painted like the text, only for the rows in view.",
+    ),
+    Block::Text(
+        "The first argument of `push_split` is what a screen reader hears: say what each part is. In `push_share`, it hears the text and the percentage, unless the text is already one. Sorting works as in any column: the table reports it, and the app orders by its own numbers, here by the share of wins.",
+    ),
+    Block::Showcase(Preview {
+        id: "data_table-bars",
+        width: Some(960.),
+        code: BARS_CODE,
+        render: |_, window, cx| bars(window, cx),
     }),
     Block::H3("Without a header"),
     Block::Preview(Preview {
@@ -579,6 +822,12 @@ pub const BLOCKS: &[Block] = &[
             &["on_open", "Fn(usize, ..)", "-", "Double click or Enter"],
             &["on_check", "Fn(&RowSet, ..)", "-", "The checks changed"],
             &[
+                "row_menu",
+                "Fn(usize, ContextMenu) -> ContextMenu",
+                "-",
+                "The menu of the right button on a row, asked for while it is open",
+            ],
+            &[
                 "on_visible",
                 "Fn(Range<usize>, ..)",
                 "-",
@@ -619,7 +868,26 @@ pub const BLOCKS: &[Block] = &[
                 "push_toned",
                 "The same with a CellTone: Success, Neutral, Destructive or Void",
             ],
+            &[
+                "push_split",
+                "A bar divided into BarPart, with the text for a screen reader",
+            ],
+            &[
+                "push_share",
+                "A text with a thin bar under it, full up to a share from 0 to 1",
+            ],
             &["pending", "The data of this row has not arrived yet"],
+        ],
+    },
+    Block::H3("BarPart"),
+    Block::Table {
+        head: &["Method", "Description"],
+        rows: &[
+            &[
+                "new",
+                "A value, counted against the sum of the parts, and a color",
+            ],
+            &["text", "The text inside the part, when it fits"],
         ],
     },
     Block::H3("DataTableState"),

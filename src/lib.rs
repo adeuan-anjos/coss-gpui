@@ -16,6 +16,7 @@ pub mod bar_space;
 mod base_popup;
 pub mod button;
 pub mod card;
+pub mod chart;
 pub mod chat;
 pub mod chat_album;
 pub mod chat_attachments;
@@ -43,6 +44,7 @@ pub mod drawer;
 pub mod empty;
 mod engine;
 pub mod expandable_search;
+pub mod fan_menu;
 mod field;
 pub mod folder_tabs;
 pub mod form;
@@ -91,6 +93,7 @@ pub mod slider;
 pub mod smooth_wheel;
 pub mod sortable_list;
 pub mod spinner;
+pub mod split_bar;
 pub mod sticky;
 pub mod style;
 pub mod switch;
@@ -139,6 +142,10 @@ pub use card::{
     CardFrameDescription, CardFrameFooter, CardFrameHeader, CardFrameTitle, CardHeader, CardPanel,
     CardTitle,
 };
+pub use chart::{
+    ActivityCalendar, BarChart, BarClick, BarSeries, ChartCurve, ChartDate, ChartPoint,
+    ChartSeries, DateUnit, LineChart, PieChart, PieSlice,
+};
 pub use chat::*;
 pub use chat_album::{AlbumMedia, ChatAlbum, ChatAlbumItem};
 pub use chat_attachments::{ChatAttachment, ChatAttachmentLabels, ChatAttachmentTray};
@@ -185,6 +192,7 @@ pub use drawer::{
     DrawerPosition, DrawerTitle, DrawerTrigger, DrawerVariant,
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
+pub use fan_menu::FanMenu;
 pub use folder_tabs::{DraggedTab, FolderTabs};
 pub use form::{Form, FormControl};
 pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};
@@ -217,7 +225,7 @@ pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEd
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
-pub use radial_menu::{RadialMenu, RadialMenuItem};
+pub use radial_menu::{RadialMenu, RadialMenuItem, RadialMenuStyle};
 pub use resizable::{
     Resizable, ResizableLayout, ResizablePanel, ResizablePanelLayout, ResizableState,
 };
@@ -240,6 +248,7 @@ pub use sortable_list::{
     SortableChange, SortableGroup, SortableList, SortableListState, SortableRow,
 };
 pub use spinner::Spinner;
+pub use split_bar::{BarPart, SplitBar};
 pub use sticky::Sticky;
 pub use switch::{Switch, SwitchLabel};
 pub use table::Table;
@@ -298,6 +307,7 @@ pub fn init(cx: &mut kit::App) {
     let appearance = cx.window_appearance();
     Theme::apply(appearance, cx);
     menu::init(cx);
+    chart::init(cx);
     chat::init(cx);
     drawer::init(cx);
     dialog::init(cx);

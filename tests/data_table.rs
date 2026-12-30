@@ -11,8 +11,8 @@ use coss_gpui::kit::{
     ScrollDelta, Styled as _, Window, div, point, px, size,
 };
 use coss_gpui::{
-    ActiveTheme as _, CellTone, DataTable, DataTableState, RowSet, TableColumn, TableLayout,
-    TableSort,
+    ActiveTheme as _, BarPart, CellTone, ContextMenu, DataTable, DataTableState, MenuItem, RowSet,
+    TableColumn, TableLayout, TableSort,
 };
 use gpui::{ScrollEvent, TestAppContext, VisualTestContext};
 
@@ -1240,4 +1240,456 @@ fn the_spoken_row_follows_the_columns(cx: &mut TestAppContext) {
     word.set("three");
     state.update(cx, |state, cx| state.reload(cx));
     hears(cx, "b: two, a: three");
+}
+
+/// As faixas em que o GPUI pinta os retângulos da cor `of`, em pixels do monitor:
+/// (esquerda, direita, área somada, primeira na ordem de pintura).
+fn covered(
+    quads: &[gpui::Quad],
+    y: std::ops::Range<f32>,
+    of: coss_gpui::kit::Hsla,
+) -> Option<(f32, f32, f32, usize)> {
+    let mut seen: Option<(f32, f32, f32, usize)> = None;
+    for (ix, quad) in quads.iter().enumerate() {
+        if quad.background.as_solid() != Some(of) || !y.contains(&quad.bounds.origin.y.as_f32()) {
+            continue;
+        }
+        let strip = quad.bounds.intersect(&quad.content_mask.bounds);
+        let (wide, tall) = (strip.size.width.as_f32(), strip.size.height.as_f32());
+        let from = strip.origin.x.as_f32();
+        let now = seen.unwrap_or((f32::MAX, 0., 0., ix));
+        seen = Some((
+            now.0.min(from),
+            now.1.max(from + wide),
+            now.2 + wide * tall,
+            now.3,
+        ));
+    }
+    seen
+}
+
+/// Cada parte ocupa a proporção dela, sem vão, sobra nem sobreposição, em
+/// qualquer escala, e por cima do fundo da linha.
+#[gpui::test]
+fn a_bar_is_split_in_proportion(cx: &mut TestAppContext) {
+    use coss_gpui::kit::{Hsla, rgb};
+    let colors: [Hsla; 3] = [0xff0000, 0x00ff00, 0x0000ff].map(|c| rgb(c).into());
+    const LINES: usize = 7;
+    let values = |ix: usize| match ix {
+        0 => [50., 30., 20.],
+        // Quantidades, e o que não é número.
+        1 => [f32::NAN, 3., 1.],
+        2 => [0., 0., 0.],
+        3 => [-5., f32::INFINITY, 0.],
+        // A soma não cabe num `f32`.
+        4 => [f32::MAX, f32::MAX, 0.],
+        5 => [33., 67., 0.],
+        _ => [55., 45., 0.],
+    };
+    let (_, _, cx) = open_with(LINES, cx, move |table| {
+        table
+            .column(TableColumn::new("Bar").width(120.))
+            .rows(move |ix, row, _| {
+                let parts = values(ix).into_iter().zip(colors);
+                row.push_split(
+                    "bar",
+                    parts.map(|(value, color)| BarPart::new(value, color)),
+                );
+            })
+    });
+    for scale in [1_f32, 1.25, 1.5, 1.75, 2., 2.25] {
+        cx.simulate_scale_factor_change(scale);
+        cx.simulate_mouse_move(row(0), None, Modifiers::default());
+        frame(cx);
+        let theme = cx.update(|_, cx| *cx.theme());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let hover = coss_gpui::table::row_tint(&theme, theme.background, true, false).unwrap();
+        let (left, right) = ((10. * scale).round(), (110. * scale).round());
+        for line in 0..LINES {
+            let top = 40. + 35. * line as f32;
+            let y = top * scale..(top + 34.) * scale;
+            let values = values(line).map(|v| if v.is_finite() { v.max(0.) as f64 } else { 0. });
+            let total: f64 = values.iter().sum();
+            let mut from = left;
+            let mut sum = 0.;
+            for (value, color) in values.into_iter().zip(colors) {
+                let found = covered(&quads, y.clone(), color);
+                if value == 0. {
+                    assert_eq!(found, None, "{scale}, linha {line}");
+                    continue;
+                }
+                sum += value;
+                let to = left + ((right - left) as f64 * sum / total).round() as f32;
+                let (a, b, area, first) = found.expect("a parte");
+                assert_eq!((a, b), (from, to), "{scale}, linha {line}");
+                let tall = (20. * scale).round();
+                assert!(
+                    (area - (to - from) * tall).abs() < 0.5,
+                    "{scale}, {line}: {area}"
+                );
+                if line == 0 {
+                    let under = covered(&quads, y.clone(), hover).expect("o hover").3;
+                    assert!(under < first, "a barra fica por cima do fundo");
+                }
+                from = to;
+            }
+            assert_eq!(from, if total > 0. { right } else { left });
+        }
+    }
+}
+
+/// A barra de proporção enche até onde a parte diz, e só fica cheia em 1.
+#[gpui::test]
+fn a_share_fills_its_track(cx: &mut TestAppContext) {
+    let shares = [0.25, 0., 1., 7., -1., f32::NAN, 0.995, 0.001];
+    let (_, _, cx) = open_with(shares.len(), cx, move |table| {
+        table
+            .column(TableColumn::new("Share").width(120.).text_right())
+            .rows(move |ix, row, _| row.push_share("12", shares[ix]))
+    });
+    for scale in [1_f32, 1.25, 1.5, 2.] {
+        cx.simulate_scale_factor_change(scale);
+        cx.update(|window, _| window.refresh());
+        frame(cx);
+        let theme = cx.update(|_, cx| *cx.theme());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let left = (10. * scale).round();
+        let wide = (110. * scale).round() - left;
+        for (line, share) in shares.into_iter().enumerate() {
+            let top = 40. + 35. * line as f32 + 1.;
+            let y = top * scale..(top + 32.) * scale;
+            let track = covered(&quads, y.clone(), theme.input);
+            assert_eq!(track.is_some(), !share.is_nan(), "linha {line}");
+            let full = covered(&quads, y, theme.primary);
+            let expected = match share {
+                share if share.is_nan() || share <= 0. => None,
+                share if share >= 1. => Some(wide),
+                share => Some((wide * share).round().clamp(1., wide - 1.)),
+            };
+            let found = full.map(|(from, to, area, _)| {
+                assert_eq!(from, left);
+                let tall = (4. * scale).round();
+                assert!(
+                    (area - (to - from) * tall).abs() < 0.5,
+                    "{scale}, {line}: {area}"
+                );
+                to - from
+            });
+            assert_eq!(found, expected, "{scale}, linha {line}");
+        }
+    }
+}
+
+/// Numa linha baixa, o que não cabe some em vez de invadir a de cima.
+#[gpui::test]
+fn low_rows_keep_their_drawings_inside(cx: &mut TestAppContext) {
+    use coss_gpui::kit::{Hsla, rgb};
+    let red: Hsla = rgb(0xff0000).into();
+    for height in [3., 6., 20., 21., 28.] {
+        let (_, _, cx) = open_with(5, cx, move |table| {
+            table
+                .header(false)
+                .row_height(height)
+                .columns(["a", "b"].map(|name| TableColumn::new(name).width(120.)))
+                .rows(move |_, row, _| {
+                    row.push_split("bar", [BarPart::new(1., red).text("100%")]);
+                    row.push_share("1", 0.5);
+                })
+        });
+        let scale = cx.update(|window, _| window.scale_factor());
+        let theme = cx.update(|_, cx| *cx.theme());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let mut found = [0; 2];
+        for quad in &quads {
+            let color = quad.background.as_solid();
+            let of = [red, theme.input].iter().position(|of| Some(*of) == color);
+            let Some(of) = of else { continue };
+            found[of] += 1;
+            let top = quad.bounds.origin.y.as_f32() / scale;
+            let bottom = top + quad.bounds.size.height.as_f32() / scale;
+            let line = (top / height).floor() * height;
+            assert!(bottom <= line + height, "{height}: {top}..{bottom}");
+        }
+        assert_eq!(found[0] > 0, height > 3., "{height}");
+        assert_eq!(found[1] > 0, height >= 21., "{height}");
+    }
+}
+
+/// Outra cor no tema pede as linhas de novo: as barras usam qualquer uma.
+#[gpui::test]
+fn another_theme_color_repaints_the_bars(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_with(3, cx, |table| {
+        table
+            .column(TableColumn::new("Bar").width(120.))
+            .rows(|_, row, cx| row.push_split("bar", [BarPart::new(1., cx.theme().success)]))
+    });
+    let color = coss_gpui::kit::hsla(0.8, 1., 0.5, 1.);
+    cx.update(|window, cx| {
+        let mut theme = *cx.theme();
+        theme.success = color;
+        cx.set_global(theme);
+        window.refresh();
+    });
+    frame(cx);
+    let quads = cx.update(|window, _| window.painted_quads());
+    for line in 0..3 {
+        let y = (40. + 35. * line as f32) * 2.;
+        let near = |of: coss_gpui::kit::Hsla| (of.h - color.h).abs() < 0.01;
+        assert!(quads.iter().any(|quad| {
+            (y..y + 68.).contains(&quad.bounds.origin.y.as_f32())
+                && quad.background.as_solid().is_some_and(near)
+        }));
+    }
+}
+
+/// O leitor de tela ouve o que as barras dizem, na ordem das colunas.
+#[gpui::test]
+fn a_screen_reader_hears_the_bars(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_with(1, cx, |table| {
+        table
+            .columns(["a", "b", "c", "d", "e", "f"].map(TableColumn::new))
+            .rows(|_, row, cx| {
+                let color = cx.theme().success;
+                let part = |text: &'static str| BarPart::new(1., color).text(text);
+                row.push_share("1,234", 0.372);
+                row.push_share("37%", 0.372);
+                row.push_split("won 60%, lost 40%", [part("60%"), part("40%")]);
+                row.push_split("", [part("60%"), part(""), part("40%")]);
+                row.push_share("9", f32::NAN);
+                row.push_share("10% off", 0.75);
+                // Além das colunas: não existe.
+                row.push_split("ghost", [part("1")]);
+            })
+    });
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.unwrap();
+    let said = "a: 1,234, 37%, b: 37%, c: won 60%, lost 40%, d: 60%, 40%, e: 9, f: 10% off, 75%";
+    assert!(tree.contains(said) && !tree.contains("ghost"), "{tree}");
+}
+
+type Picked = Rc<RefCell<Vec<usize>>>;
+
+/// Um menu com um item, que guarda a linha para a qual abriu.
+fn picks(table: DataTable, picked: &Picked) -> DataTable {
+    let picked = picked.clone();
+    table.row_menu(move |row, menu| {
+        let picked = picked.clone();
+        menu.item(MenuItem::new("Pick").on_click(move |_, _| picked.borrow_mut().push(row)))
+    })
+}
+
+fn right_click(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    frame(cx);
+    frame(cx);
+}
+
+/// Escolhe o item do menu, se ele está aberto, e fecha.
+fn pick(cx: &mut VisualTestContext, picked: &Picked) -> Vec<usize> {
+    cx.simulate_keystrokes("down enter");
+    frame(cx);
+    frame(cx);
+    picked.take()
+}
+
+fn checked(state: &Entity<DataTableState>, cx: &VisualTestContext) -> Vec<usize> {
+    state.read_with(cx, |state, _| {
+        (0..state.len())
+            .filter(|ix| state.checked().contains(*ix))
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn the_row_menu_selects_the_row_first(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, seen, cx) = open_with(50, cx, move |table| {
+        let table = table
+            .selectable(true)
+            .multi_select(true)
+            .column(TableColumn::new("Row").width(100.));
+        picks(table, &log)
+    });
+    right_click(cx, row(3));
+    assert_eq!(checked(&state, cx), [3]);
+    assert_eq!(*seen.active.borrow(), [3]);
+    assert_eq!(pick(cx, &picked), [3]);
+    // Entre as selecionadas, todas continuam, também pela caixa.
+    click(cx, row(5), 1, true);
+    assert_eq!(checked(&state, cx), [3, 4, 5]);
+    let on_box = |n| point(px(18.), row(n).y);
+    for at in [row(4), on_box(4)] {
+        right_click(cx, at);
+        assert_eq!(checked(&state, cx), [3, 4, 5]);
+        assert_eq!(pick(cx, &picked), [4]);
+    }
+    right_click(cx, on_box(7));
+    assert_eq!(checked(&state, cx), [7], "a caixa seleciona, não alterna");
+    assert_eq!(pick(cx, &picked), [7]);
+    // O foco volta à tabela, e as setas seguem dali.
+    cx.simulate_keystrokes("down");
+    frame(cx);
+    assert_eq!(checked(&state, cx), [8]);
+    // No cabeçalho e no espaço da barra, nada.
+    for at in [point(px(60.), px(20.)), point(px(597.), row(2).y)] {
+        right_click(cx, at);
+        assert_eq!(checked(&state, cx), [8]);
+        cx.simulate_keystrokes("enter");
+        frame(cx);
+        assert!(picked.take().is_empty());
+    }
+    assert_eq!(
+        *seen.opened.borrow(),
+        [8, 8],
+        "os Enter foram para a tabela"
+    );
+}
+
+#[gpui::test]
+fn the_menu_key_opens_on_the_active_row(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, _, cx) = open_with(MILLIONS, cx, move |table| {
+        let table = table.multi_select(true).column(TableColumn::new("Row"));
+        picks(table, &log)
+    });
+    cx.update(|window, cx| window.focus_next(cx));
+    frame(cx);
+    cx.simulate_keystrokes("shift-f10 enter");
+    frame(cx);
+    assert!(picked.take().is_empty(), "sem linha ativa");
+    click(cx, row(2), 1, false);
+    // Fora da vista, a linha volta a ela antes de o menu abrir.
+    state.update(cx, |state, cx| state.scroll_to_row(MILLIONS - 1, cx));
+    frame(cx);
+    for key in ["menu", "shift-f10"] {
+        cx.simulate_keystrokes(key);
+        frame(cx);
+        frame(cx);
+        assert_eq!(visible(&state, cx).0, 2, "{key}");
+        cx.simulate_keystrokes("enter");
+        frame(cx);
+        assert_eq!(picked.take(), [2], "{key}");
+    }
+}
+
+/// Só com as caixas, as marcas são da pessoa: o menu não mexe nelas.
+#[gpui::test]
+fn without_multi_select_the_menu_keeps_the_checks(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, _, cx) = open_with(50, cx, move |table| {
+        picks(table.selectable(true).column(TableColumn::new("Row")), &log)
+    });
+    click(cx, point(px(18.), row(1).y), 1, false);
+    right_click(cx, row(4));
+    assert_eq!(checked(&state, cx), [1]);
+    assert_eq!(state.read_with(cx, |s, _| s.active()), Some(4));
+    assert_eq!(pick(cx, &picked), [4]);
+}
+
+/// Os dados mudam com o menu aberto: ele fecha, para não agir noutra linha. Os
+/// que só chegam não o fecham.
+#[gpui::test]
+fn the_menu_closes_when_the_data_changes(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let (state, _, cx) = open_with(50, cx, move |table| {
+        let table = table.column(TableColumn::new("Row"));
+        let limit = log.clone();
+        picks(table, &limit)
+    });
+    type Change = fn(&mut DataTableState, &mut Context<DataTableState>);
+    let changes: [(Change, &[usize]); 4] = [
+        (|state, cx| state.reload_rows(0..9, cx), &[6]),
+        (|state, cx| state.reload(cx), &[]),
+        (|state, cx| state.set_len(49, cx), &[]),
+        (|state, cx| state.set_len(3, cx), &[]),
+    ];
+    for (ix, (change, found)) in changes.into_iter().enumerate() {
+        right_click(cx, row(6));
+        state.update(cx, change);
+        frame(cx);
+        frame(cx);
+        assert_eq!(pick(cx, &picked), found, "{ix}");
+    }
+    right_click(cx, row(1));
+    assert_eq!(pick(cx, &picked), [1]);
+}
+
+/// Dentro de outro menu de contexto, a linha abre o dela, e o título, o de fora.
+#[gpui::test]
+fn the_row_menu_wins_over_the_one_around(cx: &mut TestAppContext) {
+    let (inner, outer) = (Picked::default(), Picked::default());
+    cx.update(coss_gpui::init);
+    let state = cx.new(|cx| DataTableState::new(50, cx));
+    let (_, cx) = cx.add_window_view({
+        let (inner, outer) = (inner.clone(), outer.clone());
+        move |_, _| Around {
+            state,
+            inner,
+            outer,
+        }
+    });
+    cx.simulate_resize(size(px(600.), px(390.)));
+    frame(cx);
+    right_click(cx, row(2));
+    assert_eq!(pick(cx, &inner), [2]);
+    assert!(outer.take().is_empty());
+    right_click(cx, point(px(60.), px(20.)));
+    assert_eq!(pick(cx, &outer), [99]);
+    assert!(inner.take().is_empty());
+}
+
+struct Around {
+    state: Entity<DataTableState>,
+    inner: Picked,
+    outer: Picked,
+}
+
+impl Render for Around {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let table = DataTable::new("table", &self.state)
+            .column(TableColumn::new("Row"))
+            .rows(|ix, row, _| row.push(ix.to_string()));
+        let outer = self.outer.clone();
+        let content = div().h(px(390.)).child(picks(table, &self.inner));
+        div().size_full().child(
+            ContextMenu::new("around", content)
+                .item(MenuItem::new("Out").on_click(move |_, _| outer.borrow_mut().push(99))),
+        )
+    }
+}
+
+/// Quem ouve a seleção muda a ordem: o menu já seria o de outra linha.
+#[gpui::test]
+fn a_change_while_selecting_opens_no_menu(cx: &mut TestAppContext) {
+    let picked = Picked::default();
+    let log = picked.clone();
+    let shared: Rc<RefCell<Option<Entity<DataTableState>>>> = Rc::default();
+    let table = shared.clone();
+    let (state, _, cx) = open_with(50, cx, move |view| {
+        let table = table.clone();
+        let view = view
+            .multi_select(true)
+            .column(TableColumn::new("Row"))
+            .on_check(move |_, _, cx| {
+                if let Some(state) = &*table.borrow() {
+                    state.update(cx, |state, cx| state.reload(cx));
+                }
+            });
+        picks(view, &log)
+    });
+    shared.replace(Some(state));
+    right_click(cx, row(4));
+    assert!(pick(cx, &picked).is_empty());
+    // Sem menu, a seta foi da tabela. Já selecionada, nada muda, e ele abre.
+    right_click(cx, row(5));
+    assert_eq!(pick(cx, &picked), [5]);
 }

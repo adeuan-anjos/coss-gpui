@@ -169,6 +169,7 @@ pub struct Popup {
     trigger: AnyElement,
     content: Option<AnyElement>,
     pass_scroll: bool,
+    pass_pointer: bool,
 }
 
 impl Popup {
@@ -186,6 +187,7 @@ impl Popup {
             trigger: trigger.into_any_element(),
             content: None,
             pass_scroll: false,
+            pass_pointer: false,
         }
     }
 
@@ -194,6 +196,13 @@ impl Popup {
     /// list keeps scrolling instead of the wheel stopping dead on the tip).
     pub fn pass_scroll(mut self) -> Self {
         self.pass_scroll = true;
+        self
+    }
+
+    /// The popup does not cover the pointer: one that is only finishing its
+    /// closing animation.
+    pub fn pass_pointer(mut self, pass: bool) -> Self {
+        self.pass_pointer = pass;
         self
     }
 
@@ -330,7 +339,9 @@ impl RenderOnce for Popup {
             anchor,
             position,
             margin: self.margin,
-            block: if self.pass_scroll {
+            block: if self.pass_pointer {
+                HitboxBehavior::Normal
+            } else if self.pass_scroll {
                 HitboxBehavior::BlockMouseExceptScroll
             } else {
                 HitboxBehavior::BlockMouse

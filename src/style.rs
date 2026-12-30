@@ -354,48 +354,122 @@ pub(crate) fn floating_surface(theme: &Theme, radius: f32) -> Div {
 /// A opacidade do fundo de uma superfície flutuante translúcida.
 /// O menor passo de 0,02 com contraste de texto (4,5:1) sobre branco e sobre
 /// preto, nos dois temas, também na linha destacada (teste abaixo).
-const TRANSLUCENT: f32 = 0.66;
+pub(crate) const TRANSLUCENT: f32 = 0.66;
 /// `backdrop-blur-sm`.
-const TRANSLUCENT_BLUR: f32 = 8.;
+pub(crate) const TRANSLUCENT_BLUR: f32 = 8.;
 
-/// [`floating_surface`] que deixa ver o que está atrás, desfocado: a receita da
-/// pílula de data do chat (`bg-popover/90 backdrop-blur-xs`), mais transparente.
-pub(crate) fn translucent_surface(theme: &Theme, radius: f32) -> Div {
-    floating_surface(theme, radius)
-        .bg(crate::theme::with_alpha(theme.popover, TRANSLUCENT))
-        .backdrop_blur(px(TRANSLUCENT_BLUR))
+/// Desfoca o que está atrás de `this`, em px; 0 não desfoca.
+pub(crate) fn blur_behind(this: Div, blur: f32) -> Div {
+    if blur > 0. {
+        this.backdrop_blur(px(blur))
+    } else {
+        this
+    }
 }
 
-/// Só o desfoque da [`translucent_surface`], para um desenho por cima.
-pub(crate) fn translucent_blur(radius: f32) -> Div {
-    div()
-        .rounded(px(radius))
-        .backdrop_blur(px(TRANSLUCENT_BLUR))
+/// A caixa nos pixels do monitor, com a espessura que ela teria em qualquer lugar.
+pub(crate) fn on_pixels(
+    bounds: crate::kit::Bounds<crate::kit::Pixels>,
+    scale: f32,
+) -> crate::kit::Bounds<crate::kit::Pixels> {
+    let snap = |v: crate::kit::Pixels| px((f32::from(v) * scale).round() / scale);
+    let (left, right) = (snap(bounds.left()), snap(bounds.right()));
+    let top = snap(bounds.top());
+    crate::kit::Bounds::from_corners(
+        point(left, top),
+        point(right, top + snap(bounds.size.height)),
+    )
 }
 
-/// A superfície flutuante num contorno qualquer: `bg-popover` e a borda de 1 px.
-/// `edge` é o mesmo contorno meio pixel para dentro, por onde passa a borda.
+/// Pinta `bar` ([`on_pixels`]) só entre as colunas `from` e `to`, em pixels do
+/// monitor a partir da esquerda dela. O GPUI arredonda um recorte para fora: a
+/// borda vai um quarto de pixel para dentro, para ele parar exatamente ali.
+pub(crate) fn clip_columns(
+    window: &mut crate::kit::Window,
+    bar: crate::kit::Bounds<crate::kit::Pixels>,
+    (from, to): (f32, f32),
+    paint: impl FnOnce(&mut crate::kit::Window),
+) {
+    let scale = window.scale_factor();
+    let bounds = crate::kit::Bounds::from_corners(
+        point(bar.left() + px((from + 0.25) / scale), bar.top()),
+        point(bar.left() + px((to - 0.25) / scale), bar.bottom()),
+    );
+    window.with_content_mask(Some(crate::kit::ContentMask { bounds }), paint);
+}
+
+/// A superfície flutuante num contorno qualquer (uma ou mais curvas fechadas):
+/// `bg-popover` e a borda de 1 px. `edge` é o mesmo contorno meio pixel para dentro, por onde passa a borda.
 pub(crate) fn paint_floating_shape(
-    theme: &Theme,
-    fill: &[crate::kit::Point<crate::kit::Pixels>],
-    edge: &[crate::kit::Point<crate::kit::Pixels>],
-    translucent: bool,
+    paint: FloatingPaint,
+    fill: &[Vec<crate::kit::Point<crate::kit::Pixels>>],
+    edge: &[Vec<crate::kit::Point<crate::kit::Pixels>>],
     window: &mut crate::kit::Window,
 ) {
-    use crate::kit::PathBuilder;
-    let background = if translucent {
-        crate::theme::with_alpha(theme.popover, TRANSLUCENT)
-    } else {
-        theme.popover
-    };
-    for (mut path, points, color) in [
-        (PathBuilder::fill(), fill, background),
-        (PathBuilder::stroke(px(1.)), edge, theme.border),
-    ] {
-        path.add_polygon(points, true);
-        if let Ok(path) = path.build() {
-            window.paint_path(path, color);
+    FloatingShape::new(fill, edge, paint.border_width).paint(paint, window);
+}
+
+/// Os traçados prontos de [`paint_floating_shape`], para uma forma que não muda de
+/// um quadro para o outro.
+pub(crate) struct FloatingShape {
+    fill: Option<crate::kit::Path>,
+    edge: Option<crate::kit::Path>,
+}
+
+impl FloatingShape {
+    /// `edge` é o meio do traço, que tem `width` de espessura.
+    pub(crate) fn new(
+        fill: &[Vec<crate::kit::Point<crate::kit::Pixels>>],
+        edge: &[Vec<crate::kit::Point<crate::kit::Pixels>>],
+        width: f32,
+    ) -> Self {
+        use crate::kit::PathBuilder;
+        let build = |mut path: PathBuilder, curves: &[Vec<_>]| {
+            for points in curves {
+                path.add_polygon(points, true);
+            }
+            path.build().ok().filter(|_| !curves.is_empty())
+        };
+        Self {
+            fill: build(PathBuilder::fill(), fill),
+            edge: (width > 0.)
+                .then(|| build(PathBuilder::stroke(px(width)), edge))
+                .flatten(),
         }
+    }
+
+    pub(crate) fn paint(&self, paint: FloatingPaint, window: &mut crate::kit::Window) {
+        for (path, color) in [(&self.fill, paint.fill), (&self.edge, paint.border)] {
+            if let Some(path) = path {
+                window.paint_path(path.clone(), color);
+            }
+        }
+    }
+}
+
+/// As cores de uma superfície flutuante: as do Menu, ou as que o app pediu.
+#[derive(Clone, Copy)]
+pub(crate) struct FloatingPaint {
+    pub(crate) fill: Hsla,
+    pub(crate) border: Hsla,
+    pub(crate) border_width: f32,
+}
+
+impl FloatingPaint {
+    /// `border bg-popover`.
+    pub(crate) fn new(theme: &Theme) -> Self {
+        Self {
+            fill: theme.popover,
+            border: theme.border,
+            border_width: 1.,
+        }
+    }
+
+    /// Estas cores na superfície `this`.
+    pub(crate) fn apply(self, this: Div) -> Div {
+        this.bg(self.fill)
+            .border(px(self.border_width))
+            .border_color(self.border)
     }
 }
 

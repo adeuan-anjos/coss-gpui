@@ -242,6 +242,8 @@ try {
         'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
         'bench-ai' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Ai -Rows 1000 }
         'bench-tabs' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Tabs -Rows 9 }
+        'bench-wheel' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Wheel }
+        'bench-chart' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Chart }
         'bench-table' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Rows 10000000; & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Full -Rows 10000000 }
         default {
             Write-Output "FALHA comando desconhecido: '$command'. Comandos: quick, component, full, push, deliver, release, coss, new, kit, mode, pdfium, gate, numbers, site, pixels, shot, sheet, run, crop, measure, bench."
