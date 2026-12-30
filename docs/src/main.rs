@@ -9,6 +9,7 @@
 
 mod app;
 mod bench;
+mod bench_ai;
 mod bench_sort;
 mod bench_table;
 mod bench_tabs;
@@ -88,6 +89,7 @@ fn main() {
             || bench_sort::rows().is_some()
             || bench_table::rows().is_some()
             || bench_tabs::tabs().is_some()
+            || bench_ai::frames().is_some()
         {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -111,6 +113,10 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if let Some(frames) = bench_ai::frames() {
+                bench_ai::open(frames, options, test_title, cx);
+                return;
+            }
             if let Some(tabs) = bench_tabs::tabs() {
                 bench_tabs::open(tabs, options, test_title, cx);
                 return;

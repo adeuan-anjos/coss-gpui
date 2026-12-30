@@ -43,7 +43,7 @@ use crate::kit::{
 };
 use crate::menu::row_colors;
 use crate::separator::Separator;
-use crate::theme::{ActiveTheme, Theme, radius};
+use crate::theme::{ActiveTheme, Theme, radius, with_alpha};
 
 /// `variant` do Item.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -185,6 +185,8 @@ pub struct Item {
     href: Option<SharedString>,
     on_click: Option<ClickHandler>,
     selected: bool,
+    checked: bool,
+    choice: Option<Role>,
     accessibility_label: Option<SharedString>,
     title_action: Option<TitleAction>,
     context_menu: Option<(ElementId, MenuBuilder)>,
@@ -211,6 +213,8 @@ impl Item {
             href: None,
             on_click: None,
             selected: false,
+            checked: false,
+            choice: None,
             accessibility_label: None,
             title_action: None,
             context_menu: None,
@@ -283,6 +287,28 @@ impl Item {
     /// destaque do item de menu).
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// A opção escolhida entre várias, com a borda e o fundo que o coss dá ao
+    /// cartão marcado nos exemplos do Radio Group e do Checkbox: `--primary` a 48% e
+    /// `--accent` a 50%. O [`Self::selected`] tem a cor do hover, e não se separa de
+    /// uma moldura em volta.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    /// Uma opção de uma lista de escolha: como o [`Self::checked`], e o leitor de tela
+    /// ouve um botão de rádio, ou uma caixa de seleção se `many` podem ser
+    /// escolhidas.
+    pub fn choice(mut self, checked: bool, many: bool) -> Self {
+        self.checked = checked;
+        self.choice = Some(if many {
+            Role::CheckBox
+        } else {
+            Role::RadioButton
+        });
         self
     }
 
@@ -436,6 +462,8 @@ fn full_row(element: AnyElement) -> AnyElement {
     div()
         .flex()
         .flex_basis(relative(1.))
+        // Um texto comprido quebra na linha em vez de alargá-la para fora.
+        .min_w_0()
         .items_center()
         .justify_between()
         .gap(px(8.))
@@ -527,6 +555,8 @@ impl RenderOnce for Item {
         let variant = self.variant;
         // Com o menu da linha aberto, a linha fica destacada como no hover.
         let selected = self.selected || group.open();
+        let checked = self.checked;
+        let checked_bg = crate::theme::over(with_alpha(theme.accent, 0.5), theme.background);
         let href = self.href;
         let on_click = self.on_click;
         let row = crate::kit::base::Button::new(self.id)
@@ -534,7 +564,9 @@ impl RenderOnce for Item {
             // Só com ação no título a linha acompanha o hover (sem ela, não há
             // o que mostrar e redesenhar seria desperdício).
             .when(has_title_action, |this| this.on_hover(group.on_hover()))
-            .role(if href.is_some() {
+            .role(if let Some(choice) = self.choice {
+                choice
+            } else if href.is_some() {
                 Role::Link
             } else if interactive {
                 Role::Button
@@ -545,7 +577,15 @@ impl RenderOnce for Item {
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })
-            .when(self.selected, |this| this.aria_selected(true))
+            .map(|this| {
+                if self.choice.is_some() {
+                    this.aria_toggled(checked.into())
+                } else if self.selected || checked {
+                    this.aria_selected(true)
+                } else {
+                    this
+                }
+            })
             .map(|this| match variant {
                 ItemVariant::Outline => panel_surface(this, &theme, PANEL_RADIUS),
                 ItemVariant::Muted => this
@@ -557,6 +597,10 @@ impl RenderOnce for Item {
                     .rounded(px(PANEL_RADIUS))
                     .border_1()
                     .border_color(transparent_black()),
+            })
+            .when(checked, |this| {
+                this.bg(checked_bg)
+                    .border_color(with_alpha(theme.primary, 0.48))
             })
             .when(selected, |this| this.bg(hover_bg).text_color(hover_fg))
             .flex()

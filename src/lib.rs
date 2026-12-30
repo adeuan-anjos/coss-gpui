@@ -6,6 +6,7 @@
 
 pub use gpui_kit as kit;
 
+pub mod ai;
 pub mod alert_dialog;
 pub mod autocomplete;
 pub mod avatar;
@@ -108,6 +109,19 @@ pub mod tooltip;
 pub mod window_controls;
 pub mod zoom_controls;
 
+pub use ai::{
+    AgentBot, AgentPlan, AgentQuestion, AgentQuestions, AgentQueue, AgentStatus, AgentTask,
+    AnswerVersions, Appear, ArtifactCard, ArtifactPanel, ArtifactSplit, BotMood, BotShape,
+    ChainOfThought, ChainStep, Checkpoint, CodeBlock, CodeDiff, ComposerVoice, ComposerVoiceMode,
+    Confirmation, ConfirmationAnswer, ContextUsage, DictationButton, DictationState, FONT_MONO,
+    FileTree, FileTreeNode, InlineCitation, LiveTranscript, MatrixLoader, MatrixPattern,
+    MicSelector, ModelOption, ModelSelector, QuestionAnswer, Reasoning, Shimmer, Source, Sources,
+    StackFrame, StackTrace, StatusSpinner, StreamingText, Subagent, Suggestions, Terminal,
+    TestCase, TestResults, TestSuite, ThinkingIndicator, ThinkingStates, ToolCall, ToolStatus,
+    Trace, TraceCollapsible, TraceLine, Transcript, TranscriptLine, VoiceCall, VoiceCallBar,
+    VoiceCaption, VoiceLevel, VoiceOption, VoiceOrb, VoiceSelector, VoiceState, VoiceWave,
+    VoiceWaveKind, follow_end, format_elapsed, format_tokens,
+};
 pub use alert_dialog::{
     AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHandle,
     AlertDialogHeader, AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,

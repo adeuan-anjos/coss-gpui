@@ -214,12 +214,47 @@ fn every_module_declares_its_origin() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// A família `src/ai/` é toda extensão: vale para ela a mesma regra dos módulos
+/// soltos (nenhuma superfície própria), e cada página diz que não é do coss.
 #[test]
-fn docs_have_no_foreign_content() {
+fn ai_family_is_built_from_ported_parts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut problems = Vec::new();
-    for entry in fs::read_dir(root.join("docs/src/pages")).unwrap() {
+    for (name, source) in sources() {
+        if !name.starts_with("ai/") {
+            continue;
+        }
+        if !module_doc(&source).contains("**Não existe no coss ui**") {
+            problems.push(format!(
+                "src/{name}.rs não diz \"**Não existe no coss ui**\""
+            ));
+        }
+        for token in FORBIDDEN_IN_EXTENSION {
+            if source.contains(token) {
+                problems.push(format!(
+                    "src/{name}.rs desenha superfície própria (`{token}`)"
+                ));
+            }
+        }
+    }
+    for entry in fs::read_dir(root.join("docs/src/pages/ai")).unwrap() {
         let path = entry.unwrap().path();
+        let source = fs::read_to_string(&path).unwrap();
+        let pages = source.matches("Block::Title {").count();
+        if source.matches("Not part of coss ui").count() < pages {
+            problems.push(format!(
+                "{}: cada página precisa dizer \"Not part of coss ui\"",
+                path.display()
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn docs_have_no_foreign_content() {
+    let mut problems = Vec::new();
+    for path in doc_pages() {
         let source = fs::read_to_string(&path).unwrap();
         for token in FOREIGN_CONTENT {
             if source.contains(token) {
@@ -252,12 +287,23 @@ fn extension_pages_say_so() {
     }
 }
 
+/// As páginas da documentação, também as da pasta `ai/`.
+fn doc_pages() -> Vec<std::path::PathBuf> {
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/pages");
+    [docs.clone(), docs.join("ai")]
+        .iter()
+        .flat_map(|dir| fs::read_dir(dir).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .collect()
+}
+
 /// Todos os módulos de `src/` e da família `src/chat/` (o nome dos do chat
 /// leva o prefixo `chat/`).
 fn sources() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for (dir, prefix) in [("src", ""), ("src/chat", "chat/")] {
+    for (dir, prefix) in [("src", ""), ("src/chat", "chat/"), ("src/ai", "ai/")] {
         for entry in fs::read_dir(root.join(dir)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_none_or(|ext| ext != "rs") {
@@ -436,9 +482,7 @@ fn icons_in_buttons_use_button_icon() {
             }
         }
     }
-    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/src/pages");
-    for entry in fs::read_dir(docs).unwrap() {
-        let path = entry.unwrap().path();
+    for path in doc_pages() {
         let source = fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = source.lines().collect();
         for (ix, line) in lines.iter().enumerate() {

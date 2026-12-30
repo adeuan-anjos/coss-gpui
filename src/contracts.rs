@@ -123,6 +123,19 @@ pub fn check(parts: &[Part]) -> Vec<String> {
         let size = part.bounds.size;
         let width = f32::from(size.width);
         let height = f32::from(size.height);
+        // Os botões de um pedido de licença ficam dentro do cartão: um texto
+        // comprido quebra, não alarga (defeito de 30/12/2026, a 150%).
+        if part.kind == "confirmation-button"
+            && let Some(card) = sibling(parts, part, "card")
+        {
+            let (button, card) = (edges(&part.bounds), edges(&card.bounds));
+            if button.right > card.right + TOL || button.left < card.left - TOL {
+                problems.push(format!(
+                    "{}: botão de {:.0} a {:.0} fora do cartão ({:.0} a {:.0})",
+                    part.key, button.left, button.right, card.left, card.right
+                ));
+            }
+        }
         let expected = match part.kind {
             "window-control" => Some((46., part.value.unwrap_or(height))),
             "search-toggle" => Some((28., 28.)),
@@ -765,6 +778,18 @@ mod tests {
             problems.iter().any(|p| p.contains("sem o botão")),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn a_confirmation_button_outside_the_card_fails() {
+        let at = |x| {
+            check(&[
+                part("ask/card", "confirmation-card", 0., 0., 420., 120., [0.; 4]),
+                part("ask/deny", "confirmation-button", x, 80., 60., 28., [0.; 4]),
+            ])
+        };
+        assert_eq!(at(340.), Vec::<String>::new());
+        assert!(at(480.).iter().any(|p| p.contains("fora do cartão")));
     }
 
     #[test]

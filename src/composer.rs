@@ -597,6 +597,8 @@ pub struct ComposerState {
     pending_reason: Option<ComposerChangeReason>,
     props: Props,
     list_scroll: ScrollHandle,
+    /// Um texto ditado acabou de entrar.
+    spoken: Option<Spoken>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -636,6 +638,7 @@ impl ComposerState {
             pending_reason: None,
             props: Props::default(),
             list_scroll: ScrollHandle::new(),
+            spoken: None,
             _subscriptions: subscriptions,
         }
     }
@@ -721,10 +724,46 @@ impl ComposerState {
     pub fn set_value(&mut self, value: ComposerValue, window: &mut Window, cx: &mut Context<Self>) {
         let content = self.content_for(&value);
         self.value = self.read_content(&content);
+        self.spoken = None;
         self.input
             .update(cx, |input, cx| input.set_value(content, window, cx));
         self.dismissed = None;
         self.set_query(None, window, cx);
+        cx.notify();
+    }
+
+    /// Extensão (não existe no coss ui): põe no fim do rascunho o que a pessoa
+    /// ditou, separado por um espaço. As palavras entram uma a uma; as que já se
+    /// viam pelo [`Composer::speech`] ficam onde estão.
+    pub fn insert_spoken(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let locked = self.props.read_only;
+        let before = self.input.read(cx).value().to_string();
+        // Uma edição como as outras: o desfazer a tira, e o cursor fica depois dela.
+        self.input.update(cx, |input, cx| {
+            // Ditando, o campo está travado, e travado ele não guarda o que muda: a
+            // edição apagaria o histórico.
+            input.set_readonly(false, cx);
+            input.set_selected_range(before.len()..before.len(), cx);
+            input.insert(format!("{}{text}", speech_gap(&before)), window, cx);
+            input.set_readonly(locked, cx);
+        });
+        let content = self.input.read(cx).content();
+        self.value = self.read_content(&content);
+        // O texto do `LiveTranscript` não tem as etiquetas das menções: com elas, o
+        // que foi ditado aparece de uma vez.
+        let plain = !self
+            .value
+            .iter()
+            .any(|part| matches!(part, ComposerPart::Token(_)));
+        self.spoken = plain.then(|| Spoken {
+            from: before.len(),
+            progress: Rc::default(),
+        });
+        self.notify_change(ComposerChangeReason::Input, window, cx);
         cx.notify();
     }
 
@@ -743,6 +782,16 @@ impl ComposerState {
     /// `submit()`: envia se a regra deixar.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_submit() {
+            return;
+        }
+        // Ninguém envia o que ainda não viu: com palavras ditadas por aparecer, este
+        // gesto mostra todas, e o próximo envia.
+        if self
+            .spoken
+            .take()
+            .is_some_and(|spoken| spoken.progress.unseen.get())
+        {
+            cx.notify();
             return;
         }
         self.dismiss(window, cx);
@@ -1232,6 +1281,9 @@ pub enum ActionAlign {
 
 /// Linhas de 20 px do `text-sm` (`md:text-sm`).
 const LINE_HEIGHT: f32 = 20.;
+/// O que o campo do `gpui-base` deixa livre à direita ao quebrar as linhas: o
+/// texto ao vivo quebra no mesmo lugar.
+const FIELD_RIGHT_MARGIN: f32 = 10.;
 /// `py-1` do campo.
 const INPUT_PADDING_Y: f32 = 4.;
 /// `--composer-max-rows` de `md:` para cima.
@@ -1600,6 +1652,7 @@ pub struct ComposerActionGroup {
     align: ActionAlign,
     children: Vec<AnyElement>,
     margin: Option<f32>,
+    fill: bool,
 }
 
 impl ComposerActionGroup {
@@ -1616,6 +1669,14 @@ impl ComposerActionGroup {
     /// `me-0` no chat do coss.
     pub fn margin(mut self, margin: f32) -> Self {
         self.margin = Some(margin);
+        self
+    }
+
+    /// Extensão (não existe no coss ui): o grupo ocupa a largura que sobra.
+    /// É onde a [`crate::ComposerVoice`] fica. Num compositor adaptativo, as ações
+    /// ficam sempre embaixo.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 }
@@ -1635,6 +1696,7 @@ impl ComposerActionGroup {
             .flex_wrap()
             .items_center()
             .gap(px(4.))
+            .when(self.fill, |this| this.flex_1())
             .map(|this| match (self.align, compact) {
                 (ActionAlign::Start, true) => this.mr(px(margin)),
                 (ActionAlign::End, true) => this.ml(px(margin)).justify_end(),
@@ -1719,10 +1781,34 @@ impl RenderOnce for ComposerSubmit {
 // Composer
 // ---------------------------------------------------------------------------
 
+/// O que separa o rascunho do que se dita depois dele.
+fn speech_gap(before: &str) -> &'static str {
+    if before.is_empty() || before.ends_with(char::is_whitespace) {
+        ""
+    } else {
+        " "
+    }
+}
+
+/// Um texto ditado que ainda aparece ([`ComposerState::insert_spoken`]).
+struct Spoken {
+    /// Quantos bytes já estavam no rascunho.
+    from: usize,
+    progress: Rc<crate::ai::Progress>,
+}
+
+/// O que a pessoa diz agora ([`Composer::speech`]).
+struct Speech {
+    text: SharedString,
+    settled: usize,
+    level: crate::VoiceLevel,
+}
+
 /// Composer: a moldura, o campo, as sugestões e as ações.
 #[derive(IntoElement)]
 pub struct Composer {
     state: Entity<ComposerState>,
+    speech: Option<Speech>,
     layout: ComposerLayout,
     min_rows: Option<usize>,
     max_rows: usize,
@@ -1741,6 +1827,7 @@ impl Composer {
     pub fn new(state: &Entity<ComposerState>) -> Self {
         Self {
             state: state.clone(),
+            speech: None,
             layout: ComposerLayout::Stacked,
             min_rows: None,
             max_rows: DEFAULT_MAX_ROWS,
@@ -1879,6 +1966,24 @@ impl Composer {
         self
     }
 
+    /// Extensão (não existe no coss ui): o que a pessoa dita agora, no próprio
+    /// campo, depois do rascunho ([`crate::LiveTranscript`]). `settled`: até que
+    /// byte o modelo já tem certeza. Enquanto isso o campo não aceita digitação;
+    /// no fim, [`ComposerState::insert_spoken`].
+    pub fn speech(
+        mut self,
+        text: impl Into<SharedString>,
+        settled: usize,
+        level: &crate::VoiceLevel,
+    ) -> Self {
+        self.speech = Some(Speech {
+            text: text.into(),
+            settled,
+            level: level.clone(),
+        });
+        self
+    }
+
     pub fn input(mut self, input: ComposerInput) -> Self {
         self.input = input;
         self
@@ -1933,6 +2038,7 @@ impl RenderOnce for Composer {
         let mut props = self.props;
         props.plain_text = self.input.plain_text;
         let disabled = props.disabled;
+        props.read_only |= self.speech.is_some();
         let read_only = props.read_only;
         let submit_on_enter = props.submit_on_enter != SubmitOnEnter::Never;
         state.update(cx, |state, _| state.props = props);
@@ -1977,8 +2083,12 @@ impl RenderOnce for Composer {
                 inner - 2. * below_padding,
             )
         });
+        let speaking = self.speech.is_some() || state.read(cx).spoken.is_some();
         let multiline = if !adaptive || !has_groups {
             false
+        } else if speaking || self.actions.iter().flat_map(|a| &a.groups).any(|g| g.fill) {
+            // Um grupo que ocupa a largura toda (a faixa da voz) precisa da linha dele.
+            true
         } else if min_rows > 1 || text.contains('\n') {
             true
         } else if text.is_empty() {
@@ -2146,6 +2256,62 @@ impl RenderOnce for Composer {
             },
             theme.background,
         );
+        // O que se dita aparece por cima do campo, com a mesma letra e as mesmas
+        // quebras, e some quando a última palavra assenta: embaixo já está o texto
+        // de verdade.
+        let spoken = state
+            .read(cx)
+            .spoken
+            .as_ref()
+            .map(|spoken| (spoken.from, spoken.progress.clone()));
+        let live = (self.speech.is_some() || spoken.is_some()).then(|| {
+            let id = ElementId::NamedInteger("coss-composer-speech".into(), entity);
+            let live = match self.speech {
+                Some(speech) => {
+                    let gap = if speech.text.is_empty() {
+                        ""
+                    } else {
+                        speech_gap(&text)
+                    };
+                    let from = text.len() + gap.len();
+                    crate::LiveTranscript::new(id, format!("{text}{gap}{}", speech.text))
+                        .known(text.len())
+                        .settled(from + speech.settled.min(speech.text.len()))
+                        .caret(&speech.level)
+                }
+                None => {
+                    let (from, progress) = spoken.clone().unwrap_or_default();
+                    crate::LiveTranscript::new(id, text.clone())
+                        .known(from)
+                        .progress(&progress)
+                }
+            };
+            crate::ai::follow_end(&scroll);
+            div()
+                .w_full()
+                .min_w_0()
+                .min_h(px(min_rows as f32 * LINE_HEIGHT))
+                .pr(px(FIELD_RIGHT_MARGIN))
+                .child(live)
+        });
+        if let Some((_, progress)) = spoken {
+            let (state, text) = (state.clone(), text.clone());
+            window.on_next_frame(move |_, cx| {
+                state.update(cx, |state, cx| {
+                    // Já assentou, ou a pessoa voltou a escrever.
+                    // Outro ditado pode ter entrado depois deste quadro: é o dele que
+                    // continua.
+                    let same = state
+                        .spoken
+                        .as_ref()
+                        .is_some_and(|spoken| Rc::ptr_eq(&spoken.progress, &progress));
+                    if same && (!progress.moving.get() || state.input.read(cx).value() != text) {
+                        state.spoken = None;
+                        cx.notify();
+                    }
+                })
+            });
+        }
         let input_state = state.clone();
         let input_el = div()
             .id(ElementId::NamedInteger(
@@ -2243,7 +2409,21 @@ impl RenderOnce for Composer {
                     });
                 }
             })
-            .child(editor)
+            .map(|this| match live {
+                None => this.child(editor),
+                Some(live) => this.child(live).child(
+                    // Continua ali, com o foco, sem se ver.
+                    div()
+                        .absolute()
+                        .top(px(INPUT_PADDING_Y))
+                        .left(px(padding_x))
+                        .right(px(padding_x))
+                        .bottom_0()
+                        .overflow_hidden()
+                        .opacity(0.)
+                        .child(editor),
+                ),
+            })
             .child(follow);
 
         let scroll_area = ScrollArea::new(ElementId::NamedInteger(
@@ -2477,6 +2657,93 @@ impl RenderOnce for Composer {
             Some(popup) => root.content(popup),
             None => root,
         }
+    }
+}
+
+/// O ditado no rascunho, sem janela.
+#[cfg(all(test, feature = "headless"))]
+mod spoken_tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use super::{Composer, ComposerState, composer_text};
+    use crate::kit::{
+        AppContext as _, Context, Entity, IntoElement, Render, Window, base::input::Undo,
+    };
+
+    struct Page {
+        draft: Entity<ComposerState>,
+        speaking: bool,
+        sent: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let sent = self.sent.clone();
+            let composer = Composer::new(&self.draft).on_submit(move |value, _, _| {
+                sent.borrow_mut().push(composer_text(value));
+            });
+            if self.speaking {
+                composer.speech("one two", 0, &crate::VoiceLevel::new())
+            } else {
+                composer
+            }
+        }
+    }
+
+    /// Ditar é uma edição como as outras: o cursor fica depois dela, o desfazer a
+    /// tira, e o Enter não envia palavras que ainda não apareceram.
+    #[gpui::test]
+    fn dictation_is_an_edit(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let (page, cx) = cx.add_window_view({
+            let sent = sent.clone();
+            move |window, cx| Page {
+                draft: cx.new(|cx| ComposerState::new(window, cx)),
+                speaking: false,
+                sent,
+            }
+        });
+        let draft = page.read_with(cx, |page, _| page.draft.clone());
+        let text = |cx: &mut gpui::VisualTestContext| draft.read_with(cx, |draft, _| draft.text());
+        cx.update(|window, cx| {
+            draft.update(cx, |draft, cx| draft.focus(window, cx));
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_input("Hi");
+        // Ditando, o campo está travado.
+        page.update(cx, |page, cx| {
+            page.speaking = true;
+            cx.notify();
+        });
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        // O texto entra com ele ainda travado, no mesmo passo em que o ditado acaba.
+        page.update_in(cx, |page, window, cx| {
+            page.speaking = false;
+            page.draft.update(cx, |draft, cx| {
+                draft.insert_spoken(" one two three four ", window, cx);
+                draft.props.read_only = false;
+                // Antes de qualquer desenho, também não envia.
+                draft.submit(window, cx);
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(sent.borrow().is_empty());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(text(cx), "Hi one two three four");
+
+        // O primeiro Enter mostrou tudo; o segundo envia.
+        draft.update_in(cx, |draft, window, cx| draft.submit(window, cx));
+        cx.run_until_parked();
+        assert_eq!(*sent.borrow(), ["Hi one two three four"]);
+
+        cx.simulate_input("!");
+        assert_eq!(text(cx), "Hi one two three four!");
+        cx.dispatch_action(Undo);
+        cx.dispatch_action(Undo);
+        assert_eq!(text(cx), "Hi");
     }
 }
 

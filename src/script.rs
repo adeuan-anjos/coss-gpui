@@ -76,6 +76,9 @@
 //!   partes desses tipos à vista não andam (nem na vertical) nem mudam de
 //!   tamanho, e nenhuma some da tela; no `end-rigid`, todas na caixa do
 //!   começo (abrir e cancelar uma ação não desloca bolhas);
+//! - `smooth TIPO,TIPO… MS MAX`: por MS ms, em **todo quadro desenhado**, o passo
+//!   das bordas das partes desses tipos não muda mais de MAX
+//!   px de um quadro para o seguinte: o que cresce ou empurra desliza, não salta;
 //! - `type-steady TIPO,TIPO… TEXTO`: digita o texto letra por letra e confere
 //!   **todo quadro desenhado** ([`crate::probe::record_frames`]): o primeiro
 //!   quadro com a letra já tem cada parte desses tipos no lugar e no tamanho
@@ -676,6 +679,8 @@ enum Step {
     /// tudo de volta à caixa do começo.
     Rigid(Vec<String>),
     EndRigid,
+    /// Os tipos, por quantos ms e o maior tranco (`smooth`).
+    Smooth(Vec<String>, u64, f32),
     /// `pin SELETOR SELETOR …`: guarda a caixa de cada parte (esperando
     /// parar). `expect-pinned`: cada uma continua na mesma caixa (±0,5 px)
     /// — o lugar fixo do que não pode andar ao trocar de conteúdo.
@@ -950,6 +955,11 @@ fn parse(script: &str) -> (Vec<Step>, Vec<String>) {
                 args[0].split(',').map(str::to_string).collect(),
             )),
             "end-rigid" => steps.push(Step::EndRigid),
+            "smooth" if args.len() >= 3 => steps.push(Step::Smooth(
+                args[0].split(',').map(str::to_string).collect(),
+                num(1).max(0.) as u64,
+                num(2),
+            )),
             "pin" if !args.is_empty() => {
                 steps.push(Step::Pin(args.iter().map(|a| a.to_string()).collect()))
             }
@@ -1317,6 +1327,64 @@ fn type_char(cx: &mut AsyncWindowContext, c: char) {
 
 /// Redesenha a janela e espera o quadro novo terminar (as medidas dele), no
 /// máximo 500 ms. Antes era um tempo fixo de 120 ms.
+/// O maior tranco: quanto o passo de uma das quatro bordas muda de um
+/// quadro para o seguinte, nas partes desses tipos. Um movimento contínuo, mesmo
+/// rápido, muda pouco a cada quadro; um salto sai do zero e volta a ele. Uma parte
+/// que aparece ou some não conta aqui: o que ela empurra, sim. Vê caixas, não
+/// tinta: um piscar dentro da mesma caixa, ou um movimento que para no meio do
+/// caminho, é coisa para um `expect` ou uma captura.
+fn biggest_jerk(frames: &[crate::probe::Frame], kinds: &[String]) -> Option<(f32, String)> {
+    let mut worst: Option<(f32, String)> = None;
+    let edges = |frame: &crate::probe::Frame, key: &str| {
+        frame.parts.get(key).map(|part| {
+            let top = f32::from(part.bounds.origin.y);
+            let left = f32::from(part.bounds.origin.x);
+            [
+                top,
+                top + f32::from(part.bounds.size.height),
+                left,
+                left + f32::from(part.bounds.size.width),
+            ]
+        })
+    };
+    for (ix, three) in frames.windows(3).enumerate() {
+        for (key, part) in &three[1].parts {
+            if !kinds.iter().any(|kind| kind == part.kind) {
+                continue;
+            }
+            let (Some(a), Some(b), Some(c)) = (
+                edges(&three[0], key),
+                edges(&three[1], key),
+                edges(&three[2], key),
+            ) else {
+                continue;
+            };
+            for side in 0..4 {
+                let (before, after) = (b[side] - a[side], c[side] - b[side]);
+                let jerk = (after - before).abs();
+                if worst.as_ref().is_none_or(|(most, _)| jerk > *most) {
+                    let what = format!(
+                        "{key}, quadro {}: passo de {before:.1} para {after:.1} px",
+                        ix + 2
+                    );
+                    worst = Some((jerk, what));
+                }
+            }
+        }
+    }
+    // `GATE_TRACE_FRAMES=CHAVE`: a parte quadro a quadro, para achar o salto.
+    if let Some(key) = var("GATE_TRACE_FRAMES") {
+        for (ix, frame) in frames.iter().enumerate() {
+            if let Some(part) = frame.parts.get(&key) {
+                let top = f32::from(part.bounds.origin.y);
+                let bottom = top + f32::from(part.bounds.size.height);
+                say_out!("script: quadro {ix}: {key} {top:.1}–{bottom:.1}");
+            }
+        }
+    }
+    worst
+}
+
 async fn next_frame(cx: &mut AsyncWindowContext) {
     let before = crate::probe::frame();
     cx.update(|window, _| window.refresh()).ok();
@@ -3396,6 +3464,23 @@ impl Runner {
             }
             Step::ReplyCheck(selector, send) => self.reply_check(cx, &selector, send).await?,
             Step::Ink(kind, vertical) => self.ink(cx, &kind, vertical).await?,
+            Step::Smooth(kinds, ms, limit) => {
+                crate::probe::record_frames();
+                wait(cx, ms).await;
+                let frames = crate::probe::take_frames();
+                let report = biggest_jerk(&frames, &kinds);
+                match report {
+                    None => return Err(format!("smooth {}: nada medido", kinds.join(","))),
+                    Some((step, what)) if step > limit => say_err!(
+                        "script: FALHOU smooth: tranco de {step:.1} px (regra: {limit}) em {what}; {} quadros",
+                        frames.len()
+                    ),
+                    Some((step, what)) => say_out!(
+                        "script: ok smooth: o maior tranco foi {step:.1} px ({what}); {} quadros",
+                        frames.len()
+                    ),
+                }
+            }
             Step::Contracts => {
                 refresh(cx).await;
                 let parts = self.parts();

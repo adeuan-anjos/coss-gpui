@@ -1,0 +1,140 @@
+//! Terminal: um comando que o agente roda, com a saída enquanto ela chega.
+//! **Não existe no coss ui** (extensão, ver [`super`]).
+//!
+//! É um [`CodeBlock`] com o comando no título, o estado no fim dele e a saída
+//! embaixo. As cores que o programa escreveu viram as do tema, e a área
+//! acompanha o fim, a menos que a pessoa tenha rolado para cima.
+
+use crate::badge::{Badge, BadgeVariant};
+use crate::icon::{Icon, IconName};
+use crate::kit::{
+    App, ElementId, Hsla, IntoElement, ParentElement as _, RenderOnce, ScrollHandle, SharedString,
+    Styled as _, Window, div, prelude::FluentBuilder as _, px,
+};
+use crate::theme::ActiveTheme;
+
+use super::ansi::Output;
+use super::code_block::{CodeBlock, FONT_MONO, mono};
+use super::{AgentStatus, StatusSpinner};
+
+/// Um comando e a saída dele.
+#[derive(IntoElement)]
+pub struct Terminal {
+    id: ElementId,
+    command: SharedString,
+    output: SharedString,
+    running: bool,
+    exit_code: Option<i32>,
+    max_height: f32,
+    font_family: SharedString,
+    surface: Option<Hsla>,
+}
+
+impl Terminal {
+    pub fn new(id: impl Into<ElementId>, command: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            command: command.into(),
+            output: SharedString::default(),
+            running: false,
+            exit_code: None,
+            max_height: 220.,
+            font_family: FONT_MONO.into(),
+            surface: None,
+        }
+    }
+
+    /// Tudo o que o programa escreveu até agora, com os códigos de cor.
+    pub fn output(mut self, output: impl Into<SharedString>) -> Self {
+        self.output = output.into();
+        self
+    }
+
+    pub fn running(mut self, running: bool) -> Self {
+        self.running = running;
+        self
+    }
+
+    /// O código de saída: 0 é ✓; outro aparece escrito, em vermelho.
+    pub fn exit_code(mut self, code: i32) -> Self {
+        self.exit_code = Some(code);
+        self
+    }
+
+    /// A altura da saída até começar a rolar (padrão: 220 px).
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = height;
+        self
+    }
+
+    pub fn font_family(mut self, family: impl Into<SharedString>) -> Self {
+        self.font_family = family.into();
+        self
+    }
+
+    /// A cor atrás do bloco ([`CodeBlock::surface`]).
+    pub fn surface(mut self, color: Hsla) -> Self {
+        self.surface = Some(color);
+        self
+    }
+}
+
+impl RenderOnce for Terminal {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *cx.theme();
+        let state = window.use_keyed_state((self.id.clone(), "output"), cx, |_, _| {
+            (Output::default(), ScrollHandle::default())
+        });
+        let (output, colors, scroll) = state.update(cx, |(output, scroll), _| {
+            output.feed(&self.output, &theme);
+            (output.text().clone(), output.runs().clone(), scroll.clone())
+        });
+        let failed = self.exit_code.filter(|code| *code != 0 && !self.running);
+        let status = if self.running {
+            Some(AgentStatus::Running)
+        } else {
+            self.exit_code.map(|code| match code {
+                0 => AgentStatus::Complete,
+                _ => AgentStatus::Error,
+            })
+        };
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .min_w_0()
+            .child(Icon::new(IconName::Terminal).size(14.))
+            .child(
+                mono(div(), self.font_family.clone())
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme.foreground)
+                    .child(self.command),
+            );
+        CodeBlock::new(self.id.clone(), output)
+            .title(title)
+            .shared_highlights(colors)
+            .max_height(self.max_height)
+            .font_family(self.font_family)
+            .follow(&scroll, self.running)
+            .when_some(self.surface, |this, color| this.surface(color))
+            .when_some(failed, |this, code| {
+                this.title_end(
+                    Badge::new((self.id.clone(), "exit"))
+                        .variant(BadgeVariant::Error)
+                        .label(format!("exit {code}")),
+                )
+            })
+            .when_some(status, |this, status| {
+                this.title_end(
+                    StatusSpinner::new((self.id.clone(), "status"), status)
+                        .size(14.)
+                        .accessibility_label(match status {
+                            AgentStatus::Running => "Running",
+                            AgentStatus::Error => "Failed",
+                            _ => "Finished",
+                        }),
+                )
+            })
+    }
+}

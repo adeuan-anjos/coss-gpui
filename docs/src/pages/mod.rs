@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod autocomplete;
 pub mod avatar;
 pub mod badge;
