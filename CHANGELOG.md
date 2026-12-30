@@ -5,7 +5,9 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.15.5 — 2026-12-29
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.4. Sem quebra de API.
 
 - `FolderTabs` e `PageTabs`: na ponta da rolagem, a seta some também sob o ponteiro, e a aba (ou o fechar) debaixo dela responde na hora. Antes ela ficava desligada ali até o ponteiro sair. Só um clique que continua uma série rápida na seta (até 300 ms depois do anterior) não passa para baixo.
 - `FolderTabs::attached(Edges<bool>)`: os lados que encostam numa divisória, numa barra ou na janela ficam retos e sem linha, que é da vizinha. Com `Edges::all(true)`, as abas ocupam um painel inteiro, sem esconder bordas nem pintar por cima dos cantos.
