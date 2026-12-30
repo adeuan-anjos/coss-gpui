@@ -25,7 +25,7 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.12" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.13" }
 ```
 
 It builds on the official GPUI. For blurred backdrops and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
@@ -127,15 +127,15 @@ To use it, enable the feature and patch GPUI in your app. Cargo only applies pat
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.12", features = ["gpui-anjos"] }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.13", features = ["gpui-anjos"] }
 
 [patch.crates-io]
-gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
-gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
-gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
-gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
-gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "a94c10be103c064a5c67312cf33fe902260fd1ab" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "a94c10be103c064a5c67312cf33fe902260fd1ab" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "a94c10be103c064a5c67312cf33fe902260fd1ab" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "a94c10be103c064a5c67312cf33fe902260fd1ab" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "a94c10be103c064a5c67312cf33fe902260fd1ab" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "a94c10be103c064a5c67312cf33fe902260fd1ab" }
 ```
 
 With the feature on, `coss_gpui::FONT_SANS` and `coss_gpui::font_variations()` give you the coss ui font at the root of the window.

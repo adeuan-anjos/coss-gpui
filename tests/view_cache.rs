@@ -545,3 +545,61 @@ fn a_screen_reader_keeps_every_view(cx: &mut TestAppContext) {
         assert!(label.starts_with(name), "{name}: {tree}");
     }
 }
+
+/// Uma caixa que o ponteiro acende, sozinha ou pelo grupo em volta, posta em `x`
+/// a partir de 0; fora da tela com `None`.
+fn lit_by_the_pointer(place: Rc<Cell<Option<f32>>>, group: bool) -> Build {
+    build(move |_, _| {
+        let content = place.get().map(|x| {
+            let lit = div().id("lit").size(px(40.)).bg(rgb(0x00ff00));
+            let lit = match group {
+                true => lit.group_hover("around", |style| style.bg(rgb(0x0000ff))),
+                false => lit.hover(|style| style.bg(rgb(0x0000ff))),
+            };
+            div()
+                .absolute()
+                .left(px(x))
+                .size(px(40.))
+                .when(group, |this| this.group("around"))
+                .child(lit)
+        });
+        div().relative().children(content).into_any_element()
+    })
+}
+
+/// O que nasce, some ou anda embaixo do ponteiro parado acende e apaga como se o
+/// ponteiro tivesse chegado e saído.
+#[gpui::test]
+fn the_highlight_follows_what_moves_under_a_still_pointer(cx: &mut TestAppContext) {
+    for group in [false, true] {
+        let place = Rc::new(Cell::new(None));
+        let mut page = beside(cx, lit_by_the_pointer(place.clone(), group));
+        let blue = |page: &mut Page| {
+            let color: coss_gpui::kit::Hsla = rgb(0x0000ff).into();
+            let quads = page.cx.update(|window, _| window.painted_quads());
+            quads
+                .iter()
+                .any(|quad| quad.background.as_solid() == Some(color))
+        };
+        let put = |page: &mut Page, x: Option<f32>| {
+            place.set(x);
+            let first = page.views[0].clone();
+            page.cx
+                .update(|_, cx| first.update(cx, |_, cx| cx.notify()));
+            page.settle();
+        };
+        page.move_to(at(20., 20.));
+        put(&mut page, Some(0.));
+        assert!(blue(&mut page), "nasce aceso, grupo: {group}");
+        page.only_the_first("sair", |page| page.move_to(at(200., 20.)));
+        assert!(!blue(&mut page), "apaga ao sair, grupo: {group}");
+
+        // Aceso, ele sai de baixo do ponteiro; o ponteiro vai atrás.
+        page.move_to(at(20., 20.));
+        assert!(blue(&mut page), "acende, grupo: {group}");
+        put(&mut page, Some(100.));
+        assert!(!blue(&mut page), "apaga ao andar, grupo: {group}");
+        page.only_the_first("ir atrás", |page| page.move_to(at(120., 20.)));
+        assert!(blue(&mut page), "acende de novo, grupo: {group}");
+    }
+}

@@ -396,7 +396,8 @@ fn sources() -> Vec<(String, String)> {
             let name = path.file_stem().unwrap().to_string_lossy().to_string();
             files.push((
                 format!("{prefix}{name}"),
-                fs::read_to_string(&path).unwrap(),
+                // O fim de linha do Windows (`core.autocrlf`) não muda a conta.
+                fs::read_to_string(&path).unwrap().replace("\r\n", "\n"),
             ));
         }
     }
