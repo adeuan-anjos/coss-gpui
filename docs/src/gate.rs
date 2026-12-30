@@ -560,6 +560,20 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "data-table-tones", "Data Table", "dark", Some("Cell tones"), table,
         "expect data-table-tones/fade-left == 0; expect data-table-tones/fade-right == 24; click-part data-table-tones/row-3 0.6 0.5; expect data-table-tones/active == 3; key right; key right; wait 400; expect data-table-tones/fade-left == 24; key end; wait 400; expect data-table-tones/row-1999 present; expect data-table-tones/fade-bottom == 0; contracts".into(),
     ));
+    // Os gráficos: a dica segue o ponteiro, a legenda liga e desliga, o clique
+    // numa barra e as setas.
+    list.push(scenario(
+        "chart-pointer", "Chart", "light", None, None,
+        "wait 600; expect chart-lines/plot == -1; hover-part chart-lines/plot 0.6 0.5; expect chart-lines/plot > 0; click-part chart-lines/legend-1; expect chart-lines/legend-1 == 0; click-part chart-lines/legend-1; expect chart-lines/legend-1 == 1; expect chart-lines/plot == -1; contracts".into(),
+    ));
+    list.push(scenario(
+        "chart-bars", "Chart", "dark", Some("Stacked bars"), None,
+        "wait 600; expect chart-stacked/picked == -1; click-part chart-stacked/plot 0.56 0.6; expect chart-stacked/picked == 4; key right; expect chart-stacked/plot == 5; key enter; expect chart-stacked/picked == 5; key home; expect chart-stacked/plot == 0; key end; expect chart-stacked/plot == 7; key escape; expect chart-stacked/plot == -1; contracts".into(),
+    ));
+    list.push(scenario(
+        "chart-pie", "Chart", "dark", Some("Donut"), None,
+        "wait 600; hover-part chart-donut/plot 0.6 0.2; expect chart-donut/plot == 0; hover-part chart-donut/plot 0.5 0.5; expect chart-donut/plot == -1; click-part chart-donut/legend-0; expect chart-donut/legend-0 == 0; contracts".into(),
+    ));
     // A roda de opções: clicar e clicar, remover pelo meio, segurar e soltar,
     // e o teclado.
     list.push(scenario(

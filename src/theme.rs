@@ -74,6 +74,13 @@ pub struct Theme {
     pub sidebar_ring: Hsla,
     /// `--code`
     pub code: Hsla,
+    /// As séries de um gráfico, na ordem (extensão: ver [`crate::chart`]). Não
+    /// são os `--chart-N` do coss, que não se distinguem: no claro, o 4 e o 5
+    /// são dois âmbares, e cada um muda de matiz de um tema para o outro. Aqui
+    /// a mesma série tem o mesmo matiz nos dois temas, as quatro primeiras se
+    /// separam duas a duas e as vizinhas também nos dois daltonismos comuns
+    /// (vermelho e verde).
+    pub series: [Hsla; 6],
 }
 
 impl Global for Theme {}
@@ -117,6 +124,19 @@ pub mod palette {
     pub const AMBER_400: u32 = 0xffb900;
     pub const AMBER_500: u32 = 0xfe9a00;
     pub const AMBER_700: u32 = 0xbb4d00;
+    pub const AMBER_600: u32 = 0xe17100;
+    pub const BLUE_600: u32 = 0x155dfc;
+    pub const ORANGE_500: u32 = 0xff6900;
+    pub const ORANGE_600: u32 = 0xf54900;
+    pub const PINK_500: u32 = 0xf6339a;
+    pub const TEAL_600: u32 = 0x009689;
+    pub const VIOLET_400: u32 = 0xa684ff;
+}
+
+/// [`Theme::series`]; só o laranja muda de passo entre os temas.
+fn series(orange: u32) -> [Hsla; 6] {
+    use palette::*;
+    [BLUE_600, orange, TEAL_600, VIOLET_400, PINK_500, AMBER_600].map(solid)
 }
 
 /// `color-mix(in srgb, a p, b)` com cores opacas.
@@ -234,6 +254,7 @@ impl Theme {
             sidebar_border: alpha(false, 0.06),
             sidebar_ring: solid(NEUTRAL_400),
             code: solid(WHITE),
+            series: series(ORANGE_600),
         }
     }
 
@@ -277,6 +298,7 @@ impl Theme {
             sidebar_border: alpha(true, 0.05),
             sidebar_ring: solid(NEUTRAL_400),
             code: mix(background, 0.98, white),
+            series: series(ORANGE_500),
         }
     }
 

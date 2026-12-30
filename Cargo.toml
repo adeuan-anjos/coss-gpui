@@ -100,6 +100,10 @@ name = "keyboard"
 required-features = ["headless"]
 
 [[test]]
+name = "chart"
+required-features = ["headless"]
+
+[[test]]
 name = "radial_menu"
 required-features = ["headless"]
 

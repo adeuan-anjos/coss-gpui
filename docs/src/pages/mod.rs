@@ -3,6 +3,7 @@ pub mod avatar;
 pub mod badge;
 pub mod button;
 pub mod card;
+pub mod chart;
 pub mod chat;
 pub mod chat_album;
 pub mod chat_attachments;

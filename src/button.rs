@@ -487,6 +487,7 @@ pub struct Button {
     mouse_only: bool,
     combobox: Option<crate::combobox::TriggerAccess>,
     menu_item: Option<bool>,
+    toggled: Option<bool>,
 }
 
 impl Button {
@@ -525,6 +526,7 @@ impl Button {
             mouse_only: false,
             combobox: None,
             menu_item: None,
+            toggled: None,
         }
     }
 
@@ -741,6 +743,13 @@ impl Button {
     /// no menu (o botão do meio do [`crate::RadialMenu`]).
     pub(crate) fn menu_item(mut self, current: bool) -> Self {
         self.menu_item = Some(current);
+        self
+    }
+
+    /// Um botão que liga e desliga, para o leitor de tela (a legenda de um
+    /// gráfico). A aparência é de quem usa.
+    pub(crate) fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
         self
     }
 
@@ -1109,6 +1118,7 @@ impl RenderOnce for Button {
                 this.role(Role::MenuItem)
                     .when(current, |this| this.aria_active_descendant())
             })
+            .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })
