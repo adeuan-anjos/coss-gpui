@@ -15,6 +15,7 @@ pub mod bar_space;
 mod base_popup;
 pub mod button;
 pub mod card;
+pub mod chart;
 pub mod chat;
 pub mod chat_album;
 pub mod chat_attachments;
@@ -124,6 +125,10 @@ pub use card::{
     Card, CardAction, CardDescription, CardFooter, CardFrame, CardFrameAction,
     CardFrameDescription, CardFrameFooter, CardFrameHeader, CardFrameTitle, CardHeader, CardPanel,
     CardTitle,
+};
+pub use chart::{
+    BarChart, BarClick, BarSeries, ChartCurve, ChartDate, ChartPoint, ChartSeries, DateUnit,
+    LineChart, PieChart, PieSlice,
 };
 pub use chat::*;
 pub use chat_album::{AlbumMedia, ChatAlbum, ChatAlbumItem};
@@ -284,6 +289,7 @@ pub fn init(cx: &mut kit::App) {
     let appearance = cx.window_appearance();
     Theme::apply(appearance, cx);
     menu::init(cx);
+    chart::init(cx);
     chat::init(cx);
     drawer::init(cx);
     dialog::init(cx);

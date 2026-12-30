@@ -9,6 +9,7 @@
 
 mod app;
 mod bench;
+mod bench_chart;
 mod bench_sort;
 mod bench_table;
 mod bench_tabs;
@@ -88,11 +89,12 @@ fn main() {
             || bench_sort::rows().is_some()
             || bench_table::rows().is_some()
             || bench_tabs::tabs().is_some()
+            || bench_chart::on()
         {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(720.), px(900.)),
+                    size(px(if bench_chart::on() { 1440. } else { 720. }), px(900.)),
                     cx,
                 ))),
                 titlebar: Some(TitlebarOptions {
@@ -111,6 +113,10 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if bench_chart::on() {
+                bench_chart::open(options, test_title, cx);
+                return;
+            }
             if let Some(tabs) = bench_tabs::tabs() {
                 bench_tabs::open(tabs, options, test_title, cx);
                 return;
