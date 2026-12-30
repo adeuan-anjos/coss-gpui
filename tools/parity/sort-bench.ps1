@@ -2,6 +2,7 @@
 # DataTable (docs/src/bench_table.rs) e a memória do processo, numa janela
 # camuflada: nunca aparece na tela, não toca no mouse nem em outras janelas.
 # Uso: tools/parity/sort-bench.ps1 [-Rows 10000] [-Table [-Full]] [-Tabs] [-Debug]
+# Com -Table -Columns 2000, uma tabela cruzada com tons e tantas colunas.
 # Com -Tabs, a FolderTabs (docs/src/bench_tabs.rs) com -Rows abas.
 #
 # A bancada roda em prioridade Normal, como o app aberto pela pessoa. Quem a
@@ -14,6 +15,7 @@ param(
     [switch]$Table,
     [switch]$Tabs,
     [switch]$Full,
+    [int]$Columns,
     [switch]$Debug
 )
 $ErrorActionPreference = 'Stop'
@@ -31,6 +33,7 @@ $env:GPUI_WINDOWS_CLOAKED = '1'
 Set-Item "Env:$rowsVar" "$Rows"
 $env:COSS_DOCS_BENCH_OUT = $log
 if ($Full) { $env:COSS_DOCS_BENCH_FULL = '1' }
+if ($Columns) { $env:COSS_DOCS_BENCH_COLUMNS = "$Columns" }
 Remove-Item $log -ErrorAction SilentlyContinue
 try {
     $cpu = New-Object System.Diagnostics.PerformanceCounter('Processor Information', '% Processor Utility', '_Total')
@@ -58,5 +61,5 @@ try {
         if ($mean -gt 50) { Write-Warning 'CPU ocupada por outros processos: os tempos desta medida não valem; repita com a máquina livre' }
     }
 } finally {
-    Remove-Item Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_CLOAKED, "Env:$rowsVar", Env:COSS_DOCS_BENCH_FULL, Env:COSS_DOCS_BENCH_OUT -ErrorAction SilentlyContinue
+    Remove-Item Env:COSS_DOCS_OFFSCREEN, Env:GPUI_WINDOWS_CLOAKED, "Env:$rowsVar", Env:COSS_DOCS_BENCH_FULL, Env:COSS_DOCS_BENCH_COLUMNS, Env:COSS_DOCS_BENCH_OUT -ErrorAction SilentlyContinue
 }

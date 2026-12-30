@@ -8,7 +8,9 @@
 //! | mudar a largura | 10 px sobre a borda; a linha é a [`Separator`] |
 //! | marcar todas | [`Checkbox`] |
 
-use super::columns::{Place, TableSort};
+use std::ops::Range;
+
+use super::columns::{Align, Place, TableSort};
 use super::paint::{Painter, shown};
 use super::{Resize, check_all};
 use crate::checkbox::Checkbox;
@@ -30,6 +32,9 @@ const GRIP: f32 = 10.;
 /// O passo da largura pelo teclado.
 const KEY_STEP: f32 = 10.;
 const GROUP: &str = "columns";
+/// Quantos títulos fora da vista existem de cada lado, para o Tab chegar a eles.
+/// Com milhares de colunas, montar todos em cada quadro a travaria.
+const SPARE: usize = 32;
 
 fn dnd_id(column: usize) -> DndId {
     (column as u64).into()
@@ -56,7 +61,17 @@ impl Painter {
         if !gestures && !self.options.selectable {
             return None;
         }
-        let titles = gestures.then(|| self.titles(places, left, window, cx));
+        let titles = gestures.then(|| {
+            // Com um título na mão, todos: o que a pessoa segura não pode sumir.
+            let held = self.options.reorderable && self.state.read(cx).dnd.is_dragging();
+            let seen = if held {
+                0..places.len()
+            } else {
+                let seen = shown(places, left, width.into());
+                seen.start.saturating_sub(SPARE)..(seen.end + SPARE).min(places.len())
+            };
+            self.titles(places, seen, left, window, cx)
+        });
         let head = div()
             .id("head")
             .relative()
@@ -98,7 +113,16 @@ impl Painter {
             )
     }
 
-    fn titles(&self, places: &[Place], left: f32, window: &mut Window, cx: &mut App) -> AnyElement {
+    fn titles(
+        &self,
+        places: &[Place],
+        seen: Range<usize>,
+        left: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let first = seen.start;
+        let places = &places[seen];
         let start = places.first().map_or(0., |place| place.left);
         let row = div()
             .absolute()
@@ -108,7 +132,7 @@ impl Painter {
             .h(px(HEAD_HEIGHT));
         let mut cells = Vec::with_capacity(places.len());
         for (at, place) in places.iter().enumerate() {
-            cells.push(self.title(at, place, window, cx));
+            cells.push(self.title(first + at, place, window, cx));
         }
         let row = row.children(cells);
         let grips = self.options.resizable.then(|| {
@@ -200,12 +224,13 @@ impl Painter {
             .color(with_alpha(theme.muted_foreground, 0.8))
         });
         // À direita, o chevron vai antes: o título fica sobre os números.
-        let right = column.right;
+        let (right, center) = (column.align == Align::Right, column.align == Align::Center);
         let text = div()
             .min_w_0()
             .flex_1()
             .truncate()
             .when(right, |this| this.text_right())
+            .when(center, |this| this.text_center())
             .child(title.clone());
         let content = div()
             .size_full()
@@ -215,6 +240,10 @@ impl Painter {
             .gap(px(8.))
             .px(px(CELL_PADDING))
             .when(right, |this| this.flex_row_reverse())
+            // Do outro lado do chevron, o mesmo espaço: o título não sai do meio.
+            .when(center && sort.is_some(), |this| {
+                this.child(div().w(px(16.)).flex_shrink_0())
+            })
             .child(text)
             .children(chevron);
         let spoken = match sort {
@@ -326,6 +355,7 @@ impl Painter {
                     .w_full()
                     .h(px(HEAD_HEIGHT))
                     .items_center()
+                    .when(center, |this| this.justify_center())
                     .px(px(CELL_PADDING))
                     .font_medium()
                     .text_size(px(TEXT_SIZE))
@@ -418,9 +448,11 @@ pub(super) fn visible_titles<'a>(
     width: f32,
 ) -> impl Iterator<Item = (usize, &'a Place, SharedString)> {
     let quiet = painter.options.header && !painter.has_gestures();
+    let seen = shown(places, left, width);
     places
         .iter()
         .enumerate()
-        .filter(move |(_, place)| quiet && shown(place, left, width))
+        .take(if quiet { seen.end } else { 0 })
+        .skip(seen.start)
         .map(|(at, place)| (at, place, painter.columns[place.column].title.clone()))
 }

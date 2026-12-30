@@ -10,7 +10,10 @@ use coss_gpui::kit::{
     MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render,
     ScrollDelta, Styled as _, Window, div, point, px, size,
 };
-use coss_gpui::{DataTable, DataTableState, RowSet, TableColumn, TableLayout, TableSort};
+use coss_gpui::{
+    ActiveTheme as _, CellTone, DataTable, DataTableState, RowSet, TableColumn, TableLayout,
+    TableSort,
+};
 use gpui::{ScrollEvent, TestAppContext, VisualTestContext};
 
 const MILLIONS: usize = 10_000_000;
@@ -938,4 +941,204 @@ fn a_screen_reader_hears_no_hidden_title(cx: &mut TestAppContext) {
     assert!(!tree.contains("ColumnHeader"), "{tree}");
     assert!(tree.contains("Select row 1\""), "{tree}");
     assert!(state.read_with(cx, |s, _| s.checked().is_empty()));
+}
+
+/// Os tons vão de borda a borda da célula, e tudo o que diz o estado da linha
+/// fica visível: o fundo por baixo, as linhas e a ativa por cima.
+#[gpui::test]
+fn a_tone_fills_the_cell_under_the_lines(cx: &mut TestAppContext) {
+    let (state, _, cx) = open_with(5, cx, |table| {
+        table
+            .column_lines(true)
+            .multi_select(true)
+            .column(TableColumn::new("Player").width(100.))
+            .columns((0..4).map(|n| TableColumn::new(n.to_string()).width(50.).text_center()))
+            .rows(|ix, row, _| {
+                row.push("Ada");
+                // Uma linha sem tom, para comparar.
+                if ix == 4 {
+                    return;
+                }
+                row.push_toned("1", CellTone::Success);
+                row.push_toned("½", CellTone::Neutral);
+                row.push_toned("0", CellTone::Destructive);
+                row.push_toned("Same player", CellTone::Void);
+            })
+    });
+    click(cx, row(1), 1, false);
+    cx.simulate_mouse_move(row(2), None, Modifiers::default());
+    frame(cx);
+    for dark in [false, true] {
+        cx.update(|window, cx| {
+            let theme = if dark {
+                coss_gpui::Theme::dark()
+            } else {
+                coss_gpui::Theme::light()
+            };
+            cx.set_global(theme);
+            window.refresh();
+        });
+        frame(cx);
+        assert_eq!(state.read_with(cx, |state, _| state.active()), Some(1));
+        let theme = cx.update(|_, cx| *cx.theme());
+        let scale = cx.update(|window, _| window.scale_factor());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let find = |x: f32, y: f32, width: f32, height: f32| -> Vec<usize> {
+            let near = |a: gpui::ScaledPixels, b: f32| (a.as_f32() / scale - b).abs() < 0.01;
+            (quads.iter().enumerate())
+                .filter(|(_, quad)| {
+                    let b = quad.bounds;
+                    near(b.origin.x, x)
+                        && near(b.origin.y, y)
+                        && near(b.size.width, width)
+                        && near(b.size.height, height)
+                })
+                .map(|(ix, _)| ix)
+                .collect()
+        };
+        let wide = 600. - 14.;
+        for n in 0..4 {
+            let y = 40. + 35. * n as f32;
+            let cells: Vec<usize> = (0..4)
+                .map(|column| {
+                    let found = find(100. + 50. * column as f32, y, 50., 35.);
+                    assert_eq!(found.len(), 1, "linha {n}, coluna {column}");
+                    found[0]
+                })
+                .collect();
+            let colors = [0, 1, 2].map(|column| quads[cells[column]].background.as_solid());
+            for (color, of) in (colors.iter()).zip([theme.success, theme.muted, theme.destructive])
+            {
+                let color = color.expect("uma cor lisa");
+                assert_eq!((color.h, color.s, color.l), (of.h, of.s, of.l));
+                // Translúcido: o hover e a seleção aparecem através dele.
+                assert!(color.a > 0.03 && color.a < 0.2, "{color:?}");
+            }
+            assert_eq!(quads[cells[3]].background.as_solid(), None, "a hachura");
+            let divider = find(0., y + 34., wide, 1.);
+            assert_eq!(divider.len(), 1);
+            assert!(divider[0] > cells[3], "a divisória fica por cima");
+            let whole = find(0., y, wide, 35.);
+            match n {
+                // Selecionada e ativa: o fundo por baixo, o contorno por cima.
+                1 => {
+                    assert!(whole.len() > 2);
+                    assert!(whole[0] < cells[0] && whole[1] > cells[3]);
+                }
+                2 => {
+                    assert_eq!(whole.len(), 1, "o hover");
+                    assert!(whole[0] < cells[0]);
+                }
+                _ => assert!(whole.is_empty()),
+            }
+            // As linhas entre as colunas vêm numa camada depois.
+            for column in 0..4 {
+                let line = find(99. + 50. * column as f32, 40., 1., 175.);
+                assert_eq!(line.len(), 1);
+                assert!(line[0] > cells[3]);
+            }
+        }
+        assert!(find(100., 40. + 35. * 4., 50., 35.).is_empty());
+    }
+}
+
+fn wide_table(table: DataTable, columns: usize) -> DataTable {
+    table
+        .scroll_x(true)
+        .columns((0..columns).map(|n| {
+            let column = TableColumn::new(format!("c{n}.")).width(50.);
+            // Um só com gesto já faz o cabeçalho ser de elementos.
+            if n == 0 { column.sortable() } else { column }
+        }))
+        .rows(move |_, row, _| {
+            for _ in 0..columns {
+                row.push_toned("1", CellTone::Success);
+            }
+        })
+}
+
+/// Milhares de colunas: só as à vista viram desenho, no começo, no meio e no
+/// fim, e o cabeçalho também não monta todas.
+#[gpui::test]
+fn only_the_cells_in_view_are_drawn(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_with(100, cx, |table| wide_table(table, 5_000));
+    cx.simulate_accessibility_activation();
+    let mut last = None;
+    for turn in 0..3 {
+        cx.update(|window, _| window.refresh());
+        frame(cx);
+        let quads = cx.update(|window, _| window.painted_quads());
+        let tones = (quads.iter())
+            .filter(|quad| quad.bounds.size.width == quad.bounds.size.height * (50. / 35.))
+            .count();
+        // 12 ou 13 colunas em 10 ou 11 linhas.
+        assert!((120..=143).contains(&tones), "{tones}");
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+        let titles = tree.unwrap().matches("\"ColumnHeader\"").count();
+        assert!((12..=80).contains(&titles), "{titles}");
+        assert_ne!(last.replace(turn), Some(turn));
+        for _ in 0..40 {
+            wheel(cx, ScrollDelta::Pixels(point(px(-4000.), px(0.))));
+            frame(cx);
+        }
+    }
+}
+
+/// Com muitas colunas, a ordenável que está longe do começo ainda responde no
+/// lugar em que aparece.
+#[gpui::test]
+fn a_title_far_to_the_side_still_sorts(cx: &mut TestAppContext) {
+    let sorts = Rc::new(RefCell::new(Vec::new()));
+    let (_, _, cx) = open_with(100, cx, {
+        let sorts = sorts.clone();
+        move |table| {
+            let sorts = sorts.clone();
+            table
+                .scroll_x(true)
+                .columns((0..1000).map(|n| {
+                    TableColumn::new(n.to_string())
+                        .width(50.)
+                        .text_center()
+                        .sortable()
+                }))
+                .on_sort(move |sort, _, _| sorts.borrow_mut().push(sort.unwrap().column))
+        }
+    });
+    wheel(cx, ScrollDelta::Pixels(point(px(-25_000.), px(0.))));
+    for _ in 0..40 {
+        frame(cx);
+    }
+    click(cx, head(75.), 1, false);
+    assert_eq!(*sorts.borrow(), [501]);
+    // E o leitor de tela sabe qual coluna é.
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.unwrap();
+    let title = (tree.split("\"accesskit_id\""))
+        .find(|node| node.contains("ColumnHeader") && node.contains("\"label\": \"501\""))
+        .expect("o título da coluna 501");
+    assert!(title.contains("\"column_index\": 501"), "{title}");
+}
+
+/// O texto de uma célula que não se aplica não aparece, mas é o nome dela.
+#[gpui::test]
+fn a_screen_reader_hears_the_name_of_a_void_cell(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_with(1, cx, |table| {
+        table
+            .columns(["a", "b", "c", "d"].map(TableColumn::new))
+            .rows(|_, row, _| {
+                row.push("Ada");
+                row.push_toned("Same player", CellTone::Void);
+                row.push_toned("", CellTone::Void);
+                row.push_toned("1", CellTone::Success);
+            })
+    });
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.unwrap();
+    assert!(tree.contains("a: Ada, b: Same player, d: 1"), "{tree}");
 }

@@ -14,6 +14,9 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 - `Form`: porte do `ui/form.tsx`. Enviar confere os campos `required`, leva o foco ao primeiro vazio e só então chama `on_submit`. Por enquanto, confere o `Combobox`.
 - `Button`: `full_width`, `justify_between`, `font_weight` e `icon_end_margin`. `Input`: `radius`.
 - `Autocomplete`: a seta do teclado não perde mais o destaque com o ponteiro parado sobre a lista, e a lista cede o espaço de um `AutocompleteStatus` (os últimos itens ficavam cortados numa lista comprida).
+- `DataTable`, tom por célula: `RowCells::push_toned(texto, CellTone)` pinta a célula inteira com `Success`, `Neutral` ou `Destructive`, ou com a hachura de `Void`, para a que não se aplica (o texto dela só vai para o leitor de tela). Hover, seleção, linha ativa, divisórias e desbotado continuam visíveis. Exemplo "Cell tones", uma tabela cruzada de 2.000 jogadores.
+- `DataTable`: `TableColumn::text_center` centraliza o texto e o título, e `columns` põe várias colunas de uma vez.
+- `DataTable` com milhares de colunas: o cabeçalho com gestos (ordenar, redimensionar, mover) monta só os títulos perto da vista, e uma linha nova ocupa muito menos memória. Antes, uma coluna ordenável bastava para montar todos a cada quadro.
 - `ScrollArea`: com o foco num controle dentro da área, as setas, Home, End e Page Up/Down são primeiro dele. Antes a área rolava e, numa `Toolbar`, a seta não ia ao próximo botão. As teclas que o controle não usa continuam rolando a área.
 - `Resizable`: cada divisória tem nome próprio para o leitor de tela, a orientação da linha e a ligação com o painel que ela controla, como no Window Splitter da W3C. O nome é o do painel antes dela, dado por `ResizablePanel::label`; sem ele, "Panel 1", "Panel 2" (antes todas eram "Resize").
 - `Menu` e `ContextMenu`: com `default_open(true)`, o menu nasce com o teclado (setas, Enter, Esc) e devolve o foco ao fechar.

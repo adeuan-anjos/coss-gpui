@@ -24,6 +24,8 @@ struct Bench {
     state: Entity<DataTableState>,
     /// Com todas as opções das colunas ligadas.
     full: bool,
+    /// Uma tabela cruzada com tantos jogadores, no lugar das partidas.
+    players: Option<usize>,
 }
 
 impl Render for Bench {
@@ -34,13 +36,20 @@ impl Render for Bench {
             .text_color(cx.theme().foreground)
             .font_family(coss_gpui::FONT_SANS)
             .child(
-                crate::pages::data_table::games("bench", &self.state)
-                    .resizable(self.full)
-                    .reorderable(self.full)
-                    .scroll_x(self.full)
-                    .scroll_fade(self.full)
-                    .scroll_fade_x(self.full)
-                    .column_lines(self.full),
+                match self.players {
+                    // Um título com gesto faz o cabeçalho ser de elementos.
+                    Some(players) => {
+                        crate::pages::data_table::crosstable("bench", players, &self.state)
+                            .column(coss_gpui::TableColumn::new("Points").width(80.).sortable())
+                    }
+                    None => crate::pages::data_table::games("bench", &self.state),
+                }
+                .resizable(self.full)
+                .reorderable(self.full)
+                .scroll_x(self.full)
+                .scroll_fade(self.full)
+                .scroll_fade_x(self.full)
+                .column_lines(self.full),
             )
     }
 }
@@ -49,7 +58,13 @@ pub fn open(rows: usize, options: WindowOptions, title: Option<String>, cx: &mut
     let window = coss_gpui::kit::open_window(options, cx, move |_, cx| {
         let state = cx.new(|cx| DataTableState::new(rows, cx));
         let full = std::env::var_os("COSS_DOCS_BENCH_FULL").is_some();
-        cx.new(|_| Bench { state, full })
+        let players = std::env::var("COSS_DOCS_BENCH_COLUMNS").ok();
+        let players = players.and_then(|n| n.parse().ok());
+        cx.new(|_| Bench {
+            state,
+            full,
+            players,
+        })
     });
     cx.spawn(async move |cx| {
         let (window, bench) = window.await.expect("não foi possível abrir a janela");

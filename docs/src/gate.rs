@@ -555,6 +555,11 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "data-table-columns", "Data Table", "dark", Some("Sorting and arranging columns"), table,
         "expect data-table-options/title-1 == 0; click-part data-table-options/title-1; expect data-table-options/title-1 == 1; click-part data-table-options/title-1; expect data-table-options/title-1 == 2; click-part data-table-options/title-1; expect data-table-options/title-1 == 0; expect data-table-options/grip-0 == 90; drag-part data-table-options/grip-0 0.5 4.5; expect data-table-options/grip-0 == 130; expect data-table-options/title-0 == 0; expect 1/item == 1; down-part 1/item 0.5 0.5; up-part 3/item 0.5 0.5; wait 400; expect 1/item == 3; expect data-table-options/title-1 == 0; expect data-table-options/fade-left == 0; expect data-table-options/fade-right == 0; expect data-table-options/fade-bottom == 24; contracts".into(),
     ));
+    // A tabela cruzada com tons: rolar até o último jogador, dos dois lados.
+    list.push(scenario(
+        "data-table-tones", "Data Table", "dark", Some("Cell tones"), table,
+        "expect data-table-tones/fade-left == 0; expect data-table-tones/fade-right == 24; click-part data-table-tones/row-3 0.6 0.5; expect data-table-tones/active == 3; key right; key right; wait 400; expect data-table-tones/fade-left == 24; key end; wait 400; expect data-table-tones/row-1999 present; expect data-table-tones/fade-bottom == 0; contracts".into(),
+    ));
     // Painéis redimensionáveis: arrastar até os limites, desfazer com Esc, dois
     // cliques, o teclado, recolher e abrir, e um grupo dentro do outro.
     list.push(scenario(
