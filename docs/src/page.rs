@@ -318,8 +318,8 @@ pub enum News {
     Sections(&'static [&'static str]),
 }
 
-/// As novidades da versão atual: a barra lateral as marca. **A cada versão, troque
-/// a lista pela das novas** (skill `coss-release`).
+/// As novidades mais recentes, da v0.15.11: a barra lateral as marca. **Quando uma
+/// versão traz peças novas, troque a lista pela delas** (skill `coss-release`).
 const NEWS: &[(PageId, News)] = &[
     (PageId::ActivityCalendar, News::Page),
     (PageId::SplitBar, News::Page),

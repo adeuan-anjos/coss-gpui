@@ -115,8 +115,8 @@ pub(crate) fn keyboard(
         };
         if let Some(target) = target {
             items.handles[target].focus(window, cx);
+            // O foco já refaz as views que o mostram.
             on_move(target, window, cx);
-            window.refresh();
         }
     };
     let go = std::rc::Rc::new(go);

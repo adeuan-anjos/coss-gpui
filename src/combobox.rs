@@ -2140,6 +2140,7 @@ fn measure(cell: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
 
 impl RenderOnce for Combobox {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let theme = *cx.theme();
         let state = self.state.clone();
         let inside = self.trigger.is_some();

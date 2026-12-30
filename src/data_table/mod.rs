@@ -866,6 +866,7 @@ fn check_all(
 
 impl RenderOnce for DataTable {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let theme = *cx.theme();
         let state = self.state.clone();
         let count = self.columns.len();

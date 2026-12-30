@@ -176,6 +176,7 @@ impl CollapsibleState {
 
 impl RenderOnce for Collapsible {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let view = window.current_view();
         let default_open = self.open.unwrap_or(self.default_open);
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| Inner {
             open: default_open,
@@ -224,7 +225,8 @@ impl RenderOnce for Collapsible {
                 for listener in &listeners {
                     listener(next, window, cx);
                 }
-                window.refresh();
+                // Controlado, quem mudou foi o ouvinte.
+                cx.notify(view);
             })
         };
         let collapsible = CollapsibleState {

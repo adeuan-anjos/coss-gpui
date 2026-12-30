@@ -477,10 +477,12 @@ fn pan_zoom_inner(
                     Some(f32::from(offset.x.abs() + offset.y.abs())),
                 ))
                 .when(pannable && on_zoom.is_none(), |this| {
-                    this.on_scroll(move |event, window, cx| {
+                    this.on_scroll(move |event, _, cx| {
                         let delta = event.delta.pixel_delta(px(WHEEL_LINE));
-                        wheel.update(cx, |pan, _| pan.offset = clamp(pan.offset + delta));
-                        window.refresh();
+                        wheel.update(cx, |pan, cx| {
+                            pan.offset = clamp(pan.offset + delta);
+                            cx.notify();
+                        });
                         cx.stop_propagation();
                     })
                 })
@@ -491,7 +493,7 @@ fn pan_zoom_inner(
                                 pan.drag = Some((event.position, clamp(pan.offset)))
                             });
                         })
-                        .on_mouse_move(move |event, window, cx| {
+                        .on_mouse_move(move |event, _, cx| {
                             let Some((start, origin)) = moved.read(cx).drag else {
                                 return;
                             };
@@ -500,8 +502,10 @@ fn pan_zoom_inner(
                                 return;
                             }
                             let to = clamp(origin + (event.position - start));
-                            moved.update(cx, |pan, _| pan.offset = to);
-                            window.refresh();
+                            moved.update(cx, |pan, cx| {
+                                pan.offset = to;
+                                cx.notify();
+                            });
                         })
                         .on_mouse_up(MouseButton::Left, move |_, _, cx| {
                             up.update(cx, |pan, _| pan.drag = None);
@@ -546,10 +550,10 @@ fn pan_zoom_inner(
                         // Sem zoom no gesto: anda com a imagem ampliada.
                         let limit = pan_limit(size, current.zoom * scale, aspect);
                         let delta = event.delta.pixel_delta(px(WHEEL_LINE));
-                        wheel.update(cx, |pan, _| {
-                            pan.offset = clamp_to(pan.offset + delta, limit)
+                        wheel.update(cx, |pan, cx| {
+                            pan.offset = clamp_to(pan.offset + delta, limit);
+                            cx.notify();
                         });
-                        window.refresh();
                         return;
                     };
                     let to = zoom_by(current.zoom, steps);
@@ -637,15 +641,15 @@ fn zoom_at(
         current.zoom * scale,
         to * scale,
     );
-    pan.update(cx, |pan, _| {
+    pan.update(cx, |pan, cx| {
         *pan = Pan {
             zoom: to,
             offset,
             drag: None,
-        }
+        };
+        cx.notify();
     });
     on_zoom(to, window, cx);
-    window.refresh();
 }
 
 #[cfg(test)]

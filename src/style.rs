@@ -613,6 +613,23 @@ pub fn emoji(
         .child(text)
 }
 
+/// Uma mudança num estado que o app guarda (`Entity`) refaz a view em que o
+/// componente está, também quando ela fica em cache e não o observa. Um estado do
+/// próprio componente (`use_keyed_state`) já faz isso.
+pub(crate) fn watch<T: 'static>(
+    state: &crate::kit::Entity<T>,
+    window: &mut crate::kit::Window,
+    cx: &mut crate::kit::App,
+) {
+    struct Watch {
+        _subscription: crate::kit::Subscription,
+    }
+    let id = crate::kit::ElementId::NamedInteger("coss-watch".into(), state.entity_id().as_u64());
+    window.use_keyed_state(id, cx, |_, cx: &mut crate::kit::Context<Watch>| Watch {
+        _subscription: cx.observe(state, |_, _, cx| cx.notify()),
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::cubic_bezier;

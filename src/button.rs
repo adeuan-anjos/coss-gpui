@@ -874,24 +874,24 @@ impl Press {
         let down = self.state.clone();
         let up = self.state.clone();
         let out = self.state.clone();
-        this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            down.update(cx, |press, _| press.down = true);
-            window.refresh();
+        // O estado avisa só a view em que o botão está.
+        this.on_mouse_down(MouseButton::Left, move |_, _, cx| {
+            down.update(cx, |press, cx| {
+                press.down = true;
+                cx.notify();
+            });
         })
-        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
-            release(&up, window, cx)
-        })
-        .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
-            release(&out, window, cx)
-        })
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| release(&up, cx))
+        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| release(&out, cx))
     }
 }
 
-fn release(press: &crate::kit::Entity<PressState>, window: &mut Window, cx: &mut App) {
-    let was_down = press.update(cx, |press, _| std::mem::replace(&mut press.down, false));
-    if was_down {
-        window.refresh();
-    }
+fn release(press: &crate::kit::Entity<PressState>, cx: &mut App) {
+    press.update(cx, |press, cx| {
+        if std::mem::replace(&mut press.down, false) {
+            cx.notify();
+        }
+    });
 }
 
 /// Sombra nenhuma (`0 0 #0000`), o par de uma sombra que some no

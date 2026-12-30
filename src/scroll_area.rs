@@ -47,7 +47,7 @@ use std::time::{Duration, Instant};
 use crate::engine::prelude::*;
 use crate::kit::base::{StyledExt as _, TestSupportExt as _};
 use crate::kit::{
-    AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, FocusHandle,
+    AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, EntityId, FocusHandle,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, KeyBinding, LayoutId, ListOffset, ListSizingBehavior, ListState, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position,
@@ -133,31 +133,21 @@ pub(crate) fn init(cx: &mut App) {
 /// dentro dos limites, com a animação de teclado do Chrome (150 ms,
 /// ease-in-out); teclas seguidas somam ao destino da animação em curso.
 /// Devolve se andou.
-fn scroll_by(
-    handle: &ScrollHandle,
-    delta: Point<Pixels>,
-    window: &mut Window,
-    cx: &mut App,
-) -> bool {
+fn scroll_by(handle: &ScrollHandle, delta: Point<Pixels>, view: EntityId, cx: &mut App) -> bool {
     let target = handle.target_offset();
     animate_to(
         handle,
         point(target.x - delta.x, target.y - delta.y),
-        window,
+        view,
         cx,
     )
 }
 
 /// Anima até `offset` (já limitado à área); devolve se o destino mudou.
-fn animate_to(
-    handle: &ScrollHandle,
-    offset: Point<Pixels>,
-    window: &mut Window,
-    cx: &mut App,
-) -> bool {
+fn animate_to(handle: &ScrollHandle, offset: Point<Pixels>, view: EntityId, cx: &mut App) -> bool {
     let moved = handle.animate_offset_to(offset, ScrollAnimationKind::Keyboard, cx);
     if moved {
-        window.refresh();
+        cx.notify(view);
     }
     moved
 }
@@ -331,15 +321,15 @@ impl Scroller {
     }
 
     /// Tecla de rolagem: `delta` positivo desce. Devolve se andou.
-    fn key_by(&self, delta: Point<Pixels>, window: &mut Window, cx: &mut App) -> bool {
+    fn key_by(&self, delta: Point<Pixels>, view: EntityId, cx: &mut App) -> bool {
         match self {
-            Self::Handle(handle) => scroll_by(handle, delta, window, cx),
+            Self::Handle(handle) => scroll_by(handle, delta, view, cx),
             Self::List(list) => {
                 let before = list.scroll_px_offset_for_scrollbar();
                 scroll_list_by(list, delta.y);
                 let moved = list.scroll_px_offset_for_scrollbar() != before;
                 if moved {
-                    window.refresh();
+                    cx.notify(view);
                 }
                 moved
             }
@@ -349,7 +339,7 @@ impl Scroller {
     }
 
     /// Home (`start`) e End.
-    fn key_to_edge(&self, start: bool, window: &mut Window, cx: &mut App) -> bool {
+    fn key_to_edge(&self, start: bool, view: EntityId, cx: &mut App) -> bool {
         match self {
             Self::Handle(handle) => {
                 let target = handle.target_offset();
@@ -358,7 +348,7 @@ impl Scroller {
                 } else {
                     -handle.max_offset().y
                 };
-                animate_to(handle, point(target.x, y), window, cx)
+                animate_to(handle, point(target.x, y), view, cx)
             }
             Self::List(list) => {
                 let before = list.scroll_px_offset_for_scrollbar();
@@ -368,7 +358,7 @@ impl Scroller {
                 } else {
                     list.scroll_to_end();
                 }
-                window.refresh();
+                cx.notify(view);
                 if start {
                     before.y < px(0.)
                 } else {
@@ -825,17 +815,17 @@ enum ScrollKey {
 
 impl ScrollKey {
     /// Rola; devolve se andou.
-    fn scroll(self, scroller: &Scroller, window: &mut Window, cx: &mut App) -> bool {
+    fn scroll(self, scroller: &Scroller, view: EntityId, cx: &mut App) -> bool {
         match self {
             Self::Line(x, y) => {
-                scroller.key_by(point(px(x * LINE_STEP), px(y * LINE_STEP)), window, cx)
+                scroller.key_by(point(px(x * LINE_STEP), px(y * LINE_STEP)), view, cx)
             }
             Self::Page(sign) => {
                 let height = scroller.view().height;
-                scroller.key_by(point(px(0.), height * PAGE_FRACTION * sign), window, cx)
+                scroller.key_by(point(px(0.), height * PAGE_FRACTION * sign), view, cx)
             }
-            Self::Start => scroller.key_to_edge(true, window, cx),
-            Self::End => scroller.key_to_edge(false, window, cx),
+            Self::Start => scroller.key_to_edge(true, view, cx),
+            Self::End => scroller.key_to_edge(false, view, cx),
         }
     }
 }
@@ -854,8 +844,8 @@ fn scroll_keys<E: InteractiveElement + Styled>(
     this: E,
     scroller: &Scroller,
     focus: &FocusHandle,
-    ring: Vec<BoxShadow>,
-    radius: Pixels,
+    (ring, radius): (Vec<BoxShadow>, Pixels),
+    view: EntityId,
 ) -> E {
     let asked = Rc::new(Cell::new(None::<ScrollKey>));
     // `$left`: se a tecla que um filho deixou também rola. O Espaço não: num
@@ -873,7 +863,7 @@ fn scroll_keys<E: InteractiveElement + Styled>(
                         let asked = asked.clone();
                         window.defer(cx, move |_, _| asked.set(None));
                     }
-                    let moved = own && $key.scroll(&scroller, window, cx);
+                    let moved = own && $key.scroll(&scroller, view, cx);
                     scroll_key(moved, cx)
                 }
             }))*
@@ -898,9 +888,9 @@ fn scroll_keys<E: InteractiveElement + Styled>(
         ScrollToStart => ScrollKey::Start, true;
         ScrollToEnd => ScrollKey::End, true;
     )
-    .on_key_down(move |_, window, cx| {
+    .on_key_down(move |_, _, cx| {
         if let Some(key) = left.take()
-            && key.scroll(&scroller_below, window, cx)
+            && key.scroll(&scroller_below, view, cx)
         {
             cx.stop_propagation();
         }
@@ -922,6 +912,8 @@ impl ParentElement for ScrollArea {
 impl RenderOnce for ScrollArea {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
+        // A rolagem e as barras refazem só a view em que a área está.
+        let view = window.current_view();
         let ring = self
             .focus_ring
             .take()
@@ -1043,7 +1035,7 @@ impl RenderOnce for ScrollArea {
                         .p(padding),
                 )
                 .when(keys, |this| {
-                    scroll_keys(this, &scroller, &focus, ring.clone(), radius)
+                    scroll_keys(this, &scroller, &focus, (ring.clone(), radius), view)
                 });
             return self.root(
                 viewport.into_any_element(),
@@ -1082,7 +1074,7 @@ impl RenderOnce for ScrollArea {
             // div, que a lista não expõe como método).
             crate::engine::smooth_wheel(viewport.style());
             let viewport = viewport.when(keys, |this| {
-                scroll_keys(this, &scroller, &focus, ring.clone(), radius)
+                scroll_keys(this, &scroller, &focus, (ring.clone(), radius), view)
             });
             return self.root(
                 viewport.into_any_element(),
@@ -1112,7 +1104,7 @@ impl RenderOnce for ScrollArea {
             .when(gutter && overflow_y, |this| this.pr(gutter_size))
             .when(gutter && overflow_x, |this| this.pb(gutter_size))
             .when(keys, |this| {
-                scroll_keys(this, &scroller, &focus, ring.clone(), radius)
+                scroll_keys(this, &scroller, &focus, (ring.clone(), radius), view)
             });
         let children = std::mem::take(&mut self.children);
         let viewport = if self.list {
@@ -1442,6 +1434,7 @@ impl Element for Overlay {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let view = window.current_view();
         let now = crate::clock::instant();
         // O gutter, o Tab e o teclado foram decididos com a rolagem do quadro
         // anterior; se ela mudou (primeira medida, conteúdo ou janela
@@ -1540,7 +1533,7 @@ impl Element for Overlay {
                     .spawn(cx, async move |cx| {
                         cx.background_executor().timer(wait).await;
                         state.borrow_mut().wake_at = None;
-                        cx.update(|window, _| window.refresh()).ok();
+                        cx.update(|_, cx| cx.notify(view)).ok();
                     })
                     .detach();
             }
@@ -1561,7 +1554,7 @@ impl Element for Overlay {
             let handle = handle.clone();
             let tracks = tracks.clone();
             let area = area.clone();
-            move |event: &MouseMoveEvent, phase, window, _| {
+            move |event: &MouseMoveEvent, phase, window, cx| {
                 if phase != DispatchPhase::Bubble {
                     return;
                 }
@@ -1577,7 +1570,7 @@ impl Element for Overlay {
                 if state.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
                     state.drag = None;
                     handle.drag_ended();
-                    window.refresh();
+                    cx.notify(view);
                     return;
                 }
                 if let Some(mut drag) = state.drag {
@@ -1600,10 +1593,10 @@ impl Element for Overlay {
                         Axis::Horizontal => event.position.x - drag.pointer.x,
                     };
                     handle.set_offset(offset_for(track, &handle, drag.thumb_start + delta));
-                    window.refresh();
+                    cx.notify(view);
                 } else if hovering != state.hovering {
                     state.hovering = hovering;
-                    window.refresh();
+                    cx.notify(view);
                 }
             }
         });
@@ -1680,20 +1673,20 @@ impl Element for Overlay {
                 });
                 cx.stop_propagation();
                 window.prevent_default();
-                window.refresh();
+                cx.notify(view);
             }
         });
 
         window.on_mouse_event({
             let bars = self.bars.clone();
             let handle = self.handle.clone();
-            move |event: &MouseUpEvent, phase, window, _| {
+            move |event: &MouseUpEvent, phase, _, cx| {
                 if phase == DispatchPhase::Capture
                     && event.button == MouseButton::Left
                     && bars.borrow_mut().drag.take().is_some()
                 {
                     handle.drag_ended();
-                    window.refresh();
+                    cx.notify(view);
                 }
             }
         });

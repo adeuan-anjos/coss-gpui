@@ -440,6 +440,7 @@ impl PhotoEditor {
 
 impl RenderOnce for PhotoEditor {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let Self {
             id,
             state,
@@ -585,9 +586,11 @@ impl RenderOnce for PhotoEditor {
 
         let on = |f: fn(&mut PhotoEditorState, &mut Context<PhotoEditorState>)| {
             let state = state.clone();
-            move |window: &mut Window, cx: &mut App| {
-                state.update(cx, f);
-                window.refresh();
+            move |_: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| {
+                    f(state, cx);
+                    cx.notify();
+                });
             }
         };
         let cancel = on(|s, cx| s.cancel(cx));
@@ -828,7 +831,7 @@ fn stage_body(
         .size_full()
         .overflow_hidden()
         .child(image_box)
-        .on_mouse_move(move |event, window, cx| {
+        .on_mouse_move(move |event, _, cx| {
             if moved.read(cx).drag.is_none() {
                 return;
             }
@@ -836,16 +839,22 @@ fn stage_body(
                 moved.update(cx, |s, _| s.end_drag());
                 return;
             }
-            moved.update(cx, |s, cx| s.drag_to(event.position, cx));
-            window.refresh();
+            moved.update(cx, |s, cx| {
+                s.drag_to(event.position, cx);
+                cx.notify();
+            });
         })
-        .on_mouse_up(MouseButton::Left, move |_, window, cx| {
-            up.update(cx, |s, _| s.end_drag());
-            window.refresh();
+        .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+            up.update(cx, |s, cx| {
+                s.end_drag();
+                cx.notify();
+            });
         })
-        .on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
-            up_out.update(cx, |s, _| s.end_drag());
-            window.refresh();
+        .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+            up_out.update(cx, |s, cx| {
+                s.end_drag();
+                cx.notify();
+            });
         })
         .children(crate::probe::here(
             || crate::probe::key(id, "stage"),

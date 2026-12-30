@@ -1847,14 +1847,12 @@ impl MenuOpener {
         if let Some(popover) = self.popover() {
             self.point.at_pointer(position);
             popover.update(cx, |state, cx| state.show(window, cx));
-            window.refresh();
         }
     }
 
     pub(crate) fn close(&self, window: &mut Window, cx: &mut App) {
         if let Some(popover) = self.popover() {
             popover.update(cx, |state, cx| state.dismiss(window, cx));
-            window.refresh();
         }
     }
 }
@@ -1902,7 +1900,6 @@ fn context_trigger(
                 if !popover.read(cx).is_open() {
                     point.at_center();
                     popover.update(cx, |state, cx| state.show(window, cx));
-                    window.refresh();
                 }
             }
         })
@@ -1916,6 +1913,7 @@ fn context_trigger(
 
 impl RenderOnce for Menu {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let view = window.current_view();
         let theme = *cx.theme();
         let level = window.use_keyed_state((self.id.clone(), "level"), cx, |_, cx| Level::new(cx));
         let focus = level.read(cx).focus.clone();
@@ -2165,7 +2163,7 @@ impl RenderOnce for Menu {
                             } else {
                                 press.start();
                             }
-                            window.refresh();
+                            cx.notify(view);
                         }
                     })
                     .when(open && press.active(), |this| {
