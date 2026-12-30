@@ -11,8 +11,8 @@ use coss_gpui::kit::{
     ScrollDelta, Styled as _, Window, div, point, px, size,
 };
 use coss_gpui::{
-    ActiveTheme as _, CellTone, DataTable, DataTableState, RowSet, TableColumn, TableLayout,
-    TableSort,
+    ActiveTheme as _, BarPart, CellTone, DataTable, DataTableState, RowSet, TableColumn,
+    TableLayout, TableSort,
 };
 use gpui::{ScrollEvent, TestAppContext, VisualTestContext};
 
@@ -1240,4 +1240,232 @@ fn the_spoken_row_follows_the_columns(cx: &mut TestAppContext) {
     word.set("three");
     state.update(cx, |state, cx| state.reload(cx));
     hears(cx, "b: two, a: three");
+}
+
+/// As faixas em que o GPUI pinta os retângulos da cor `of`, em pixels do monitor:
+/// (esquerda, direita, área somada, primeira na ordem de pintura).
+fn covered(
+    quads: &[gpui::Quad],
+    y: std::ops::Range<f32>,
+    of: coss_gpui::kit::Hsla,
+) -> Option<(f32, f32, f32, usize)> {
+    let mut seen: Option<(f32, f32, f32, usize)> = None;
+    for (ix, quad) in quads.iter().enumerate() {
+        if quad.background.as_solid() != Some(of) || !y.contains(&quad.bounds.origin.y.as_f32()) {
+            continue;
+        }
+        let strip = quad.bounds.intersect(&quad.content_mask.bounds);
+        let (wide, tall) = (strip.size.width.as_f32(), strip.size.height.as_f32());
+        let from = strip.origin.x.as_f32();
+        let now = seen.unwrap_or((f32::MAX, 0., 0., ix));
+        seen = Some((
+            now.0.min(from),
+            now.1.max(from + wide),
+            now.2 + wide * tall,
+            now.3,
+        ));
+    }
+    seen
+}
+
+/// Cada parte ocupa a proporção dela, sem vão, sobra nem sobreposição, em
+/// qualquer escala, e por cima do fundo da linha.
+#[gpui::test]
+fn a_bar_is_split_in_proportion(cx: &mut TestAppContext) {
+    use coss_gpui::kit::{Hsla, rgb};
+    let colors: [Hsla; 3] = [0xff0000, 0x00ff00, 0x0000ff].map(|c| rgb(c).into());
+    const LINES: usize = 7;
+    let values = |ix: usize| match ix {
+        0 => [50., 30., 20.],
+        // Quantidades, e o que não é número.
+        1 => [f32::NAN, 3., 1.],
+        2 => [0., 0., 0.],
+        3 => [-5., f32::INFINITY, 0.],
+        // A soma não cabe num `f32`.
+        4 => [f32::MAX, f32::MAX, 0.],
+        5 => [33., 67., 0.],
+        _ => [55., 45., 0.],
+    };
+    let (_, _, cx) = open_with(LINES, cx, move |table| {
+        table
+            .column(TableColumn::new("Bar").width(120.))
+            .rows(move |ix, row, _| {
+                let parts = values(ix).into_iter().zip(colors);
+                row.push_split(
+                    "bar",
+                    parts.map(|(value, color)| BarPart::new(value, color)),
+                );
+            })
+    });
+    for scale in [1_f32, 1.25, 1.5, 1.75, 2., 2.25] {
+        cx.simulate_scale_factor_change(scale);
+        cx.simulate_mouse_move(row(0), None, Modifiers::default());
+        frame(cx);
+        let theme = cx.update(|_, cx| *cx.theme());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let hover = coss_gpui::table::row_tint(&theme, theme.background, true, false).unwrap();
+        let (left, right) = ((10. * scale).round(), (110. * scale).round());
+        for line in 0..LINES {
+            let top = 40. + 35. * line as f32;
+            let y = top * scale..(top + 34.) * scale;
+            let values = values(line).map(|v| if v.is_finite() { v.max(0.) as f64 } else { 0. });
+            let total: f64 = values.iter().sum();
+            let mut from = left;
+            let mut sum = 0.;
+            for (value, color) in values.into_iter().zip(colors) {
+                let found = covered(&quads, y.clone(), color);
+                if value == 0. {
+                    assert_eq!(found, None, "{scale}, linha {line}");
+                    continue;
+                }
+                sum += value;
+                let to = left + ((right - left) as f64 * sum / total).round() as f32;
+                let (a, b, area, first) = found.expect("a parte");
+                assert_eq!((a, b), (from, to), "{scale}, linha {line}");
+                let tall = (20. * scale).round();
+                assert!(
+                    (area - (to - from) * tall).abs() < 0.5,
+                    "{scale}, {line}: {area}"
+                );
+                if line == 0 {
+                    let under = covered(&quads, y.clone(), hover).expect("o hover").3;
+                    assert!(under < first, "a barra fica por cima do fundo");
+                }
+                from = to;
+            }
+            assert_eq!(from, if total > 0. { right } else { left });
+        }
+    }
+}
+
+/// A barra de proporção enche até onde a parte diz, e só fica cheia em 1.
+#[gpui::test]
+fn a_share_fills_its_track(cx: &mut TestAppContext) {
+    let shares = [0.25, 0., 1., 7., -1., f32::NAN, 0.995, 0.001];
+    let (_, _, cx) = open_with(shares.len(), cx, move |table| {
+        table
+            .column(TableColumn::new("Share").width(120.).text_right())
+            .rows(move |ix, row, _| row.push_share("12", shares[ix]))
+    });
+    for scale in [1_f32, 1.25, 1.5, 2.] {
+        cx.simulate_scale_factor_change(scale);
+        cx.update(|window, _| window.refresh());
+        frame(cx);
+        let theme = cx.update(|_, cx| *cx.theme());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let left = (10. * scale).round();
+        let wide = (110. * scale).round() - left;
+        for (line, share) in shares.into_iter().enumerate() {
+            let top = 40. + 35. * line as f32 + 1.;
+            let y = top * scale..(top + 32.) * scale;
+            let track = covered(&quads, y.clone(), theme.input);
+            assert_eq!(track.is_some(), !share.is_nan(), "linha {line}");
+            let full = covered(&quads, y, theme.primary);
+            let expected = match share {
+                share if share.is_nan() || share <= 0. => None,
+                share if share >= 1. => Some(wide),
+                share => Some((wide * share).round().clamp(1., wide - 1.)),
+            };
+            let found = full.map(|(from, to, area, _)| {
+                assert_eq!(from, left);
+                let tall = (4. * scale).round();
+                assert!(
+                    (area - (to - from) * tall).abs() < 0.5,
+                    "{scale}, {line}: {area}"
+                );
+                to - from
+            });
+            assert_eq!(found, expected, "{scale}, linha {line}");
+        }
+    }
+}
+
+/// Numa linha baixa, o que não cabe some em vez de invadir a de cima.
+#[gpui::test]
+fn low_rows_keep_their_drawings_inside(cx: &mut TestAppContext) {
+    use coss_gpui::kit::{Hsla, rgb};
+    let red: Hsla = rgb(0xff0000).into();
+    for height in [3., 6., 20., 21., 28.] {
+        let (_, _, cx) = open_with(5, cx, move |table| {
+            table
+                .header(false)
+                .row_height(height)
+                .columns(["a", "b"].map(|name| TableColumn::new(name).width(120.)))
+                .rows(move |_, row, _| {
+                    row.push_split("bar", [BarPart::new(1., red).text("100%")]);
+                    row.push_share("1", 0.5);
+                })
+        });
+        let scale = cx.update(|window, _| window.scale_factor());
+        let theme = cx.update(|_, cx| *cx.theme());
+        let quads = cx.update(|window, _| window.painted_quads());
+        let mut found = [0; 2];
+        for quad in &quads {
+            let color = quad.background.as_solid();
+            let of = [red, theme.input].iter().position(|of| Some(*of) == color);
+            let Some(of) = of else { continue };
+            found[of] += 1;
+            let top = quad.bounds.origin.y.as_f32() / scale;
+            let bottom = top + quad.bounds.size.height.as_f32() / scale;
+            let line = (top / height).floor() * height;
+            assert!(bottom <= line + height, "{height}: {top}..{bottom}");
+        }
+        assert_eq!(found[0] > 0, height > 3., "{height}");
+        assert_eq!(found[1] > 0, height >= 21., "{height}");
+    }
+}
+
+/// Outra cor no tema pede as linhas de novo: as barras usam qualquer uma.
+#[gpui::test]
+fn another_theme_color_repaints_the_bars(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_with(3, cx, |table| {
+        table
+            .column(TableColumn::new("Bar").width(120.))
+            .rows(|_, row, cx| row.push_split("bar", [BarPart::new(1., cx.theme().success)]))
+    });
+    let color = coss_gpui::kit::hsla(0.8, 1., 0.5, 1.);
+    cx.update(|window, cx| {
+        let mut theme = *cx.theme();
+        theme.success = color;
+        cx.set_global(theme);
+        window.refresh();
+    });
+    frame(cx);
+    let quads = cx.update(|window, _| window.painted_quads());
+    for line in 0..3 {
+        let y = (40. + 35. * line as f32) * 2.;
+        let near = |of: coss_gpui::kit::Hsla| (of.h - color.h).abs() < 0.01;
+        assert!(quads.iter().any(|quad| {
+            (y..y + 68.).contains(&quad.bounds.origin.y.as_f32())
+                && quad.background.as_solid().is_some_and(near)
+        }));
+    }
+}
+
+/// O leitor de tela ouve o que as barras dizem, na ordem das colunas.
+#[gpui::test]
+fn a_screen_reader_hears_the_bars(cx: &mut TestAppContext) {
+    let (_, _, cx) = open_with(1, cx, |table| {
+        table
+            .columns(["a", "b", "c", "d", "e", "f"].map(TableColumn::new))
+            .rows(|_, row, cx| {
+                let color = cx.theme().success;
+                let part = |text: &'static str| BarPart::new(1., color).text(text);
+                row.push_share("1,234", 0.372);
+                row.push_share("37%", 0.372);
+                row.push_split("won 60%, lost 40%", [part("60%"), part("40%")]);
+                row.push_split("", [part("60%"), part(""), part("40%")]);
+                row.push_share("9", f32::NAN);
+                row.push_share("10% off", 0.75);
+                // Além das colunas: não existe.
+                row.push_split("ghost", [part("1")]);
+            })
+    });
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    frame(cx);
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.unwrap();
+    let said = "a: 1,234, 37%, b: 37%, c: won 60%, lost 40%, d: 60%, 40%, e: 9, f: 10% off, 75%";
+    assert!(tree.contains(said) && !tree.contains("ghost"), "{tree}");
 }

@@ -26,6 +26,8 @@ struct Bench {
     full: bool,
     /// Uma tabela cruzada com tantos jogadores, no lugar das partidas.
     players: Option<usize>,
+    /// Tantas colunas de barras, e se as barras aparecem ou só os textos.
+    bars: Option<(usize, bool)>,
 }
 
 impl Render for Bench {
@@ -37,6 +39,16 @@ impl Render for Bench {
             .font_family(coss_gpui::FONT_SANS)
             .child(
                 match self.players {
+                    _ if self.bars.is_some() => {
+                        let (columns, drawn) = self.bars.unwrap_or_default();
+                        crate::pages::data_table::records(
+                            "bench",
+                            &self.state,
+                            columns,
+                            drawn,
+                            |ix, _| ix,
+                        )
+                    }
                     // Um título com gesto faz o cabeçalho ser de elementos.
                     Some(players) => {
                         crate::pages::data_table::crosstable("bench", players, &self.state)
@@ -64,6 +76,9 @@ pub fn open(rows: usize, options: WindowOptions, title: Option<String>, cx: &mut
             state,
             full,
             players,
+            bars: std::env::var("COSS_DOCS_BENCH_BARS")
+                .ok()
+                .map(|kind| (players.unwrap_or(1), kind == "bars")),
         })
     });
     cx.spawn(async move |cx| {
@@ -123,6 +138,19 @@ fn run(state: &Entity<DataTableState>, window: &mut Window, cx: &mut App) -> Str
         };
         window.dispatch_event(PlatformInput::Scroll(event), cx);
     });
+    if std::env::var_os("COSS_DOCS_BENCH_FULL").is_some() {
+        text += &measure(
+            "rolando 90 px para o lado por quadro",
+            &mut |_, window, cx| {
+                let event = ScrollEvent {
+                    position: point(px(300.), px(400.)),
+                    delta: ScrollDelta::Pixels(point(px(-90.), px(0.))),
+                    ..Default::default()
+                };
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
+            },
+        );
+    }
     let len = state.read(cx).len();
     text += &measure_jumps(state, len, window, cx);
     let state = state.read(cx);

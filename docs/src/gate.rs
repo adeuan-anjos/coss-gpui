@@ -593,6 +593,11 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "fan-click", "Fan Menu", "dark", None, None,
         "click-part fan/fan-trigger; wait 500; click-part fan/action-1; wait 300; expect fan/picked == 1; expect fan/action-1 absent; click-part fan/fan-trigger; wait 500; click-part fan/fan-close; wait 60; click-part fan/fan-trigger; wait 500; key right; expect fan/action-0 == 1; key end; key enter; wait 300; expect fan/picked == 2; contracts".into(),
     ));
+    // As células com barras: ordenar por elas, e ir até o fim.
+    list.push(scenario(
+        "data-table-bars", "Data Table", "light", Some("Cell bars"), table,
+        "click-part data-table-bars/row-3 0.6 0.5; expect data-table-bars/active == 3; click-part data-table-bars/title-2; expect data-table-bars/title-2 == 1; click-part data-table-bars/title-1; expect data-table-bars/title-1 == 1; click-part data-table-bars/row-1 0.6 0.5; key end; wait 400; expect data-table-bars/row-99999 present; contracts".into(),
+    ));
     // Painéis redimensionáveis: arrastar até os limites, desfazer com Esc, dois
     // cliques, o teclado, recolher e abrir, e um grupo dentro do outro.
     list.push(scenario(

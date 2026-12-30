@@ -7,6 +7,9 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+- `DataTable`, células com desenho: `RowCells::push_split` enche a célula com uma barra dividida em partes (`BarPart`: valor, cor e texto), e `push_share` põe uma barra fina de proporção embaixo de um número. O texto de cada parte fica claro ou escuro conforme a cor e some quando não cabe. O leitor de tela ouve o texto dado à barra dividida, e o número com a porcentagem na de proporção. Pintadas direto, só nas linhas à vista. Exemplo "Cell bars", com 100 mil linhas e ordenação.
+- `DataTable`: rolando para os lados por milhares de colunas, os textos das que saíram da vista são descartados; antes, a memória só crescia. Outra cor no tema refaz as linhas à vista.
+
 ## v0.15.8 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.7. Só quebra quem monta um `Theme` campo a campo: preencha `series`.

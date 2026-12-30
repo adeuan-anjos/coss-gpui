@@ -1,7 +1,9 @@
 //! Data Table — **Não existe no coss ui** (extensão do coss-gpui): a
 //! [`crate::Table`] para listas de milhões de linhas.
 //!
-//! É uma lista de painel: mostra o texto das linhas à vista e nada mais. Ela
+//! É uma lista de painel: mostra as linhas à vista e nada mais: texto, um tom
+//! por célula e dois desenhos simples ([`RowCells::push_split`] e
+//! [`RowCells::push_share`]), pintados direto como o resto. Ela
 //! sabe quantas linhas há; o texto de cada uma é pedido a quem usa quando a
 //! linha entra na tela, e jogado fora quando ela sai. O que a linha representa
 //! (uma partida, um documento) não passa por aqui: um clique, uma tecla ou uma
@@ -20,6 +22,8 @@
 //! |---|---|
 //! | linha, divisória, medidas do cabeçalho e das células | [`crate::table`] |
 //! | tom de uma célula ([`RowCells::push_toned`]) | as cores da [`crate::Badge`], em [`crate::table`] |
+//! | barra dividida ([`RowCells::push_split`]) | [`crate::table`], com a borda do tema |
+//! | barra de proporção ([`RowCells::push_share`]) | a da [`crate::Progress`], mais fina |
 //! | caixa de seleção | [`crate::checkbox::CheckboxMark`]; a do cabeçalho é o [`Checkbox`] |
 //! | rolagem e barras | [`ScrollArea`] |
 //! | título que ordena | o dos exemplos ordenáveis da Table do coss (`flex h-full cursor-pointer items-center justify-between gap-2`, chevron de 16 px a 80%) |
@@ -126,12 +130,84 @@ pub(crate) fn init(cx: &mut App) {
     ]);
 }
 
+/// Uma parte da barra de [`RowCells::push_split`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct BarPart {
+    value: f32,
+    color: Hsla,
+    text: SharedString,
+}
+
+impl BarPart {
+    /// `value` conta em relação à soma das partes: porcentagens ou quantidades
+    /// dão no mesmo. Negativo, infinito ou `NaN` vale zero.
+    pub fn new(value: f32, color: impl Into<Hsla>) -> Self {
+        let value = if value.is_finite() { value.max(0.) } else { 0. };
+        Self {
+            value,
+            color: color.into(),
+            text: SharedString::default(),
+        }
+    }
+
+    /// O texto dentro da parte, claro ou escuro conforme a cor dela. Some
+    /// quando não cabe.
+    pub fn text(mut self, text: impl Into<SharedString>) -> Self {
+        self.text = text.into();
+        self
+    }
+}
+
+/// Uma [`BarPart`] já no lugar dela.
+#[derive(Clone, Debug)]
+struct Slice {
+    /// Onde ela acaba, de 0 a 1; começa onde a anterior acabou.
+    to: f32,
+    color: Hsla,
+    text: SharedString,
+}
+
+/// A soma é em `f64`: valores enormes não a estouram. Sem nada a mostrar, todas
+/// acabam em zero.
+fn slices(parts: impl IntoIterator<Item = BarPart>) -> Box<[Slice]> {
+    let mut before = 0_f64;
+    let mut ends = Vec::new();
+    let mut slices: Box<[Slice]> = parts
+        .into_iter()
+        .map(|part| {
+            before += f64::from(part.value);
+            ends.push(before);
+            Slice {
+                to: 0.,
+                color: part.color,
+                text: part.text,
+            }
+        })
+        .collect();
+    if before > 0. {
+        for (slice, end) in slices.iter_mut().zip(ends) {
+            slice.to = (end / before) as f32;
+        }
+    }
+    slices
+}
+
+/// O que uma célula tem além do texto.
+#[derive(Clone, Debug)]
+enum Drawing {
+    Split(Box<[Slice]>),
+    /// De 0 a 1.
+    Share(f32),
+}
+
 /// Os textos de uma linha, um por coluna, na ordem.
 #[derive(Default)]
 pub struct RowCells {
     texts: Vec<SharedString>,
     /// Vazio, ou até a última célula com tom.
     tones: Vec<Option<CellTone>>,
+    /// Só as células com desenho, na ordem das colunas.
+    drawings: Vec<(usize, Drawing)>,
     pending: bool,
 }
 
@@ -150,6 +226,31 @@ impl RowCells {
         self.texts.push(text.into());
     }
 
+    /// Uma barra que enche a célula, dividida em partes na proporção dos valores.
+    /// `label` é o que o leitor de tela ouve, e o que [`RowCells::texts`]
+    /// devolve; ele não aparece. Diga o que cada parte é ("White 42%, draws 30%, Black 28%").
+    /// Vazio, ele ouve só os textos das partes.
+    pub fn push_split(
+        &mut self,
+        label: impl Into<SharedString>,
+        parts: impl IntoIterator<Item = BarPart>,
+    ) {
+        let drawing = Drawing::Split(slices(parts));
+        self.drawings.push((self.texts.len(), drawing));
+        self.texts.push(label.into());
+    }
+
+    /// Um texto, em geral um número, com uma barra fina embaixo cheia até
+    /// `share` (de 0 a 1). O leitor de tela ouve o texto e a porcentagem, a não
+    /// ser que o texto já seja uma ("37%"). `NaN` tira a barra.
+    pub fn push_share(&mut self, text: impl Into<SharedString>, share: f32) {
+        if !share.is_nan() {
+            let share = Drawing::Share(share.clamp(0., 1.));
+            self.drawings.push((self.texts.len(), share));
+        }
+        self.texts.push(text.into());
+    }
+
     /// O tom da célula `ix`.
     pub fn tone(&self, ix: usize) -> Option<CellTone> {
         self.tones.get(ix).copied().flatten()
@@ -164,6 +265,7 @@ impl RowCells {
     pub fn clear(&mut self) {
         self.texts.clear();
         self.tones.clear();
+        self.drawings.clear();
         self.pending = false;
     }
 

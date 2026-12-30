@@ -139,6 +139,36 @@ fn series(orange: u32) -> [Hsla; 6] {
     [BLUE_600, orange, TEAL_600, VIOLET_400, PINK_500, AMBER_600].map(solid)
 }
 
+/// A luminância relativa do WCAG de uma cor opaca.
+pub(crate) fn luminance(color: Hsla) -> f32 {
+    let color = crate::kit::Rgba::from(color);
+    let [r, g, b] = [color.r, color.g, color.b].map(|c| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// O texto que mais se lê sobre `color`, opaca: preto ou branco, nos dois temas,
+/// porque a cor de baixo é de quem usa. Preto de verdade: com o quase preto do
+/// coss, um cinza médio não teria nenhum com 4,5:1.
+pub(crate) fn text_on(color: Hsla) -> Hsla {
+    let bottom = luminance(color);
+    let (dark, light) = (crate::kit::black(), solid(palette::WHITE));
+    let ratio = |text: Hsla| {
+        let text = luminance(text);
+        (text.max(bottom) + 0.05) / (text.min(bottom) + 0.05)
+    };
+    if ratio(dark) >= ratio(light) {
+        dark
+    } else {
+        light
+    }
+}
+
 /// `color-mix(in srgb, a p, b)` com cores opacas.
 fn mix(a: Hsla, p: f32, b: Hsla) -> Hsla {
     let (a, b): (Rgba, Rgba) = (a.into(), b.into());
