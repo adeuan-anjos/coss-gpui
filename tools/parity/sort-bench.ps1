@@ -6,6 +6,7 @@
 # Com -Table -Bars, células com barras, em -Columns colunas; com -Plain também, os
 # mesmos textos sem elas, para comparar. Com -Full, mede a rolagem para os lados.
 # Com -Chart, os gráficos (docs/src/bench_chart.rs) com o ponteiro passando.
+# Com -Wheel, a RadialMenu e o menu de grupo (docs/src/bench_wheel.rs).
 # Com -Tabs, a FolderTabs (docs/src/bench_tabs.rs) com -Rows abas.
 #
 # A bancada roda em prioridade Normal, como o app aberto pela pessoa. Quem a
@@ -18,6 +19,7 @@ param(
     [switch]$Table,
     [switch]$Tabs,
     [switch]$Chart,
+    [switch]$Wheel,
     [switch]$Full,
     [int]$Columns,
     [switch]$Bars,
@@ -32,8 +34,8 @@ $exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
-$log = Join-Path $out ($Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
-$rowsVar = $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
+$log = Join-Path $out ($Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
+$rowsVar = $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
 $env:COSS_DOCS_OFFSCREEN = '1'
 $env:GPUI_WINDOWS_CLOAKED = '1'
 Set-Item "Env:$rowsVar" "$Rows"

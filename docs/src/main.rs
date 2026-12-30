@@ -13,6 +13,7 @@ mod bench_chart;
 mod bench_sort;
 mod bench_table;
 mod bench_tabs;
+mod bench_wheel;
 mod gate;
 #[cfg(test)]
 mod headless;
@@ -90,6 +91,7 @@ fn main() {
             || bench_table::rows().is_some()
             || bench_tabs::tabs().is_some()
             || bench_chart::on()
+            || bench_wheel::on()
         {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -113,6 +115,10 @@ fn main() {
                 inactive_frame_interval: None,
                 ..Default::default()
             };
+            if bench_wheel::on() {
+                bench_wheel::open(options, test_title, cx);
+                return;
+            }
             if bench_chart::on() {
                 bench_chart::open(options, test_title, cx);
                 return;

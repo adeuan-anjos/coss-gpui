@@ -211,7 +211,7 @@ pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEd
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
-pub use radial_menu::{RadialMenu, RadialMenuItem};
+pub use radial_menu::{RadialMenu, RadialMenuItem, RadialMenuStyle};
 pub use resizable::{
     Resizable, ResizableLayout, ResizablePanel, ResizablePanelLayout, ResizableState,
 };
