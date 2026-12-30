@@ -488,6 +488,7 @@ pub struct Button {
     combobox: Option<crate::combobox::TriggerAccess>,
     menu_item: Option<(bool, Option<bool>)>,
     expanded: Option<bool>,
+    toggled: Option<bool>,
 }
 
 impl Button {
@@ -527,6 +528,7 @@ impl Button {
             combobox: None,
             menu_item: None,
             expanded: None,
+            toggled: None,
         }
     }
 
@@ -750,6 +752,13 @@ impl Button {
     /// O gatilho de um menu: diz ao leitor de tela se ele está aberto.
     pub(crate) fn expanded(mut self, open: bool) -> Self {
         self.expanded = Some(open);
+        self
+    }
+
+    /// Um botão que liga e desliga, para o leitor de tela (a legenda de um
+    /// gráfico). A aparência é de quem usa.
+    pub(crate) fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
         self
     }
 
@@ -1122,6 +1131,7 @@ impl RenderOnce for Button {
                 .when(current, |this| this.aria_active_descendant())
             })
             .when_some(self.expanded, |this, open| this.aria_expanded(open))
+            .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
             })
