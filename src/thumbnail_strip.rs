@@ -318,17 +318,17 @@ impl RenderOnce for ThumbnailStrip {
                 .size_full()
                 .overflow_hidden()
                 .when(max > 0., |this| {
-                    this.on_scroll(move |event, window, cx| {
+                    this.on_scroll(move |event, _, cx| {
                         let delta = event.delta.pixel_delta(px(20.));
                         // Roda vertical ou horizontal: as duas andam na fileira.
                         let step = f32::from(delta.x) + f32::from(delta.y);
                         let now = crate::clock::instant();
-                        wheel.update(cx, |scroll, _| {
+                        wheel.update(cx, |scroll, cx| {
                             let to = (scroll.offset.value(now) - step).clamp(0., max);
                             scroll.offset = Transition::at(to, SCROLL, Duration::ZERO, css_ease);
                             scroll.manual = true;
+                            cx.notify();
                         });
-                        window.refresh();
                         cx.stop_propagation();
                     })
                 })

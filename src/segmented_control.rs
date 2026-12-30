@@ -339,6 +339,7 @@ struct ControlState {
 
 impl RenderOnce for SegmentedControl {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let view = window.current_view();
         let theme = *cx.theme();
         let now = crate::clock::instant();
         let count = self.items.len();
@@ -562,11 +563,11 @@ impl RenderOnce for SegmentedControl {
                 })
                 .when(disabled, |this| this.opacity(DISABLED_OPACITY))
                 .when(!disabled, |this| this.cursor_pointer())
-                .on_hover(move |hover, window, _| {
+                .on_hover(move |hover, _, cx| {
                     if let Some(slot) = hovered.borrow_mut().get_mut(i) {
                         *slot = *hover;
                     }
-                    window.refresh();
+                    cx.notify(view);
                 })
                 .when(!disabled, |this| {
                     this.on_click(move |_, window, cx| {

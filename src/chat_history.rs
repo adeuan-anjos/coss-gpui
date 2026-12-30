@@ -1247,7 +1247,8 @@ impl<S: ChatHistorySource> ChatHistoryView<S> {
 }
 
 impl<S: ChatHistorySource> RenderOnce for ChatHistoryView<S> {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.entity, window, cx);
         self.entity
             .update(cx, |history, cx| history.apply_arrived(cx));
         let history = self.entity.read(cx);

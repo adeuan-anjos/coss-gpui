@@ -1690,7 +1690,6 @@ impl RenderOnce for RadialMenu {
                             move |_: &OpenContext, window, cx| {
                                 if !popover.read(cx).is_open() {
                                     popover.update(cx, |state, cx| state.show(window, cx));
-                                    window.refresh();
                                 }
                             },
                         )
@@ -1711,8 +1710,8 @@ impl RenderOnce for RadialMenu {
                             // Até o primeiro quadro medir o centro de verdade.
                             wheel.center.set(Some(geometry.fit(center, viewport)));
                         });
+                        // O estado do popover avisa a view do gatilho.
                         popover.update(cx, |state, cx| state.toggle_open(window, cx));
-                        window.refresh();
                     })
                     .child(measure)
                     .child(follow_pointer(

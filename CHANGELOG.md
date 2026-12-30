@@ -7,6 +7,17 @@ fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
 ## Não lançado
 
+## v0.15.12 — 2026-12-30
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `76e2f43` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.
+
+- Clicar, focar e passar o mouse não refazem mais a janela inteira, só a view em que a peça está; as outras views em cache (`Entity::cached`) são reaproveitadas. Abrir a `RadialMenu`, escolher uma opção ou remover perdia um quadro a 240 Hz.
+  - No GPUI: a troca de foco refaz só as views que mostram o foco, inclusive as que só perguntam por ele (`is_focused`, `contains_focused`, `focused`); o aperto e o soltar refazem a view do elemento, e nada se ele não tem estilo `active` nem clique; as dicas, a view do gatilho.
+  - Nos componentes: `Button`, `RadialMenu`, `Menu`, `ContextMenu`, `SegmentedControl`, `ScrollArea`, `Tabs`, `FolderTabs`, `Switch`, `Slider`, `Textarea`, `Collapsible`, `HoverGroup`, `ThumbnailStrip`, o palco de mídia e o editor de fotos.
+  - **Atenção em views em cache**: um clique ou uma troca de foco não esconde mais a falta de um `cx.notify()`. Uma view que lê uma entidade de outra precisa observá-la (`cx.observe`). Os componentes que recebem um estado do app (`DataTable`, `SortableList`, `Composer`, `Combobox`, `Autocomplete`, `Resizable`, `PhotoEditor`, `ChatHistoryView`) já o observam sozinhos.
+  - Continuam refazendo a janela inteira: a troca entre teclado e mouse, um arraste com `on_drag` e abrir ou fechar a `Sidebar`.
+- Leitor de tela: uma view em cache reaproveitada não some mais da árvore dele.
+
 ## v0.15.11 — 2026-12-30
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.10. Sem quebra de API.

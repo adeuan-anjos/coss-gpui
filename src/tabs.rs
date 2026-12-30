@@ -403,6 +403,7 @@ struct TabsState {
 
 impl RenderOnce for Tabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let view = window.current_view();
         let theme = *cx.theme();
         let now = crate::clock::instant();
         let id = self.id.clone();
@@ -601,9 +602,9 @@ impl RenderOnce for Tabs {
                 .when(ring > 0., |this| this.shadow(ring_2_at(theme.ring, ring)))
                 .when(tab_disabled, |this| this.opacity(DISABLED_OPACITY))
                 .when(!tab_disabled, |this| this.cursor_pointer())
-                .on_hover(move |hover, window, _| {
+                .on_hover(move |hover, _, cx| {
                     hovered.borrow_mut().insert(hover_value.clone(), *hover);
-                    window.refresh();
+                    cx.notify(view);
                 })
                 .when(!tab_disabled && !is_active, |this| {
                     this.on_click(move |_, window, cx| {

@@ -106,8 +106,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::kit::{
-    AccessibleAction, AnyElement, App, Bounds, DispatchPhase, ElementId, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    AccessibleAction, AnyElement, App, Bounds, DispatchPhase, ElementId, EntityId, FocusHandle,
+    Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Orientation as A11yOrientation, ParentElement, Pixels, Point,
     RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, base::StyledExt as _, canvas, div, fill, prelude::FluentBuilder as _, px, relative,
@@ -490,6 +490,8 @@ impl State {
 
 /// O que os tratadores de evento de um quadro precisam.
 struct Shared {
+    /// A view em que o slider está: só ela é refeita.
+    view: EntityId,
     state: Rc<RefCell<State>>,
     focus: FocusHandle,
     min: f32,
@@ -519,7 +521,7 @@ impl Shared {
         if let Some(handler) = &self.on_value_change {
             handler(next, window, cx);
         }
-        window.refresh();
+        cx.notify(self.view);
         true
     }
 
@@ -572,7 +574,7 @@ impl Shared {
         // dele respeita o `prevent_default`) e quem está em volta não recebe.
         window.prevent_default();
         cx.stop_propagation();
-        window.refresh();
+        cx.notify(self.view);
     }
 
     /// `pointermove` durante o gesto.
@@ -621,7 +623,7 @@ impl Shared {
         if let Some(value) = committed {
             self.commit(value, window, cx);
         }
-        window.refresh();
+        cx.notify(self.view);
     }
 
     /// Uma tecla no polegar focado; `true` se era do slider.
@@ -770,6 +772,7 @@ impl RenderOnce for Slider {
             window.request_animation_frame();
         }
         let shared = Rc::new(Shared {
+            view: window.current_view(),
             state: state.clone(),
             focus: focus.clone(),
             min,
