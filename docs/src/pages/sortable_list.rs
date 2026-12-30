@@ -6,8 +6,9 @@ use coss_gpui::kit::{
     Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    ActiveTheme as _, Avatar, ConversationRow, IconName, Item, ItemVariant, SortableGroup,
-    SortableList, SortableListState, SortableRow, theme::radius,
+    ActiveTheme as _, Avatar, ConversationRow, IconName, Item, ItemVariant, MenuItem,
+    MenuRadioGroup, MenuRadioItem, MenuSub, SortableGroup, SortableList, SortableListState,
+    SortableRow, theme::radius,
 };
 
 use crate::page::{Block, Preview};
@@ -75,9 +76,18 @@ SortableList::new("libraries", &state, |row, _, cx| {
         .item(h_flex().gap(px(10.)).child(row.handle()).child(tile), muted)
         .variant(ItemVariant::Outline)
 })
-.on_reorder(|change, _, cx| save(change, cx))"#;
+.on_reorder(|change, _, cx| save(change, cx))
+// The right-click menu of a group title.
+.group_menu(|group, menu| {
+    menu.item(MenuItem::new("Import").icon(IconName::FolderInput))
+        .submenu(MenuSub::new("Color").icon(IconName::Palette).radio_group(
+            MenuRadioGroup::new()
+                .item(MenuRadioItem::new("blue", "Blue").swatch(blue)),
+        ))
+})"#;
 
 fn groups(window: &mut Window, cx: &mut App) -> AnyElement {
+    let series = cx.theme().series;
     let state = state("sortable-groups-state", window, cx, || {
         SortableListState::new([
             SortableGroup::new("system", "System libraries")
@@ -88,18 +98,34 @@ fn groups(window: &mut Window, cx: &mut App) -> AnyElement {
     div()
         .h(px(440.))
         .w_full()
-        .child(SortableList::new(
-            "sortable-groups",
-            &state,
-            |row, _, cx| {
+        .child(
+            SortableList::new("sortable-groups", &state, |row, _, cx| {
                 let id = row.id();
                 let found = LIBRARIES.iter().find(|library| *id == library.0.into());
                 let (_, title, detail, icon) = *found.expect("uma linha do exemplo");
                 card(row, title, detail, icon, cx)
-            },
-        ))
+            })
+            .group_menu(move |_, menu| {
+                let colors = COLORS.iter().zip(series).fold(
+                    MenuRadioGroup::new().default_value(COLORS[0]),
+                    |group, (name, color)| {
+                        group.item(MenuRadioItem::new(*name, *name).swatch(color))
+                    },
+                );
+                menu.item(MenuItem::new("Import").icon(IconName::FolderInput))
+                    .item(MenuItem::new("Export").icon(IconName::FileDown))
+                    .submenu(
+                        MenuSub::new("Color")
+                            .icon(IconName::Palette)
+                            .radio_group(colors),
+                    )
+            }),
+        )
         .into_any_element()
 }
+
+/// As cores de um grupo no exemplo, com os nomes de [`coss_gpui::Theme::series`].
+const COLORS: [&str; 6] = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"];
 
 const LONG_CODE: &str = r#"let state = cx.new(|_| SortableListState::flat(0..10_000u64));
 
@@ -147,6 +173,7 @@ pub const BLOCKS: &[Block] = &[
     Block::H2("Behavior"),
     Block::Bullets(&[
         "Drag a row by its handle, within a group, to another group or into an empty one. Drag a group by its title; a click on the title opens or closes it.",
+        "With `group_menu`, a right click on a group title opens its menu; with the focus on the title, so do the Menu key and Shift+F10.",
         "Holding a row over a closed group for half a second opens it.",
         "Keyboard: Space or Enter on a handle picks the row up, the arrows move it, Space or Enter drops it and Escape puts it back.",
         "Two rows trade places only once the dragged row would stay under the pointer. Rows of different heights do not flicker back and forth.",
@@ -180,6 +207,12 @@ pub const BLOCKS: &[Block] = &[
                 "Fn(&SortableChange, ..)",
                 "-",
                 "A row or group was dropped in a new place",
+            ],
+            &[
+                "group_menu",
+                "Fn(&DndId, ContextMenu) -> ContextMenu",
+                "-",
+                "The right-click menu of a group title: gets the group and the empty menu, returns it filled",
             ],
             &["gap", "f32", "6", "Space between rows"],
             &[

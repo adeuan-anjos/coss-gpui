@@ -40,7 +40,7 @@ use crate::radial_menu::{
     Activate, CONTEXT, Handler, Leave, OpenChangeHandler, RadialMenuItem, SelectFirst, SelectLast,
     SelectNext, SelectPrevious, circle,
 };
-use crate::style::{cubic_bezier, ease, paint_floating_shape};
+use crate::style::{FloatingPaint, cubic_bezier, ease, paint_floating_shape};
 use crate::theme::{ActiveTheme as _, Theme, with_alpha};
 use crate::tooltip::Tooltip;
 
@@ -670,7 +670,12 @@ fn paint_liquid(drops: Vec<Drop>, theme: Theme) -> impl IntoElement {
                     })
                     .collect()
             };
-            paint_floating_shape(&theme, &curves(0.), &curves(-0.5), false, window);
+            paint_floating_shape(
+                FloatingPaint::new(&theme),
+                &curves(0.),
+                &curves(-0.5),
+                window,
+            );
         },
     )
     .absolute()

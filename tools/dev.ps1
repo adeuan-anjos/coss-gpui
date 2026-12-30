@@ -240,6 +240,7 @@ try {
         'bench' { Tool 'tools/parity/chat-bench.ps1' }
         'bench-sort' { Tool 'tools/parity/sort-bench.ps1' }
         'bench-tabs' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Tabs -Rows 9 }
+        'bench-wheel' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Wheel }
         'bench-chart' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Chart }
         'bench-table' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Rows 10000000; & (Join-Path $root 'tools/parity/sort-bench.ps1') -Table -Full -Rows 10000000 }
         default {

@@ -516,6 +516,12 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "sortable-groups", "Sortable List", "dark", None, sortable,
         "expect mine/empty present; expect articles/row == 2; down-part articles/handle; up-part mine/empty; wait 600; expect mine/empty absent; expect articles/row == 5; expect photos/row == 2; contracts; click-part system/toggle; expect system/toggle == 0; expect archive/row absent; expect articles/row == 2; click-part system/toggle; expect archive/row == 1; contracts".into(),
     ));
+    // O menu do título: o botão direito abre o do grupo certo, com as bolinhas no
+    // submenu, e não fecha o grupo; com o foco no título, abre pelo teclado.
+    list.push(scenario(
+        "sortable-group-menu", "Sortable List", "light", None, sortable,
+        "expect-any menu-item absent; right-click-part mine-menu/context-trigger 0.4 0.5; wait 100; expect-count menu-item ==2; expect-near mine-menu/menu-item-0 16; expect mine-menu/context-trigger == 1; expect system-menu/context-trigger == 0; key end; key right; wait 200; expect-count menu-swatch ==6; key escape; wait 100; key escape; wait 100; expect-any menu-item absent; expect mine/toggle == 1; click-part system/toggle; expect system/toggle == 0; key shift-f10; wait 100; expect system-menu/context-trigger == 1; expect-count menu-item ==2; click-part system-menu/menu-item-1; wait 100; expect-any menu-item absent; expect system/toggle == 0; contracts".into(),
+    ));
     // Dez mil linhas: a barra vai ao fim e volta, e a linha solta mais abaixo
     // fica lá.
     list.push(scenario(

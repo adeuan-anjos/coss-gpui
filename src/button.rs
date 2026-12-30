@@ -485,6 +485,7 @@ pub struct Button {
     icon_color: Option<Hsla>,
     scale: f32,
     mouse_only: bool,
+    theme: Option<crate::Theme>,
     combobox: Option<crate::combobox::TriggerAccess>,
     menu_item: Option<(bool, Option<bool>)>,
     expanded: Option<bool>,
@@ -525,6 +526,7 @@ impl Button {
             icon_color: None,
             scale: 1.,
             mouse_only: false,
+            theme: None,
             combobox: None,
             menu_item: None,
             expanded: None,
@@ -544,6 +546,12 @@ impl Button {
     /// direto, mesmo com o botão escondido por uma rolagem.
     pub(crate) fn mouse_only(mut self) -> Self {
         self.mouse_only = true;
+        self
+    }
+
+    /// Outro tema no lugar do tema do app.
+    pub(crate) fn theme(mut self, theme: crate::Theme) -> Self {
+        self.theme = Some(theme);
         self
     }
 
@@ -939,7 +947,7 @@ pub(crate) fn lerp_shadow(from: &BoxShadow, to: &BoxShadow, t: f32) -> BoxShadow
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *cx.theme();
+        let theme = self.theme.unwrap_or(*cx.theme());
         let mut metrics = self.size.metrics();
         metrics.height *= self.scale;
         metrics.icon_size *= self.scale;
