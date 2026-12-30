@@ -1,7 +1,7 @@
 //! Página Avatar — mesmo roteiro de coss.com/ui/docs/components/avatar.
 
 use coss_gpui::kit::{IntoElement, ParentElement as _};
-use coss_gpui::{Avatar, AvatarGroup, Topmost, theme::radius};
+use coss_gpui::{ActiveTheme as _, Avatar, AvatarGroup, IconName, Topmost, theme::radius};
 
 use crate::page::{Block, Preview};
 use crate::pages::util::{col, photo, row};
@@ -101,6 +101,18 @@ for size in [16., 24., 32., 40., 48.] {
                 "AvatarFallback: shown without a photo, while it loads or if it fails",
             ],
             &[
+                "icon",
+                "IconName",
+                "-",
+                "An icon in the fallback instead of the text, half the size of the avatar",
+            ],
+            &[
+                "fallback_color / fallback_background",
+                "Hsla",
+                "inherited / --border",
+                "Colors of the fallback, like its className",
+            ],
+            &[
                 "Avatar::initials",
                 "&str -> SharedString",
                 "-",
@@ -113,7 +125,9 @@ for size in [16., 24., 32., 40., 48.] {
         "The photo, set with `image`. GPUI loads it in the background; the fallback shows from the first frame until it is ready, like `AvatarFallback` without a `delay`.",
     ),
     Block::H3("AvatarFallback"),
-    Block::Text("`bg-border` circle with the initials, set with `fallback`."),
+    Block::Text(
+        "`bg-border` circle with the initials, set with `fallback`, or an icon, set with `icon`.",
+    ),
     Block::H3("AvatarGroup"),
     Block::Text(
         "Lays out overlapping avatars, each one 30% over the previous with a gap of size / 16. The original cuts that gap out with `mask-image`, so it stays transparent on images and gradients; GPUI has no masks, so here the gap is a ring in the color of the surface behind the group (`surface`, `--background` by default). On a plain surface both look the same.",
@@ -193,6 +207,36 @@ Avatar::new().image(photo).fallback("AV")"#,
         width: None,
         code: r#"AvatarGroup::new().topmost(Topmost::Last) /* … */"#,
         render: |_, _, _| group(Topmost::Last),
+    }),
+    Block::H3("Icon"),
+    Block::Text(
+        "Not one of the coss ui examples: the fallback takes an icon too, for what is not a person, such as a database or a folder.",
+    ),
+    Block::Preview(Preview {
+        id: "avatar-icon",
+        width: None,
+        code: r#"Avatar::new().icon(IconName::User)
+Avatar::new().size(40.).radius(10.).icon(IconName::Database)
+Avatar::new()
+    .size(40.)
+    .radius(10.)
+    .fallback_background(theme.muted)
+    .fallback_color(theme.muted_foreground)
+    .icon(IconName::Database)"#,
+        render: |_, _, cx| {
+            let theme = *cx.theme();
+            let tile = || Avatar::new().size(40.).radius(radius::LG);
+            row(16.)
+                .child(Avatar::new().icon(IconName::User))
+                .child(tile().icon(IconName::Database))
+                .child(
+                    tile()
+                        .fallback_background(theme.muted)
+                        .fallback_color(theme.muted_foreground)
+                        .icon(IconName::Database),
+                )
+                .into_any_element()
+        },
     }),
     Block::H2("Not ported"),
     Block::Bullets(&[

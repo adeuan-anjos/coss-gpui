@@ -6,8 +6,8 @@ use coss_gpui::kit::{
     Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    Icon, IconName, Item, ItemContent, ItemMedia, ItemVariant, SortableGroup, SortableList,
-    SortableListState, SortableRow,
+    ActiveTheme as _, Avatar, ConversationRow, IconName, Item, ItemVariant, SortableGroup,
+    SortableList, SortableListState, SortableRow, theme::radius,
 };
 
 use crate::page::{Block, Preview};
@@ -49,22 +49,18 @@ pub fn card(
     title: impl Into<SharedString>,
     detail: impl Into<SharedString>,
     icon: IconName,
+    cx: &App,
 ) -> Item {
-    Item::new("card")
+    let media = div()
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .child(row.handle())
+        .child(Avatar::new().size(40.).radius(radius::LG).icon(icon));
+    ConversationRow::new("card", title.into())
+        .preview(detail.into())
+        .item(media, cx.theme().muted_foreground)
         .variant(ItemVariant::Outline)
-        .media(ItemMedia::new(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .child(row.handle())
-                .child(Icon::new(icon).size(20.)),
-        ))
-        .content(
-            ItemContent::new()
-                .title(title.into())
-                .description(detail.into()),
-        )
 }
 
 const GROUPS_CODE: &str = r#"let state = cx.new(|_| SortableListState::new([
@@ -73,10 +69,11 @@ const GROUPS_CODE: &str = r#"let state = cx.new(|_| SortableListState::new([
 ]));
 
 SortableList::new("libraries", &state, |row, _, cx| {
-    Item::new("card")
+    let tile = Avatar::new().size(40.).radius(10.).icon(icon(row.id()));
+    ConversationRow::new("card", name(row.id()))
+        .preview(detail(row.id()))
+        .item(h_flex().gap(px(10.)).child(row.handle()).child(tile), muted)
         .variant(ItemVariant::Outline)
-        .media(ItemMedia::new(h_flex().child(row.handle()).child(icon(row.id()))))
-        .content(ItemContent::new().title(name(row.id())).description(detail(row.id())))
 })
 .on_reorder(|change, _, cx| save(change, cx))"#;
 
@@ -91,12 +88,16 @@ fn groups(window: &mut Window, cx: &mut App) -> AnyElement {
     div()
         .h(px(440.))
         .w_full()
-        .child(SortableList::new("sortable-groups", &state, |row, _, _| {
-            let id = row.id();
-            let found = LIBRARIES.iter().find(|library| *id == library.0.into());
-            let (_, title, detail, icon) = *found.expect("uma linha do exemplo");
-            card(row, title, detail, icon)
-        }))
+        .child(SortableList::new(
+            "sortable-groups",
+            &state,
+            |row, _, cx| {
+                let id = row.id();
+                let found = LIBRARIES.iter().find(|library| *id == library.0.into());
+                let (_, title, detail, icon) = *found.expect("uma linha do exemplo");
+                card(row, title, detail, icon, cx)
+            },
+        ))
         .into_any_element()
 }
 
@@ -113,12 +114,13 @@ fn long(window: &mut Window, cx: &mut App) -> AnyElement {
         .h(px(360.))
         .w_full()
         .child(
-            SortableList::new("sortable-long", &state, |row, _, _| {
+            SortableList::new("sortable-long", &state, |row, _, cx| {
                 card(
                     row,
                     format!("Task {}", row.id()),
                     "Hold the handle near an edge to scroll",
                     IconName::FileText,
+                    cx,
                 )
             })
             .modifiers([coss_gpui::dnd::Modifier::VerticalAxis]),

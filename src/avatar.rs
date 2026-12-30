@@ -4,6 +4,8 @@
 //! `font-medium`, texto a 0,375 do tamanho com `leading-none`. A imagem cobre
 //! o círculo (`object-cover`); o fallback (iniciais) fica em `bg-border` e
 //! aparece desde o primeiro quadro enquanto a imagem carrega, ou se ela falhar.
+//! O `AvatarFallback` aceita qualquer filho; aqui, o texto
+//! ([`Avatar::fallback`]) ou um ícone ([`Avatar::icon`]).
 //!
 //! O [`AvatarGroup`] sobrepõe os avatares em 30% do tamanho com uma folga de
 //! `tamanho / 16`. No original, a folga é um recorte transparente feito com
@@ -16,6 +18,7 @@ use std::sync::Arc;
 
 #[allow(unused_imports)]
 use crate::engine::prelude::*;
+use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, ElementId, FontWeight, Hsla, ImageSource, InteractiveElement as _,
     IntoElement, ObjectFit, ParentElement, RenderOnce, SharedString, Styled, StyledImage, Window,
@@ -48,6 +51,7 @@ pub struct Avatar {
     radius: Option<f32>,
     image: Option<ImageSource>,
     fallback: Option<SharedString>,
+    icon: Option<IconName>,
     fallback_color: Option<Hsla>,
     fallback_background: Option<Hsla>,
     text_size: Option<f32>,
@@ -64,6 +68,7 @@ impl Avatar {
             radius: None,
             image: None,
             fallback: None,
+            icon: None,
             fallback_color: None,
             fallback_background: None,
             text_size: None,
@@ -96,7 +101,15 @@ impl Avatar {
         self
     }
 
-    /// Cor do texto do fallback (padrão: a cor herdada).
+    /// Um ícone no lugar das iniciais, com metade do tamanho do avatar: uma base,
+    /// uma pasta, o que não é uma pessoa. Com [`Self::radius`], um quadrado de
+    /// cantos arredondados. A cor é a de [`Self::fallback_color`].
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Cor do texto ou do ícone do fallback (padrão: a cor herdada).
     pub fn fallback_color(mut self, color: Hsla) -> Self {
         self.fallback_color = Some(color);
         self
@@ -157,7 +170,9 @@ impl RenderOnce for Avatar {
                 // ou se ela falhar; por trás de uma imagem com transparência
                 // não sobra nada.
                 let border = self.fallback_background.unwrap_or(theme.border);
-                let text = self.fallback;
+                let text = self.fallback.filter(|_| self.icon.is_none());
+                let icon = self.icon;
+                let icon_size = (self.size / 2.).round();
                 let fallback = move || {
                     div()
                         .absolute()
@@ -178,6 +193,11 @@ impl RenderOnce for Avatar {
                             text.clone()
                                 .map(|text| div().flex_1().min_w_0().text_center().child(text)),
                         )
+                        .children(icon.map(|icon| {
+                            Icon::new(icon)
+                                .size(icon_size)
+                                .when_some(fallback_color, Icon::color)
+                        }))
                         .into_any_element()
                 };
                 match self.image {

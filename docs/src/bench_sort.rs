@@ -31,12 +31,13 @@ impl Render for Bench {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .font_family(coss_gpui::FONT_SANS)
-            .child(SortableList::new("bench", &self.state, |row, _, _| {
+            .child(SortableList::new("bench", &self.state, |row, _, cx| {
                 crate::pages::sortable_list::card(
                     row,
                     format!("Row {}", row.id()),
                     "3,893 records · 2 MB",
                     IconName::Archive,
+                    cx,
                 )
             }))
     }
