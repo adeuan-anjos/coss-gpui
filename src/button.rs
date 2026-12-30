@@ -486,7 +486,8 @@ pub struct Button {
     scale: f32,
     mouse_only: bool,
     combobox: Option<crate::combobox::TriggerAccess>,
-    menu_item: Option<bool>,
+    menu_item: Option<(bool, Option<bool>)>,
+    expanded: Option<bool>,
     toggled: Option<bool>,
 }
 
@@ -526,6 +527,7 @@ impl Button {
             mouse_only: false,
             combobox: None,
             menu_item: None,
+            expanded: None,
             toggled: None,
         }
     }
@@ -740,9 +742,16 @@ impl Button {
     }
 
     /// Um item de menu para o leitor de tela; `current`: o destacado, com o foco
-    /// no menu (o botão do meio do [`crate::RadialMenu`]).
-    pub(crate) fn menu_item(mut self, current: bool) -> Self {
-        self.menu_item = Some(current);
+    /// no menu (o botão do meio do [`crate::RadialMenu`]). `checked`: uma escolha
+    /// entre as opções, e se é esta.
+    pub(crate) fn menu_item(mut self, current: bool, checked: Option<bool>) -> Self {
+        self.menu_item = Some((current, checked));
+        self
+    }
+
+    /// O gatilho de um menu: diz ao leitor de tela se ele está aberto.
+    pub(crate) fn expanded(mut self, open: bool) -> Self {
+        self.expanded = Some(open);
         self
     }
 
@@ -1114,10 +1123,14 @@ impl RenderOnce for Button {
             .when_some(self.combobox, |this, access| {
                 access.apply(this, self.accessibility_label.is_some(), disabled)
             })
-            .when_some(self.menu_item, |this, current| {
-                this.role(Role::MenuItem)
-                    .when(current, |this| this.aria_active_descendant())
+            .when_some(self.menu_item, |this, (current, checked)| {
+                match checked {
+                    Some(checked) => this.role(Role::MenuItemRadio).aria_toggled(checked.into()),
+                    None => this.role(Role::MenuItem),
+                }
+                .when(current, |this| this.aria_active_descendant())
             })
+            .when_some(self.expanded, |this, open| this.aria_expanded(open))
             .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)

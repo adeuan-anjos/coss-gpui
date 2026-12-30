@@ -373,12 +373,12 @@ pub(crate) fn translucent_blur(radius: f32) -> Div {
         .backdrop_blur(px(TRANSLUCENT_BLUR))
 }
 
-/// A superfície flutuante num contorno qualquer: `bg-popover` e a borda de 1 px.
-/// `edge` é o mesmo contorno meio pixel para dentro, por onde passa a borda.
+/// A superfície flutuante num contorno qualquer (uma ou mais curvas fechadas):
+/// `bg-popover` e a borda de 1 px. `edge` é o mesmo contorno meio pixel para dentro, por onde passa a borda.
 pub(crate) fn paint_floating_shape(
     theme: &Theme,
-    fill: &[crate::kit::Point<crate::kit::Pixels>],
-    edge: &[crate::kit::Point<crate::kit::Pixels>],
+    fill: &[Vec<crate::kit::Point<crate::kit::Pixels>>],
+    edge: &[Vec<crate::kit::Point<crate::kit::Pixels>>],
     translucent: bool,
     window: &mut crate::kit::Window,
 ) {
@@ -388,11 +388,13 @@ pub(crate) fn paint_floating_shape(
     } else {
         theme.popover
     };
-    for (mut path, points, color) in [
+    for (mut path, curves, color) in [
         (PathBuilder::fill(), fill, background),
         (PathBuilder::stroke(px(1.)), edge, theme.border),
     ] {
-        path.add_polygon(points, true);
+        for points in curves {
+            path.add_polygon(points, true);
+        }
         if let Ok(path) = path.build() {
             window.paint_path(path, color);
         }

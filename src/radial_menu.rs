@@ -57,7 +57,7 @@ use crate::style::{
 };
 use crate::theme::{ActiveTheme as _, Theme, radius, with_alpha};
 
-const CONTEXT: &str = "CossRadialMenu";
+pub(crate) const CONTEXT: &str = "CossRadialMenu";
 
 crate::kit::actions!(
     coss_radial_menu,
@@ -117,8 +117,8 @@ const DISABLED_OPACITY: f32 = 0.64;
 /// `[&>svg]:opacity-80` do Menu.
 const ICON_OPACITY: f32 = 0.8;
 
-type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
-type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+pub(crate) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(crate) type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 // ------------------------------------------------------------------ itens
 
@@ -154,12 +154,12 @@ impl Actions {
 
 /// Uma opção da roda.
 pub struct RadialMenuItem {
-    label: SharedString,
-    icon: Option<IconName>,
-    content: Option<AnyElement>,
-    selected: bool,
-    disabled: bool,
-    on_click: Option<Handler>,
+    pub(crate) label: SharedString,
+    pub(crate) icon: Option<IconName>,
+    pub(crate) content: Option<AnyElement>,
+    pub(crate) selected: bool,
+    pub(crate) disabled: bool,
+    pub(crate) on_click: Option<Handler>,
 }
 
 impl RadialMenuItem {
@@ -683,7 +683,7 @@ fn follow_pointer(
     .size_full()
 }
 
-fn circle(radius: f32) -> Vec<(f32, f32)> {
+pub(crate) fn circle(radius: f32) -> Vec<(f32, f32)> {
     (0..96)
         .map(|i| {
             let (sin, cos) = (i as f32 * TAU / 96.).sin_cos();
@@ -699,10 +699,10 @@ fn slices(geometry: Geometry, look: Look, theme: Theme) -> impl IntoElement {
         move |bounds: Bounds<Pixels>, _, window, _| {
             // O miolo, com o botão de remover ou o nome.
             let hub = |inset| place(circle(HUB - inset), bounds);
-            paint_floating_shape(&theme, &hub(0.), &hub(0.5), look.translucent, window);
+            paint_floating_shape(&theme, &[hub(0.)], &[hub(0.5)], look.translucent, window);
             for ix in 0..geometry.count {
                 let at = |inset| place(geometry.outline(ix, inset), bounds);
-                paint_floating_shape(&theme, &at(0.), &at(0.5), look.translucent, window);
+                paint_floating_shape(&theme, &[at(0.)], &[at(0.5)], look.translucent, window);
             }
         },
     )
@@ -913,7 +913,7 @@ fn render_wheel(
             .accessibility_label(remove_label)
             // O foco fica na roda; o Delete e as setas chegam aqui.
             .mouse_only()
-            .menu_item(focused && highlighted == Some(Zone::Remove))
+            .menu_item(focused && highlighted == Some(Zone::Remove), None)
             .pressed(highlighted == Some(Zone::Remove) && (by_keyboard || held))
             .on_click(move |event, window, cx| {
                 // O segundo clique de um clique duplo no gatilho cai aqui; e a
