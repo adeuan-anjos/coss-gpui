@@ -5,6 +5,15 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## Não lançado
+
+- **`Combobox`**: porte completo do `ui/combobox.tsx`, com os 15 exemplos do site. O campo com a lista embaixo; várias escolhas em etiquetas (`multiple`); ou um botão que abre a lista com a busca dentro do popup, já no foco (`trigger`, com um `Button`, também num `Group` pelo `segment`, ou com o `SelectButton`). Grupos com título, item escolhido marcado, ícone, limpar, tamanhos, destaque automático e todo o teclado do Base UI. Página "Combobox".
+- `Combobox`, extensões: `ComboboxItem::detail` põe um texto à direita do item (uma quantidade), e `footer` deixa uma faixa de botões fixa no fim do popup. `ComboboxState::cancel` fecha e desfaz o que mudou desde que abriu; `close` mantém.
+- `SelectButton`: o botão com a aparência do gatilho de um Select (parte do `ui/select.tsx`).
+- `Form`: porte do `ui/form.tsx`. Enviar confere os campos `required`, leva o foco ao primeiro vazio e só então chama `on_submit`. Por enquanto, confere o `Combobox`.
+- `Button`: `full_width`, `justify_between`, `font_weight` e `icon_end_margin`. `Input`: `radius`.
+- `Autocomplete`: a seta do teclado não perde mais o destaque com o ponteiro parado sobre a lista, e a lista cede o espaço de um `AutocompleteStatus` (os últimos itens ficavam cortados numa lista comprida).
+
 ## v0.15.5 — 2026-12-29
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `6e23cba`, como na v0.15.4. Sem quebra de API.

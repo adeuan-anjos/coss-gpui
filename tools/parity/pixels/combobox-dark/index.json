@@ -1,0 +1,532 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "dark",
+  "regions": "8354d4dee9b9f5fb"
+ },
+ "regions": {
+  "combobox-hero": {
+   "rect": {
+    "x": 568,
+    "y": 434,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-disabled": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "combobox-small-size": {
+   "rect": {
+    "x": 568,
+    "y": 436.171875,
+    "width": 256,
+    "height": 28
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-large-size": {
+   "rect": {
+    "x": 568,
+    "y": 432.171875,
+    "width": 256,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-with-label": {
+   "rect": {
+    "x": 568,
+    "y": 422.171875,
+    "width": 256,
+    "height": 56
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-auto-highlight": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-with-clear-button": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-with-groups": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-with-multiple-selection": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-2": []
+   }
+  },
+  "combobox-with-start-addon": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-with-start-addon-multiple": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-2": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-2": []
+   }
+  },
+  "combobox-with-input-inside-popup": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": []
+   }
+  },
+  "combobox-with-select-like-button": {
+   "rect": {
+    "x": 568,
+    "y": 434.171875,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": []
+   }
+  },
+  "combobox-form-integration": {
+   "rect": {
+    "x": 568,
+    "y": 398.171875,
+    "width": 256,
+    "height": 104
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    },
+    "click-1": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": [],
+    "click-1": []
+   }
+  },
+  "combobox-form-integration-multiple": {
+   "rect": {
+    "x": 568,
+    "y": 398.171875,
+    "width": 256,
+    "height": 104
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {
+    "click-0": {
+     "m": {
+      "left": 96,
+      "top": 96,
+      "right": 96,
+      "bottom": 96
+     }
+    }
+   },
+   "backdrop": {
+    "rest": [],
+    "click-0": []
+   }
+  }
+ }
+}

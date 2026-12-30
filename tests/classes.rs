@@ -706,7 +706,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/frame.tsx", 8),
     ("apps/ui/registry/default/ui/group.tsx", 32),
     ("apps/ui/registry/default/ui/input-group.tsx", 59),
-    ("apps/ui/registry/default/ui/input.tsx", 41),
+    ("apps/ui/registry/default/ui/input.tsx", 40),
     ("apps/ui/registry/default/ui/kbd.tsx", 2),
     ("apps/ui/registry/default/ui/label.tsx", 1),
     ("apps/ui/registry/default/ui/menu.tsx", 54),

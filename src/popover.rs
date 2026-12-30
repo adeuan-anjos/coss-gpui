@@ -519,7 +519,7 @@ fn focus_first_after_frame(focus: FocusHandle, window: &mut Window, cx: &mut App
 
 /// O foco no primeiro elemento focável do popup (o próximo na ordem do Tab
 /// depois dele); sem nenhum, no próprio popup. Diz se achou um focável.
-fn focus_first(focus: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
+pub(crate) fn focus_first(focus: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
     window.focus(focus, cx);
     window.focus_next(cx);
     let found = focus.contains_focused(window, cx) && !focus.is_focused(window);

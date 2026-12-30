@@ -92,11 +92,16 @@ name = "sortable"
 required-features = ["headless"]
 
 [[test]]
+[[test]]
 name = "resizable"
 required-features = ["headless"]
 
 [[test]]
 name = "avatar"
+required-features = ["headless"]
+
+[[test]]
+name = "combobox"
 required-features = ["headless"]
 
 [[test]]

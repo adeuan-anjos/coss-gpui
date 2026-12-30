@@ -619,7 +619,7 @@ if more > 0 {
     }),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "Form Integration (p-autocomplete-13, `flex w-full max-w-64 flex-col gap-4`): the `Form` component is not ported yet.",
+        "Form Integration (p-autocomplete-13, `flex w-full max-w-64 flex-col gap-4`): the ported `Form` only checks the Combobox for now.",
         "`mode=\"inline\"` and `mode=\"none\"`: no example uses them; `AutocompleteMode` has `List` and `Both`.",
         "Async Search (p-autocomplete-12): the original waits a random 100–600 ms and fails 1% of the time; here the wait is a fixed 350 ms and only the query `will_error` fails, so the scripts can repeat it.",
         "`AutocompleteRow` (grid layout) and `AutocompleteValue`: no example uses them.",

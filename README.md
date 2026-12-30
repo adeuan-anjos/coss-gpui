@@ -77,7 +77,7 @@ Use the GPUI re-exported at `coss_gpui::kit`, so your app and the components sha
 ### From coss ui
 
 - **Actions:** Button, Group, Toggle, Toggle Group, Segmented Control, Toolbar
-- **Forms:** Autocomplete, Composer, Field, Input, Input Group, Label, Slider, Switch, Textarea
+- **Forms:** Autocomplete, Combobox, Composer, Field, Form, Input, Input Group, Label, Slider, Switch, Textarea
 - **Overlays:** Alert Dialog, Command, Context Menu, Dialog, Drawer, Menu, Popover, Toast, Tooltip
 - **Layout:** Card, Collapsible, Frame, Scroll Area, Separator, Sidebar, Tabs
 - **Display:** Avatar, Badge, Empty, Kbd, Progress, Skeleton, Spinner

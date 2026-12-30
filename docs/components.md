@@ -17,6 +17,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | ChatImage, ChatVideo, ChatSticker, ChatVoice, ChatDocument, ChatLocation, MediaImageCache, `ChatMessage::attachment` | não existe no coss (extensão) | feito: anexo encostado no balão (`p-1`, cantos concêntricos, legenda com o recuo do texto), tamanho final antes de carregar, download (botão, Spinner, Progress), áudio com forma de onda (o Slider com `waveform`) e velocidade 1×/1,5×/2×, documento com quadrado colorido do tipo, páginas, tamanho e prévia da primeira página, cache de fotos com teto e decodificação no tamanho de exibição, textos fixos traduzíveis (`ChatMediaText`); sem álbuns |
 | Checkbox | `ui/checkbox.tsx` | feito: marcado, indeterminado, desabilitado, inválido, rótulos clicáveis; `CheckboxMark` pinta a caixa sem elemento |
 | Collapsible | `ui/collapsible.tsx` | feito: gatilho, painel com altura animada (200 ms), controlado ou não |
+| Combobox | `ui/combobox.tsx` | feito: campo com gatilho e limpar, tamanhos, ícone, `autoHighlight`, grupos, várias escolhas em etiquetas (teclado incluído), botão com a busca dentro do popup (`trigger`, também num Group e com o `SelectButton`), digitar no botão fechado, `required` no Form; extensões: texto à direita do item (`detail`) e rodapé com botões (`footer`); sem `grid`, `readOnly`, `modal`, `inline` nem lista virtual |
 | Command | `ui/command.tsx` | feito: paleta no alto da janela (Dialog), campo de busca, painel com grupos e atalhos, rodapé com dicas, ⌘J/Ctrl+J no exemplo; a escala de abrir não (só a opacidade, como no Dialog) |
 | Composer | `ui/composer.tsx` | feito: layouts empilhado e adaptativo, linhas mín./máx., envio por Enter, `ComposerSubmit`, desabilitado/somente leitura, menções e ações (tokens, chips), filtro, emoji, resultados assíncronos; falta o exemplo de pessoas e tags e o do Drawer |
 | ContextMenu | `ui/context-menu.tsx` | feito: as mesmas peças do Menu (as classes do `context-menu.tsx` são as do `menu.tsx`), abre no ponto do clique direito, embaixo e centrado (`sideOffset` 4), fundo modal, teclado; sem o toque longo nem a tecla de menu |
@@ -52,8 +53,8 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 
 Cada página da documentação termina com "Not ported" quando algo do original
 ficou de fora. Ainda não portados: Accordion, Alert, Breadcrumb, Calendar,
-Checkbox, Checkbox Group, Combobox, Fieldset, Form, Meter, Number Field, OTP
-Field, Pagination, Preview Card, Radio Group, Select, Sheet e Table.
+Checkbox Group, Fieldset, Meter, Number Field, OTP
+Field, Pagination, Preview Card, Radio Group, Select (só o `SelectButton`) e Sheet.
 
 ## Tema
 

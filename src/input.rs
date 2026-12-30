@@ -101,6 +101,12 @@ pub struct Input {
     /// `border-transparent! bg-transparent! shadow-none before:hidden
     /// has-focus-visible:ring-0` (o `CommandInput`): a moldura sem desenho.
     bare: bool,
+    /// `rounded-md before:rounded-[calc(var(--radius-md)-1px)]` no `className`.
+    radius: Option<f32>,
+    /// `has-disabled:opacity-100` (o `ComboboxInput`, que esmaece por fora).
+    keep_opacity: bool,
+    /// O campo de um popup: o anel cresce quando ele aparece já com o foco.
+    grow_ring: bool,
 }
 
 impl Input {
@@ -120,6 +126,9 @@ impl Input {
             fit_content: false,
             sensitive: false,
             bare: false,
+            radius: None,
+            keep_opacity: false,
+            grow_ring: false,
         }
     }
 
@@ -183,6 +192,26 @@ impl Input {
     /// do `CommandInput`).
     pub(crate) fn bare(mut self, bare: bool) -> Self {
         self.bare = bare;
+        self
+    }
+
+    /// Raio dos cantos no lugar do `rounded-lg` (`className="rounded-md
+    /// before:rounded-[calc(var(--radius-md)-1px)]"`).
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = Some(radius);
+        self
+    }
+
+    /// `has-disabled:opacity-100`: desabilitado sem esmaecer (quem está em
+    /// volta esmaece).
+    pub(crate) fn keep_opacity(mut self) -> Self {
+        self.keep_opacity = true;
+        self
+    }
+
+    /// O campo de um popup que abre com o foco nele: o anel cresce ao abrir.
+    pub(crate) fn grow_ring(mut self) -> Self {
+        self.grow_ring = true;
         self
     }
 
@@ -299,24 +328,27 @@ impl RenderOnce for Input {
             .child(control)
             .into_any_element();
         }
-        frame(
+        crate::field::frame_with_radius(
             &theme,
             FrameState {
                 focused,
                 invalid: self.invalid,
                 disabled: self.disabled,
-                ring: crate::field::focus_progress(
+                ring: crate::field::focus_progress_from(
                     crate::kit::ElementId::NamedInteger(
                         "coss-input-ring".into(),
                         self.state.entity_id().as_u64(),
                     ),
+                    focused && !self.grow_ring,
                     focused,
                     window,
                     cx,
                 ),
             },
+            self.radius.unwrap_or(crate::theme::radius::LG),
             self.segment,
         )
+        .when(self.keep_opacity, |this| this.opacity(1.))
         .when(self.fit_content, |this| this.w_auto())
         .map(|this| crate::field::blur_on_outside_click(this, focus))
         .when(!self.disabled, |this| {

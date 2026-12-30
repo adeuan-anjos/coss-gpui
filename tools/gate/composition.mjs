@@ -14,7 +14,7 @@ const constructors = new Set(['new', 'empty', 'icon', 'horizontal', 'vertical', 
 // Além da raiz de cada módulo, estes slots têm construtores próprios no port.
 // Wrappers de DOM sem tipo próprio no Rust (ex. MenuTrigger) não são novas peças.
 const slots = new Set((
-  'AutocompleteItem AutocompleteGroup AutocompleteStatus AvatarGroup CommandDialog CommandDialogTrigger ' +
+  'AutocompleteItem AutocompleteGroup AutocompleteStatus ComboboxItem ComboboxGroup SelectButton AvatarGroup CommandDialog CommandDialogTrigger ' +
   'KbdGroup CommandDialogPopup CommandGroup CommandItem CommandFooter DialogTrigger DialogPopup DialogHeader ' +
   'DialogTitle DialogDescription DialogPanel DialogFooter DialogClose MenuItem AlertDialogPopup AlertDialogHeader ' +
   'AlertDialogTitle AlertDialogDescription AlertDialogFooter AlertDialogClose ComposerInput ComposerActions ' +
