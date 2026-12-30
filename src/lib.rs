@@ -162,7 +162,8 @@ pub use composer::{
 pub use context_menu::ContextMenu;
 pub use conversation_row::{ConversationRow, ConversationStatus};
 pub use data_table::{
-    CellTone, DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout, TableSort,
+    BarPart, CellTone, DataTable, DataTableState, RowCells, RowSet, TableColumn, TableLayout,
+    TableSort,
 };
 pub use dialog::{
     Dialog, DialogChangeReason, DialogClose, DialogDescription, DialogFooter, DialogFooterVariant,

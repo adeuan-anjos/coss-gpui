@@ -373,6 +373,37 @@ pub(crate) fn translucent_blur(radius: f32) -> Div {
         .backdrop_blur(px(TRANSLUCENT_BLUR))
 }
 
+/// A caixa nos pixels do monitor, com a espessura que ela teria em qualquer lugar.
+pub(crate) fn on_pixels(
+    bounds: crate::kit::Bounds<crate::kit::Pixels>,
+    scale: f32,
+) -> crate::kit::Bounds<crate::kit::Pixels> {
+    let snap = |v: crate::kit::Pixels| px((f32::from(v) * scale).round() / scale);
+    let (left, right) = (snap(bounds.left()), snap(bounds.right()));
+    let top = snap(bounds.top());
+    crate::kit::Bounds::from_corners(
+        point(left, top),
+        point(right, top + snap(bounds.size.height)),
+    )
+}
+
+/// Pinta `bar` ([`on_pixels`]) só entre as colunas `from` e `to`, em pixels do
+/// monitor a partir da esquerda dela. O GPUI arredonda um recorte para fora: a
+/// borda vai um quarto de pixel para dentro, para ele parar exatamente ali.
+pub(crate) fn clip_columns(
+    window: &mut crate::kit::Window,
+    bar: crate::kit::Bounds<crate::kit::Pixels>,
+    (from, to): (f32, f32),
+    paint: impl FnOnce(&mut crate::kit::Window),
+) {
+    let scale = window.scale_factor();
+    let bounds = crate::kit::Bounds::from_corners(
+        point(bar.left() + px((from + 0.25) / scale), bar.top()),
+        point(bar.left() + px((to - 0.25) / scale), bar.bottom()),
+    );
+    window.with_content_mask(Some(crate::kit::ContentMask { bounds }), paint);
+}
+
 /// A superfície flutuante num contorno qualquer (uma ou mais curvas fechadas):
 /// `bg-popover` e a borda de 1 px. `edge` é o mesmo contorno meio pixel para dentro, por onde passa a borda.
 pub(crate) fn paint_floating_shape(
