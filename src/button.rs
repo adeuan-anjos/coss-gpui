@@ -486,6 +486,7 @@ pub struct Button {
     scale: f32,
     mouse_only: bool,
     combobox: Option<crate::combobox::TriggerAccess>,
+    menu_item: Option<bool>,
 }
 
 impl Button {
@@ -523,6 +524,7 @@ impl Button {
             scale: 1.,
             mouse_only: false,
             combobox: None,
+            menu_item: None,
         }
     }
 
@@ -732,6 +734,13 @@ impl Button {
     /// O gatilho de um [`crate::Combobox`], para o leitor de tela.
     pub(crate) fn combobox(mut self, access: crate::combobox::TriggerAccess) -> Self {
         self.combobox = Some(access);
+        self
+    }
+
+    /// Um item de menu para o leitor de tela; `current`: o destacado, com o foco
+    /// no menu (o botão do meio do [`crate::RadialMenu`]).
+    pub(crate) fn menu_item(mut self, current: bool) -> Self {
+        self.menu_item = Some(current);
         self
     }
 
@@ -1095,6 +1104,10 @@ impl RenderOnce for Button {
             })
             .when_some(self.combobox, |this, access| {
                 access.apply(this, self.accessibility_label.is_some(), disabled)
+            })
+            .when_some(self.menu_item, |this, current| {
+                this.role(Role::MenuItem)
+                    .when(current, |this| this.aria_active_descendant())
             })
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)

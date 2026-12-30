@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.6"
+version = "0.15.7"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -97,6 +97,10 @@ required-features = ["headless"]
 
 [[test]]
 name = "keyboard"
+required-features = ["headless"]
+
+[[test]]
+name = "radial_menu"
 required-features = ["headless"]
 
 [[test]]

@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "coss-gpui"
-version = "0.15.6"
+version = "0.15.7"
 dependencies = [
  "anyhow",
  "async-channel",

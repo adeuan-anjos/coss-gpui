@@ -74,6 +74,7 @@ pub mod popover;
 mod popup;
 pub mod probe;
 pub mod progress;
+pub mod radial_menu;
 pub mod resizable;
 #[cfg(feature = "script")]
 pub mod script;
@@ -202,6 +203,7 @@ pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEd
 pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
+pub use radial_menu::{RadialMenu, RadialMenuItem};
 pub use resizable::{
     Resizable, ResizableLayout, ResizablePanel, ResizablePanelLayout, ResizableState,
 };
@@ -289,6 +291,7 @@ pub fn init(cx: &mut kit::App) {
     composite::init(cx);
     data_table::init(cx);
     resizable::init(cx);
+    radial_menu::init(cx);
     media_viewer::init(cx);
     photo_editor::init(cx);
     media_composer::init(cx);
