@@ -2147,10 +2147,12 @@ fn neighbor(
 }
 
 /// O ponteiro saiu da faixa: as abas voltam a dividir a largura.
-fn unfreeze(state: &Entity<FolderState>, window: &mut Window, cx: &mut App) {
+fn unfreeze(state: &Entity<FolderState>, cx: &mut App) {
     if state.read(cx).frozen.is_some() {
-        state.update(cx, |state, _| state.frozen = None);
-        window.refresh();
+        state.update(cx, |state, cx| {
+            state.frozen = None;
+            cx.notify();
+        });
     }
 }
 
@@ -2175,15 +2177,19 @@ fn listen_drag(state: &Entity<FolderState>, on_drop: Option<Reorder>, window: &m
             let escape = cx.intercept_keystrokes(move |event, window, cx| {
                 // As teclas de todas as janelas passam por aqui.
                 if event.keystroke.key == "escape" && window.window_handle() == handle {
-                    state.update(cx, |state, _| state.drop_tab(None)).ok();
-                    window.refresh();
+                    state
+                        .update(cx, |state, cx| {
+                            state.drop_tab(None);
+                            cx.notify();
+                        })
+                        .ok();
                     cx.stop_propagation();
                 }
             });
             moving.update(cx, |state, _| state.escape = Some(escape));
         }
         if changed {
-            window.refresh();
+            moving.update(cx, |_, cx| cx.notify());
         }
     });
     let dropping = state.clone();
@@ -2207,7 +2213,7 @@ fn listen_drag(state: &Entity<FolderState>, on_drop: Option<Reorder>, window: &m
         {
             on_drop(from, to, window, cx);
         }
-        window.refresh();
+        dropping.update(cx, |_, cx| cx.notify());
     });
 }
 
@@ -2367,7 +2373,7 @@ impl FolderTabs {
                     }
                 }
             }
-            window.refresh();
+            weak.update(cx, |_, cx| cx.notify()).ok();
             true
         });
         let (hit_dnd, hit_id) = (dnd.clone(), self.id.clone());
@@ -2409,6 +2415,7 @@ impl FolderTabs {
 
 impl RenderOnce for FolderTabs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let view = window.current_view();
         let theme = *cx.theme();
         let colors = folder_colors(&theme);
         let now = crate::clock::instant();
@@ -2983,7 +2990,7 @@ impl RenderOnce for FolderTabs {
                                 .scale(scale)
                                 .mouse_only()
                                 .accessibility_label(labels[side].clone())
-                                .on_click(move |_, window, cx| {
+                                .on_click(move |_, _, cx| {
                                     let now = crate::clock::instant();
                                     let animate = !cx.reduce_motion();
                                     state.update(cx, |state, cx| {
@@ -2993,7 +3000,6 @@ impl RenderOnce for FolderTabs {
                                         state.page(side, fade, animate, pixel, now);
                                         cx.notify();
                                     });
-                                    window.refresh();
                                 }),
                         ),
                     )
@@ -3021,7 +3027,6 @@ impl RenderOnce for FolderTabs {
                 {
                     on_change(value, window, cx);
                 }
-                window.refresh();
             })
         };
 
@@ -3059,7 +3064,6 @@ impl RenderOnce for FolderTabs {
                         cx.notify();
                     });
                     on_close(values[ix].clone(), window, cx);
-                    window.refresh();
                 },
             ) as Close)
         });
@@ -3242,15 +3246,15 @@ impl RenderOnce for FolderTabs {
                             }
                         })
                 })
-                .on_hover(move |hover, window, cx| {
-                    hover_state.update(cx, |state, _| {
+                .on_hover(move |hover, _, cx| {
+                    hover_state.update(cx, |state, cx| {
+                        cx.notify();
                         if *hover {
                             state.hovered = Some(hover_key.clone());
                         } else if state.hovered.as_ref() == Some(&hover_key) {
                             state.hovered = None;
                         }
                     });
-                    window.refresh();
                 })
                 .when(
                     self.separators && ix > 0 && quiet(ix) && quiet(ix - 1),
@@ -3475,7 +3479,7 @@ impl RenderOnce for FolderTabs {
                     && (0..count as isize).contains(&to)
                 {
                     on_reorder(ix, to as usize, window, cx);
-                    window.refresh();
+                    cx.notify(view);
                 }
                 cx.stop_propagation();
             })
@@ -3631,15 +3635,15 @@ impl RenderOnce for FolderTabs {
                     }
                     // Numa tela de toque, nenhum ponteiro sai da faixa.
                     let state = thaw.clone();
-                    window.on_mouse_event(move |event: &MouseDownEvent, _, window, cx| {
+                    window.on_mouse_event(move |event: &MouseDownEvent, _, _, cx| {
                         if !bounds.contains(&event.position) {
-                            unfreeze(&state, window, cx);
+                            unfreeze(&state, cx);
                         }
                     });
                     let state = thaw.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, _, window, cx| {
+                    window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
                         if !bounds.contains(&event.position) {
-                            unfreeze(&state, window, cx);
+                            unfreeze(&state, cx);
                         }
                     });
                 } else {
@@ -3739,16 +3743,18 @@ impl RenderOnce for FolderTabs {
                 }
                 let left_window = pointer_out.clone();
                 let (hover_state, rail) = (exit_state.clone(), scroll.bounds());
-                window.on_mouse_event(move |event: &MouseMoveEvent, _, window, cx| {
+                window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
                     pointer_out.set(false);
                     if !rail.contains(&event.position) && hover_state.read(cx).hovered.is_some() {
-                        hover_state.update(cx, |state, _| state.hovered = None);
-                        window.refresh();
+                        hover_state.update(cx, |state, cx| {
+                            state.hovered = None;
+                            cx.notify();
+                        });
                     }
                 });
-                window.on_mouse_event(move |_: &MouseExitEvent, _, window, cx| {
+                window.on_mouse_event(move |_: &MouseExitEvent, _, _, cx| {
                     left_window.set(true);
-                    unfreeze(&exit_state, window, cx);
+                    unfreeze(&exit_state, cx);
                 });
                 if crate::probe::enabled() {
                     let key = |part: &str| crate::probe::key(&probe_id, part);

@@ -902,6 +902,7 @@ pub(crate) fn filter_entries(
 
 impl RenderOnce for Autocomplete {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let theme = *cx.theme();
         let state = self.state.clone();
         let query = state.read(cx).query.clone();

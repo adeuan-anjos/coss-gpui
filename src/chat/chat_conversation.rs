@@ -696,6 +696,7 @@ impl Styled for ChatConversation {
 
 impl RenderOnce for ChatConversation {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let view = window.current_view();
         use crate::kit::base::StyledExt as _;
         let surface = self.surface.unwrap_or(cx.theme().popover);
         let ring = cx.theme().ring;
@@ -824,7 +825,7 @@ impl RenderOnce for ChatConversation {
                                         Some(on_jump) => on_jump(window, cx),
                                         None => jump_scroll.scroll_to_latest(cx),
                                     }
-                                    window.refresh();
+                                    cx.notify(view);
                                 }),
                         ),
                 )

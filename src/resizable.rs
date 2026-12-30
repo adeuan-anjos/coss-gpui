@@ -996,6 +996,7 @@ impl Shared {
 
 impl RenderOnce for Resizable {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.handle.state, window, cx);
         let id = self.handle.id.clone();
         let axis = self.axis;
         let along = axis == Axis::Horizontal;

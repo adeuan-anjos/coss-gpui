@@ -946,7 +946,8 @@ impl Rows {
 }
 
 impl RenderOnce for SortableList {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let (dnd, list) = {
             let state = self.state.read(cx);
             (state.dnd.clone(), state.list.clone())

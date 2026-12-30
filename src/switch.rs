@@ -19,9 +19,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::kit::{
-    AnyElement, App, Bounds, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, canvas, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Bounds, ElementId, EntityId, FocusHandle, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use std::cell::RefCell;
 use std::time::Duration;
@@ -64,10 +64,12 @@ pub(crate) struct Motion {
     /// Cor do trilho: 0 `bg-input`, 1 `bg-primary` (`duration-200`).
     track: Transition,
     pressed: bool,
+    /// A view em que o switch está: só ela é refeita.
+    view: EntityId,
 }
 
 impl Motion {
-    fn new(checked: bool) -> Self {
+    fn new(checked: bool, view: EntityId) -> Self {
         let on = if checked { 1. } else { 0. };
         let short = Duration::from_millis(150);
         Self {
@@ -81,6 +83,7 @@ impl Motion {
             ),
             track: Transition::at(on, Duration::from_millis(200), Duration::ZERO, ease),
             pressed: false,
+            view,
         }
     }
 }
@@ -90,22 +93,23 @@ pub(crate) type MotionState = Rc<RefCell<Motion>>;
 /// `:active`: pressionar o switch (ou o rótulo) estica o polegar; soltar em
 /// qualquer lugar desfaz.
 pub(crate) fn press<E: InteractiveElement>(element: E, motion: MotionState) -> E {
+    let view = motion.borrow().view;
     let down = motion.clone();
     let up = motion.clone();
     element
-        .on_mouse_down(crate::kit::MouseButton::Left, move |_, window, _| {
+        .on_mouse_down(crate::kit::MouseButton::Left, move |_, _, cx| {
             down.borrow_mut().pressed = true;
-            window.refresh();
+            cx.notify(view);
         })
-        .on_mouse_up(crate::kit::MouseButton::Left, move |_, window, _| {
+        .on_mouse_up(crate::kit::MouseButton::Left, move |_, _, cx| {
             up.borrow_mut().pressed = false;
-            window.refresh();
+            cx.notify(view);
         })
-        .on_mouse_up_out(crate::kit::MouseButton::Left, move |_, window, _| {
+        .on_mouse_up_out(crate::kit::MouseButton::Left, move |_, _, cx| {
             let mut motion = motion.borrow_mut();
             if motion.pressed {
                 motion.pressed = false;
-                window.refresh();
+                cx.notify(view);
             }
         })
 }
@@ -251,15 +255,17 @@ pub(crate) fn switch_parts(
 ) -> SwitchParts {
     let theme = *cx.theme();
     let travel = thumb - 4.;
+    let view = window.current_view();
     let motion = window
         .use_keyed_state(id, cx, move |_, _| {
-            Rc::new(RefCell::new(Motion::new(checked)))
+            Rc::new(RefCell::new(Motion::new(checked, view)))
         })
         .read(cx)
         .clone();
     let now = crate::clock::instant();
     let (position, origin, scale, track_mix, animating) = {
         let mut m = motion.borrow_mut();
+        m.view = view;
         let on = if checked { 1. } else { 0. };
         m.position.set(on, now);
         m.origin.set(on, now);

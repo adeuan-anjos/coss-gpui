@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.11"
+version = "0.15.12"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -108,6 +108,10 @@ name = "split_bar"
 required-features = ["headless"]
 
 [[test]]
+name = "view_cache"
+required-features = ["headless"]
+
+[[test]]
 name = "chart"
 required-features = ["headless"]
 
@@ -208,9 +212,9 @@ opt-level = 1
 
 # GPUI modificado (eixos de fonte variável etc.): ver README, "Modified GPUI".
 [patch.crates-io]
-gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
-gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
-gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
-gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
-gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "6e23cba5858f48668383bae156d0227814eea519" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76e2f438a6b14c49df113aded55ffd5e6713063a" }

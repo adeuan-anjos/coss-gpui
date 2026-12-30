@@ -1686,7 +1686,8 @@ impl ComposerSubmit {
 }
 
 impl RenderOnce for ComposerSubmit {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let composer = self.state.read(cx);
         let disabled = self.disabled.unwrap_or(!composer.can_submit());
         let focus = composer.focus_handle(cx);
@@ -1927,6 +1928,7 @@ fn measure(cell: impl Fn(Bounds<Pixels>) + 'static) -> impl IntoElement {
 
 impl RenderOnce for Composer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        crate::style::watch(&self.state, window, cx);
         let theme = *cx.theme();
         let state = self.state.clone();
         let entity = state.entity_id().as_u64();

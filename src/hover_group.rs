@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::kit::{
-    AnyElement, App, Bounds, Div, ElementId, FocusHandle, InteractiveElement as _,
+    AnyElement, App, Bounds, Div, ElementId, EntityId, FocusHandle, InteractiveElement as _,
     IntoElement as _, Pixels, Stateful, StatefulInteractiveElement as _, Window,
 };
 
@@ -25,6 +25,8 @@ struct State {
     hovered: bool,
     open: bool,
     focus: FocusHandle,
+    /// Onde a linha foi desenhada: só ela é refeita.
+    view: EntityId,
 }
 
 /// Estado de hover, foco e menu aberto de uma linha, guardado entre os
@@ -35,16 +37,19 @@ pub struct HoverGroup(Rc<RefCell<State>>);
 impl HoverGroup {
     /// O grupo da linha `id` (o mesmo a cada quadro).
     pub fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        let view = window.current_view();
         let state = window
             .use_keyed_state(id, cx, |_, cx| {
                 Rc::new(RefCell::new(State {
                     hovered: false,
                     open: false,
                     focus: cx.focus_handle(),
+                    view,
                 }))
             })
             .read(cx)
             .clone();
+        state.borrow_mut().view = view;
         Self(state)
     }
 
@@ -82,18 +87,20 @@ impl HoverGroup {
     /// Para o `on_hover` do elemento da linha.
     pub fn on_hover(&self) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
         let state = self.0.clone();
-        move |hovered, window, _| {
+        move |hovered, _, cx| {
             state.borrow_mut().hovered = *hovered;
-            window.refresh();
+            let view = state.borrow().view;
+            cx.notify(view);
         }
     }
 
     /// Para o `Menu::on_open_change` de um menu dentro da linha.
     pub fn on_open_change(&self) -> impl Fn(bool, &mut Window, &mut App) + 'static {
         let state = self.0.clone();
-        move |open, window, _| {
+        move |open, _, cx| {
             state.borrow_mut().open = open;
-            window.refresh();
+            let view = state.borrow().view;
+            cx.notify(view);
         }
     }
 }
@@ -115,6 +122,7 @@ struct SiblingState {
     /// ([`SiblingHover::probe`]) e o valor que o último render usou.
     pressed: Vec<Rc<std::cell::Cell<bool>>>,
     used: Vec<bool>,
+    view: Option<EntityId>,
 }
 
 impl SiblingHover {
@@ -126,6 +134,7 @@ impl SiblingHover {
             })
             .read(cx)
             .clone();
+        state.borrow_mut().view = Some(window.current_view());
         Self(state)
     }
 
@@ -181,7 +190,7 @@ impl SiblingHover {
                 }
             })
             .id(id)
-            .on_mouse_move(move |event, window, _| {
+            .on_mouse_move(move |event, _, cx| {
                 let mut state = moved.borrow_mut();
                 let now = state
                     .bounds
@@ -190,12 +199,18 @@ impl SiblingHover {
                     .filter(|&ix| targets.get(ix).copied().unwrap_or(false));
                 if now != state.hovered {
                     state.hovered = now;
-                    window.refresh();
+                    if let Some(view) = state.view {
+                        cx.notify(view);
+                    }
                 }
             })
-            .on_hover(move |hovered, window, _| {
-                if !*hovered && left.borrow_mut().hovered.take().is_some() {
-                    window.refresh();
+            .on_hover(move |hovered, _, cx| {
+                let mut state = left.borrow_mut();
+                if !*hovered
+                    && state.hovered.take().is_some()
+                    && let Some(view) = state.view
+                {
+                    cx.notify(view);
                 }
             })
     }

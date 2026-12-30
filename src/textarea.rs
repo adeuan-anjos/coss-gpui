@@ -246,6 +246,7 @@ impl RenderOnce for Textarea {
                 if disabled {
                     return;
                 }
+                let view = window.current_view();
                 let hit = Bounds::new(
                     point(bounds.right() - px(RESIZER), bounds.bottom() - px(RESIZER)),
                     crate::kit::size(px(RESIZER), px(RESIZER)),
@@ -265,28 +266,28 @@ impl RenderOnce for Textarea {
                         // Pegar a alça não mexe no texto nem no foco.
                         window.prevent_default();
                         cx.stop_propagation();
-                        window.refresh();
+                        cx.notify(view);
                     }
                 });
                 if !dragging {
                     return;
                 }
                 let moving = resize.clone();
-                window.on_mouse_event(move |event: &MouseMoveEvent, _, window, _| {
+                window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
                     let mut state = moving.borrow_mut();
                     if let Some((start, from)) = state.drag {
                         let next = (from + f32::from(event.position.y - start)).max(min_total);
                         if state.height != Some(next) {
                             state.height = Some(next);
-                            window.refresh();
+                            cx.notify(view);
                         }
                     }
                 });
                 let up = resize.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, _, window, _| {
+                window.on_mouse_event(move |event: &MouseUpEvent, _, _, cx| {
                     if event.button == MouseButton::Left {
                         up.borrow_mut().drag = None;
-                        window.refresh();
+                        cx.notify(view);
                     }
                 });
             }
