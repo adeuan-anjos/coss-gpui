@@ -917,7 +917,10 @@ impl Rows {
         let bar = match &self.group_menu {
             Some(menu) => div()
                 .w_full()
-                .child(menu(&group.id, ContextMenu::new("menu", bar)))
+                .child(menu(
+                    &group.id,
+                    ContextMenu::new(SharedString::from(format!("{}-menu", group.id)), bar),
+                ))
                 .into_any_element(),
             None => bar.into_any_element(),
         };
