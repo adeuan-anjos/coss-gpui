@@ -1339,11 +1339,12 @@ impl RenderOnce for EndButton {
             .flex()
             .items_center()
             .child(
-                // O `<button>` do Base UI: focável pelo Tab, Enter e Espaço
-                // clicam.
+                // O `<button>` do Base UI, fora da ordem do Tab
+                // (`tabIndex={-1}`): o campo faz o mesmo pelo teclado.
                 crate::kit::base::Button::new(self.id)
                     .disabled(on_click.is_none())
                     .accessibility_label(self.label)
+                    .tab_stop(false)
                     .relative()
                     .size(px(END_BUTTON)) // sm:size-7
                     .flex()

@@ -72,7 +72,8 @@
 //! ```
 
 use std::cell::Cell;
-use std::rc::Rc;
+use std::collections::{HashMap, HashSet};
+use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use crate::autocomplete::{
@@ -85,16 +86,17 @@ use crate::composer::filter;
 use crate::field::{DISABLED_OPACITY, FrameState, focus_progress, frame};
 use crate::form::FormControl;
 use crate::icon::{Icon, IconName};
-use crate::input::{FIT_CONTENT_WIDTH, Input, InputSize};
+use crate::input::{FIT_CONTENT_WIDTH, Input, InputAccess, InputSize};
+use crate::kit::base::A11yDisabledExt as _;
 use crate::kit::base::actions::Cancel;
 use crate::kit::base::input::{
     Backspace, Enter, Escape, IndentInline, InputEvent, InputState, MoveDown, MoveLeft, MoveUp,
     OutdentInline,
 };
 use crate::kit::{
-    AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Entity, FocusHandle,
-    Focusable as _, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
+    AccessibleAction, AnyElement, App, AppContext as _, Bounds, Context, Div, Element, ElementId,
+    Entity, FocusHandle, Focusable as _, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled, Subscription, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
@@ -127,13 +129,48 @@ const fn chips_metrics(size: InputSize) -> f32 {
     }
 }
 
-type ChangeHandler = Rc<dyn Fn(&[ComboboxItem], &mut Window, &mut App)>;
-type OpenHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type OnChange = dyn Fn(&[ComboboxItem], &mut Window, &mut App);
+type OnOpen = dyn Fn(bool, &mut Window, &mut App);
+type ChangeHandler = Rc<OnChange>;
+type OpenHandler = Rc<OnOpen>;
 type ContentBuilder = Rc<dyn Fn(&ComboboxItem, bool, &Theme) -> AnyElement>;
+
+/// Os avisos de quem usa. Moram no elemento (somem com ele) e o estado só os
+/// aponta: um aviso que captura o próprio estado não o prende na memória.
+#[derive(Default)]
+struct Handlers {
+    value: Option<ChangeHandler>,
+    open: Option<OpenHandler>,
+}
+
+/// Um item da lista, seja qual for a posição: o valor e quantos iguais vêm
+/// antes dele.
+type RowKey = (SharedString, usize);
+
+fn row_keys(rows: &[ComboboxItem]) -> Vec<RowKey> {
+    let mut seen: HashMap<&SharedString, usize> = HashMap::new();
+    rows.iter()
+        .map(|item| {
+            let count = seen.entry(&item.value).or_default();
+            *count += 1;
+            (item.value.clone(), *count - 1)
+        })
+        .collect()
+}
+
+/// O item em que o botão do mouse desceu (`pointerDownItemRef`).
+struct ItemPress {
+    key: RowKey,
+    ix: usize,
+    /// A lista mudou debaixo do ponteiro: soltar não é arrastar até outro item.
+    moved: bool,
+}
 
 /// O que o estado precisa saber do último quadro para o teclado.
 #[derive(Clone, Copy, Default)]
 struct Config {
+    /// Já houve um quadro: o resto vale.
+    known: bool,
     multiple: bool,
     /// A busca dentro do popup (`inputInsidePopup`).
     inside: bool,
@@ -152,6 +189,8 @@ enum Pending {
     Open(Option<isize>),
     /// O texto da busca sumiu: volta ao item escolhido.
     Selection,
+    /// `autoHighlight` à espera do primeiro resultado da busca.
+    Query,
     /// Um item que acabou de ser escolhido continua destacado.
     Value(SharedString),
 }
@@ -177,8 +216,6 @@ pub struct ComboboxState {
     validated: bool,
     /// Os itens que a lista mostra, na ordem (o último quadro).
     rows: Vec<ComboboxItem>,
-    /// Todos os itens, para a busca por digitação no gatilho.
-    all: Vec<ComboboxItem>,
     row_children: Vec<usize>,
     config: Config,
     scroll: ScrollHandle,
@@ -190,16 +227,15 @@ pub struct ComboboxState {
     chip_focus: FocusHandle,
     /// A etiqueta com o foco do teclado.
     chip: Option<usize>,
-    /// O item em que o botão do mouse desceu.
-    item_down: Option<usize>,
+    item_down: Option<ItemPress>,
     /// O gatilho abriu e o botão do mouse ainda não subiu.
     trigger_down: bool,
     /// O aperto foi num botão de dentro do campo.
     button_down: Rc<Cell<bool>>,
     typeahead: Option<(String, Instant)>,
-    on_value_change: Option<ChangeHandler>,
-    on_open_change: Option<OpenHandler>,
-    _subscriptions: [Subscription; 2],
+    on_value_change: Option<Weak<OnChange>>,
+    on_open_change: Option<Weak<OnOpen>>,
+    _subscriptions: [Subscription; 3],
 }
 
 fn index_of(items: &[ComboboxItem], value: &SharedString) -> Option<usize> {
@@ -216,6 +252,7 @@ impl ComboboxState {
         let input = cx.new(|cx| configure(InputState::new(window, cx)));
         let placeholder = input.read(cx).presentation().placeholder().clone();
         let popup_focus = cx.focus_handle().tab_stop(false);
+        let trigger_focus = cx.focus_handle().tab_stop(false);
         let subscriptions = [
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => this.typed(window, cx),
@@ -224,6 +261,10 @@ impl ComboboxState {
             }),
             cx.on_focus_out(&popup_focus, window, |this, _, window, cx| {
                 this.focus_left(window, cx)
+            }),
+            // `useTypeahead`: sair do gatilho encerra a busca por digitação.
+            cx.on_focus_out(&trigger_focus, window, |this, _, _, _| {
+                this.typeahead = None;
             }),
         ];
         Self {
@@ -239,14 +280,13 @@ impl ComboboxState {
             invalid: false,
             validated: false,
             rows: Vec::new(),
-            all: Vec::new(),
             row_children: Vec::new(),
             config: Config::default(),
             scroll: ScrollHandle::new(),
             anchor: Rc::default(),
             popup: Rc::default(),
             popup_focus,
-            trigger_focus: cx.focus_handle().tab_stop(false),
+            trigger_focus,
             chip_focus: cx.focus_handle().tab_stop(false),
             chip: None,
             item_down: None,
@@ -259,7 +299,8 @@ impl ComboboxState {
         }
     }
 
-    /// `defaultValue`: um item, ou vários com `multiple`.
+    /// `defaultValue`: um item, ou vários com `multiple` (sem ele, vale o
+    /// primeiro).
     pub fn default_value(mut self, items: impl IntoIterator<Item = ComboboxItem>) -> Self {
         self.selected = items.into_iter().collect();
         self
@@ -298,7 +339,7 @@ impl ComboboxState {
 
     /// O último envio encontrou o campo vazio (`required`).
     pub fn is_invalid(&self) -> bool {
-        self.invalid
+        self.invalid && !self.config.disabled
     }
 
     /// O item destacado, se houver.
@@ -307,15 +348,33 @@ impl ComboboxState {
     }
 
     /// Troca a escolha sem avisar `on_value_change`, como um `value`
-    /// controlado.
+    /// controlado. Sem `multiple`, vale o primeiro item.
     pub fn set_selected(
         &mut self,
         items: impl IntoIterator<Item = ComboboxItem>,
         cx: &mut Context<Self>,
     ) {
-        self.selected = items.into_iter().collect();
-        self.stale_text = true;
+        let mut items: Vec<ComboboxItem> = items.into_iter().collect();
+        if self.config.known && !self.config.multiple {
+            items.truncate(1);
+        }
+        // A mesma escolha de novo não apaga o que está sendo digitado.
+        let same = items.len() == self.selected.len()
+            && items
+                .iter()
+                .zip(&self.selected)
+                .all(|(a, b)| a.value == b.value && a.label == b.label);
+        self.selected = items;
+        self.stale_text |= !same;
+        self.revalidate();
         cx.notify();
+    }
+
+    /// Depois de um envio, o campo se confere a cada mudança.
+    fn revalidate(&mut self) {
+        if self.validated {
+            self.invalid = self.config.required && self.selected.is_empty();
+        }
     }
 
     /// Abre o popup. Com a busca dentro dele, o foco vai para ela.
@@ -389,12 +448,15 @@ impl ComboboxState {
         self.open = true;
         self.selected_on_open = self.selected.clone();
         self.highlighted = None;
+        self.typeahead = None;
         self.scroll.set_offset(point(px(0.), px(0.)));
         self.pending = (!self.query_changed).then_some(Pending::Open(step));
         if self.config.inside {
-            let input = self.input.clone();
-            window.defer(cx, move |window, cx| {
-                input.update(cx, |input, cx| input.focus(window, cx));
+            cx.defer_in(window, |this, window, cx| {
+                // Fechado no mesmo evento, a busca não existe.
+                if this.open {
+                    this.input.update(cx, |input, cx| input.focus(window, cx));
+                }
             });
         }
         self.notify_open(window, cx);
@@ -402,7 +464,7 @@ impl ComboboxState {
     }
 
     fn notify_open(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(handler) = self.on_open_change.clone() {
+        if let Some(handler) = self.on_open_change.as_ref().and_then(Weak::upgrade) {
             let open = self.open;
             // Depois deste gesto: quem ouve pode ler e mudar este estado.
             window.defer(cx, move |window, cx| handler(open, window, cx));
@@ -411,10 +473,8 @@ impl ComboboxState {
 
     /// A escolha mudou por um gesto: confere e avisa.
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.validated {
-            self.invalid = self.config.required && self.selected.is_empty();
-        }
-        if let Some(handler) = self.on_value_change.clone() {
+        self.revalidate();
+        if let Some(handler) = self.on_value_change.as_ref().and_then(Weak::upgrade) {
             let selected = self.selected.clone();
             window.defer(cx, move |window, cx| handler(&selected, window, cx));
         }
@@ -468,9 +528,16 @@ impl ComboboxState {
 
     /// O primeiro item da lista que está escolhido.
     fn selection_index(&self) -> Option<usize> {
+        let selected = self.selected_values();
         self.rows
             .iter()
-            .position(|item| index_of(&self.selected, &item.value).is_some())
+            .position(|item| selected.contains(&item.value))
+    }
+
+    /// Os valores escolhidos, para marcar a lista sem percorrer a escolha a
+    /// cada item.
+    fn selected_values(&self) -> HashSet<&SharedString> {
+        self.selected.iter().map(|item| &item.value).collect()
     }
 
     /// `ComboboxInput.onChange`.
@@ -501,7 +568,9 @@ impl ComboboxState {
             // O destaque fica onde estava.
             (AutoHighlight::InputChange, false) => {}
         }
-        if !has_query && !self.selected.is_empty() {
+        if has_query && self.config.auto_highlight != AutoHighlight::Off {
+            self.pending = Some(Pending::Query);
+        } else if !has_query && !self.selected.is_empty() {
             self.pending = Some(Pending::Selection);
         }
         cx.notify();
@@ -548,6 +617,9 @@ impl ComboboxState {
                 self.highlighted = self.selection_index();
                 self.scroll_to_highlight();
             }
+            // A lista filtrada de fora pode chegar depois.
+            Some(Pending::Query) if len == 0 => self.pending = Some(Pending::Query),
+            Some(Pending::Query) => self.highlighted = Some(0),
             Some(Pending::Value(value)) => {
                 self.highlighted = index_of(&self.rows, &value).or_else(|| self.selection_index());
                 self.scroll_to_highlight();
@@ -682,6 +754,9 @@ impl ComboboxState {
     /// Escape: aberto, fecha; fechado, esvazia a escolha e o campo. Diz se o
     /// Escape parou aqui (sem nada para esvaziar, um Dialog em volta fecha).
     fn key_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.config.disabled {
+            return false;
+        }
         if self.open {
             self.close(window, cx);
             return true;
@@ -724,12 +799,46 @@ impl ComboboxState {
         }
         // Com a busca dentro do popup, o próximo é o do gatilho.
         self.close(window, cx);
-        false
+        self.tab_past_popup(back, window, cx);
+        true
+    }
+
+    /// O Tab do `Root` a partir do foco atual, sem parar no popup que acabou
+    /// de fechar: a ordem do quadro na tela ainda o tem.
+    fn tab_past_popup(&self, back: bool, window: &mut Window, cx: &mut App) {
+        let trap = crate::kit::base::active_focus_trap(window, cx);
+        let start = window.focused(cx);
+        let mut visited = Vec::new();
+        loop {
+            if back {
+                window.focus_prev(cx);
+            } else {
+                window.focus_next(cx);
+            }
+            let stale = self.popup_focus.contains_focused(window, cx);
+            let trapped = (trap.as_ref()).is_none_or(|trap| trap.contains_focused(window, cx));
+            if !stale && trapped {
+                return;
+            }
+            let focused = window.focused(cx);
+            // Uma volta inteira sem outro lugar: fica onde estava.
+            if visited.contains(&focused) {
+                if let Some(start) = start {
+                    window.focus(&start, cx);
+                }
+                return;
+            }
+            visited.push(focused);
+        }
     }
 
     /// Backspace com o campo vazio tira a última etiqueta. Diz se foi usado.
     fn key_backspace(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.config.multiple || self.config.inside || !self.input.read(cx).value().is_empty() {
+        if self.config.disabled
+            || !self.config.multiple
+            || self.config.inside
+            || !self.input.read(cx).value().is_empty()
+        {
             return false;
         }
         if self.selected.pop().is_none() {
@@ -742,7 +851,8 @@ impl ComboboxState {
 
     /// ← com o cursor no começo leva o foco à última etiqueta.
     fn key_left(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.config.multiple
+        if self.config.disabled
+            || !self.config.multiple
             || self.config.inside
             || self.selected.is_empty()
             || self.input.read(cx).selected_range().start > 0
@@ -759,6 +869,19 @@ impl ComboboxState {
         self.chip = Some(ix);
         window.focus(&self.chip_focus, cx);
         cx.notify();
+    }
+
+    /// A etiqueta com o foco saiu por fora ([`Self::set_selected`]): o foco vai
+    /// para a última ou, sem nenhuma, para o campo.
+    fn keep_chip_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.selected.len();
+        if self.chip.is_none_or(|ix| ix < count) || !self.chip_focus.is_focused(window) {
+            return;
+        }
+        self.chip = count.checked_sub(1);
+        if self.chip.is_none() {
+            cx.defer_in(window, |this, window, cx| this.focus_input(window, cx));
+        }
     }
 
     /// Tira a etiqueta `ix`.
@@ -834,10 +957,12 @@ impl ComboboxState {
     }
 
     /// Digitar no gatilho fechado escolhe o item que começa com o texto
-    /// (`useTypeahead`). Diz se a tecla foi usada.
+    /// (`useTypeahead`). `items` são os da lista sem busca. Diz se a tecla foi
+    /// usada.
     fn trigger_key(
         &mut self,
         event: &KeyDownEvent,
+        items: impl FnOnce() -> Vec<ComboboxItem>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -858,9 +983,10 @@ impl ComboboxState {
         if typed.is_empty() && key == " " {
             return false;
         }
+        let all = items();
         // A mesma letra de novo anda para o próximo, se nenhum nome começa
         // com ela dobrada.
-        let doubled = self.all.iter().any(|item| {
+        let doubled = all.iter().any(|item| {
             let mut letters = item.label.chars().flat_map(char::to_lowercase);
             letters.next().is_some_and(|a| letters.next() == Some(a))
         });
@@ -871,23 +997,23 @@ impl ComboboxState {
         let current = self
             .selected
             .first()
-            .and_then(|item| index_of(&self.all, &item.value));
+            .and_then(|item| index_of(&all, &item.value));
         // Uma busca que continua confere primeiro o item atual.
         let start = match current {
             Some(ix) if typed.chars().count() > 1 => ix,
             Some(ix) => ix + 1,
             None => 0,
         };
-        let len = self.all.len();
+        let len = all.len();
         let lower = typed.to_lowercase();
         let found = (0..len).map(|offset| (start + offset) % len).find(|ix| {
-            let item = &self.all[*ix];
+            let item = &all[*ix];
             !item.disabled && item.label.to_lowercase().starts_with(&lower)
         });
         if let Some(ix) = found {
             self.typeahead = Some((typed, now));
             if current != Some(ix) {
-                self.selected = vec![self.all[ix].clone()];
+                self.selected = vec![all[ix].clone()];
                 self.changed(window, cx);
             }
         }
@@ -915,14 +1041,61 @@ impl FormControl for Entity<ComboboxState> {
     fn check_validity(&self, _: &mut Window, cx: &mut App) -> bool {
         self.update(cx, |state, cx| {
             state.validated = true;
-            state.invalid = state.config.required && state.selected.is_empty();
+            state.revalidate();
             cx.notify();
-            !state.invalid
+            // Um campo desabilitado não entra na conferência.
+            !state.is_invalid()
         })
     }
 
     fn focus_control(&self, window: &mut Window, cx: &mut App) {
         self.update(cx, |state, cx| state.focus(window, cx));
+    }
+}
+
+/// O que o botão que abre a lista diz ao leitor de tela (`role="combobox"` do
+/// `ComboboxTrigger`).
+pub(crate) struct TriggerAccess {
+    open: bool,
+    /// O nome dado ao Combobox; o do próprio botão vale mais.
+    label: Option<SharedString>,
+    value: Option<SharedString>,
+    toggle: ClickHandler,
+}
+
+impl TriggerAccess {
+    /// `named` diz se o botão já tem nome próprio.
+    pub(crate) fn apply(
+        self,
+        button: crate::kit::base::Button,
+        named: bool,
+        disabled: bool,
+    ) -> crate::kit::base::Button {
+        let (expand, collapse) = (self.toggle.clone(), self.toggle);
+        let open = self.open;
+        button
+            .role(Role::ComboBox)
+            .aria_expanded(open)
+            .when_some(self.label.filter(|_| !named), |this, label| {
+                this.accessibility_label(label)
+            })
+            .when_some(self.value, |this, value| this.aria_value(value))
+            // No Windows, um combobox se abre por estas ações, não pelo clique.
+            .when(!disabled, |this| {
+                this.on_a11y_action(AccessibleAction::Expand, move |_, window, cx| {
+                    if !open {
+                        expand(window, cx);
+                    }
+                })
+                .on_a11y_action(
+                    AccessibleAction::Collapse,
+                    move |_, window, cx| {
+                        if open {
+                            collapse(window, cx);
+                        }
+                    },
+                )
+            })
     }
 }
 
@@ -1101,7 +1274,7 @@ impl Combobox {
         self
     }
 
-    /// `aria-label` do campo.
+    /// `aria-label` do campo; com [`Self::trigger`], do botão e da busca.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
@@ -1190,8 +1363,52 @@ impl Combobox {
         self
     }
 
-    fn all_items(&self) -> Vec<ComboboxItem> {
-        filter_entries(&self.entries, "", AutocompleteFilter::None, None).0
+    /// O item destacado como descendente ativo (`aria-activedescendant`). O
+    /// GPUI só o aceita dentro do elemento com o foco, e a lista é desenhada
+    /// fora do campo: enquanto há destaque, este elemento sem desenho responde
+    /// pelo campo, com o item dentro. Vem antes do campo, que continua sendo
+    /// quem recebe o teclado.
+    fn active_option(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+        if !window.is_a11y_active() {
+            return None;
+        }
+        let state = self.state.read(cx);
+        let ix = state.highlighted.filter(|_| state.open)?;
+        let item = state.rows.get(ix)?;
+        let input = state.input.read(cx);
+        let focus = input.focus_handle(cx);
+        if !focus.is_focused(window) {
+            return None;
+        }
+        let placeholder = state.placeholder.clone();
+        let selected = index_of(&state.selected, &item.value).is_some();
+        let option = div()
+            .id((self.id.clone(), format!("active-{ix}-{}", item.value)))
+            .aria_active_descendant()
+            .size_full();
+        Some(
+            div()
+                .id((self.id.clone(), "active"))
+                .absolute()
+                .inset_0()
+                // Uma parada de Tab só: a do campo.
+                .track_focus(&focus.tab_stop(false))
+                .role(Role::EditableComboBox)
+                .aria_label(self.accessibility_label.clone().unwrap_or(placeholder))
+                .aria_value(input.value())
+                .aria_expanded(true)
+                .child(option_access(option, item, selected))
+                .into_any_element(),
+        )
+    }
+
+    /// O que o campo diz ao leitor de tela; com `active`, quem responde é o
+    /// [`Self::active_option`].
+    fn input_access(&self, active: bool, cx: &App) -> InputAccess {
+        InputAccess {
+            role: (!active).then_some(Role::EditableComboBox),
+            expanded: Some(self.state.read(cx).open),
+        }
     }
 
     /// O `ComboboxInput`: o campo com o ícone, o gatilho e o limpar.
@@ -1203,7 +1420,7 @@ impl Combobox {
             (
                 state.input.clone(),
                 state.button_down.clone(),
-                state.invalid || self.invalid,
+                state.is_invalid() || self.invalid,
                 !state.selected.is_empty(),
             )
         };
@@ -1217,7 +1434,9 @@ impl Combobox {
             self.size
         };
         let sm = size == InputSize::Sm;
+        let active = self.active_option(window, cx);
         let mut input = Input::new(&input_state)
+            .access(self.input_access(active.is_some(), cx))
             .size(size)
             .disabled(self.disabled)
             .invalid(invalid && !inside)
@@ -1225,7 +1444,8 @@ impl Combobox {
         if inside {
             // `rounded-md before:rounded-[calc(var(--radius-md)-1px)]`.
             input = input.radius(radius::MD).grow_ring();
-        } else if let Some(label) = self.accessibility_label.clone() {
+        }
+        if let Some(label) = self.accessibility_label.clone() {
             input = input.accessibility_label(label);
         }
         if addon.is_some() {
@@ -1293,6 +1513,7 @@ impl Combobox {
                 open_on_press(this, &state)
             });
         self.keys(group)
+            .children(active)
             .child(input)
             .when(!inside, |this| {
                 this.children(self.probes(&input_state, window, cx))
@@ -1330,7 +1551,16 @@ impl Combobox {
         }
         let this = key!(this, MoveDown, |s, window, cx| s.key_arrow(1, window, cx));
         let this = key!(this, MoveUp, |s, window, cx| s.key_arrow(-1, window, cx));
-        let this = key!(this, Enter, |s, window, cx| s.key_enter(window, cx));
+        // Com Ctrl ou Shift, o Enter não escolhe.
+        let state = self.state.clone();
+        let this = this.capture_action(move |enter: &Enter, window, cx| {
+            if enter.secondary || enter.shift {
+                return;
+            }
+            if state.update(cx, |state, cx| state.key_enter(window, cx)) {
+                cx.stop_propagation();
+            }
+        });
         let this = key!(this, Escape, |s, window, cx| s.key_escape(window, cx));
         let this = key!(this, Backspace, |s, window, cx| s.key_backspace(window, cx));
         let this = key!(this, MoveLeft, |s, window, cx| s.key_left(window, cx));
@@ -1357,7 +1587,7 @@ impl Combobox {
             ("highlight", state.highlighted.map_or(-1., |ix| ix as f32)),
             ("value", input.value().chars().count() as f32),
             ("selected", state.selected.len() as f32),
-            ("invalid", flag(state.invalid)),
+            ("invalid", flag(state.is_invalid())),
         ]
         .into_iter()
         .filter_map(|(part, value)| {
@@ -1378,6 +1608,7 @@ impl Combobox {
     fn chips(&self, window: &mut Window, cx: &mut App) -> AnyElement {
         let theme = *cx.theme();
         let state = self.state.clone();
+        state.update(cx, |state, cx| state.keep_chip_focus(window, cx));
         let (input_state, chip_focus, focused_chip, selected, placeholder, invalid) = {
             let state = state.read(cx);
             (
@@ -1386,7 +1617,7 @@ impl Combobox {
                 state.chip,
                 state.selected.clone(),
                 state.placeholder.clone(),
-                state.invalid || self.invalid,
+                state.is_invalid() || self.invalid,
             )
         };
         let height = chips_metrics(self.size);
@@ -1429,7 +1660,9 @@ impl Combobox {
                 self.chip(ix, item, height, focus, &theme, cx)
             })
             .collect();
-        let field = self.chips_input(&input_state, height, !selected.is_empty(), window, cx);
+        let active = self.active_option(window, cx);
+        let access = self.input_access(active.is_some(), cx);
+        let field = self.chips_input(&input_state, height, !selected.is_empty(), access, cx);
         let chip_keys = state.clone();
         let boxed = frame(
             &theme,
@@ -1456,6 +1689,7 @@ impl Combobox {
             }
         });
         self.keys(boxed)
+            .children(active)
             .children(addon)
             .children(chips)
             .child(field)
@@ -1545,14 +1779,14 @@ impl Combobox {
         input: &Entity<InputState>,
         height: f32,
         after_chip: bool,
-        _: &mut Window,
+        access: InputAccess,
         cx: &mut App,
     ) -> AnyElement {
         crate::input::sync_state(
             input,
             self.disabled,
             self.accessibility_label.clone(),
-            Role::TextInput,
+            access,
             false,
             cx,
         );
@@ -1583,6 +1817,7 @@ impl Combobox {
     fn list(
         &self,
         rows: &[ComboboxItem],
+        keys: Vec<RowKey>,
         blocks: Vec<Block>,
         max_height: f32,
         inside: bool,
@@ -1592,14 +1827,9 @@ impl Combobox {
             return None;
         }
         let theme = *cx.theme();
-        let (highlighted, selected, scroll) = {
-            let state = self.state.read(cx);
-            (
-                state.highlighted,
-                state.selected.clone(),
-                state.scroll.clone(),
-            )
-        };
+        let state = self.state.read(cx);
+        let (highlighted, scroll) = (state.highlighted, state.scroll.clone());
+        let selected = state.selected_values();
         let children: Vec<AnyElement> = blocks
             .into_iter()
             .map(|block| match block {
@@ -1612,8 +1842,16 @@ impl Combobox {
                     .child(Separator::horizontal())
                     .into_any_element(),
                 Block::Item(ix) => {
-                    let is_selected = index_of(&selected, &rows[ix].value).is_some();
-                    self.item(ix, &rows[ix], highlighted == Some(ix), is_selected, &theme)
+                    let is_selected = selected.contains(&rows[ix].value);
+                    let is_highlighted = highlighted == Some(ix);
+                    self.item(
+                        ix,
+                        &keys[ix],
+                        &rows[ix],
+                        is_highlighted,
+                        is_selected,
+                        &theme,
+                    )
                 }
             })
             .collect();
@@ -1624,6 +1862,7 @@ impl Combobox {
         Some(
             div()
                 .id((self.id.clone(), "list"))
+                .role(Role::ListBox)
                 .flex()
                 .flex_col()
                 .min_h_0()
@@ -1660,6 +1899,7 @@ impl Combobox {
     fn item(
         &self,
         ix: usize,
+        row_key: &RowKey,
         item: &ComboboxItem,
         highlighted: bool,
         selected: bool,
@@ -1671,14 +1911,14 @@ impl Combobox {
             theme.foreground
         };
         let row = item_row(
-            (self.id.clone(), format!("item-{ix}")).into(),
+            // Pelo valor: se a lista muda durante o clique, ele não passa para
+            // o item que tomou o lugar.
+            (self.id.clone(), format!("item-{}-{}", row_key.1, row_key.0)).into(),
             highlighted,
             item.disabled,
             4.,
             theme,
         )
-        .role(Role::ListBoxOption)
-        .aria_selected(selected)
         .gap(px(8.))
         .pr(px(16.))
         .child(div().flex_shrink_0().size(px(16.)).when(selected, |this| {
@@ -1697,18 +1937,29 @@ impl Combobox {
                 self.state.clone(),
                 self.state.clone(),
             );
+            let (pressed_key, released_key) = (row_key.clone(), row_key.clone());
             this.on_mouse_move(move |_, _, cx| {
                 hover.update(cx, |state, cx| state.point_at(ix, cx));
             })
             // O campo continua com o foco.
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 window.prevent_default();
-                down.update(cx, |state, _| state.item_down = Some(ix));
+                let key = pressed_key.clone();
+                down.update(cx, |state, _| {
+                    state.item_down = Some(ItemPress {
+                        key,
+                        ix,
+                        moved: false,
+                    })
+                });
             })
-            // Apertar o gatilho, arrastar e soltar num item o escolhe.
+            // Apertar o gatilho ou outro item, arrastar e soltar neste o
+            // escolhe; o aperto que começou aqui é do clique.
             .on_mouse_up(MouseButton::Left, move |_, window, cx| {
                 up.update(cx, |state, cx| {
-                    if state.item_down.take().is_none() && state.highlighted == Some(ix) {
+                    let press = state.item_down.take();
+                    let ours = press.is_some_and(|press| press.moved || press.key == released_key);
+                    if !ours && state.highlighted == Some(ix) {
                         state.select(ix, window, cx);
                     }
                 });
@@ -1717,6 +1968,7 @@ impl Combobox {
                 click.update(cx, |state, cx| state.select(ix, window, cx));
             })
         });
+        let row = option_access(row, item, selected);
         let key = format!("{}/combobox-item-{ix}", self.id);
         let value = Some(if selected { 1. } else { 0. });
         let square = crate::probe::square();
@@ -1742,6 +1994,7 @@ impl Combobox {
     fn trigger_element(
         &self,
         trigger: ComboboxTrigger,
+        items: impl Fn() -> Vec<ComboboxItem> + 'static,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
@@ -1762,21 +2015,34 @@ impl Combobox {
                 keyboard.update(cx, |state, cx| state.toggle(window, cx));
             }
         };
+        let disabled = self.disabled
+            || match &trigger {
+                ComboboxTrigger::Button(button) => button.is_disabled(),
+                ComboboxTrigger::Select(button) => button.is_disabled(),
+            };
+        let toggle = state.clone();
+        let access = TriggerAccess {
+            open,
+            label: self.accessibility_label.clone(),
+            value: label.clone(),
+            toggle: Rc::new(move |window, cx| {
+                toggle.update(cx, |state, cx| state.toggle(window, cx));
+            }),
+        };
         let button = match trigger {
-            ComboboxTrigger::Button(button) => {
-                let disabled = self.disabled || button.is_disabled();
-                button
-                    .disabled(disabled)
-                    .on_click(on_click)
-                    .into_any_element()
-            }
+            ComboboxTrigger::Button(button) => button
+                .disabled(disabled)
+                .combobox(access)
+                .on_click(on_click)
+                .into_any_element(),
             ComboboxTrigger::Select(button) => {
                 let button = match label {
                     Some(label) => button.value(label),
                     None => *button,
                 };
                 button
-                    .disabled(self.disabled)
+                    .disabled(disabled)
+                    .combobox(access)
                     .on_click(on_click)
                     .into_any_element()
             }
@@ -1790,21 +2056,23 @@ impl Combobox {
             .flex()
             .flex_col()
             .when(self.full_width, |this| this.w_full())
-            .capture_key_down(move |event, window, cx| {
-                if type_key.update(cx, |state, cx| state.trigger_key(event, window, cx)) {
-                    cx.stop_propagation();
-                }
-            })
-            .on_key_down(move |event, window, cx| {
-                if matches!(event.keystroke.key.as_str(), "down" | "up")
-                    && !event.keystroke.modifiers.modified()
-                {
-                    cx.stop_propagation();
-                    arrow.update(cx, |state, cx| state.open(window, cx));
-                }
-            })
-            .when(!self.disabled, |this| {
-                this.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            .when(!disabled, |this| {
+                this.capture_key_down(move |event, window, cx| {
+                    let used = type_key
+                        .update(cx, |state, cx| state.trigger_key(event, &items, window, cx));
+                    if used {
+                        cx.stop_propagation();
+                    }
+                })
+                .on_key_down(move |event, window, cx| {
+                    if matches!(event.keystroke.key.as_str(), "down" | "up")
+                        && !event.keystroke.modifiers.modified()
+                    {
+                        cx.stop_propagation();
+                        arrow.update(cx, |state, cx| state.open(window, cx));
+                    }
+                })
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     press.update(cx, |state, cx| {
                         state.toggle(window, cx);
                         state.trigger_down = state.open;
@@ -1834,6 +2102,15 @@ impl Combobox {
             .children(self.probes(&input, window, cx))
             .into_any_element()
     }
+}
+
+/// Um item para o leitor de tela: nome, se está escolhido e se está
+/// desabilitado (`role="option"`).
+fn option_access(row: Stateful<Div>, item: &ComboboxItem, selected: bool) -> impl Element + use<> {
+    row.role(Role::ListBoxOption)
+        .aria_label(item.label.clone())
+        .aria_selected(selected)
+        .a11y_disabled(item.disabled)
 }
 
 /// Apertar o campo (fora dos botões dele) põe o foco no texto e abre
@@ -1867,6 +2144,7 @@ impl RenderOnce for Combobox {
         let state = self.state.clone();
         let inside = self.trigger.is_some();
         let config = Config {
+            known: true,
             multiple: self.multiple,
             inside,
             disabled: self.disabled,
@@ -1875,19 +2153,33 @@ impl RenderOnce for Combobox {
             keep_highlight: self.keep_highlight,
             footer: self.footer.is_some(),
         };
+        let handlers = Handlers {
+            value: self.on_value_change.take(),
+            open: self.on_open_change.take(),
+        };
         state.update(cx, |state, cx| {
             state.config = config;
-            state.on_value_change = self.on_value_change.clone();
-            state.on_open_change = self.on_open_change.clone();
-            if config.disabled {
-                state.open = false;
+            state.on_value_change = handlers.value.as_ref().map(Rc::downgrade);
+            state.on_open_change = handlers.open.as_ref().map(Rc::downgrade);
+            if !config.multiple {
+                state.selected.truncate(1);
             }
-            if state.stale_text && !state.open {
+            if config.disabled && state.open {
+                // Fecha como nos outros casos: o texto volta e quem ouve sabe.
+                cx.defer_in(window, |state, window, cx| state.close(window, cx));
+            }
+            // Aberto, só o campo de uma escolha mostra o texto dela.
+            if state.stale_text && (!state.open || !(config.multiple || config.inside)) {
                 state.sync_text(window, cx);
             }
         });
+        window
+            .use_keyed_state((self.id.clone(), "handlers"), cx, |_, _| {
+                Handlers::default()
+            })
+            .update(cx, |kept, _| *kept = handlers);
         // Fechada, a lista não é desenhada: nada a filtrar.
-        let open = state.read(cx).open;
+        let open = state.read(cx).open && !config.disabled;
         let query = state.read(cx).query(cx);
         let (rows, blocks) = if open {
             filter_entries(&self.entries, &query, self.filter, self.limit)
@@ -1899,15 +2191,15 @@ impl RenderOnce for Combobox {
             .enumerate()
             .filter_map(|(child, block)| matches!(block, Block::Item(_)).then_some(child))
             .collect();
-        let all = if inside && !open {
-            self.all_items()
-        } else {
-            Vec::new()
-        };
+        let keys = row_keys(&rows);
         let (anchor, popup_bounds, popup_focus) = state.update(cx, |state, _| {
             state.rows = rows.clone();
             state.row_children = row_children;
-            state.all = all;
+            if let Some(press) = &mut state.item_down
+                && keys.get(press.ix) != Some(&press.key)
+            {
+                press.moved = true;
+            }
             state.settle();
             (
                 state.anchor.clone(),
@@ -1917,7 +2209,18 @@ impl RenderOnce for Combobox {
         });
 
         let field = match self.trigger.take() {
-            Some(trigger) => self.trigger_element(trigger, window, cx),
+            Some(trigger) => {
+                // Só a busca por digitação os lê, e só quando há uma tecla.
+                let entries = std::mem::replace(&mut self.entries, Entries::Items(Vec::new()));
+                let entries = (!open && !self.multiple).then_some(entries);
+                let limit = self.limit;
+                let items = move || {
+                    entries.as_ref().map_or_else(Vec::new, |entries| {
+                        filter_entries(entries, "", AutocompleteFilter::None, limit).0
+                    })
+                };
+                self.trigger_element(trigger, items, window, cx)
+            }
             None if self.multiple => self.chips(window, cx),
             None => self.field(false, window, cx),
         };
@@ -1960,7 +2263,7 @@ impl RenderOnce for Combobox {
                 .border_color(theme.border)
                 .child(self.field(true, window, cx))
         });
-        let list = self.list(&rows, blocks, max_height, inside, cx);
+        let list = self.list(&rows, keys, blocks, max_height, inside, cx);
         let empty = list
             .is_none()
             .then_some(self.empty.clone())
@@ -2018,5 +2321,24 @@ impl RenderOnce for Combobox {
             .children(std::mem::take(&mut self.after_list))
             .children(footer);
         root.content(popup).into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kit::accesskit;
+
+    #[test]
+    fn a_disabled_item_says_so() {
+        for disabled in [false, true] {
+            let item = ComboboxItem::new("a", "A").disabled(disabled);
+            let row = option_access(div().id("row"), &item, true);
+            let mut node = accesskit::Node::new(row.a11y_role().expect("sem papel"));
+            row.write_a11y_info(&mut node);
+            assert_eq!(node.is_disabled(), disabled);
+            assert_eq!(node.label(), Some("A"));
+            assert_eq!(node.is_selected(), Some(true));
+        }
     }
 }

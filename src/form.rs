@@ -93,7 +93,11 @@ impl Styled for Form {
 impl RenderOnce for Form {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let (controls, on_submit) = (self.controls, self.on_submit);
-        let blocked = self.submit.as_ref().is_none_or(Button::is_disabled);
+        // O envio implícito do navegador: sem botão de enviar, só com um campo.
+        let blocked = match &self.submit {
+            Some(button) => button.is_disabled(),
+            None => controls.len() > 1,
+        };
         let send: SubmitHandler = Rc::new(move |window, cx| {
             let mut first_invalid = None;
             for control in &controls {
@@ -112,7 +116,7 @@ impl RenderOnce for Form {
             .id(self.id)
             .role(Role::Form)
             // Enter num campo envia, como no navegador (com o botão de enviar
-            // desabilitado, não).
+            // desabilitado, ou com vários campos e nenhum botão, não).
             .when(!blocked, |this| {
                 this.on_action(move |_: &Enter, window, cx| enter(window, cx))
             })

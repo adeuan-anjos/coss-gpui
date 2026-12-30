@@ -35,6 +35,7 @@
 use std::rc::Rc;
 
 use crate::button::take_trigger_pressed;
+use crate::combobox::TriggerAccess;
 use crate::field::{FrameState, focus_progress, frame, placeholder_color};
 use crate::group::Segment;
 use crate::icon::{Icon, IconName};
@@ -68,6 +69,7 @@ pub struct SelectButton {
     segment: Option<Segment>,
     accessibility_label: Option<SharedString>,
     on_click: Option<ClickHandler>,
+    combobox: Option<TriggerAccess>,
 }
 
 impl SelectButton {
@@ -81,6 +83,7 @@ impl SelectButton {
             segment: None,
             accessibility_label: None,
             on_click: None,
+            combobox: None,
         }
     }
 
@@ -103,6 +106,16 @@ impl SelectButton {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub(crate) fn is_disabled(&self) -> bool {
+        self.disabled
+    }
+
+    /// O gatilho de um [`crate::Combobox`], para o leitor de tela.
+    pub(crate) fn combobox(mut self, access: TriggerAccess) -> Self {
+        self.combobox = Some(access);
         self
     }
 
@@ -145,7 +158,9 @@ impl RenderOnce for SelectButton {
         } else {
             placeholder_color(&theme)
         };
+        let named = self.accessibility_label.is_some();
         let label = self.accessibility_label.unwrap_or_else(|| text.clone());
+        let disabled = self.disabled;
         frame(
             &theme,
             FrameState {
@@ -173,6 +188,9 @@ impl RenderOnce for SelectButton {
                 .track_focus(&focus)
                 .disabled(self.disabled)
                 .accessibility_label(label)
+                .when_some(self.combobox, |this, access| {
+                    access.apply(this, named, disabled)
+                })
                 .flex_1()
                 .min_w_0()
                 .min_h(px(height - 2.)) // gpui: `sm:min-h-8` sem a borda, que é da moldura

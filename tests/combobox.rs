@@ -4,15 +4,17 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use coss_gpui::kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, Modifiers, MouseButton, ParentElement as _, Pixels,
-    Render, Styled as _, Window, div, point, px, size,
+    Render, Styled as _, Window, base::Root, div, point, px, size,
 };
 use coss_gpui::{
-    Button, Combobox, ComboboxGroup, ComboboxItem, ComboboxState, Form, SelectButton, probe,
+    AutoHighlight, AutocompleteFilter, Button, Combobox, ComboboxGroup, ComboboxItem,
+    ComboboxState, Form, SelectButton, probe,
 };
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -468,4 +470,646 @@ fn a_press_on_the_trigger_can_end_on_an_item(cx: &mut TestAppContext) {
     // Um clique inteiro no item também conta uma vez.
     click(cx, "box/combobox-item-2");
     assert_eq!(changes.get(), 2);
+}
+
+/// Uma chave que o teste vira e a tela lê no quadro seguinte.
+fn switch() -> (Rc<Cell<bool>>, Rc<Cell<bool>>) {
+    let cell = Rc::new(Cell::new(false));
+    (cell.clone(), cell)
+}
+
+fn choose(state: &Entity<ComboboxState>, items: Vec<ComboboxItem>, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| state.update(cx, |state, cx| state.set_selected(items, cx)));
+    frames(cx);
+}
+
+fn highlighted(state: &Entity<ComboboxState>, cx: &mut VisualTestContext) -> Option<String> {
+    cx.update(|_, cx| {
+        let item = state.read(cx).highlighted();
+        item.map(|item| item.label.to_string())
+    })
+}
+
+fn input_focused(state: &Entity<ComboboxState>, cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| {
+        let input = state.read(cx).input().clone();
+        input.read(cx).focus_handle(cx).is_focused(window)
+    })
+}
+
+/// O `Root` do GPUI Kit é quem anda com o Tab.
+fn with_root(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        let view = window.root::<View>().flatten().expect("sem a janela");
+        window.replace_root(cx, |window, cx| Root::new(view, window, cx));
+    });
+    frames(cx);
+}
+
+fn tree(cx: &mut VisualTestContext) -> String {
+    cx.simulate_accessibility_activation();
+    frames(cx);
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .expect("sem árvore")
+}
+
+/// O trecho da árvore de cada elemento.
+fn nodes(tree: &str) -> impl Iterator<Item = &str> {
+    tree.split("\"accesskit_id\"").skip(1)
+}
+
+#[gpui::test]
+fn a_disabled_field_keeps_its_choice(cx: &mut TestAppContext) {
+    for multiple in [false, true] {
+        let (disabled, set) = switch();
+        let (state, cx) = open(cx, (400., 500.), move |state, _, _| {
+            Combobox::new("box", state)
+                .multiple(multiple)
+                .disabled(disabled.get())
+                .items(items(5))
+                .into_any_element()
+        });
+        click(cx, "box/input");
+        click(cx, "box/combobox-item-1");
+        keys(cx, "escape");
+        choose(&state, items(1), cx);
+        assert!(input_focused(&state, cx));
+        set.set(true);
+        frames(cx);
+        keys(cx, "backspace escape left backspace");
+        assert_eq!(labels(&state, cx), ["Item 0"], "várias: {multiple}");
+    }
+}
+
+#[gpui::test]
+fn a_disabled_required_field_does_not_block_the_form(cx: &mut TestAppContext) {
+    let sent = Rc::new(Cell::new(0));
+    let (state, cx) = open(cx, (400., 500.), {
+        let sent = sent.clone();
+        move |state, _, _| {
+            let sent = sent.clone();
+            Form::new("form")
+                .control(state)
+                .on_submit(move |_, _| sent.set(sent.get() + 1))
+                .child(
+                    Combobox::new("box", state)
+                        .required(true)
+                        .disabled(true)
+                        .items(items(5)),
+                )
+                .child(measured("above"))
+                .submit(Button::new("send").label("Send"))
+                .into_any_element()
+        }
+    });
+    let field = part("box/input").expect("sem campo");
+    cx.simulate_click(
+        point(field.left() + px(20.), field.bottom() + px(16.)),
+        Modifiers::default(),
+    );
+    frames(cx);
+    assert_eq!(sent.get(), 1);
+    assert!(!cx.update(|_, cx| state.read(cx).is_invalid()));
+}
+
+#[gpui::test]
+fn a_disabled_select_button_does_not_open(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .trigger(SelectButton::new("open").disabled(true))
+            .items(items(5))
+            .into_any_element()
+    });
+    click(cx, "box/input");
+    assert!(!is_open(&state, cx));
+    // A borda é da moldura, fora do botão.
+    let edge = part("box/input").expect("sem botão");
+    cx.simulate_click(
+        point(edge.left() + px(20.), edge.top() + px(0.5)),
+        Modifiers::default(),
+    );
+    frames(cx);
+    assert!(!is_open(&state, cx), "a borda abriu");
+}
+
+/// Outro item no lugar do que foi apertado não herda o clique.
+#[gpui::test]
+fn a_list_that_changes_under_the_press_chooses_nothing(cx: &mut TestAppContext) {
+    let (changed, set) = switch();
+    let (state, cx) = open(cx, (400., 500.), move |state, _, _| {
+        let list = if changed.get() {
+            vec![ComboboxItem::new("b", "B"), ComboboxItem::new("a", "A")]
+        } else {
+            vec![ComboboxItem::new("a", "A")]
+        };
+        Combobox::new("box", state).items(list).into_any_element()
+    });
+    click(cx, "box/input");
+    let first = part("box/combobox-item-0").expect("não abriu").center();
+    cx.simulate_mouse_move(first, None, Modifiers::default());
+    cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::default());
+    frames(cx);
+    set.set(true);
+    frames(cx);
+    cx.simulate_mouse_up(first, MouseButton::Left, Modifiers::default());
+    frames(cx);
+    assert!(labels(&state, cx).is_empty(), "{:?}", labels(&state, cx));
+    // O próximo clique vale.
+    click(cx, "box/combobox-item-0");
+    assert_eq!(labels(&state, cx), ["B"]);
+}
+
+#[gpui::test]
+fn disabling_while_open_closes_like_any_other_way(cx: &mut TestAppContext) {
+    let (disabled, set) = switch();
+    let changes: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let (state, cx) = open(cx, (400., 500.), {
+        let changes = changes.clone();
+        move |state, _, _| {
+            let changes = changes.clone();
+            Combobox::new("box", state)
+                .disabled(disabled.get())
+                .on_open_change(move |open, _, _| changes.borrow_mut().push(open))
+                .items(items(5))
+                .into_any_element()
+        }
+    });
+    choose(&state, items(1), cx);
+    click(cx, "box/input");
+    cx.simulate_input("zz");
+    frames(cx);
+    assert_eq!(text(&state, cx), "Item 0zz");
+    set.set(true);
+    frames(cx);
+    set.set(false);
+    frames(cx);
+    assert!(!is_open(&state, cx));
+    assert_eq!(text(&state, cx), "Item 0");
+    assert_eq!(*changes.borrow(), [true, false]);
+}
+
+#[gpui::test]
+fn a_controlled_change_shows_with_the_list_open(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .items(items(5))
+            .into_any_element()
+    });
+    choose(&state, items(1), cx);
+    click(cx, "box/input");
+    choose(&state, items(3).split_off(2), cx);
+    assert!(is_open(&state, cx));
+    assert_eq!(text(&state, cx), "Item 2");
+    assert!(part("box/combobox-item-4").is_some(), "a escolha filtrou");
+    // A mesma escolha a cada quadro não atrapalha quem digita.
+    cx.simulate_input("9");
+    choose(&state, items(3).split_off(2), cx);
+    assert_eq!(text(&state, cx), "Item 29");
+}
+
+#[gpui::test]
+fn the_screen_reader_follows_the_highlight(cx: &mut TestAppContext) {
+    for (multiple, inside) in [(false, false), (true, false), (false, true)] {
+        let (_, cx) = open(cx, (400., 500.), move |state, _, _| {
+            let combobox = Combobox::new("box", state)
+                .multiple(multiple)
+                .accessibility_label("Country")
+                .items(items(5));
+            if inside {
+                combobox.trigger(SelectButton::new("open"))
+            } else {
+                combobox
+            }
+            .into_any_element()
+        });
+        let closed = tree(cx);
+        let role = if inside {
+            "\"ComboBox\""
+        } else {
+            "\"EditableComboBox\""
+        };
+        let field = |tree: &str, role: &str| {
+            nodes(tree)
+                .find(|node| node.contains(role) && node.contains("\"Country\""))
+                .unwrap_or_else(|| panic!("sem {role}: {tree}"))
+                .to_string()
+        };
+        assert!(
+            field(&closed, role).contains("\"expanded\": false"),
+            "{closed}"
+        );
+        click(cx, "box/input");
+        let open = tree(cx);
+        assert!(field(&open, role).contains("\"expanded\": true"), "{open}");
+        assert!(open.contains("\"active_descendant_focus\": null"), "{open}");
+        for ix in 0..3 {
+            keys(cx, "down");
+            let tree = tree(cx);
+            let id = tree
+                .split("\"active_descendant_focus\": \"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .unwrap_or_else(|| panic!("sem destaque: {tree}"));
+            let node = tree
+                .split(&format!("\"{id}\": {{"))
+                .nth(1)
+                .and_then(|rest| rest.split('}').next())
+                .expect("o destaque não está na árvore");
+            assert!(node.contains(&format!("\"Item {ix}\"")), "{node}");
+            assert!(node.contains("\"ListBoxOption\""), "{node}");
+        }
+        // O teclado continua no campo.
+        keys(cx, "up escape");
+        assert!(tree(cx).contains("\"active_descendant_focus\": null"));
+    }
+}
+
+#[gpui::test]
+fn opening_and_closing_at_once_keeps_the_focus(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .trigger(Button::new("open").label("Open"))
+            .items(items(5))
+            .into_any_element()
+    });
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.open(window, cx);
+            state.close(window, cx);
+        })
+    });
+    frames(cx);
+    assert!(!is_open(&state, cx));
+    assert!(
+        !input_focused(&state, cx),
+        "o foco foi para a busca fechada"
+    );
+}
+
+/// O gatilho é o último da janela: o Tab dá a volta, sem parar na busca que
+/// acabou de sumir.
+#[gpui::test]
+fn tab_skips_the_search_that_just_closed(cx: &mut TestAppContext) {
+    let first: FocusHandle = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let (state, cx) = open(cx, (400., 500.), {
+        let first = first.clone();
+        move |state, _, _| {
+            div()
+                .child(div().track_focus(&first).size(px(10.)))
+                .child(
+                    Combobox::new("box", state)
+                        .trigger(SelectButton::new("open"))
+                        .items(items(5)),
+                )
+                .into_any_element()
+        }
+    });
+    with_root(cx);
+    for key in ["tab", "shift-tab"] {
+        click(cx, "box/input");
+        assert!(input_focused(&state, cx));
+        keys(cx, key);
+        assert!(!is_open(&state, cx));
+        assert!(
+            cx.update(|window, _| first.is_focused(window)),
+            "{key} não chegou ao primeiro controle"
+        );
+    }
+}
+
+#[gpui::test]
+fn the_buttons_inside_the_field_are_not_tab_stops(cx: &mut TestAppContext) {
+    let next: FocusHandle = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    for chosen in [0, 1] {
+        let (state, cx) = open(cx, (400., 500.), {
+            let next = next.clone();
+            move |state, _, _| {
+                div()
+                    .child(Combobox::new("box", state).show_clear(true).items(items(5)))
+                    .child(div().track_focus(&next).size(px(10.)))
+                    .into_any_element()
+            }
+        });
+        with_root(cx);
+        choose(&state, items(chosen), cx);
+        cx.update(|window, cx| {
+            state
+                .read(cx)
+                .input()
+                .clone()
+                .update(cx, |i, cx| i.focus(window, cx))
+        });
+        frames(cx);
+        keys(cx, "tab");
+        assert!(cx.update(|window, _| next.is_focused(window)), "{chosen}");
+    }
+}
+
+#[gpui::test]
+fn a_controlled_choice_clears_the_error(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Form::new("form")
+            .control(state)
+            .child(Combobox::new("box", state).required(true).items(items(5)))
+            .submit(Button::new("send").label("Send"))
+            .into_any_element()
+    });
+    click(cx, "box/input");
+    keys(cx, "enter");
+    assert!(cx.update(|_, cx| state.read(cx).is_invalid()));
+    choose(&state, items(1), cx);
+    assert!(!cx.update(|_, cx| state.read(cx).is_invalid()));
+}
+
+#[gpui::test]
+fn removing_the_focused_chip_from_outside_keeps_the_keyboard(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .multiple(true)
+            .items(items(5))
+            .into_any_element()
+    });
+    choose(&state, items(3), cx);
+    click(cx, "box/input");
+    keys(cx, "escape left");
+    assert!(!input_focused(&state, cx));
+    choose(&state, items(2), cx);
+    keys(cx, "delete");
+    assert_eq!(labels(&state, cx), ["Item 0"], "a última não tinha o foco");
+    choose(&state, Vec::new(), cx);
+    assert!(
+        input_focused(&state, cx),
+        "sem etiquetas, o foco é do campo"
+    );
+}
+
+#[gpui::test]
+fn dragging_from_one_item_to_another_chooses_the_last(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .items(items(5))
+            .into_any_element()
+    });
+    click(cx, "box/input");
+    let from = part("box/combobox-item-0").expect("não abriu").center();
+    let to = part("box/combobox-item-2").expect("não abriu").center();
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    frames(cx);
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    frames(cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    frames(cx);
+    assert_eq!(labels(&state, cx), ["Item 2"]);
+}
+
+#[gpui::test]
+fn late_results_still_get_the_first_highlight(cx: &mut TestAppContext) {
+    let (arrived, set) = switch();
+    let (state, cx) = open(cx, (400., 500.), move |state, _, _| {
+        Combobox::new("box", state)
+            .auto_highlight(AutoHighlight::InputChange)
+            .filter(AutocompleteFilter::None)
+            .items(items(if arrived.get() { 3 } else { 0 }))
+            .into_any_element()
+    });
+    click(cx, "box/input");
+    cx.simulate_input("it");
+    frames(cx);
+    assert_eq!(highlighted(&state, cx), None);
+    set.set(true);
+    frames(cx);
+    assert_eq!(highlighted(&state, cx).as_deref(), Some("Item 0"));
+}
+
+struct Leaving(Option<Entity<ComboboxState>>);
+
+impl Render for Leaving {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().children(self.0.as_ref().map(|state| {
+            let (value, open) = (state.clone(), state.clone());
+            Combobox::new("box", state)
+                .on_value_change(move |_, _, cx| _ = value.read(cx).is_open())
+                .on_open_change(move |_, _, cx| _ = open.read(cx).is_open())
+        }))
+    }
+}
+
+/// Um aviso que captura o próprio estado não o prende na memória.
+#[gpui::test]
+fn a_listener_with_the_state_does_not_leak_it(cx: &mut TestAppContext) {
+    cx.update(coss_gpui::init);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        Leaving(Some(
+            cx.new(|cx| ComboboxState::new(window, cx, |input| input)),
+        ))
+    });
+    frames(cx);
+    let weak = view.update(cx, |view, _| view.0.take().expect("sem estado").downgrade());
+    frames(cx);
+    assert!(weak.upgrade().is_none(), "o estado ficou na memória");
+}
+
+/// Marcar a lista não percorre a escolha inteira a cada item.
+#[gpui::test]
+fn a_huge_choice_does_not_slow_the_list(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .multiple(true)
+            .trigger(Button::new("open").label("Open"))
+            .items(items(400))
+            .into_any_element()
+    });
+    click(cx, "box/input");
+    let time = |cx: &mut VisualTestContext| {
+        (0..3)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                frames(cx);
+                start.elapsed()
+            })
+            .min()
+            .expect("sem medida")
+    };
+    let few = time(cx);
+    let many = (0..100_000)
+        .map(|ix| ComboboxItem::new(format!("x{ix}"), "X"))
+        .collect();
+    choose(&state, many, cx);
+    let many = time(cx);
+    assert!(
+        many < few * 8,
+        "{few:?} com nada escolhido, {many:?} com muito"
+    );
+}
+
+/// Com várias escolhas não há busca por digitação: nada guarda os itens.
+#[gpui::test]
+fn a_closed_multiple_trigger_keeps_no_items(cx: &mut TestAppContext) {
+    // Longo: um texto curto não usa o `Arc`.
+    let label: Arc<str> = "Item ".repeat(20).into();
+    let (_, cx) = open(cx, (400., 500.), {
+        let label = label.clone();
+        move |state, _, _| {
+            Combobox::new("box", state)
+                .multiple(true)
+                .trigger(Button::new("open").label("Open"))
+                .items([ComboboxItem::new("a", label.clone())])
+                .into_any_element()
+        }
+    });
+    frames(cx);
+    assert_eq!(Arc::strong_count(&label), 2);
+}
+
+#[gpui::test]
+fn typing_on_the_trigger_respects_the_limit(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        fruits(state).limit(1).into_any_element()
+    });
+    cx.update(|window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+    frames(cx);
+    keys(cx, "b");
+    assert!(labels(&state, cx).is_empty(), "{:?}", labels(&state, cx));
+    keys(cx, "a");
+    assert_eq!(labels(&state, cx), ["Apple"]);
+}
+
+fn fruits(state: &Entity<ComboboxState>) -> Combobox {
+    Combobox::new("box", state)
+        .trigger(SelectButton::new("open"))
+        .items([
+            ComboboxItem::new("a", "Apple"),
+            ComboboxItem::new("b", "Banana"),
+        ])
+}
+
+#[gpui::test]
+fn leaving_the_trigger_ends_the_typed_search(cx: &mut TestAppContext) {
+    let other: FocusHandle = cx.update(|cx| cx.focus_handle());
+    let (state, cx) = open(cx, (400., 500.), {
+        let other = other.clone();
+        move |state, _, _| {
+            div()
+                .child(fruits(state))
+                .child(div().track_focus(&other).size(px(10.)))
+                .into_any_element()
+        }
+    });
+    cx.update(|window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+    frames(cx);
+    keys(cx, "a");
+    assert_eq!(labels(&state, cx), ["Apple"]);
+    cx.update(|window, cx| window.focus(&other, cx));
+    frames(cx);
+    cx.update(|window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+    frames(cx);
+    keys(cx, "b");
+    assert_eq!(labels(&state, cx), ["Banana"]);
+}
+
+#[gpui::test]
+fn enter_with_a_modifier_does_not_choose(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        Combobox::new("box", state)
+            .items(items(5))
+            .into_any_element()
+    });
+    click(cx, "box/input");
+    for enter in ["shift-enter", "ctrl-enter"] {
+        keys(cx, "down");
+        assert_eq!(highlighted(&state, cx).as_deref(), Some("Item 0"));
+        keys(cx, enter);
+        assert!(labels(&state, cx).is_empty(), "{enter}");
+        assert!(is_open(&state, cx), "{enter}");
+    }
+    keys(cx, "enter");
+    assert_eq!(labels(&state, cx), ["Item 0"]);
+}
+
+/// O envio implícito do navegador: sem botão, só com um campo.
+#[gpui::test]
+fn enter_submits_a_form_without_a_button(cx: &mut TestAppContext) {
+    for (fields, expected) in [(1, 1), (2, 0)] {
+        let sent = Rc::new(Cell::new(0));
+        let (state, cx) = open(cx, (400., 500.), {
+            let sent = sent.clone();
+            move |state, _, _| {
+                let sent = sent.clone();
+                (0..fields)
+                    .fold(Form::new("form"), |form, _| form.control(state))
+                    .on_submit(move |_, _| sent.set(sent.get() + 1))
+                    .child(Combobox::new("box", state).items(items(5)))
+                    .into_any_element()
+            }
+        });
+        click(cx, "box/input");
+        keys(cx, "enter");
+        assert!(!is_open(&state, cx));
+        assert_eq!(sent.get(), expected, "com {fields} campos");
+    }
+}
+
+#[gpui::test]
+fn a_single_choice_holds_one_item(cx: &mut TestAppContext) {
+    for multiple in [false, true] {
+        let (state, cx) = open(cx, (400., 500.), move |state, _, _| {
+            Combobox::new("box", state)
+                .multiple(multiple)
+                .items(items(5))
+                .into_any_element()
+        });
+        cx.update(|_, cx| {
+            state.update(cx, |state, cx| {
+                state.set_selected(items(2), cx);
+                assert_eq!(state.selected().len(), if multiple { 2 } else { 1 });
+            })
+        });
+    }
+    let (state, cx) = open(cx, (400., 500.), |_, window, cx| {
+        let state = window.use_keyed_state("own", cx, |window, cx| {
+            ComboboxState::new(window, cx, |input| input).default_value(items(2))
+        });
+        assert!(state.read(cx).selected().len() <= 2);
+        let count = state.read(cx).selected().len();
+        div()
+            .child(Combobox::new("box", &state).items(items(5)))
+            .children(probe::here(
+                || "count".to_string(),
+                "test",
+                probe::square(),
+                Some(count as f32),
+            ))
+            .into_any_element()
+    });
+    _ = state;
+    frames(cx);
+    let count = probe::parts().into_iter().find(|part| part.key == "count");
+    assert_eq!(count.and_then(|part| part.value), Some(1.));
+}
+
+#[gpui::test]
+fn the_label_names_the_trigger_and_the_search(cx: &mut TestAppContext) {
+    let (state, cx) = open(cx, (400., 500.), |state, _, _| {
+        fruits(state)
+            .accessibility_label("Country")
+            .into_any_element()
+    });
+    choose(&state, vec![ComboboxItem::new("a", "Apple")], cx);
+    click(cx, "box/input");
+    let tree = tree(cx);
+    let named: Vec<_> = nodes(&tree)
+        .filter(|node| node.contains("\"Country\""))
+        .collect();
+    assert!(
+        named
+            .iter()
+            .any(|node| node.contains("\"ComboBox\"") && node.contains("\"Apple\"")),
+        "{tree}"
+    );
+    assert!(
+        named
+            .iter()
+            .any(|node| node.contains("\"EditableComboBox\"")),
+        "{tree}"
+    );
 }

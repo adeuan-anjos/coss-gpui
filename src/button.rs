@@ -485,6 +485,7 @@ pub struct Button {
     icon_color: Option<Hsla>,
     scale: f32,
     mouse_only: bool,
+    combobox: Option<crate::combobox::TriggerAccess>,
 }
 
 impl Button {
@@ -521,6 +522,7 @@ impl Button {
             icon_color: None,
             scale: 1.,
             mouse_only: false,
+            combobox: None,
         }
     }
 
@@ -724,6 +726,12 @@ impl Button {
     /// Spinner como conteúdo (composição manual de carregamento).
     pub fn spinner(mut self) -> Self {
         self.parts.push(Part::Spinner);
+        self
+    }
+
+    /// O gatilho de um [`crate::Combobox`], para o leitor de tela.
+    pub(crate) fn combobox(mut self, access: crate::combobox::TriggerAccess) -> Self {
+        self.combobox = Some(access);
         self
     }
 
@@ -1084,6 +1092,9 @@ impl RenderOnce for Button {
                         })
                     },
                 )
+            })
+            .when_some(self.combobox, |this, access| {
+                access.apply(this, self.accessibility_label.is_some(), disabled)
             })
             .when_some(self.accessibility_label, |this, label| {
                 this.accessibility_label(label)
