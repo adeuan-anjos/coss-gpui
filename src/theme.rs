@@ -227,6 +227,49 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla {
     mix(flat, opacity, surface)
 }
 
+/// A menor opacidade de uma tinta: abaixo disso não se vê.
+const FAINT: f32 = 1. / 64.;
+
+/// Um texto, um ícone ou uma borda num elemento com opacidade de grupo, sobre o fundo
+/// dele (`bg`) já pintado com a mesma opacidade: `with_alpha(bg, opacity)`, que é exato
+/// sobre qualquer superfície. Para a tinta, a cor de trás ainda conta: sobre `surface` o
+/// resultado é o do navegador, e noutra superfície o erro é o menor que dá, no máximo o
+/// que a opacidade deixa passar da diferença entre as duas.
+pub(crate) fn faded_ink(ink: Hsla, bg: Hsla, opacity: f32, surface: Hsla) -> Hsla {
+    if ink.a <= 0. {
+        return ink;
+    }
+    let own = bg.a;
+    let flat = over(bg, surface);
+    let (ink, flat, surface): (Rgba, Rgba, Rgba) = (ink.into(), flat.into(), surface.into());
+    let channels = |f: &dyn Fn(f32, f32, f32) -> f32| {
+        [
+            f(ink.r, flat.r, surface.r),
+            f(ink.g, flat.g, surface.g),
+            f(ink.b, flat.b, surface.b),
+        ]
+    };
+    // O que está pintado embaixo, e quanto a tinta tem de mudar nele.
+    let under = channels(&|_, flat, surface| flat * opacity + surface * (1. - opacity));
+    let change = channels(&|ink_c, flat, _| (ink_c - flat) * ink.a * opacity);
+    // Quanto da tinta deixa passar o mesmo que no navegador; mais que isso, só se a cor
+    // não existir com tão pouco.
+    let through = opacity * (1. - own);
+    // Uma borda da cor do próprio fundo não muda nada, mas continua lá.
+    let least = (ink.a * through / (through + 1. - opacity)).max(FAINT.min(ink.a));
+    let alpha = under
+        .iter()
+        .zip(&change)
+        .map(|(under, change)| match *change > 0. {
+            true => change / (1. - under).max(f32::EPSILON),
+            false => -change / under.max(f32::EPSILON),
+        })
+        .fold(least, f32::max)
+        .min(1.);
+    let [r, g, b] = std::array::from_fn(|ix| (under[ix] + change[ix] / alpha).clamp(0., 1.));
+    Rgba { r, g, b, a: alpha }.into()
+}
+
 /// A mesma cor com a opacidade multiplicada: `bg-primary/90` é
 /// `with_alpha(theme.primary, 0.9)`.
 pub fn with_alpha(color: Hsla, factor: f32) -> Hsla {
@@ -358,5 +401,59 @@ pub trait ActiveTheme {
 impl ActiveTheme for App {
     fn theme(&self) -> &Theme {
         self.global::<Theme>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: Hsla, b: Hsla, limit: f32) -> bool {
+        let (a, b): (Rgba, Rgba) = (a.into(), b.into());
+        let far = [a.r - b.r, a.g - b.g, a.b - b.b];
+        far.iter().all(|d| d.abs() * 255. <= limit)
+    }
+
+    /// Fundo, borda e tinta de botões de verdade, nos dois temas.
+    fn looks(theme: &Theme) -> Vec<(Hsla, Hsla, Hsla)> {
+        let clear = with_alpha(theme.border, 0.);
+        vec![
+            (theme.primary, theme.primary, theme.primary_foreground),
+            (theme.secondary, clear, theme.secondary_foreground),
+            (theme.destructive, theme.destructive, solid(0xffffff)),
+            (with_alpha(theme.input, 0.32), theme.input, theme.foreground),
+            (theme.popover, theme.input, theme.foreground),
+            (clear, theme.input, with_alpha(theme.foreground, 0.8)),
+        ]
+    }
+
+    /// Exata sobre a superfície dada; noutra, o erro fica só na tinta, e nunca passa do
+    /// que o elemento inteiro errava com a cor pronta.
+    #[test]
+    fn a_faded_element_hardly_depends_on_the_surface() {
+        const OPACITY: f32 = 0.64;
+        for theme in [Theme::light(), Theme::dark()] {
+            for (bg, border, text) in looks(&theme) {
+                for ink in [border, text] {
+                    let own = faded_ink(ink, bg, OPACITY, theme.background);
+                    let field = over(theme.input, theme.popover);
+                    let blue = solid(0x3b82f6);
+                    for surface in [theme.background, theme.popover, theme.card, field, blue] {
+                        let faded = over(with_alpha(bg, OPACITY), surface);
+                        assert!(close(faded, group_opacity(bg, OPACITY, surface), 0.6));
+                        let whole = over(ink, over(bg, surface));
+                        let want = group_opacity(whole, OPACITY, surface);
+                        let (a, b): (Rgba, Rgba) = (surface.into(), theme.background.into());
+                        let far = [a.r - b.r, a.g - b.g, a.b - b.b];
+                        let far = far.iter().fold(0f32, |far, d| far.max(d.abs())) * 255.;
+                        let limit = (1. - OPACITY) * far + 0.6;
+                        assert!(
+                            close(over(own, faded), want, limit),
+                            "{bg:?} {ink:?} sobre {surface:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

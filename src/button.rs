@@ -38,7 +38,7 @@ use std::time::Duration;
 use crate::kit::MouseButton;
 use crate::spinner::Spinner;
 use crate::style::{TRANSITION, Transition, ease};
-use crate::theme::{ActiveTheme, Theme, group_opacity, over, radius};
+use crate::theme::{ActiveTheme, Theme, faded_ink, group_opacity, over, radius};
 
 /// `disabled:opacity-64`.
 const DISABLED_OPACITY: f32 = 0.64;
@@ -713,9 +713,9 @@ impl Button {
         self
     }
 
-    /// Cor da superfície onde o botão está (padrão: `--background`). Usada
-    /// para calcular o estado desabilitado igual ao navegador; veja
-    /// [`crate::theme::group_opacity`].
+    /// Cor da superfície onde o botão está (padrão: `--background`). Só o texto, o ícone
+    /// e a borda do desabilitado a usam, e pouco: o fundo dele já sai certo em qualquer
+    /// lugar.
     pub fn surface(mut self, surface: Hsla) -> Self {
         self.surface = Some(surface);
         self
@@ -1069,31 +1069,28 @@ impl RenderOnce for Button {
             .collect();
 
         // `disabled:opacity-64` é opacidade de grupo; o GPUI aplicaria 64% a
-        // cada camada e a borda e o texto ficariam claros demais. Por isso as
-        // cores finais são calculadas aqui, já opacas, sem `opacity`.
+        // cada camada e a borda e o texto ficariam claros demais. O fundo sai com a
+        // opacidade dele, exato sobre o que estiver atrás (uma janela, um campo, um
+        // cartão), e o que fica por cima, com a conta de `faded_ink`.
         let icon_fg = self.icon_color.unwrap_or(style.fg);
-        let has_bg = style.bg.is_some_and(|c| c.a > 0.);
-        let (bg, border, content_color, icon_color) = if disabled && !has_bg {
-            // Sem fundo (ghost, link), as camadas não se sobrepõem: a
-            // opacidade de grupo é a própria alfa de cada uma, sobre o que
-            // estiver atrás (que pode não ser `surface`, como no InputGroup
-            // desabilitado). A borda transparente continua transparente.
-            (
-                None,
-                scale_alpha(style.border, DISABLED_OPACITY),
-                scale_alpha(style.fg, DISABLED_OPACITY),
-                scale_alpha(icon_fg, ICON_OPACITY * DISABLED_OPACITY),
-            )
-        } else if disabled {
-            let surface = over(self.surface.unwrap_or(theme.background), theme.background);
-            let bg_flat = over(style.bg.unwrap_or(hsla(0., 0., 0., 0.)), surface);
-            let paint =
-                |color: Hsla| group_opacity(over(color, bg_flat), DISABLED_OPACITY, surface);
+        let (bg, border, content_color, icon_color) = if disabled {
+            let own = style.bg.unwrap_or(hsla(0., 0., 0., 0.));
+            let known = self
+                .surface
+                .filter(|_| own.a > 0.)
+                .map(|surface| over(surface, theme.background));
+            let paint = |color: Hsla| match known {
+                // Quem disse a cor de trás a sabe: a tinta sai pronta, opaca.
+                Some(surface) => {
+                    group_opacity(over(color, over(own, surface)), DISABLED_OPACITY, surface)
+                }
+                None => faded_ink(color, own, DISABLED_OPACITY, theme.background),
+            };
             (
                 style
                     .bg
                     .filter(|c| c.a > 0.)
-                    .map(|_| paint(hsla(0., 0., 0., 0.))),
+                    .map(|bg| scale_alpha(bg, DISABLED_OPACITY)),
                 paint(style.border),
                 paint(style.fg),
                 paint(scale_alpha(icon_fg, ICON_OPACITY)),
