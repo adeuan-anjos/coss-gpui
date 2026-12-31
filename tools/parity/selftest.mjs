@@ -5,10 +5,12 @@
 // comparação, e uma regressão no comparador reprova ali.
 //
 //   node tools/parity/selftest.mjs
-import { compareTimeline } from './numbers-compare.mjs';
+import { anchorFixed, compareSample, compareTimeline } from './numbers-compare.mjs';
 import { designRules } from './design-rules.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { sameResult, toolsProof } from './numbers-extract.mjs';
 import { frameReader } from './docs-server.mjs';
 import { inspectPixels, differenceSheet } from './pixel-diff.mjs';
 import { compareState, cropAround } from './compare-state.mjs';
@@ -174,6 +176,104 @@ const check = (name, findings, expectFail) => cases.push({ name, ok: expectFail 
   assert.equal(irregular.block, null);
   assert.equal(irregular.changed, 120);
   console.log('ok    RGBA igual, um nível por canal e bloco de 10 × 12 px no botão');
+}
+
+// O que é `fixed` no site: o Dialog se mede na janela (é deslocado); a lista
+// do Select, num `positioner`, segue o gatilho (fica onde está). O defeito
+// contrário, tratar tudo como da lista, também tem de aparecer.
+{
+  const at = (path) => {
+    const n = { size: { w: 256, h: 32 }, boxes: [{ path, rect: [10, 5, 100, 40], fixed: true }], texts: [], icons: [{ path: `${path}/svg`, rect: [12, 8, 16, 16], fixed: true }], images: [] };
+    const moved = anchorFixed(n, { x: 8, y: 0 }, n.size);
+    return [moved.boxes[0].rect, moved.icons[0].rect].map((r) => (Array.isArray(r) ? r[0] : r.x));
+  };
+  assert.deepEqual(at('/portal/div/dialog-viewport/dialog-popup'), [18, 20]);
+  assert.deepEqual(at('/portal/div/select-positioner/select-popup/div'), [10, 12]);
+  assert.deepEqual(at('/portal/div/select-positioner'), [10, 12]);
+  // Longe do exemplo, os dois saem da medida.
+  const far = { size: { w: 256, h: 32 }, boxes: [{ path: '/portal/div/select-positioner/x', rect: [10, 300, 100, 28], fixed: true }], texts: [], icons: [], images: [] };
+  assert.equal(anchorFixed(far, { x: 8, y: 0 }, far.size).boxes.length, 0);
+  console.log('ok    fixo na janela é deslocado, e num positioner segue o gatilho');
+}
+
+// O texto do gatilho sob a lista do Select, igual ao da opção que o cobre: são
+// dois. Sem a opção, falta um; sem a lista opaca entre eles, um só não basta.
+{
+  const ink = [13, 10, 40, 12];
+  const text = (path) => ({ path, text: 'Vite', ink, line: [12, 6, 42, 20], baseline: 20, color: [0, 0, 0, 1], opacity: 1, font: { family: 'Cal Sans', size: 14, weight: 400 } });
+  const list = { path: '/list', slot: 'list', rect: [0, 0, 120, 60], bg: [255, 255, 255, 1], border: [0, 0, 0, 0], borderColor: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], radius: [0, 0, 0, 0], shadows: [], opacity: 1 };
+  const web = { size: { w: 200, h: 120 }, boxes: [list], texts: [text('/trigger#0'), text('/list/item#1')], icons: [], images: [] };
+  const glyph = (o) => ({ k: 'g', b: ink, v: ink, o, size: 14, font: 'Cal Sans/400', c: [0, 0, 0, 1] });
+  const cover = { k: 'q', b: [0, 0, 120, 60], v: [0, 0, 120, 60], o: 2, bg: [255, 255, 255, 1], bw: [0, 0, 0, 0], bc: [0, 0, 0, 0], r: [0, 0, 0, 0] };
+  const run = (prims) => compareSample(web, { region: [0, 0, 200, 120], prims }, page).findings.filter((f) => f.type === 'text');
+  check('texto coberto e o que o cobre, iguais, são dois', run([glyph(1), cover, glyph(3)]), false);
+  const half = { ...cover, b: [30, 0, 90, 60], v: [30, 0, 90, 60] };
+  const part = (x) => ({ ...glyph(1), b: [x, 10, 20, 12], v: [x, 10, 20, 12] });
+  const one = compareSample({ ...web, boxes: [], texts: [text('/time#0')] }, { region: [0, 0, 200, 120], prims: [part(13), part(33), half] }, page);
+  check('texto coberto só em parte continua um só', one.findings.filter((f) => f.type === 'text'), false);
+  check('opção sem texto sobre o gatilho reprova', run([glyph(1), cover]), true);
+}
+
+// O ícone de 12 px numa caixa `h-lh` de 16: o desenho está no meio dela.
+{
+  const web = { size: { w: 200, h: 120 }, boxes: [], texts: [], images: [], icons: [{ path: '/svg', name: 'x', rect: [25, 20, 12, 16], color: [0, 0, 0, 1] }] };
+  const icon = (y) => ({ k: 'i', b: [25, y, 12, 12], v: [25, y, 12, 12], c: [0, 0, 0, 1], path: 'assets/icons/x.svg', o: 1 });
+  const run = (y) => compareSample(web, { region: [0, 0, 200, 120], prims: [icon(y)] }, page).findings;
+  check('ícone no meio da caixa mais alta passa', run(22), false);
+  check('o mesmo ícone no alto da caixa reprova', run(20), true);
+}
+
+// Dois campos iguais: o foco tira a sombra do primeiro no meio da animação, e a
+// do segundo, parada, não pode tomar a identidade dela.
+{
+  const shadow = [{ x: 0, y: 1, blur: 2, spread: 0, inset: false, color: [0, 0, 0, 0.5] }];
+  const field = (y, on) => ({ path: '/div/field', slot: 'field', rect: [10, y, 100, 32], bg: [200, 200, 200, 1], border: [0, 0, 0, 0], borderColor: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], radius: [0, 0, 0, 0], shadows: on ? shadow : [], opacity: 1 });
+  const timeline = { samples: times.map((t, i) => site(t, { boxes: [field(10, i < 2), field(80, true)] })) };
+  const quad = (y) => ({ k: 'q', b: [10, y, 100, 32], v: [10, y, 100, 32], o: 1, bg: [200, 200, 200, 1], bw: [0, 0, 0, 0], bc: [0, 0, 0, 0], r: [0, 0, 0, 0] });
+  const drop = (y) => ({ k: 's', e: [10, y, 100, 32], sh: [10, y + 1, 100, 32], v: [10, y, 100, 32], o: 1, blur: 2, in: false, c: [0, 0, 0, 0.5] });
+  const ours = (second) => times.map((t, i) => scene(t, [quad(10), quad(second), ...(i < 2 ? [drop(10)] : []), drop(second)]));
+  check('a sombra do segundo campo não vira a do primeiro', compareTimeline(timeline, ours(80), page), false);
+}
+
+// O número de um campo, que o JavaScript troca enquanto o extrator espera: a
+// largura dele não entra na linha do tempo, mas errada no estado final
+// reprova. O resto do campo, e todo outro texto, se confere nas duas (Codex,
+// 30/12/2026: o campo inteiro ficava de fora, também no Dialog e no Command).
+{
+  const text = (w, field, value = '-20', y = 10, color = [0, 0, 0, 1]) => ({ path: '/input#campo', text: value, ink: [80, y, w, 11], line: [80, y - 4, w, 20], baseline: y + 10, color, opacity: 1, field, font: { family: 'Cal Sans', size: 14, weight: 400 } });
+  const glyph = (w, y = 10, color = [0, 0, 0, 1]) => ({ k: 'g', b: [80, y, w, 11], v: [80, y, w, 11], o: 1, size: 14, font: 'Cal Sans/400', c: color });
+  for (const value of ['Margaret Welsh', '-20']) {
+    const down = (i) => 10 + i * 20;
+    const fade = (i) => [i * 50, i * 50, i * 50, 1];
+    const moving = { samples: times.map((t, i) => site(t, { texts: [text(22, true, value, down(i))] })) };
+    const fading = { samples: times.map((t, i) => site(t, { texts: [text(22, true, value, 10, fade(i))] })) };
+    const ours = (prims) => times.map((t, i) => scene(t, prims(i)));
+    check(`campo "${value}" parado numa animação reprova`, compareTimeline(moving, ours(() => [glyph(22, down(4))]), page), true);
+    check(`campo "${value}" ausente numa animação reprova`, compareTimeline(moving, ours(() => []), page), true);
+    check(`campo "${value}" sem a troca de cor reprova`, compareTimeline(fading, ours(() => [glyph(22, 10, fade(4))]), page), true);
+    check(`campo "${value}" com a mesma animação passa`, compareTimeline(moving, ours((i) => [glyph(22, down(i))]), page), false);
+  }
+  check('nome num campo com outra largura reprova', compareTimeline({ samples: times.map((t) => site(t, { texts: [text(22, true, 'Ana')] })) }, times.map((t) => scene(t, [glyph(26)])), page), true);
+  const line = (field) => compareTimeline({ samples: times.map((t) => site(t, { texts: [text(22, field)] })) }, times.map((t) => scene(t, [glyph(26)])), page);
+  check('largura do número de um campo fora da linha do tempo', line(true), false);
+  check('texto comum na linha do tempo reprova', line(false), true);
+  check('valor de campo errado no estado final reprova', compareSample(site(0, { texts: [text(22, true)] }).numbers, scene(0, [glyph(26)]), page).findings, true);
+}
+
+// As medições guardadas de um extrator antigo valem enquanto o extrator inteiro
+// é o que se provou equivalente: a espera e os gestos moram no próprio
+// `numbers-extract.mjs` (Codex, 30/12/2026: mudar este arquivo não as derrubava).
+{
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const old = '9ec09bc2a2e6b9e3';
+  assert.ok(sameResult('dialog', old), 'a prova está em dia');
+  assert.ok(!sameResult('drawer', old), 'o Drawer mede a alça');
+  assert.ok(!sameResult('dialog', 'outro'), 'só o extrator conferido');
+  for (const file of ['numbers-extract.mjs', 'numbers-probe.js', 'site-lib.mjs', 'cdp.mjs']) {
+    const changed = toolsProof((f) => read(f) + (f === file ? '\n// mudou' : ''));
+    assert.ok(!sameResult('dialog', old, changed), `mudar ${file} derruba a equivalência`);
+  }
+  console.log('ok    mudar o extrator derruba as medições antigas');
 }
 
 let failed = 0;

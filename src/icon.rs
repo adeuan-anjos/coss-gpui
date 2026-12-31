@@ -158,6 +158,12 @@ pub enum IconName {
     Bookmark,
     FlaskConical,
     File,
+    Layers,
+    Zap,
+    Cable,
+    CodeXml,
+    ListTree,
+    ListCollapse,
 }
 
 impl IconName {
@@ -304,6 +310,12 @@ impl IconName {
             Self::Bookmark => include_str!("icons/bookmark.svg"),
             Self::FlaskConical => include_str!("icons/flask-conical.svg"),
             Self::File => include_str!("icons/file.svg"),
+            Self::Layers => include_str!("icons/layers.svg"),
+            Self::Zap => include_str!("icons/zap.svg"),
+            Self::Cable => include_str!("icons/cable.svg"),
+            Self::CodeXml => include_str!("icons/code-xml.svg"),
+            Self::ListTree => include_str!("icons/list-tree.svg"),
+            Self::ListCollapse => include_str!("icons/list-collapse.svg"),
         }
     }
 }

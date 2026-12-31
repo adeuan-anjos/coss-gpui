@@ -14,7 +14,7 @@ const constructors = new Set(['new', 'empty', 'icon', 'horizontal', 'vertical', 
 // Além da raiz de cada módulo, estes slots têm construtores próprios no port.
 // Wrappers de DOM sem tipo próprio no Rust (ex. MenuTrigger) não são novas peças.
 const slots = new Set((
-  'AutocompleteItem AutocompleteGroup AutocompleteStatus ComboboxItem ComboboxGroup SelectButton AvatarGroup CommandDialog CommandDialogTrigger ' +
+  'AutocompleteItem AutocompleteGroup AutocompleteStatus ComboboxItem ComboboxGroup SelectButton SelectItem Radio FieldsetLegend AvatarGroup CommandDialog CommandDialogTrigger ' +
   'KbdGroup CommandDialogPopup CommandGroup CommandItem CommandFooter DialogTrigger DialogPopup DialogHeader ' +
   'DialogTitle DialogDescription DialogPanel DialogFooter DialogClose MenuItem AlertDialogPopup AlertDialogHeader ' +
   'AlertDialogTitle AlertDialogDescription AlertDialogFooter AlertDialogClose ComposerInput ComposerActions ' +
@@ -70,7 +70,7 @@ function describe(w) {
 export function checkExample({ module, id, web, file, rust }) {
   const { out, line } = rust.pieces(id);
   const available = rendered(out);
-  const expected = web.filter(w => (rootPiece(w) && !['select', 'form', 'field', 'alert-dialog'].includes(w.module))
+  const expected = web.filter(w => (rootPiece(w) && !['form', 'field', 'alert-dialog'].includes(w.module))
     || slots.has(w.type) || control.has(w.type)).map(w => ({
       ...w, type: control.get(w.type) ?? w.type, owner: control.get(w.type)?.toLowerCase() ?? w.module.replaceAll('-', '_'),
       action: web.some(e => e.type === 'Composer') && w.type === 'Button' ? w.props['aria-label'] : null,
@@ -123,15 +123,6 @@ export function attachmentControls(available) {
   });
 }
 
-// O Card de demonstração usa o trecho Usage do MDX, conforme a página Rust.
-// O formulário p-card-1 com Field e Select ainda não está portado.
-function cardUsage(mdx) {
-  const section = mdx.split('## Usage')[1]?.split('###')[0] ?? '';
-  const parts = [...section.matchAll(/^\x60{3}tsx\r?\n([\s\S]*?)^\x60{3}/gm)];
-  if (parts.length !== 2) throw Error('Rever Usage de Card no MDX');
-  return parts.map(m => m[1]).join('\n');
-}
-
 export function audit(root, pages, src, read = path => readFileSync(join(root, path), 'utf8')) {
   const web = webReader(src);
   const allowed = JSON.parse(read('tools/gate/map.json')).notPortedExamples;
@@ -160,12 +151,8 @@ export function audit(root, pages, src, read = path => readFileSync(join(root, p
   }
   for (const [slug, p] of Object.entries(pages)) {
     for (const region of p.regions) {
-      let file = registry + 'particles/' + region.particle + '.tsx';
-      let data;
-      if (slug === 'card' && region.id === 'card-hero' && region.particle === 'p-card-1') {
-        file = p.mdx;
-        data = web('card-usage.tsx', cardUsage(read(p.mdx)));
-      } else data = web(file);
+      const file = registry + 'particles/' + region.particle + '.tsx';
+      const data = web(file);
       const checked = checkExample({ module: p.module, id: region.id, web: data, file, rust: rust(p.module) });
       errors.push(...checked.errors);
       examples++;

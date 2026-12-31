@@ -9,7 +9,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback (iniciais ou ícone), grupo com `topmost` (folga como anel da superfície) |
 | Badge | `ui/badge.tsx` | feito: 8 variantes, 3 tamanhos, ícone, link |
 | Button | `ui/button.tsx` | feito: 7 variantes, 10 tamanhos, `loading`, `disabled`, `href`, raio e `gap` |
-| Card, CardFrame | `ui/card.tsx` | feito: cabeçalho com ação, painel, rodapé, regras de contexto, moldura com cartões recortados, contorno externo (extensão); exemplos com Field/Select/Empty pendentes |
+| Card, CardFrame | `ui/card.tsx` | feito: cabeçalho com ação, painel, rodapé, regras de contexto, moldura com cartões recortados, contorno externo (extensão); o exemplo principal (`p-card-1`) com Field e Select; faltam as variações do mesmo formulário e o Empty dentro do cartão |
 | Chat UI | `chat/*.tsx` | feito: conversa com rolagem que segue o fim, mensagem (grupo e direta), balões, texto com menções, mensagem longa, citação, barra de ações, seletor e chips de reação, data, não lidas, entrega, digitando, membros, informações da mensagem, estados (vazio, carregando, barra de status), resposta em foco (`ChatReplyPreview`), data que gruda no alto, o demo completo na gaveta (cenários, membros e informações da mensagem aninhados) e a seção de layouts; faltam as confirmações (AlertDialog) e o desfoque do fundo (o GPUI não tem) |
 | ChatReplyState | não existe no coss (extensão) | feito: o estado da resposta da demonstração do chat do coss numa peça só, para a documentação e os aplicativos: a mensagem levantada acima do compositor (`ChatReplyPreview` do coss) com o corpo inteiro, inclusive o anexo (`ChatReplyPreview::attachment`/`bare`), sem a coluna do avatar onde a conversa não tem avatares, e de volta exatamente ao lugar ao cancelar; página Chat Reply |
 | ChatMessageText (seleção, links), ChatTextTarget, ChatLinkPreview | não existe no coss (extensão; a seleção é o comportamento do navegador sobre o `<p>`) | feito: texto selecionável opcional (arraste, duplo clique na palavra, triplo no parágrafo, Shift+clique, Ctrl+C), limites de grafema e palavra do Unicode, links http(s) com o estilo de link do coss (sublinhado, `text-primary` no hover, mão), clique sem arraste abre, alvo do clique direito para o menu de contexto, cartão de prévia de link (miniatura, título, descrição, domínio) feito das peças do ChatLocation; página Chat Text |
@@ -30,8 +30,12 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Kbd, KbdGroup | `ui/kbd.tsx` | feito |
 | Label | `ui/label.tsx` | feito |
 | Menu | `ui/menu.tsx` | feito: itens, ícones, atalhos, checkbox, switch, radio, rótulos, separadores, submenus, links, teclado, hover |
+| NumberField | `ui/number-field.tsx` | portado |
 | Popover | `ui/popover.tsx` | feito: clique ou hover, `tooltipStyle`, título, descrição, fechar |
 | Progress, ProgressLabel, ProgressTrack, ProgressIndicator, ProgressValue | `ui/progress.tsx` | feito: indeterminado, `min`/`max`, largura animada (500 ms), valor em porcentagem ou formatado |
+| RadioGroup | `ui/radio-group.tsx` | portado; extensões: grade (`columns`) e figura no cartão (`Radio::figure`) |
+| Fieldset | `ui/fieldset.tsx` | portado, sem página própria |
+| Select | `ui/select.tsx` | portado: gatilho, valor, lista alinhada ao gatilho, grupos, várias escolhas, `SelectButton` |
 | Scroll Area | `ui/scroll-area.tsx` | feito: barras do Base UI, arrasto, clique na trilha, fade, gutter, dois eixos |
 | Sidebar | `ui/sidebar.tsx` | em porte: `SidebarProvider`, `Sidebar` (variante `sidebar`, `offcanvas`/`icon`/`none`, dois lados), `SidebarTrigger`, `SidebarInset`, `SidebarHeader`, `SidebarContent`, `SidebarFooter`, `SidebarSeparator`, `SidebarGroup`, `SidebarGroupLabel`, `SidebarMenu`, `SidebarMenuButton` (variante `default`, 3 tamanhos, `isActive`, `tooltip`), `SidebarMenuAction`; extensão `DialogPopup::sidebar` (coluna da Sidebar no Dialog, para telas de configurações) |
 | Separator | `ui/separator.tsx` | feito |
@@ -43,6 +47,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | LineChart, BarChart, PieChart | não existe no coss (extensão; o tema dele tem só as cores `--chart-N`) | feito: linha no tempo (reta, curva, degraus, área, pontos), barras (lado a lado, empilhadas, deitadas, negativas, clique), pizza e rosca; eixos com marcas redondas e rótulos que não se encostam, legenda que liga e desliga, dica, teclado, leitor de tela, textos do app; 4 × 5.000 pontos; sem radar, zoom nem arrastar |
 | ActivityCalendar | não existe no coss (extensão, sobre os gráficos) | feito: um ano num elemento só, uma coluna por semana; cinco níveis de uma cor, cortes automáticos ou do app, semana a partir de domingo ou segunda, legenda, dica, clique, teclado, leitor de tela, textos do app; enche a largura e, estreito, rola |
 | SplitBar, BarPart | não existe no coss (extensão) | feito: a barra dividida do `push_split` da DataTable como elemento, com altura ajustável e nome para o leitor de tela |
+| TreeGrid, TreeColumn, TreeRow | não existe no coss (extensão) | feito: árvore com colunas, caixa de três estados, escolha com Shift, menu da linha, uma parada do Tab |
 | RadialMenu, RadialMenuItem | não existe no coss (extensão) | feito: roda de opções em volta do ponteiro; clicar e clicar ou segurar e soltar, a direção escolhe; botão de remover no meio quando há o que remover; opção em uso, ícone ou outro desenho, nomes opcionais, em fatias (`separated`), translúcida (`translucent`), botão direito, teclado, leitor de tela |
 | FanMenu | não existe no coss (extensão) | feito: botão redondo que se divide num leque de ações, como um líquido; lado, virada perto da borda, Tooltip, teclado, leitor de tela, movimento reduzido |
 | StatusSpinner | não existe no coss (extensão) | feito: o giro que se fecha em ✓ ou ✕, num traço só |
@@ -89,14 +94,13 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Tabs, TabsList, TabsTab, TabsPanel | `ui/tabs.tsx` | feito: 2 variantes, 3 tamanhos, horizontal/vertical, indicador deslizante, teclado, ícones, badges, tooltips |
 | Textarea | `ui/textarea.tsx` | feito: 3 tamanhos, cresce com o texto |
 | Toggle | `ui/toggle.tsx` | feito: 2 variantes, 3 tamanhos, estado próprio ou controlado |
-| Toolbar, ToolbarGroup, ToolbarSeparator | `ui/toolbar.tsx` | feito: navegação pelas setas; exemplo sem o Select (não portado) |
+| Toolbar, ToolbarGroup, ToolbarSeparator | `ui/toolbar.tsx` | feito: navegação pelas setas; o exemplo com o Select de fonte |
 | Toast, ToastManager, ToastViewport | `ui/toast.tsx` | feito: canto inferior direito, pilha que expande no hover, 5 s pausando no hover, limite de 3, tipos com ícone, ação; sem arrastar e sem os avisos ancorados |
 | Tooltip | `ui/tooltip.tsx` | feito: atraso de 600 ms, 4 lados, vira quando não cabe; abre com o foco do teclado |
 
 Cada página da documentação termina com "Not ported" quando algo do original
 ficou de fora. Ainda não portados: Accordion, Alert, Breadcrumb, Calendar,
-Checkbox Group, Fieldset, Meter, Number Field, OTP
-Field, Pagination, Preview Card, Radio Group, Select (só o `SelectButton`) e Sheet.
+Checkbox Group, Meter, OTP Field, Pagination, Preview Card e Sheet.
 
 ## Tema
 

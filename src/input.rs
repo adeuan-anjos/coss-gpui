@@ -266,7 +266,8 @@ pub(crate) fn sync_state<M: crate::kit::base::input::InputModeKind>(
     sensitive: bool,
     cx: &mut App,
 ) {
-    let style = editor_style(cx.theme());
+    let mut style = editor_style(cx.theme());
+    style.muted_foreground = crate::engine::undimmed(style.muted_foreground, disabled);
     let access = access.into();
     state.update(cx, |state, cx| {
         state.set_editor_style(style);
@@ -319,7 +320,7 @@ impl RenderOnce for Input {
             .pt(px(self.padding_y.0))
             .pb(px(self.padding_y.1))
             .line_height(px(metrics.height))
-            .text_color(theme.foreground)
+            .text_color(crate::engine::undimmed(theme.foreground, self.disabled))
             .child(div().h(px(metrics.height)).child(self.state.clone()));
 
         if self.unstyled {

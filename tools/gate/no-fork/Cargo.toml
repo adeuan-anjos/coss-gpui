@@ -13,6 +13,12 @@ coss-gpui = { path = "../../.." }
 # Os testes da rolagem suave, contra o GPUI que quem instala recebe.
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
+# A janela de `disabled_text` lida de volta.
+gpui_platform_windows = { version = "=0.3.0", features = ["test-support"] }
+
+[[test]]
+name = "disabled_text"
+harness = false
 
 [features]
 engines = [

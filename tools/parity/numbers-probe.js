@@ -133,10 +133,31 @@
     };
   };
 
+  /// A caixa de um `::before`/`::after` no fluxo (o ponto do Radio:
+  /// `before:size-1.5` num `flex items-center justify-center`). O DOM não a
+  /// diz; dá para saber quando ele tem tamanho próprio e é o único conteúdo de
+  /// um flex em linha. Nos outros casos, fica com os pixels.
+  const loneRect = (el, cs, ps) => {
+    const other = (which) => {
+      const s = getComputedStyle(el, which);
+      return s.content && s.content !== 'none' && s.content !== 'normal' && s.display !== 'none' && s.position !== 'absolute';
+    };
+    if (!/^(static|relative)$/.test(ps.position) || !/flex/.test(cs.display) || !/^row/.test(cs.flexDirection)) return null;
+    if (el.childNodes.length || (other('::before') && other('::after')) || (cs.transform && cs.transform !== 'none')) return null;
+    const width = px(ps.width), height = px(ps.height);
+    if (!(width > 0) || !(height > 0)) return null;
+    const b = el.getBoundingClientRect();
+    const x = b.x + px(cs.borderLeftWidth) + px(cs.paddingLeft), y = b.y + px(cs.borderTopWidth) + px(cs.paddingTop);
+    const freeX = b.right - px(cs.borderRightWidth) - px(cs.paddingRight) - x - width;
+    const freeY = b.bottom - px(cs.borderBottomWidth) - px(cs.paddingBottom) - y - height;
+    const part = (value) => (value === 'center' ? 0.5 : /end$/.test(value) ? 1 : 0);
+    return { x: x + freeX * part(cs.justifyContent), y: y + freeY * part(cs.alignItems), width, height, scale: 1 };
+  };
+
   /// A caixa de `::before`/`::after` posicionado (`absolute inset-*` dentro
   /// de um `relative`): a área de padding do elemento menos os deslocamentos.
   const pseudoRect = (el, cs, ps) => {
-    if (ps.position !== 'absolute') return null;
+    if (ps.position !== 'absolute') return loneRect(el, cs, ps);
     const b = el.getBoundingClientRect();
     // A caixa na tela já vem com o `transform` do elemento (o `scale-120` do
     // polegar do Slider ao arrastar); os valores calculados, não: escalam
@@ -371,7 +392,12 @@
           const ps = el.value ? cs : getComputedStyle(el, '::placeholder');
           const color = rgba(ps.color);
           const m = inkOf(cs, first);
-          const cx = b.x + px(cs.borderLeftWidth) + px(cs.paddingLeft);
+          // O `text-align` do campo (o NumberFieldInput é `text-center`): o
+          // que sobra da largura vai para os lados. Texto maior que o campo
+          // começa na esquerda.
+          const cw = b.width - px(cs.borderLeftWidth) - px(cs.borderRightWidth) - px(cs.paddingLeft) - px(cs.paddingRight);
+          const side = cs.textAlign === 'center' ? 0.5 : (cs.textAlign === 'right' || cs.textAlign === 'end') ? 1 : 0;
+          const cx = b.x + px(cs.borderLeftWidth) + px(cs.paddingLeft) + Math.max(0, cw - m.width) * side;
           const cy = b.y + px(cs.borderTopWidth) + px(cs.paddingTop);
           const ch = b.height - px(cs.borderTopWidth) - px(cs.borderBottomWidth) - px(cs.paddingTop) - px(cs.paddingBottom);
           const lh = cs.lineHeight === 'normal' ? m.fontBoundingBoxAscent + m.fontBoundingBoxDescent : px(cs.lineHeight);

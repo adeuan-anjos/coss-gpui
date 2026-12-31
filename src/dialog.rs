@@ -237,7 +237,7 @@ impl RenderOnce for Dialog {
 /// Backdrop, viewport e popup, na janela inteira.
 fn layer(
     handle: &DialogHandle,
-    popup: DialogPopup,
+    mut popup: DialogPopup,
     progress: f32,
     depth: usize,
     window: &mut Window,
@@ -248,6 +248,9 @@ fn layer(
     let nested = handle.nested_progress(cx);
     let close = handle.clone();
     let cancel = handle.clone();
+    // Aqui, e não no popup: o foco pode estar na própria camada (um clique no
+    // vazio, uma página sem nada focável), e o Esc não passaria por ele.
+    let escape = popup.escape.take();
     let opening = handle.is_open(cx);
     let backdrop = (depth == 0).then(|| {
         div()
@@ -312,6 +315,9 @@ fn layer(
         .role(Role::Dialog)
         .key_context(CONTEXT)
         .on_action(move |_: &Cancel, window, cx| {
+            if escape.as_ref().is_some_and(|escape| escape(window, cx)) {
+                return;
+            }
             cancel.request(false, DialogChangeReason::EscapeKey, window, cx);
         })
         .on_scroll(|_, _, cx| cx.stop_propagation())
@@ -339,6 +345,7 @@ enum Part {
 /// DialogPopup: a superfície, com as partes na ordem em que entram.
 pub struct DialogPopup {
     show_close_button: bool,
+    close_label: SharedString,
     label: Option<SharedString>,
     parts: Vec<Part>,
     escape: Option<EscapeHook>,
@@ -362,6 +369,7 @@ impl DialogPopup {
     pub fn new() -> Self {
         Self {
             show_close_button: true,
+            close_label: "Close".into(),
             label: None,
             parts: Vec::new(),
             escape: None,
@@ -399,6 +407,12 @@ impl DialogPopup {
     /// `showCloseButton` (padrão `true`): o X no canto de cima.
     pub fn show_close_button(mut self, show: bool) -> Self {
         self.show_close_button = show;
+        self
+    }
+
+    /// O nome acessível do X (padrão "Close").
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = label.into();
         self
     }
 
@@ -493,6 +507,7 @@ impl DialogPopup {
                 Part::Element(element) => element,
             });
         let id = handle.entity_id();
+        let close_label = self.close_label;
         let close = self.show_close_button.then(|| {
             let handle = handle.clone();
             div().absolute().top(px(8.)).right(px(8.)).child(
@@ -500,13 +515,12 @@ impl DialogPopup {
                     .variant(ButtonVariant::Ghost)
                     .size(ButtonSize::Icon)
                     .icon(IconName::X)
-                    .accessibility_label("Close")
+                    .accessibility_label(close_label)
                     .on_click(move |_, window, cx| {
                         handle.request(false, DialogChangeReason::ClosePress, window, cx)
                     }),
             )
         });
-        let escape = self.escape;
         // Extensão `sidebar`: a coluna da Sidebar e a das partes lado a lado;
         // o rodapé embaixo das duas, de ponta a ponta.
         let parts: Vec<AnyElement> = match self.sidebar {
@@ -548,9 +562,11 @@ impl DialogPopup {
             }
             None => parts.collect(),
         };
+        let keep = handle.clone();
         div()
             .id(("coss-dialog-popup", id))
             .occlude()
+            .on_any_mouse_down(move |_, window, cx| keep.focus_from_press(window, cx))
             .relative()
             .children(crate::drawer::modal_probe(handle, cx))
             // `not-dark:bg-clip-padding`: no claro, o fundo fica dentro da
@@ -582,13 +598,6 @@ impl DialogPopup {
             .text_color(theme.popover_foreground)
             .shadow(shadow_lg(0.05))
             .when_some(self.label, |this, label| this.aria_label(label))
-            .when_some(escape, |this, escape| {
-                this.on_action(move |_: &Cancel, window, cx| {
-                    if !escape(window, cx) {
-                        cx.propagate();
-                    }
-                })
-            })
             .child(edge(&theme, [RADIUS; 4]))
             .children(parts)
             .children(close)

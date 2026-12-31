@@ -799,37 +799,8 @@ impl ComboboxState {
         }
         // Com a busca dentro do popup, o próximo é o do gatilho.
         self.close(window, cx);
-        self.tab_past_popup(back, window, cx);
+        crate::popup::tab_past(Some(&self.popup_focus), back, window, cx);
         true
-    }
-
-    /// O Tab do `Root` a partir do foco atual, sem parar no popup que acabou
-    /// de fechar: a ordem do quadro na tela ainda o tem.
-    fn tab_past_popup(&self, back: bool, window: &mut Window, cx: &mut App) {
-        let trap = crate::kit::base::active_focus_trap(window, cx);
-        let start = window.focused(cx);
-        let mut visited = Vec::new();
-        loop {
-            if back {
-                window.focus_prev(cx);
-            } else {
-                window.focus_next(cx);
-            }
-            let stale = self.popup_focus.contains_focused(window, cx);
-            let trapped = (trap.as_ref()).is_none_or(|trap| trap.contains_focused(window, cx));
-            if !stale && trapped {
-                return;
-            }
-            let focused = window.focused(cx);
-            // Uma volta inteira sem outro lugar: fica onde estava.
-            if visited.contains(&focused) {
-                if let Some(start) = start {
-                    window.focus(&start, cx);
-                }
-                return;
-            }
-            visited.push(focused);
-        }
     }
 
     /// Backspace com o campo vazio tira a última etiqueta. Diz se foi usado.
@@ -1022,7 +993,7 @@ impl ComboboxState {
 }
 
 /// O texto de uma tecla, sem atalho (`event.key.length === 1`).
-fn typed_text(event: &KeyDownEvent) -> Option<String> {
+pub(crate) fn typed_text(event: &KeyDownEvent) -> Option<String> {
     let keystroke = &event.keystroke;
     let modifiers = keystroke.modifiers;
     if modifiers.control || modifiers.alt || modifiers.platform {
@@ -1793,7 +1764,8 @@ impl Combobox {
         // Sem `placeholder:` nas classes, vale o do preflight do Tailwind: a cor
         // do texto a 50%.
         let mut style = crate::input::editor_style(cx.theme());
-        style.muted_foreground = with_alpha(style.foreground, 0.5);
+        style.muted_foreground =
+            crate::engine::undimmed(with_alpha(style.foreground, 0.5), self.disabled);
         input.update(cx, |input, _| input.set_editor_style(style));
         let focus = input.read(cx).focus_handle(cx);
         let padding = match (after_chip, self.size) {
@@ -1808,7 +1780,10 @@ impl Combobox {
             .text_size(px(14.))
             // gpui: o Chrome centra o texto no `min-h-6` do campo; aqui é a altura da linha.
             .line_height(px(height))
-            .text_color(cx.theme().foreground)
+            .text_color(crate::engine::undimmed(
+                cx.theme().foreground,
+                self.disabled,
+            ))
             .child(div().h(px(height)).child(input.clone()))
             .into_any_element()
     }

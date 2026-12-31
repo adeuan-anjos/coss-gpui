@@ -1,0 +1,211 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "16a4c0f59a9d62f8"
+ },
+ "regions": {
+  "number-field-hero": {
+   "rect": {
+    "x": 568,
+    "y": 434,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-small-size": {
+   "rect": {
+    "x": 568,
+    "y": 436.140625,
+    "width": 256,
+    "height": 28
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-large-size": {
+   "rect": {
+    "x": 568,
+    "y": 432.140625,
+    "width": 256,
+    "height": 36
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-disabled": {
+   "rect": {
+    "x": 568,
+    "y": 434.140625,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-with-external-label": {
+   "rect": {
+    "x": 568,
+    "y": 422.140625,
+    "width": 256,
+    "height": 56
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-with-scrub": {
+   "rect": {
+    "x": 568,
+    "y": 422.140625,
+    "width": 256,
+    "height": 56
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-with-range": {
+   "rect": {
+    "x": 568,
+    "y": 434.140625,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-with-formatted-value": {
+   "rect": {
+    "x": 568,
+    "y": 434.140625,
+    "width": 256,
+    "height": 32
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-with-step": {
+   "rect": {
+    "x": 568,
+    "y": 382.140625,
+    "width": 256,
+    "height": 136
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "number-field-form-integration": {
+   "rect": {
+    "x": 568,
+    "y": 398.140625,
+    "width": 256,
+    "height": 104
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  }
+ }
+}

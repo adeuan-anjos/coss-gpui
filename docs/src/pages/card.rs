@@ -1,39 +1,123 @@
 //! Página Card — mesmo roteiro de coss.com/ui/docs/components/card.
 //!
-//! O preview do original (p-card-1) e os demais particles usam Field, Form,
-//! Select ou Empty, ainda não portados (seção "Not ported"). Os exemplos
-//! ao vivo são os dois trechos de código do próprio `.mdx` (Usage e "CardFrame
-//! with header action"), com a largura do p-card-1 (`max-w-xs`) no primeiro.
+//! O preview é o `p-card-1`. Os outros exemplos ao vivo são os trechos de
+//! código do próprio `.mdx`; os outros particles estão na seção "Not ported".
 
-use coss_gpui::kit::{FontWeight, IntoElement, ParentElement, Styled, div, px};
+use coss_gpui::kit::{
+    AnyElement, Context, Focusable as _, FontWeight, IntoElement, ParentElement, Styled, Window,
+    div, px,
+};
 use coss_gpui::theme::{radius, with_alpha};
 use coss_gpui::{
     ActiveTheme as _, Button, ButtonVariant, Card, CardFooter, CardFrame, CardFrameAction,
-    CardFrameFooter, CardFrameHeader, CardHeader, CardPanel, IconName,
+    CardFrameFooter, CardFrameHeader, CardHeader, CardPanel, Field, FieldLabel, Form, Icon,
+    IconName, Input, Select, SelectItem,
 };
 
+use crate::app::DocsApp;
 use crate::page::{Block, Preview};
+use crate::pages::util::input;
+
+/// `p-card-1`.
+fn hero(window: &mut Window, cx: &mut Context<DocsApp>) -> AnyElement {
+    let name = input("card-hero-name", "Name of your project", window, cx);
+    let focus = name.read(cx).focus_handle(cx);
+    let muted = cx.theme().muted_foreground;
+    // `flex gap-1 text-muted-foreground text-xs`.
+    let note = div()
+        .flex()
+        .gap(px(4.))
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(muted)
+        .child(
+            // `size-3 h-lh`: o ícone de 12 px na altura da linha.
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .h(px(16.)) // gpui: h-lh, a linha de text-xs
+                .child(Icon::new(IconName::CircleAlert).size(12.).color(muted)),
+        )
+        .child("This will take a few seconds to complete.");
+    Card::new()
+        .header(
+            CardHeader::new()
+                .title("Create project")
+                .description("Deploy your new project in one-click."),
+        )
+        .panel(
+            CardPanel::new().child(
+                Form::new("card-hero-form")
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .gap(px(16.))
+                    .child(
+                        Field::new()
+                            .child(
+                                FieldLabel::new("Name")
+                                    .id("card-hero-name-label")
+                                    .html_for(focus),
+                            )
+                            .child(Input::new(&name).accessibility_label("Name")),
+                    )
+                    .child(
+                        Field::new().child(FieldLabel::new("Framework")).child(
+                            Select::new("card-hero-framework")
+                                .default_value("next")
+                                .accessibility_label("Framework")
+                                .items([
+                                    SelectItem::new("next", "Next.js"),
+                                    SelectItem::new("vite", "Vite"),
+                                    SelectItem::new("remix", "Remix"),
+                                    SelectItem::new("astro", "Astro"),
+                                ]),
+                        ),
+                    )
+                    .submit(Button::new("card-hero-deploy").full_width().label("Deploy")),
+            ),
+        )
+        .footer(CardFooter::new().child(note))
+        .into_any_element()
+}
 
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Card",
         description: "A content container for grouping related information.",
     },
-    // Trecho "Usage" do `.mdx` (o p-card-1 precisa de Field e Select).
     Block::Preview(Preview {
         id: "card-hero",
-        width: Some(320.),
-        code: r#"Card::new()
-    .header(CardHeader::new().title("Title").description("Description"))
-    .panel(CardPanel::new().child("Content"))
-    .footer(CardFooter::new().child("Footer"))"#,
-        render: |_, _, _| {
-            Card::new()
-                .header(CardHeader::new().title("Title").description("Description"))
-                .panel(CardPanel::new().child("Content"))
-                .footer(CardFooter::new().child("Footer"))
-                .into_any_element()
-        },
+        width: Some(320.), // max-w-xs
+        code: r#"// p-card-1
+Card::new()
+    .header(
+        CardHeader::new()
+            .title("Create project")
+            .description("Deploy your new project in one-click."),
+    )
+    .panel(CardPanel::new().child(
+        Form::new("form")
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap(px(16.))
+            .child(Field::new().child(FieldLabel::new("Name")).child(Input::new(&name)))
+            .child(Field::new().child(FieldLabel::new("Framework")).child(
+                Select::new("framework")
+                    .default_value("next")
+                    .items([
+                        SelectItem::new("next", "Next.js"),
+                        SelectItem::new("vite", "Vite"),
+                        SelectItem::new("remix", "Remix"),
+                        SelectItem::new("astro", "Astro"),
+                    ]),
+            ))
+            .submit(Button::new("deploy").full_width().label("Deploy")),
+    ))
+    .footer(CardFooter::new().child(note))"#,
+        render: |_, window, cx| hero(window, cx),
     }),
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),
@@ -187,7 +271,7 @@ pub const BLOCKS: &[Block] = &[
     }),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The original preview and examples (p-card-1 to p-card-10) are forms built with Field, Form and Select; p-card-11 uses Empty. None of these is ported yet.",
+        "The other examples: variations of the same form (up to p-card-10) and an Empty inside a card (p-card-11).",
         "CardFrame with a table (`has-data-[slot=table-container]` rules): Table is not ported yet.",
         "`render` prop: GPUI has no HTML elements to render as (`<article>` in the Chat UI tiles).",
         "`not-dark:bg-clip-padding` of Card and CardFrame: GPUI paints the fill under the border, so in the light theme the translucent border shows the card color instead of what is behind it (no difference on a white page). Cards inside a CardFrame have no shadow and do clip their fill to the padding box.",

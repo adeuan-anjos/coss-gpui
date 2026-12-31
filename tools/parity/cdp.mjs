@@ -87,6 +87,9 @@ export async function launch({ width = 1440, height = 900, theme = 'dark', reduc
       { name: 'prefers-reduced-motion', value: reduceMotion ? 'reduce' : 'no-preference' },
     ],
   });
+  // Números e datas no idioma do original, e não no do computador (o `$0.00`
+  // do NumberField saía `US$ 0,00`).
+  await send('Emulation.setLocaleOverride', { locale: 'en-US' });
   // O site guarda o tema no localStorage (next-themes).
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `try { localStorage.setItem('theme', ${JSON.stringify(theme)}); } catch {}`,

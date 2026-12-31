@@ -657,6 +657,16 @@ impl DrawerHandle {
         window.focus(&focus, cx);
     }
 
+    /// Um aperto no popup que nada dentro dele tomou dá o foco ao popup (o
+    /// `tabindex="-1"` do Base UI). Sem isso, um campo de texto larga o foco
+    /// no aperto fora dele ([`crate::field::blur_on_outside_click`]), ninguém
+    /// o recebe e o Esc não chega ao modal.
+    pub(crate) fn focus_from_press(&self, window: &mut Window, cx: &mut App) {
+        if !window.default_prevented() {
+            self.focus_popup(window, cx);
+        }
+    }
+
     pub(crate) fn entity_id(&self) -> u64 {
         self.state.entity_id().as_u64()
     }
@@ -887,6 +897,7 @@ enum Part {
 pub struct DrawerPopup {
     variant: DrawerVariant,
     show_close_button: bool,
+    close_label: SharedString,
     show_bar: bool,
     height: Option<f32>,
     label: Option<SharedString>,
@@ -907,6 +918,7 @@ impl DrawerPopup {
         Self {
             variant: DrawerVariant::Default,
             show_close_button: false,
+            close_label: "Close".into(),
             show_bar: false,
             height: None,
             label: None,
@@ -924,6 +936,12 @@ impl DrawerPopup {
     /// `showCloseButton`: o X no canto de cima (`absolute end-2 top-2`).
     pub fn show_close_button(mut self, show: bool) -> Self {
         self.show_close_button = show;
+        self
+    }
+
+    /// O nome acessível do X (padrão "Close").
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = label.into();
         self
     }
 
@@ -1062,6 +1080,7 @@ impl DrawerPopup {
             .absolute()
             .inset_0()
         };
+        let close_label = self.close_label;
         let close = self.show_close_button.then(|| {
             let handle = handle.clone();
             div().absolute().top(px(8.)).right(px(8.)).child(
@@ -1069,7 +1088,7 @@ impl DrawerPopup {
                     .variant(ButtonVariant::Ghost)
                     .size(ButtonSize::Icon)
                     .icon(IconName::X)
-                    .accessibility_label("Close")
+                    .accessibility_label(close_label)
                     .on_click(move |_, window, cx| {
                         handle.request(false, DrawerChangeReason::ClosePress, window, cx)
                     }),
@@ -1087,9 +1106,11 @@ impl DrawerPopup {
             }
         });
 
+        let keep = handle.clone();
         let mut popup = div()
             .id(("coss-drawer-popup", handle.state.entity_id().as_u64()))
             .occlude()
+            .on_any_mouse_down(move |_, window, cx| keep.focus_from_press(window, cx))
             .relative()
             .children(probe)
             // `not-dark:bg-clip-padding`: no claro, o fundo fica dentro da

@@ -5,8 +5,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 /// O elemento do trecho no site: um seletor CSS, ou `preview:N` (o exemplo
 /// dentro do N-ésimo `[data-slot=preview]` da página, das páginas geradas por
-/// `pages.mjs`).
+/// `pages.mjs`), ou `previews:N` (o próprio `[data-slot=preview]`, para um
+/// exemplo de vários elementos soltos; a caixa vem do `rect` do trecho).
 export const PICK = (sel) => {
+  const all = /^previews:(\d+)$/.exec(sel);
+  if (all) return `document.querySelectorAll('[data-slot=preview]')[${all[1]}]`;
   const n = /^preview:(\d+)$/.exec(sel);
   return n
     ? `[...(document.querySelectorAll('[data-slot=preview]')[${n[1]}]?.children ?? [])].find((c) => !c.hasAttribute('data-base-ui-focus-guard'))`

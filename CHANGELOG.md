@@ -5,7 +5,20 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
-## Não lançado
+## v0.15.14 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b`, como na v0.15.13. Sem quebra de API.
+
+- `Select` (novo): a lista abre por cima do gatilho, com a opção escolhida no lugar do texto, ou embaixo; grupos, ícones, descrição e várias escolhas. O teclado é o do padrão Select-Only Combobox do APG, com busca por digitação; o Esc fecha só a lista, não o `Dialog` em volta.
+- `RadioGroup` e `Radio` (novos): uma parada só do Tab, com setas que escolhem e dão a volta. `cards(true)` põe cada opção num cartão, `columns` em grade e `Radio::figure` uma figura em cima do nome.
+- `TreeGrid`, `TreeColumn` e `TreeRow` (novos, extensão): árvore com colunas alinhadas, caixa de três estados, escolha com Shift, "expandir tudo", "selecionar tudo" e um menu por linha. Uma parada só do Tab, com o teclado do padrão Treegrid do APG. Os textos se trocam em `TreeLabels`.
+- `Fieldset` e `FieldsetLegend` (novos).
+- Documentação: os exemplos de Card (`p-card-1`) e Toolbar usam o `Select` de verdade.
+- Ícones novos: `Layers`, `Zap`, `Cable`, `CodeXml`, `ListTree` e `ListCollapse`.
+- `NumberField` (novo): campo numérico com botões de menos e de mais, limites, passo, rótulo que muda o valor ao ser arrastado e formato do número (`NumberFormat`, com `pt_br()`). Setas, Page Up/Down, Home e End pelo padrão Spinbutton do APG; o texto digitado vale no Enter e ao sair.
+- Campos desabilitados (`Input`, `Textarea`, `Combobox`, `Composer`) com o GPUI oficial, sem o `gpui-anjos`: o texto não fica mais apagado duas vezes.
+- `Dialog`, `AlertDialog` e `Drawer`: um clique numa parte vazia do popup dá o foco ao popup. Com um campo de texto focado, o clique deixava a janela sem foco, e o Esc não fechava mais.
+- `DialogPopup::close_label`, `DrawerPopup::close_label` e `DialogPage::close_label`: o nome do botão de fechar para o leitor de tela (padrão "Close").
 
 ## v0.15.13 — 2026-12-30
 

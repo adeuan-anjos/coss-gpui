@@ -685,10 +685,7 @@ fn owners<'a>(
 /// nova num arquivo endividado) ou cair (a dívida diminuiu: atualize o
 /// número). Não acrescente entradas para fazer passar.
 const PENDING_CLASSES: &[(&str, usize)] = &[
-    ("apps/ui/registry/default/particles/p-card-1.tsx", 7),
-    ("apps/ui/registry/default/particles/p-card-10.tsx", 7),
-    ("apps/ui/registry/default/particles/p-card-11.tsx", 1),
-    ("apps/ui/registry/default/particles/p-card-7.tsx", 8),
+    ("apps/ui/registry/default/particles/p-card-7.tsx", 1),
     ("apps/ui/registry/default/particles/p-composer-13.tsx", 26),
     ("apps/ui/registry/default/particles/p-composer-3.tsx", 9),
     ("apps/ui/registry/default/particles/p-frame-1.tsx", 0),
@@ -706,7 +703,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
     ("apps/ui/registry/default/ui/frame.tsx", 8),
     ("apps/ui/registry/default/ui/group.tsx", 32),
     ("apps/ui/registry/default/ui/input-group.tsx", 59),
-    ("apps/ui/registry/default/ui/input.tsx", 40),
+    ("apps/ui/registry/default/ui/input.tsx", 39),
     ("apps/ui/registry/default/ui/kbd.tsx", 2),
     ("apps/ui/registry/default/ui/label.tsx", 1),
     ("apps/ui/registry/default/ui/menu.tsx", 54),
@@ -723,10 +720,7 @@ const PENDING_CLASSES: &[(&str, usize)] = &[
 ];
 
 /// Mesma dívida, para as peças importadas.
-const PENDING_IMPORTS: &[(&str, usize)] = &[
-    ("apps/ui/registry/default/particles/p-radio-group-7.tsx", 1),
-    ("apps/ui/registry/default/ui/sidebar.tsx", 2),
-];
+const PENDING_IMPORTS: &[(&str, usize)] = &[("apps/ui/registry/default/ui/sidebar.tsx", 2)];
 
 /// Mesma dívida, para os exemplos das páginas.
 const PENDING_EXAMPLES: &[(&str, usize)] = &[

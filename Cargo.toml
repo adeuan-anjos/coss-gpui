@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.13"
+version = "0.15.14"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -70,6 +70,34 @@ windows = { version = "0.62", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
 ] }
+
+[[test]]
+name = "dialog"
+required-features = ["headless"]
+
+[[test]]
+name = "folder_tabs"
+required-features = ["headless"]
+
+[[test]]
+name = "number_field"
+required-features = ["headless"]
+
+[[test]]
+name = "page_tabs"
+required-features = ["headless"]
+
+[[test]]
+name = "radio_group"
+required-features = ["headless"]
+
+[[test]]
+name = "select"
+required-features = ["headless"]
+
+[[test]]
+name = "tree_grid"
+required-features = ["headless"]
 
 [[test]]
 name = "popover_hover"

@@ -119,6 +119,20 @@ const generated = generatedPages();
 if (generated.skeleton) {
   generated.skeleton.regions = generated.skeleton.regions.map((r) => (r.id === 'skeleton-hero' ? { ...r, settle: 4500 } : r));
 }
+/// A caixa que junta os elementos à vista de um exemplo sem um em volta deles.
+const UNION = (root) => `(() => {
+  const all = [...document.querySelectorAll('[data-slot=preview]')[${Number(root.split(':')[1])}].children]
+    .filter((c) => c.getAttribute('aria-hidden') !== 'true' && !c.hasAttribute('data-base-ui-focus-guard'))
+    .map((c) => c.getBoundingClientRect()).filter((b) => b.width > 1 && b.height > 1);
+  const x = Math.min(...all.map((b) => b.x)), y = Math.min(...all.map((b) => b.y));
+  return { x, y, width: Math.max(...all.map((b) => b.right)) - x, height: Math.max(...all.map((b) => b.bottom)) - y };
+})()`;
+// O `p-select-23` é o `SelectLabel` e o `SelectTrigger` soltos: só o rótulo, o
+// primeiro, era medido.
+if (generated.select) {
+  generated.select.regions = generated.select.regions.map((r) => (r.id === 'select-with-label'
+    ? { ...r, root: r.root.replace('preview:', 'previews:'), rect: UNION(r.root) } : r));
+}
 if (generated.spinner) {
   generated.spinner.regions = generated.spinner.regions.map((r) => ({ ...r, rect: UNROTATED(r.root) }));
 }

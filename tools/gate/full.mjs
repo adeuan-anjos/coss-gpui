@@ -179,7 +179,7 @@ async function clippy() {
 async function noFork() {
   const fix = 'Uma chamada só do fork escapou: dê a ela um caminho comum em src/engine.rs.';
   const base = ['--locked', '-q', '--manifest-path', 'tools/gate/no-fork/Cargo.toml', '--target-dir', 'target/no-fork'];
-  const tests = ['smooth_wheel', 'sortable', 'data_table'];
+  const tests = ['smooth_wheel', 'sortable', 'data_table', 'disabled_text'];
   // O app e os testes em separado: juntos, o Cargo ligaria no app o
   // `test-support` que só os testes pedem, e ninguém instala o crate assim.
   const find = (exes, name) => {

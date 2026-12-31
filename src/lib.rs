@@ -46,6 +46,7 @@ mod engine;
 pub mod expandable_search;
 pub mod fan_menu;
 mod field;
+pub mod fieldset;
 pub mod folder_tabs;
 pub mod form;
 pub mod form_field;
@@ -68,6 +69,7 @@ pub mod media_header;
 pub mod media_stage;
 pub mod media_viewer;
 pub mod menu;
+pub mod number_field;
 pub mod page_navigator;
 pub mod page_tabs;
 #[cfg(feature = "headless")]
@@ -78,6 +80,7 @@ mod popup;
 pub mod probe;
 pub mod progress;
 pub mod radial_menu;
+pub mod radio_group;
 pub mod resizable;
 #[cfg(feature = "script")]
 pub mod script;
@@ -109,6 +112,7 @@ pub mod toggle;
 pub mod toggle_group;
 pub mod toolbar;
 pub mod tooltip;
+pub mod tree_grid;
 pub mod window_controls;
 pub mod zoom_controls;
 
@@ -193,6 +197,7 @@ pub use drawer::{
 };
 pub use empty::{Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyMediaVariant};
 pub use fan_menu::FanMenu;
+pub use fieldset::{Fieldset, FieldsetLegend};
 pub use folder_tabs::{DraggedTab, FolderTabs};
 pub use form::{Form, FormControl};
 pub use form_field::{Field, FieldDescription, FieldError, FieldLabel};
@@ -219,6 +224,7 @@ pub use menu::{
     Menu, MenuCheckboxItem, MenuCheckboxVariant, MenuItem, MenuItemVariant, MenuRadioGroup,
     MenuRadioItem, MenuSub,
 };
+pub use number_field::{NumberField, NumberFormat};
 pub use page_navigator::{PageLabels, PageNavigator};
 pub use page_tabs::{PageTab, PageTabs};
 pub use photo_editor::{PhotoEditor, PhotoEditorEvent, PhotoEditorLabels, PhotoEditorState};
@@ -226,6 +232,7 @@ pub use popover::{Popover, PopoverControl, PopoverDescription, PopoverTitle};
 pub use popup::{Align, Side};
 pub use progress::{Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue};
 pub use radial_menu::{RadialMenu, RadialMenuItem, RadialMenuStyle};
+pub use radio_group::{Radio, RadioGroup};
 pub use resizable::{
     Resizable, ResizableLayout, ResizablePanel, ResizablePanelLayout, ResizableState,
 };
@@ -234,7 +241,7 @@ pub use search_results::{HighlightedText, SearchResultList, SearchResultRow};
 pub use segmented_control::{
     SegmentedBehavior, SegmentedControl, SegmentedControlItem, SegmentedControlSize,
 };
-pub use select::SelectButton;
+pub use select::{Select, SelectButton, SelectItem};
 pub use separator::{Orientation, Separator};
 pub use sidebar::{
     Sidebar, SidebarCollapsible, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel,
@@ -261,6 +268,7 @@ pub use toggle::{Toggle, ToggleSize, ToggleVariant};
 pub use toggle_group::{ToggleGroup, ToggleGroupItem};
 pub use toolbar::{Toolbar, ToolbarGroup, ToolbarSeparator};
 pub use tooltip::Tooltip;
+pub use tree_grid::{TreeColumn, TreeGrid, TreeLabels, TreeRow};
 pub use zoom_controls::{ZoomControls, ZoomLabels};
 
 /// Família da fonte do coss ui: Cal Sans, versão `calsans-cossui` (OFL-1.1),
@@ -311,6 +319,10 @@ pub fn init(cx: &mut kit::App) {
     chat::init(cx);
     drawer::init(cx);
     dialog::init(cx);
+    number_field::init(cx);
+    select::init(cx);
+    radio_group::init(cx);
+    tree_grid::init(cx);
     scroll_area::init(cx);
     composite::init(cx);
     data_table::init(cx);

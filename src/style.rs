@@ -545,6 +545,11 @@ pub fn ring_2_inset(color: crate::kit::Hsla) -> Vec<BoxShadow> {
     }]
 }
 
+/// O anel por dentro da borda ([`ring_2_inset`]) numa linha de lista em foco.
+pub(crate) fn focused_row<E: Styled>(this: E, theme: &Theme) -> E {
+    this.shadow(ring_2_inset(theme.ring))
+}
+
 /// Aplica sombras de foco já montadas no foco pelo teclado (`focus-visible:`).
 pub fn focus_visible_shadows<E: crate::kit::InteractiveElement>(
     this: E,
