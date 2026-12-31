@@ -39,6 +39,7 @@ type ChangeHandler = Rc<dyn Fn(&[SharedString], &mut Window, &mut App)>;
 enum Part {
     Icon(IconName),
     Label(SharedString),
+    Element(crate::kit::AnyElement),
 }
 
 /// Um botão do grupo (`ToggleGroupItem`), identificado pelo valor.
@@ -70,6 +71,13 @@ impl ToggleGroupItem {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.parts.push(Part::Label(label.into()));
+        self
+    }
+
+    /// Outro elemento no item (um logo). Dê o nome com
+    /// [`Self::accessibility_label`].
+    pub fn child(mut self, element: impl IntoElement) -> Self {
+        self.parts.push(Part::Element(element.into_any_element()));
         self
     }
 
@@ -379,6 +387,7 @@ impl RenderOnce for ToggleGroup {
                         toggle = match part {
                             Part::Icon(icon) => toggle.icon(icon),
                             Part::Label(label) => toggle.label(label),
+                            Part::Element(element) => toggle.child(element),
                         };
                     }
                     if let Some(label) = item.accessibility_label {

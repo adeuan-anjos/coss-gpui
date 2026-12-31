@@ -122,6 +122,23 @@ pub struct AiText {
     // Escrever ao agente.
     pub model: SharedString,
     pub effort: SharedString,
+    /// O campo de busca do [`super::ModelSelector`].
+    pub search_models: SharedString,
+    pub no_models: SharedString,
+    pub favorites: SharedString,
+    pub no_favorites: SharedString,
+    pub add_favorite: SharedString,
+    pub remove_favorite: SharedString,
+    /// O atalho que escolhe uma das nove primeiras linhas.
+    pub model_shortcut: fn(usize) -> SharedString,
+    /// Os modelos que o app pôs em segundo plano.
+    pub show_more_models: fn(usize) -> SharedString,
+    pub show_less_models: SharedString,
+    /// A marca do nível padrão do modelo.
+    pub default_effort: SharedString,
+    pub speed: SharedString,
+    pub speed_standard: SharedString,
+    pub speed_fast: SharedString,
     pub context_used: SharedString,
     pub context_summary: fn(&str) -> SharedString,
     /// Uma contagem curta: "12.4k".
@@ -219,6 +236,22 @@ impl Default for AiText {
             artifact_panel: "Panel".into(),
             model: "Model".into(),
             effort: "Effort".into(),
+            search_models: "Search models".into(),
+            no_models: "No models found.".into(),
+            favorites: "Favorites".into(),
+            no_favorites: "Star a model to keep it here.".into(),
+            add_favorite: "Add to favorites".into(),
+            remove_favorite: "Remove from favorites".into(),
+            model_shortcut: |number| match cfg!(target_os = "macos") {
+                true => format!("⌘{number}").into(),
+                false => format!("Ctrl+{number}").into(),
+            },
+            show_more_models: |count| format!("Show {count} more").into(),
+            show_less_models: "Show less".into(),
+            default_effort: "Default".into(),
+            speed: "Speed".into(),
+            speed_standard: "Standard".into(),
+            speed_fast: "Fast".into(),
             context_used: "Context used".into(),
             context_summary: |percent| format!("Context: {percent} used").into(),
             tokens: format_tokens,

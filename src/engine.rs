@@ -73,6 +73,10 @@ pub(crate) fn undimmed(color: crate::kit::Hsla, disabled: bool) -> crate::kit::H
     }
 }
 
+/// O campo do fork já limita o que entra (`set_max_length`). No GPUI oficial, o
+/// Autocomplete corta depois de o texto entrar, e isso recomeça o desfazer.
+pub(crate) const FIELD_LIMIT: bool = cfg!(feature = "gpui-anjos");
+
 #[cfg(feature = "gpui-anjos")]
 pub(crate) fn smooth_wheel(style: &mut crate::kit::StyleRefinement) {
     style.smooth_wheel_scroll = Some(true);
@@ -205,6 +209,7 @@ pub(crate) mod prelude {
     pub(crate) trait InputFallback<M: InputModeKind>: Sized {
         fn set_caret_height(&mut self, _: Option<Pixels>) {}
         fn set_dim_when_disabled(&mut self, _: bool) {}
+        fn set_max_length(&mut self, _: Option<usize>) {}
         fn rewrap(&mut self, _: Pixels, _: &mut Context<InputBaseState<M>>) {}
     }
     impl<M: InputModeKind> InputFallback<M> for InputBaseState<M> {}

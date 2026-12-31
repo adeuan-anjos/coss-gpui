@@ -101,6 +101,8 @@ pub(crate) fn init(cx: &mut App) {
     ]);
 }
 
+/// A largura em que a descrição de um item quebra.
+const DESCRIPTION_WIDTH: f32 = 280.;
 /// `data-disabled:opacity-64`.
 const DISABLED_OPACITY: f32 = 0.64;
 /// `[&>svg:not([class*='opacity-'])]:opacity-80`.
@@ -125,6 +127,7 @@ pub struct MenuItem {
     icon: Option<IconName>,
     shortcut: Option<SharedString>,
     detail: Option<SharedString>,
+    description: Option<SharedString>,
     variant: MenuItemVariant,
     inset: bool,
     disabled: bool,
@@ -140,6 +143,7 @@ impl MenuItem {
             icon: None,
             shortcut: None,
             detail: None,
+            description: None,
             variant: MenuItemVariant::Default,
             inset: false,
             disabled: false,
@@ -166,6 +170,13 @@ impl MenuItem {
     /// ouve depois do nome.
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// Uma segunda linha, menor e apagada, que explica o item. Extensão do
+    /// coss-gpui. Quebra em 280 px; o leitor de tela a ouve depois do nome.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -221,6 +232,8 @@ pub enum MenuCheckboxVariant {
 /// o item guarda o próprio estado (começando em `default_checked`).
 pub struct MenuCheckboxItem {
     label: SharedString,
+    icon: Option<IconName>,
+    description: Option<SharedString>,
     checked: Option<bool>,
     default_checked: bool,
     variant: MenuCheckboxVariant,
@@ -233,6 +246,8 @@ impl MenuCheckboxItem {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
+            icon: None,
+            description: None,
             checked: None,
             default_checked: false,
             variant: MenuCheckboxVariant::Default,
@@ -240,6 +255,19 @@ impl MenuCheckboxItem {
             close_on_click: false,
             on_change: None,
         }
+    }
+
+    /// Ícone de 16 px antes do texto. Extensão do coss-gpui.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Uma segunda linha, menor e apagada, que explica o item. Extensão do
+    /// coss-gpui. Quebra em 280 px; o leitor de tela a ouve depois do nome.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
     }
 
     /// Estado controlado pela aplicação.
@@ -281,6 +309,8 @@ impl MenuCheckboxItem {
 pub struct MenuRadioItem {
     value: SharedString,
     label: SharedString,
+    icon: Option<IconName>,
+    description: Option<SharedString>,
     swatch: Option<Hsla>,
     disabled: bool,
 }
@@ -290,9 +320,24 @@ impl MenuRadioItem {
         Self {
             value: value.into(),
             label: label.into(),
+            icon: None,
+            description: None,
             swatch: None,
             disabled: false,
         }
+    }
+
+    /// Ícone de 16 px antes do texto. Extensão do coss-gpui.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Uma segunda linha, menor e apagada, que explica o item. Extensão do
+    /// coss-gpui. Quebra em 280 px; o leitor de tela a ouve depois do nome.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
+        self
     }
 
     /// Extensão: uma bolinha desta cor antes do texto, para escolher uma cor. O
@@ -969,6 +1014,54 @@ pub(crate) fn shortcut(text: &SharedString, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// O nome e, embaixo, a descrição (`text-xs text-muted-foreground`, como a da
+/// [`crate::Radio`]).
+fn label_part(
+    label: &SharedString,
+    description: Option<&SharedString>,
+    theme: &Theme,
+) -> AnyElement {
+    let Some(description) = description else {
+        return div().child(label.clone()).into_any_element();
+    };
+    div()
+        .flex()
+        .flex_col()
+        .child(label.clone())
+        .child(
+            div()
+                // gpui: extensão; as classes da descrição da `Radio`.
+                .max_w(px(DESCRIPTION_WIDTH))
+                .whitespace_normal()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(theme.muted_foreground)
+                .child(description.clone()),
+        )
+        .into_any_element()
+}
+
+/// Uma peça ao lado do nome (ícone, marca, atalho), centrada na linha dele mesmo com
+/// a descrição embaixo.
+fn beside(part: AnyElement, tall: bool) -> AnyElement {
+    if !tall {
+        return part;
+    }
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .h(px(20.)) // gpui: a linha do nome (text-sm)
+        .child(part)
+        .into_any_element()
+}
+
+/// O nome para o leitor de tela, seguido do que explica o item.
+fn spoken(label: SharedString, rest: [Option<SharedString>; 2]) -> SharedString {
+    let parts = std::iter::once(label).chain(rest.into_iter().flatten());
+    parts.collect::<Vec<_>>().join(", ").into()
+}
+
 /// [`MenuItem::detail`]: `ms-auto ps-4 text-muted-foreground text-xs tabular-nums`.
 fn detail_part(text: &SharedString, theme: &Theme) -> AnyElement {
     div()
@@ -990,6 +1083,15 @@ fn check_mark(color: Hsla) -> AnyElement {
         .ml(px(-2.))
         .child(Icon::new(IconName::CheckMark).size(16.).color(color))
         .into_any_element()
+}
+
+/// A coluna de 12 px da marca (`grid-cols-[.75rem_1fr]`).
+fn mark_part(checked: bool, color: Hsla, tall: bool) -> AnyElement {
+    let mark = div()
+        .w(px(12.))
+        .flex_shrink_0()
+        .when(checked, |this| this.child(check_mark(color)));
+    beside(mark.into_any_element(), tall)
 }
 
 /// O interruptor do `MenuCheckboxItem variant="switch"`: as classes do
@@ -1191,11 +1293,19 @@ fn render_level(
                     submenu: None,
                 });
                 row_children.push(elements.len());
+                let description = item.description.as_ref();
+                let tall = description.is_some();
                 let row = row_base((id.clone(), format!("item-{entry_ix}")).into(), item.inset)
                     .text_color(fg)
                     .when_some(bg, |this, bg| this.bg(bg))
-                    .when_some(item.icon, |this, icon| this.child(icon_part(icon, fg)))
-                    .child(item.label.clone())
+                    .when(tall, |this| this.items_start())
+                    .when_some(item.icon, |this, icon| {
+                        this.child(beside(icon_part(icon, fg), tall))
+                    })
+                    .map(|this| match tall {
+                        true => this.child(label_part(&item.label, description, theme)),
+                        false => this.child(item.label.clone()),
+                    })
                     .when_some(item.detail.as_ref(), |this, text| {
                         this.child(detail_part(text, theme))
                     })
@@ -1208,10 +1318,7 @@ fn render_level(
                         level: level.clone(),
                         index,
                         role: Role::MenuItem,
-                        label: match item.detail {
-                            Some(detail) => format!("{}, {detail}", item.label).into(),
-                            None => item.label,
-                        },
+                        label: spoken(item.label, [item.detail, item.description]),
                         checked: None,
                         current: is_current(index),
                         press: press.clone(),
@@ -1292,17 +1399,18 @@ fn render_level(
                 });
                 row_children.push(elements.len());
                 let row_id: ElementId = (id.clone(), format!("check-{entry_ix}")).into();
+                let description = item.description.as_ref();
+                let tall = description.is_some();
+                let label = label_part(&item.label, description, theme);
+                let icon = item.icon.map(|icon| beside(icon_part(icon, fg), tall));
                 let row = match item.variant {
                     // `grid-cols-[.75rem_1fr] pe-4`
                     MenuCheckboxVariant::Default => row_base(row_id, false)
                         .pr(px(16.))
-                        .child(
-                            div()
-                                .w(px(12.))
-                                .flex_shrink_0()
-                                .when(checked, |this| this.child(check_mark(fg))),
-                        )
-                        .child(item.label.clone()),
+                        .when(tall, |this| this.items_start())
+                        .child(mark_part(checked, fg, tall))
+                        .children(icon)
+                        .child(label),
                     // `grid-cols-[1fr_auto] gap-4 pe-1.5`
                     MenuCheckboxVariant::Switch => {
                         let (indicator, motion) = switch_indicator(
@@ -1316,7 +1424,16 @@ fn render_level(
                             .gap(px(16.))
                             .pr(px(6.))
                             .when(!item.disabled, |this| crate::switch::press(this, motion))
-                            .child(div().flex_1().child(item.label.clone()))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_1()
+                                    .gap(px(8.))
+                                    .when(tall, |this| this.items_start())
+                                    .when(!tall, |this| this.items_center())
+                                    .children(icon)
+                                    .child(label),
+                            )
                             .child(indicator)
                     }
                 };
@@ -1326,7 +1443,7 @@ fn render_level(
                         level: level.clone(),
                         index,
                         role: Role::MenuItemCheckBox,
-                        label: item.label,
+                        label: spoken(item.label, [item.description, None]),
                         checked: Some(checked),
                         current: is_current(index),
                         press: press.clone(),
@@ -1376,6 +1493,7 @@ fn render_level(
                         submenu: None,
                     });
                     row_children.push(elements.len());
+                    let tall = radio.description.is_some();
                     let row = row_base(
                         (id.clone(), format!("radio-{entry_ix}-{radio_ix}")).into(),
                         false,
@@ -1383,14 +1501,11 @@ fn render_level(
                     .pr(px(16.))
                     .text_color(fg)
                     .when_some(bg, |this, bg| this.bg(bg))
-                    .child(
-                        div()
-                            .w(px(12.))
-                            .flex_shrink_0()
-                            .when(checked, |this| this.child(check_mark(fg))),
-                    )
+                    .when(tall, |this| this.items_start())
+                    .child(mark_part(checked, fg, tall))
+                    .children(radio.icon.map(|icon| beside(icon_part(icon, fg), tall)))
                     .children(radio.swatch.map(|color| {
-                        div()
+                        let swatch = div()
                             .flex_shrink_0()
                             // gpui: extensão; a borda separa a cor de um fundo igual.
                             .size(px(12.))
@@ -1403,16 +1518,21 @@ fn render_level(
                                 "menu-swatch",
                                 crate::probe::square(),
                                 None,
-                            ))
+                            ));
+                        beside(swatch.into_any_element(), tall)
                     }))
-                    .child(radio.label.clone());
+                    .child(label_part(
+                        &radio.label,
+                        radio.description.as_ref(),
+                        theme,
+                    ));
                     elements.push(interactive_row(
                         row,
                         RowContext {
                             level: level.clone(),
                             index,
                             role: Role::MenuItemRadio,
-                            label: radio.label,
+                            label: spoken(radio.label, [radio.description, None]),
                             checked: Some(checked),
                             current: is_current(index),
                             press: press.clone(),

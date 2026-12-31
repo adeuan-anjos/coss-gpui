@@ -234,6 +234,15 @@ impl RenderOnce for Toggle {
             theme.accent
         };
         let icon_color = with_alpha(fg, 0.8);
+        // O nome vem do texto, como no navegador.
+        let name = self.accessibility_label.clone().or_else(|| {
+            let texts = self.parts.iter().filter_map(|part| match part {
+                Part::Label(text) => Some(text.as_ref()),
+                _ => None,
+            });
+            let name = texts.collect::<Vec<_>>().join(" ");
+            (!name.trim().is_empty()).then(|| name.into())
+        });
         let parts: Vec<AnyElement> = self
             .parts
             .into_iter()
@@ -310,9 +319,7 @@ impl RenderOnce for Toggle {
             .tab_stop(self.tab_stop)
             .disabled(disabled)
             .aria_toggled(pressed.into())
-            .when_some(self.accessibility_label, |this, label| {
-                this.accessibility_label(label)
-            })
+            .when_some(name, |this, name| this.accessibility_label(name))
             .relative()
             .flex_shrink_0()
             .h(px(height))

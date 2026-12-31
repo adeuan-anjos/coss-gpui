@@ -3,12 +3,13 @@
 
 use coss_gpui::kit::{
     AnyElement, App, AppContext as _, IntoElement, ParentElement as _, SharedString, Styled as _,
-    Window, div, px,
+    Window, div, px, rgb,
 };
 use coss_gpui::{
     AgentQuestion, AgentQuestions, AgentQuestionsState, Button, ButtonSize, ButtonVariant,
-    Checkpoint, CodeBlock, Confirmation, ConfirmationAnswer, ContextUsage, IconName,
-    InlineCitation, ModelOption, ModelSelector, QuestionAnswer, Source, Sources, Suggestions,
+    Checkpoint, CodeBlock, Confirmation, ConfirmationAnswer, ContextUsage, Icon, IconName,
+    InlineCitation, ModelOption, ModelProvider, ModelSelector, QuestionAnswer, Source, Sources,
+    Suggestions,
 };
 
 use crate::page::{Block, Preview};
@@ -746,6 +747,109 @@ pub(super) fn selector(id: &'static str, window: &mut Window, cx: &mut App) -> M
         .efforts(effort, efforts(), set(1))
 }
 
+/// O que o app guarda do seletor com provedores.
+struct Choices {
+    model: SharedString,
+    effort: SharedString,
+    favorites: Vec<SharedString>,
+    fast: bool,
+}
+
+/// Provedores inventados: um com poucos modelos, um com centenas e um sem níveis.
+fn catalog() -> Vec<ModelOption> {
+    let aurora = [
+        ModelOption::new("aurora-5", "Aurora 5")
+            .default_effort("high")
+            .fast(true),
+        ModelOption::new("aurora-5-mini", "Aurora 5 Mini").default_effort("medium"),
+        ModelOption::new("aurora-4", "Aurora 4")
+            .efforts(["low", "medium"])
+            .default_effort("medium")
+            .secondary(true),
+        ModelOption::new("aurora-3", "Aurora 3")
+            .efforts(Vec::<SharedString>::new())
+            .secondary(true),
+    ];
+    let cinder = [
+        ModelOption::new("cinder-local", "Cinder Local")
+            .efforts(Vec::<SharedString>::new())
+            .note("on this computer"),
+        ModelOption::new("cinder-cloud", "Cinder Cloud").efforts(Vec::<SharedString>::new()),
+    ];
+    let relays = ["Northlight", "Harbor", "Quarry"];
+    let basalt = (1..=240).map(move |ix| {
+        ModelOption::new(format!("basalt-{ix}"), format!("Basalt {ix}"))
+            .note(relays[ix % relays.len()])
+            .provider("basalt")
+    });
+    let aurora = aurora.map(|model| model.provider("aurora"));
+    let cinder = cinder.map(|model| model.provider("cinder"));
+    aurora.into_iter().chain(basalt).chain(cinder).collect()
+}
+
+fn providers() -> [ModelProvider; 3] {
+    let logo = |icon: IconName, color: u32| {
+        move |size: f32| Icon::new(icon).size(size).color(rgb(color).into())
+    };
+    [
+        ModelProvider::new("aurora", "Aurora").logo(logo(IconName::Sparkles, 0x8b5cf6)),
+        ModelProvider::new("basalt", "Basalt").logo(logo(IconName::Globe, 0x0ea5e9)),
+        ModelProvider::new("cinder", "Cinder").logo(logo(IconName::Bot, 0xf97316)),
+    ]
+}
+
+fn full_selector(window: &mut Window, cx: &mut App) -> AnyElement {
+    let choices = window.use_keyed_state("model-selector-choices", cx, |_, _| Choices {
+        model: "aurora-5".into(),
+        effort: "medium".into(),
+        favorites: vec!["aurora-5".into(), "basalt-7".into()],
+        fast: true,
+    });
+    let selector = |id: &'static str, cx: &App| {
+        let now = choices.read(cx);
+        let (model, effort) = (choices.clone(), choices.clone());
+        let (favorite, speed) = (choices.clone(), choices.clone());
+        ModelSelector::new(id)
+            .providers(providers())
+            .models(now.model.clone(), catalog(), move |value, _, cx| {
+                let value = value.clone();
+                model.update(cx, |now, cx| {
+                    now.model = value;
+                    cx.notify();
+                })
+            })
+            .efforts(now.effort.clone(), efforts(), move |value, _, cx| {
+                let value = value.clone();
+                effort.update(cx, |now, cx| {
+                    now.effort = value;
+                    cx.notify();
+                })
+            })
+            .favorites(now.favorites.clone(), move |value, on, _, cx| {
+                let value = value.clone();
+                favorite.update(cx, |now, cx| {
+                    now.favorites.retain(|it| *it != value);
+                    if on {
+                        now.favorites.push(value);
+                    }
+                    cx.notify();
+                })
+            })
+            .speed(now.fast, move |fast, _, cx| {
+                speed.update(cx, |now, cx| {
+                    now.fast = fast;
+                    cx.notify();
+                })
+            })
+    };
+    // Num lugar fixo, como no compositor: o que está à direita não empurra o botão.
+    row(16.)
+        .w(px(420.))
+        .child(selector("model-selector-full", cx))
+        .child(selector("model-selector-compact", cx).compact(true))
+        .into_any_element()
+}
+
 pub const MODEL: &[Block] = &[
     Block::Title {
         title: "Model Selector",
@@ -768,6 +872,42 @@ pub const MODEL: &[Block] = &[
     Block::Text(
         "Not part of coss ui: a coss-gpui extension. It is the ported Menu, opened by a ghost Button.",
     ),
+    Block::H2("With Providers"),
+    Block::Text(
+        "With `providers`, the button opens a popup instead of the menu: the providers and the favorites on the left, a search over all of them, and the effort on the right. Nothing moves while it is open: the levels and the speed a model does not have are dimmed in place. Built from the ported Popover, Toggle Group, Autocomplete, Radio Group and Segmented Control.",
+    ),
+    Block::Preview(Preview {
+        id: "model-selector-providers",
+        width: None,
+        code: r#"ModelSelector::new("model")
+    .providers([
+        ModelProvider::new("aurora", "Aurora").logo(|size| aurora_logo(size)),
+        ModelProvider::new("basalt", "Basalt").logo(|size| basalt_logo(size)),
+    ])
+    .models(model, [
+        ModelOption::new("aurora-5", "Aurora 5")
+            .provider("aurora")
+            .default_effort("high")
+            .fast(true),
+        ModelOption::new("aurora-3", "Aurora 3")
+            .provider("aurora")
+            .efforts(Vec::<SharedString>::new()) // every level dimmed
+            .secondary(true), // behind "Show more"
+        ModelOption::new("basalt-7", "Basalt 7").provider("basalt").note("Harbor"),
+    ], |value, _, cx| set_model(value, cx))
+    .efforts(effort, efforts, |value, _, cx| set_effort(value, cx))
+    .favorites(favorites, |value, on, _, cx| set_favorite(value, on, cx))
+    .speed(fast, |fast, _, cx| set_fast(fast, cx))
+    .compact(narrow)"#,
+        render: |_, window, cx| full_selector(window, cx),
+    }),
+    Block::Bullets(&[
+        "The arrows walk the list and Enter picks. With `efforts` or `speed`, the popup stays open to adjust them; picking the same model again closes it.",
+        "Ctrl+1 to 9 (⌘ on macOS) pick one of the first rows and close. Ctrl+D adds the highlighted model to the favorites, or removes it.",
+        "Tab goes from the search to the providers, the effort and the speed. The focus returns to the button on close.",
+        "The app keeps the choices. If the current effort is not one of the new model's, change it in the `models` callback; until then none is checked.",
+        "The `value` of a model is unique across the providers: of two equal ones, only the first shows.",
+    ]),
     Block::H2("Usage"),
     Block::Code("use coss_gpui::{ModelOption, ModelSelector};"),
     Block::Code(r#"ModelSelector::new("model").models(value, options, |value, _, _| {})"#),
@@ -790,9 +930,44 @@ pub const MODEL: &[Block] = &[
                 "-",
                 "The levels of effort",
             ],
+            &[
+                "providers",
+                "ModelProvider",
+                "-",
+                "Opens the popup with search",
+            ],
+            &[
+                "favorites",
+                "values, Fn(&SharedString, bool, …)",
+                "-",
+                "The starred models",
+            ],
+            &["speed", "bool, Fn(bool, …)", "-", "Standard or fast"],
+            &["compact", "bool", "false", "Only the logo in the button"],
             &["side", "Side", "Top", "Where the menu opens"],
             &["disabled", "bool", "false", "Cannot be changed now"],
             &["ModelOption::disabled", "bool", "false", "Cannot be picked"],
+            &["ModelOption::provider", "&str", "-", "Who offers it"],
+            &["ModelOption::note", "&str", "-", "Small text by the name"],
+            &[
+                "ModelOption::secondary",
+                "bool",
+                "false",
+                "Behind \"Show more\"",
+            ],
+            &[
+                "ModelOption::efforts",
+                "values",
+                "all",
+                "The levels it has; empty for none",
+            ],
+            &[
+                "ModelOption::default_effort",
+                "&str",
+                "-",
+                "The level marked as default",
+            ],
+            &["ModelOption::fast", "bool", "false", "Has the fast speed"],
         ],
     },
 ];

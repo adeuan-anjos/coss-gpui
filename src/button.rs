@@ -28,7 +28,7 @@ use std::rc::Rc;
 
 use crate::icon::{Icon, IconName};
 use crate::kit::{
-    AccessibleAction, AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla,
+    AccessibleAction, AnyElement, App, BoxShadow, ClickEvent, Edges, ElementId, FontWeight, Hsla,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Text, Window, div, hsla, point,
     prelude::FluentBuilder as _, px,
@@ -307,6 +307,7 @@ enum Part {
 }
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type PressHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 thread_local! {
     /// `data-pressed` vindo do componente que usa o botão como gatilho
@@ -486,6 +487,8 @@ pub struct Button {
     icon_color: Option<Hsla>,
     scale: f32,
     mouse_only: bool,
+    /// O que fazer no aperto e quanto o alvo passa da caixa, por lado.
+    on_press: Option<(PressHandler, Edges<f32>)>,
     theme: Option<crate::Theme>,
     combobox: Option<crate::combobox::TriggerAccess>,
     menu_item: Option<(bool, Option<bool>)>,
@@ -527,6 +530,7 @@ impl Button {
             icon_color: None,
             scale: 1.,
             mouse_only: false,
+            on_press: None,
             theme: None,
             combobox: None,
             menu_item: None,
@@ -545,6 +549,25 @@ impl Button {
     /// Sem foco nenhum, nem ao clicar, para um botão que repete o que o teclado
     /// já faz de outro jeito: o foco fica onde estava. O leitor de tela o aciona
     /// direto, mesmo com o botão escondido por uma rolagem.
+    /// Para um botão dentro de uma linha que também se clica (a estrela de um
+    /// favorito): age no aperto, e o aperto não chega à linha. O alvo passa da caixa
+    /// em `reach`, para um desvio pequeno não cair nela. O leitor de tela e o teclado
+    /// o acionam do mesmo jeito.
+    pub(crate) fn on_press(
+        mut self,
+        reach: Edges<f32>,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        let handler: PressHandler = Rc::new(handler);
+        let click = handler.clone();
+        self.on_press = Some((handler, reach));
+        self.on_click(move |event, window, cx| {
+            if !matches!(event, ClickEvent::Mouse(_)) {
+                click(window, cx);
+            }
+        })
+    }
+
     pub(crate) fn mouse_only(mut self) -> Self {
         self.mouse_only = true;
         self
@@ -1131,6 +1154,7 @@ impl RenderOnce for Button {
 
         let href = self.href.clone();
         let on_click = self.on_click;
+        let on_press = self.on_press;
         let is_link = href.is_some();
         let hover_bg = style.hover_bg;
         let hover_border = style.hover_border;
@@ -1242,6 +1266,23 @@ impl RenderOnce for Button {
                 })
             })
             .children(before)
+            .children(on_press.filter(|_| !disabled).map(|(handler, reach)| {
+                // gpui: o alvo passa da caixa; contado da borda de fora do botão, de 1 px.
+                div()
+                    .absolute()
+                    .top(px(-1. - reach.top))
+                    .right(px(-1. - reach.right))
+                    // gpui: idem, embaixo e à esquerda.
+                    .bottom(px(-1. - reach.bottom))
+                    .left(px(-1. - reach.left))
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        handler(window, cx);
+                    })
+                    .on_mouse_up(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            }))
             .child(
                 div()
                     .flex()

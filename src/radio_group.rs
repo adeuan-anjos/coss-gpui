@@ -76,6 +76,8 @@ pub struct Radio {
     value: SharedString,
     label: Label,
     description: Option<SharedString>,
+    /// Um texto apagado ao lado do nome, que não muda a altura.
+    note: Option<SharedString>,
     figure: Option<AnyElement>,
     disabled: bool,
 }
@@ -86,6 +88,7 @@ impl Radio {
             value: value.into(),
             label,
             description: None,
+            note: None,
             figure: None,
             disabled: false,
         }
@@ -94,6 +97,13 @@ impl Radio {
     /// Um texto menor embaixo do nome.
     pub fn description(mut self, description: impl Into<SharedString>) -> Self {
         self.description = Some(description.into());
+        self
+    }
+
+    /// Extensão: um texto menor ao lado do nome, na mesma linha. O leitor de tela o
+    /// ouve depois do nome.
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
         self
     }
 
@@ -382,7 +392,24 @@ impl RenderOnce for RadioGroup {
                 .flex_col()
                 .min_w_0()
                 .gap(px(4.)) // gap-1
-                .child(radio.label)
+                .map(|this| match radio.note.clone() {
+                    // gpui: extensão; os tamanhos da descrição, na linha do nome.
+                    Some(note) => this.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(radio.label)
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .text_color(theme.muted_foreground)
+                                    .child(note),
+                            ),
+                    ),
+                    None => this.child(radio.label),
+                })
                 .children(radio.description.clone().map(|description| {
                     div()
                         .text_size(px(12.)) // text-xs
@@ -418,7 +445,9 @@ impl RenderOnce for RadioGroup {
                 .aria_position_in_set(ix + 1)
                 .aria_size_of_set(count)
                 .when_some(name, |this, name| this.aria_label(name))
-                .when_some(radio.description, |this, text| this.aria_description(text))
+                .when_some(radio.description.or(radio.note), |this, text| {
+                    this.aria_description(text)
+                })
                 // O GPUI não tem `aria-invalid`: o leitor de tela ouve a descrição.
                 .when(self.invalid && !described, |this| {
                     this.aria_description("Invalid")

@@ -21,6 +21,8 @@ name = "disabled_text"
 harness = false
 
 [features]
+# Nunca ligado: os testes do crate perguntam por ele para saber se há o fork.
+headless = []
 engines = [
     "coss-gpui/script",
     "coss-gpui/media-foundation",

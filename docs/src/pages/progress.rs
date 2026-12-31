@@ -137,6 +137,12 @@ Progress::new(Some(value))
                 "Without a value, a piece slides across the track",
             ],
             &[
+                "value_text",
+                "impl Into<SharedString>",
+                "the percentage",
+                "What a screen reader hears when there is a value (`getAriaValueText`)",
+            ],
+            &[
                 "indeterminate_text",
                 "impl Into<SharedString>",
                 "\"indeterminate progress\"",
@@ -250,7 +256,6 @@ Progress::new(Some(502.))
     Block::H2("Not ported"),
     Block::Bullets(&[
         "`format` and `locale` (`Intl.NumberFormat` options): the value is always a whole percentage in English, or the text from `ProgressValue::format`.",
-        "`getAriaValueText`: assistive technology gets the percentage text.",
         "`aria-labelledby` from `ProgressLabel`: GPUI has no label association; give the progress the same text with `accessibility_label`.",
         "The `data-progressing`, `data-complete` and `data-indeterminate` attributes: no coss class uses them.",
     ]),

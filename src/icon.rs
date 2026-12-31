@@ -95,6 +95,8 @@ pub enum IconName {
     Sparkles,
     SquarePen,
     Star,
+    /// A estrela cheia (a do Lucide com `fill`), para um favorito.
+    StarFilled,
     Sun,
     Trash,
     TriangleAlert,
@@ -247,6 +249,7 @@ impl IconName {
             Self::Sparkles => include_str!("icons/sparkles.svg"),
             Self::SquarePen => include_str!("icons/square-pen.svg"),
             Self::Star => include_str!("icons/star.svg"),
+            Self::StarFilled => include_str!("icons/star-filled.svg"),
             Self::Sun => include_str!("icons/sun.svg"),
             Self::Trash => include_str!("icons/trash.svg"),
             Self::TriangleAlert => include_str!("icons/triangle-alert.svg"),

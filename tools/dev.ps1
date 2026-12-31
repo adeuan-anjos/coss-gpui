@@ -243,6 +243,7 @@ try {
         'bench-ai' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Ai -Rows 1000 }
         'bench-tabs' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Tabs -Rows 9 }
         'bench-tree' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Tree -Rows 100000 }
+        'bench-command' { foreach ($n in 100, 1000, 10000) { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Command -Rows $n } }
         'bench-list' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -List -Rows 100000 }
         'bench-wheel' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Wheel }
         'bench-chart' { & (Join-Path $root 'tools/parity/sort-bench.ps1') -Chart }

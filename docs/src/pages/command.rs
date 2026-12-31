@@ -14,9 +14,9 @@ use coss_gpui::kit::{
     AnyElement, App, IntoElement, ParentElement as _, Styled as _, Window, div, px,
 };
 use coss_gpui::{
-    Button, ButtonVariant, Command, CommandDialog, CommandDialogHandle, CommandDialogPopup,
-    CommandDialogTrigger, CommandFooter, CommandGroup, CommandItem, CommandState, IconName, Kbd,
-    KbdGroup,
+    Button, ButtonSize, ButtonVariant, Command, CommandDialog, CommandDialogHandle,
+    CommandDialogPopup, CommandDialogTrigger, CommandFooter, CommandGroup, CommandItem,
+    CommandState, IconName, Kbd, KbdGroup,
 };
 
 use crate::page::{Block, Preview};
@@ -128,6 +128,69 @@ fn hero(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// Passos na mesma janela, com altura fixa e mil linhas.
+fn steps(window: &mut Window, cx: &mut App) -> AnyElement {
+    let dialog = CommandDialogHandle::new("command-steps-dialog", window, cx);
+    crate::pages::dialog::open_on_start("command-steps-dialog", &dialog, window, cx);
+    CommandDialog::new(&dialog)
+        .child(CommandDialogTrigger::new(
+            &dialog,
+            Button::new("command-steps-trigger")
+                .variant(ButtonVariant::Outline)
+                .label("New Conversation"),
+        ))
+        .popup(|_, window, cx| {
+            let step = window.use_keyed_state("command-steps-step", cx, |_, _| false);
+            let state = window.use_keyed_state("command-steps-state", cx, |window, cx| {
+                CommandState::new(window, cx, |input| input.placeholder("Type here..."))
+            });
+            let cloning = *step.read(cx);
+            let command = Command::new("command-steps", &state).max_length(300);
+            let go = move |cloning: bool, window: &mut Window, cx: &mut App| {
+                step.update(cx, |step, _| *step = cloning);
+                state.update(cx, |state, cx| {
+                    state.set_value("", window, cx);
+                    state.focus(window, cx);
+                });
+            };
+            let command = if cloning {
+                let back = go.clone();
+                command
+                    .start_button(IconName::ArrowLeft, "Back", move |window, cx| {
+                        back(false, window, cx)
+                    })
+                    .empty("Type the address of the repository.")
+                    .footer(
+                        CommandFooter::new()
+                            .action(
+                                Button::new("command-steps-back")
+                                    .size(ButtonSize::Xs)
+                                    .variant(ButtonVariant::Ghost)
+                                    .label("Back")
+                                    .on_click(move |_, window, cx| go(false, window, cx)),
+                            )
+                            .child(hint(Kbd::icon(IconName::CornerDownLeft), "Clone")),
+                    )
+            } else {
+                command
+                    .items((1..=1000).map(|ix| {
+                        CommandItem::new(format!("project-{ix}"), format!("Project {ix}"))
+                    }))
+                    .empty("No projects found.")
+                    .on_select(move |_, window, cx| go(true, window, cx))
+                    .footer(
+                        CommandFooter::new()
+                            .child(hint(Kbd::icon(IconName::CornerDownLeft), "Choose")),
+                    )
+            };
+            CommandDialogPopup::new()
+                .accessibility_label("New conversation")
+                .height(420.) // gpui: h-105, o máximo do popup
+                .child(command)
+        })
+        .into_any_element()
+}
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Command",
@@ -227,6 +290,47 @@ CommandDialog::new(&dialog)
     Block::Text("The footer under the panel, with hints."),
     Block::H3("CommandShortcut"),
     Block::Text("A keyboard shortcut, same classes as `MenuShortcut`."),
+    Block::H2("Steps in the Same Window"),
+    Block::Text(
+        "Not in the coss ui examples. `CommandDialogPopup::height` keeps the popup at one height while the rows change, with the footer at the bottom. `start_addon` changes the icon of the field, and `start_button` makes it a button. `CommandFooter::action` takes a small button without making the footer taller. `max_length` limits the text, typed or pasted. Past 40 rows, only the ones on screen are built.",
+    ),
+    Block::Preview(Preview {
+        id: "command-steps",
+        width: None,
+        code: r#"let step = window.use_keyed_state("step", cx, |_, _| false);
+let state = window.use_keyed_state("command-state", cx, |window, cx| {
+    CommandState::new(window, cx, |input| input.placeholder("Type here..."))
+});
+let cloning = *step.read(cx);
+let go = move |cloning: bool, window: &mut Window, cx: &mut App| {
+    step.update(cx, |step, _| *step = cloning);
+    state.update(cx, |state, cx| {
+        state.set_value("", window, cx);
+        state.focus(window, cx);
+    });
+};
+let command = Command::new("steps", &state).max_length(300);
+let command = if cloning {
+    command
+        .start_button(IconName::ArrowLeft, "Back", back)
+        .empty("Type the address of the repository.")
+        .footer(
+            CommandFooter::new()
+                .action(Button::new("back").size(ButtonSize::Xs).variant(ButtonVariant::Ghost).label("Back"))
+                .child(hint(Kbd::icon(IconName::CornerDownLeft), "Clone")),
+        )
+} else {
+    command
+        .items(projects) // 1,000 of them: only the rows on screen are built
+        .empty("No projects found.")
+        .on_select(move |_, window, cx| go(true, window, cx))
+        .footer(CommandFooter::new().child(hint(Kbd::icon(IconName::CornerDownLeft), "Choose")))
+};
+CommandDialogPopup::new()
+    .height(420.) // gpui: h-105
+    .child(command)"#,
+        render: |_, window, cx| steps(window, cx),
+    }),
     Block::H2("Not ported"),
     Block::Bullets(&[
         "Free composition of the parts (`CommandInput`, `CommandPanel`, `CommandList`, `CommandFooter` as children of `Command`): `Command` lays them out in the order of the example (input, panel with the empty state and the list, footer).",

@@ -206,3 +206,43 @@ fn bars_without_an_id_do_not_mix(cx: &mut TestAppContext) {
     moved.dedup();
     assert!(moved.len() > 4, "{moved:?}");
 }
+
+struct Spoken(Rc<Cell<Option<f32>>>);
+
+impl Render for Spoken {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            Progress::new(self.0.get())
+                .id("spoken")
+                .value_text("45%, faltam 2 min")
+                .indeterminate_text("aguardando"),
+        )
+    }
+}
+
+#[gpui::test]
+fn the_value_text_replaces_only_the_percentage(cx: &mut TestAppContext) {
+    cx.update(coss_gpui::init);
+    let value = Rc::new(Cell::new(Some(45.)));
+    let view = Spoken(value.clone());
+    let (_, cx) = cx.add_window_view(move |_, _| view);
+    cx.simulate_accessibility_activation();
+    let mut tree = || {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        cx.update(|window, _| window.debug_a11y_tree_json())
+            .unwrap()
+    };
+    let now = tree();
+    assert!(now.contains("\"45%, faltam 2 min\""), "{now}");
+    assert!(!now.contains("\"45%\""), "{now}");
+    // Sem valor, vale o outro texto.
+    value.set(None);
+    let now = tree();
+    assert!(
+        now.contains("aguardando") && !now.contains("faltam"),
+        "{now}"
+    );
+}

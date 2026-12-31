@@ -36,10 +36,15 @@
 //!
 //! O `bg-muted/72` do `::before` do popup fica por baixo do campo e do
 //! painel (os dois têm `relative`: pintam depois do `::before`) e por cima do
-//! rodapé (sem `relative`: pinta antes). O GPUI pinta na ordem da árvore:
-//! o rodapé vem primeiro (preso ao pé da coluna, `absolute bottom-0`, com o
-//! lugar dele guardado no fim por [`FOOTER_HEIGHT`]), depois o véu, depois o
-//! campo e o painel. O rodapé tem a altura de uma linha de `Kbd`.
+//! rodapé (sem `relative`: pinta antes). O GPUI pinta na ordem da árvore, e
+//! por isso a coluna é invertida: o rodapé vem primeiro na árvore e fica no pé,
+//! depois o véu, depois o campo e o painel. Num grupo de Tab próprio, os botões
+//! do rodapé ainda vêm depois do campo. O rodapé cresce com o que há nele; a
+//! lista cede o espaço.
+//!
+//! Extensões: [`CommandDialogPopup::height`] (o `className="h-105"` de quem usa,
+//! com o painel enchendo o meio), [`Command::start_button`] e
+//! [`CommandFooter::action`].
 //!
 //! - Not ported: a escala de abrir e fechar (`data-ending-style:scale-98 data-starting-style:scale-98`) e o recuo dos Dialogs aninhados (`-translate-y-[calc(1.25rem*var(--nested-dialogs))] scale-[calc(1-0.1*var(--nested-dialogs))] opacity-[calc(1-0.1*var(--nested-dialogs))] data-nested:data-ending-style:translate-y-8 data-nested:data-starting-style:translate-y-8 data-nested-dialog-open:origin-top`): como no [`crate::Dialog`], só a opacidade anima.
 //! - Not ported: `outline-none will-change-transform`: sem efeito no GPUI.
@@ -67,8 +72,8 @@ use crate::dialog::{Dialog, DialogHandle, DialogPopup, DialogTrigger};
 use crate::icon::IconName;
 use crate::input::InputSize;
 use crate::kit::{
-    AnyElement, App, ElementId, Entity, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement,
+    RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 use crate::style::shadow_xs;
 use crate::theme::{ActiveTheme, Theme, with_alpha};
@@ -98,14 +103,15 @@ const RADIUS: f32 = 16.;
 const PANEL_RADIUS: f32 = 14.;
 /// O `CommandInput`: `py-1.5` + `h-8.5` (`lg`) + `py-1.5`.
 const HEADER_HEIGHT: f32 = 6. + 34. + 6.;
-/// O `CommandFooter`: `border-t` + `py-3` + o `Kbd` (`h-5`).
-const FOOTER_HEIGHT: f32 = 1. + 12. + 20. + 12.;
+/// A linha do `CommandFooter`: o `Kbd` (`h-5`).
+const FOOTER_ROW: f32 = 20.;
 
 /// `CommandDialogPopup`: o popup do Dialog no alto, sem o X, com o
 /// [`Command`] dentro.
 pub struct CommandDialogPopup {
     label: Option<SharedString>,
     command: Option<Command>,
+    height: Option<f32>,
 }
 
 impl Default for CommandDialogPopup {
@@ -119,12 +125,20 @@ impl CommandDialogPopup {
         Self {
             label: None,
             command: None,
+            height: None,
         }
     }
 
     /// `aria-label` do Dialog.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Altura fixa, em vez de seguir a lista até 420 px: o painel enche o meio e o
+    /// rodapé fica no pé. Numa janela mais baixa, ela cede.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
         self
     }
 
@@ -144,11 +158,16 @@ impl From<CommandDialogPopup> for DialogPopup {
             .show_close_button(false)
             .max_w(px(POPUP_MAX_WIDTH)) // max-w-xl
             .max_h(px(POPUP_MAX_HEIGHT)); // max-h-105
+        let height = popup.height;
+        if let Some(height) = height {
+            dialog = dialog.max_h(px(height));
+        }
         if let Some(label) = popup.label {
             dialog = dialog.accessibility_label(label);
         }
         if let Some(mut command) = popup.command {
             command.in_dialog = true;
+            command.height = height;
             dialog = dialog.child(command);
         }
         dialog
@@ -163,6 +182,8 @@ pub struct Command {
     footer: Option<CommandFooter>,
     /// Dentro do [`CommandDialogPopup`]: o `bg-muted/72` do popup.
     in_dialog: bool,
+    /// [`CommandDialogPopup::height`].
+    height: Option<f32>,
 }
 
 impl Command {
@@ -176,6 +197,7 @@ impl Command {
                 .item_content(command_content),
             footer: None,
             in_dialog: false,
+            height: None,
         }
     }
 
@@ -188,6 +210,30 @@ impl Command {
     /// `items` em grupos.
     pub fn groups(mut self, groups: impl IntoIterator<Item = CommandGroup>) -> Self {
         self.autocomplete = self.autocomplete.groups(groups);
+        self
+    }
+
+    /// `startAddon` do `CommandInput`: o ícone do campo (padrão, a lupa).
+    pub fn start_addon(mut self, icon: IconName) -> Self {
+        self.autocomplete = self.autocomplete.start_addon(icon);
+        self
+    }
+
+    /// O ícone do campo vira um botão, como a seta de voltar de um passo; `label` é
+    /// o nome dele. O campo continua com o foco.
+    pub fn start_button(
+        mut self,
+        icon: IconName,
+        label: impl Into<SharedString>,
+        on_click: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.autocomplete = self.autocomplete.start_button(icon, label, on_click);
+        self
+    }
+
+    /// `maxlength` do campo, em letras ([`Autocomplete::max_length`]).
+    pub fn max_length(mut self, letters: usize) -> Self {
+        self.autocomplete = self.autocomplete.max_length(letters);
         self
     }
 
@@ -276,59 +322,72 @@ impl RenderOnce for Command {
         let theme = *cx.theme();
         let in_dialog = self.in_dialog;
         let has_footer = self.footer.is_some();
-        // A altura que sobra para a lista: o popup (até 420 e até a
-        // viewport) menos a borda, o campo, a borda do painel e o rodapé.
+        // A altura do popup (420, ou a pedida) até a da viewport, menos a borda. A
+        // lista fica com o que sobra do campo, da borda do painel e do rodapé.
         let viewport = window.viewport_size();
+        let height = self.height.unwrap_or(POPUP_MAX_HEIGHT);
         let room = if in_dialog {
-            let height = f32::from(viewport.height);
+            let screen = f32::from(viewport.height);
             let padding = if f32::from(viewport.width) >= 640. {
-                height * 0.1
+                screen * 0.1
             } else {
-                (height * 0.04).max(16.)
+                (screen * 0.04).max(16.)
             };
-            POPUP_MAX_HEIGHT.min(height - padding * 2.)
+            height.min(screen - padding * 2.)
         } else {
-            POPUP_MAX_HEIGHT
+            height
         };
-        let list_max =
-            (room - 2. - HEADER_HEIGHT - 1. - if has_footer { FOOTER_HEIGHT } else { -1. }).max(0.);
+        let room = (room - 2.).max(0.);
+        let fixed = self.height.is_some();
+        let list_max = (room - HEADER_HEIGHT - if has_footer { 1. } else { 0. }).max(0.);
         let footer = self.footer.map(|footer| footer.into_element(&theme));
         let mut autocomplete = self.autocomplete;
         // O campo do `CommandInput` sem moldura (`Input::bare`): border-transparent! bg-transparent!.
-        autocomplete.inline =
-            Some(InlineList {
-                padding: 8.,          // p-2
-                item_padding_y: 6.,   // py-1.5
-                empty_padding_y: 24., // py-6
-                separator_margin: 8., // my-2
-                max_height: list_max,
-                surface: theme.popover,
-                gutter: LIST_GUTTER,
-                scrollbar_top: 8., // mt-2
-                layout: Box::new(move |field, body| {
-                    let header = div().px(px(10.)).py(px(6.)).child(field); // px-2.5 py-1.5
-                    // Ordem de pintura do CSS: o rodapé (sem `relative`) antes do
-                    // `::before` do popup; o campo e o painel (`relative`) depois.
-                    // O rodapé vai primeiro na árvore, no pé da coluna
-                    // (`absolute bottom-0`), com o lugar dele guardado no fim.
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .min_h_0()
-                        .w_full()
-                        .children(footer.map(|footer| {
-                            div().absolute().bottom_0().left_0().w_full().child(footer)
-                        }))
-                        .when(in_dialog, |this| this.child(muted_overlay(&theme)))
-                        .child(div().relative().child(header))
-                        .child(panel(body, has_footer, &theme))
-                        .when(has_footer, |this| {
-                            this.child(div().flex_shrink_0().h(px(FOOTER_HEIGHT)))
-                        })
-                        .into_any_element()
-                }),
-            });
+        autocomplete.inline = Some(InlineList {
+            padding: 8.,          // p-2
+            item_padding_y: 6.,   // py-1.5
+            empty_padding_y: 24., // py-6
+            separator_margin: 8., // my-2
+            max_height: list_max,
+            surface: Some(theme.popover),
+            gutter: LIST_GUTTER,
+            scrollbar_top: 8., // mt-2
+            layout: Box::new(move |field, body| {
+                let header = div().px(px(10.)).py(px(6.)).child(field); // px-2.5 py-1.5
+                // Ordem de pintura do CSS: o rodapé (sem `relative`) antes do
+                // `::before` do popup; o campo e o painel (`relative`) depois.
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col_reverse()
+                    .min_h_0()
+                    .w_full()
+                    .map(|this| match fixed {
+                        true => this.h(px(room)),
+                        false => this.max_h(px(room)),
+                    })
+                    .children(footer.map(|footer| {
+                        div()
+                            .flex_shrink_0()
+                            .w_full()
+                            .tab_group()
+                            .tab_index(1)
+                            .child(footer)
+                    }))
+                    .when(in_dialog, |this| this.child(muted_overlay(&theme)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_h_0()
+                            .w_full()
+                            .when(fixed, |this| this.flex_1())
+                            .child(div().relative().flex_shrink_0().child(header))
+                            .child(panel(body, has_footer, fixed, &theme)),
+                    )
+                    .into_any_element()
+            }),
+        });
         div()
             .flex()
             .flex_col()
@@ -354,13 +413,21 @@ fn muted_overlay(theme: &Theme) -> AnyElement {
 /// (`[clip-path:inset(0_1px)]`). Sem rodapé, desce 1 px (`-mb-px`) com os
 /// cantos de baixo do popup; o fundo vira uma peça dentro da borda com os
 /// cantos do recorte (`round 0 0 15 15`), que o GPUI não faz num retângulo.
-fn panel(body: AnyElement, has_footer: bool, theme: &Theme) -> AnyElement {
-    let inner = div().relative().flex().flex_col().min_h_0().child(body);
+/// `fill`: enche a altura que sobra (um popup de altura fixa).
+fn panel(body: AnyElement, has_footer: bool, fill: bool, theme: &Theme) -> AnyElement {
+    let inner = div()
+        .relative()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .when(fill, |this| this.flex_1())
+        .child(body);
     let boxed = div()
         .relative()
         .flex()
         .flex_col()
         .min_h_0()
+        .when(fill, |this| this.flex_1())
         .mx(px(-1.)) // -mx-px
         .border_t_1() // border border-b-0
         .border_l_1()
@@ -398,6 +465,7 @@ fn panel(body: AnyElement, has_footer: bool, theme: &Theme) -> AnyElement {
         .flex_col()
         .min_h_0()
         .w_full()
+        .when(fill, |this| this.flex_1())
         .overflow_hidden() // [clip-path:inset(0_1px)]
         .child(boxed)
         .into_any_element()
@@ -419,6 +487,22 @@ impl CommandFooter {
         Self {
             children: Vec::new(),
         }
+    }
+
+    /// Um controle mais alto que a linha das dicas (um [`crate::Button`] `Xs` de
+    /// "Voltar", ou até 44 px), que não aumenta o rodapé: o que passa da linha
+    /// entra no respiro de cima e de baixo. Na ordem dos filhos.
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.children.push(
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .h(px(FOOTER_ROW)) // h-5
+                .child(action)
+                .into_any_element(),
+        );
+        self
     }
 
     fn into_element(self, theme: &Theme) -> AnyElement {
