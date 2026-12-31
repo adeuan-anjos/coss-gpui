@@ -24,6 +24,10 @@
 //!   para cima no meio), nada quando indeterminado, ou o texto de
 //!   [`ProgressValue::format`] (o `children` em função do original).
 //!
+//! Extensão ([`Progress::indeterminate_motion`]): sem valor, um trecho de um
+//! terço da largura, `muted-foreground`, desliza pelo trilho sem parar. O
+//! padrão é o do original, só o trilho.
+//!
 //! As partes leem o valor do `Progress` em volta ([`crate::context`]), como o
 //! contexto do Base UI; fora de um `Progress` não desenham nada.
 //!
@@ -38,7 +42,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::kit::{
     AnyElement, App, Bounds, Corners, ElementId, FontWeight, InteractiveElement as _, IntoElement,
@@ -46,11 +50,18 @@ use crate::kit::{
     StyleRefinement, Styled, Window, base::StyledExt as _, canvas, div, fill,
     prelude::FluentBuilder as _, px,
 };
-use crate::style::{Transition, clip_columns, ease, on_pixels, tabular_nums};
-use crate::theme::ActiveTheme;
+use crate::style::{Transition, clip_columns, cubic_bezier, ease, on_pixels, tabular_nums};
+use crate::theme::{ActiveTheme, lerp_color, with_alpha};
 
 /// `duration-500` do `transition-all` do indicador.
 const INDICATOR_TRANSITION: Duration = Duration::from_millis(500);
+
+/// Uma passada do trecho que desliza (`indeterminate_motion`).
+const SLIDE: Duration = Duration::from_millis(1150);
+/// A largura dele, em relação ao trilho.
+const SLIDE_WIDTH: f32 = 1. / 3.;
+/// O trilho inteiro, parado, com movimento reduzido.
+const STILL_OPACITY: f32 = 0.4;
 
 /// O trilho e o indicador pintados direto, sem elemento nem transição: a barra
 /// fina de uma célula da [`crate::DataTable`]. O indicador é o trilho inteiro
@@ -87,6 +98,8 @@ struct ProgressContext {
     value: Option<f32>,
     /// `percentageValue`: 0 a 100, `None` indeterminado.
     percentage: Option<f32>,
+    /// `Progress::indeterminate_motion`.
+    motion: bool,
 }
 
 /// A porcentagem do Base UI: `(value − min) × 100 / (max − min)`, limitada a
@@ -116,6 +129,8 @@ pub struct Progress {
     min: f32,
     max: f32,
     accessibility_label: Option<SharedString>,
+    indeterminate_text: SharedString,
+    motion: bool,
     style: StyleRefinement,
     children: Vec<AnyElement>,
 }
@@ -129,6 +144,8 @@ impl Progress {
             min: 0.,
             max: 100.,
             accessibility_label: None,
+            indeterminate_text: "indeterminate progress".into(),
+            motion: false,
             style: StyleRefinement::default(),
             children: Vec::new(),
         }
@@ -158,6 +175,22 @@ impl Progress {
         self.accessibility_label = Some(label.into());
         self
     }
+
+    /// Sem valor, um trecho desliza pelo trilho, em vez de só o trilho (fora do
+    /// coss ui). Ao ganhar valor, ele vira a barra. Com movimento reduzido, o
+    /// trilho fica cheio, mais claro e parado. Sem [`Self::id`], a passagem para
+    /// a barra é de uma vez.
+    pub fn indeterminate_motion(mut self, motion: bool) -> Self {
+        self.motion = motion;
+        self
+    }
+
+    /// O que o leitor de tela ouve no lugar da porcentagem quando não há valor
+    /// (padrão `"indeterminate progress"`, o do Base UI).
+    pub fn indeterminate_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.indeterminate_text = text.into();
+        self
+    }
 }
 
 impl Styled for Progress {
@@ -181,7 +214,7 @@ impl RenderOnce for Progress {
             .map(|value| value.clamp(self.min, self.max));
         let text = match percentage {
             Some(percentage) => format_percentage(percentage),
-            None => "indeterminate progress".into(),
+            None => self.indeterminate_text,
         };
         let children = if self.children.is_empty() {
             vec![
@@ -218,6 +251,7 @@ impl RenderOnce for Progress {
                 id: self.id,
                 value: self.value,
                 percentage,
+                motion: self.motion,
             },
             root.into_any_element(),
         )
@@ -362,6 +396,121 @@ fn indicator_fraction(
     Some(motion.width.value(now))
 }
 
+/// O trecho que desliza, como frações do trilho: de -100% a 300% da própria
+/// largura, `ease-in-out`.
+fn slide(elapsed: Duration) -> (f32, f32) {
+    let turn = (elapsed.as_secs_f64() / SLIDE.as_secs_f64()).fract() as f32;
+    let start = SLIDE_WIDTH * (4. * cubic_bezier(0.42, 0., 0.58, 1., turn) - 1.);
+    (start, start + SLIDE_WIDTH)
+}
+
+/// O trecho sem `Progress::id`: sem onde guardar o começo, todos andam juntos.
+fn slide_span_without_id(fraction: Option<f32>, cx: &App) -> Option<(f32, f32, f32)> {
+    thread_local! {
+        static SINCE: Instant = crate::clock::instant();
+    }
+    if fraction.is_some() {
+        return None;
+    }
+    if cx.reduce_motion() {
+        return Some((0., 1., 0.));
+    }
+    let since = SINCE.with(|since| *since);
+    let (start, end) = slide(crate::clock::instant().saturating_duration_since(since));
+    Some((start, end, 0.))
+}
+
+/// O movimento sem valor e a passagem para a barra.
+struct SlideMotion {
+    since: Instant,
+    /// Quando o valor chegou e onde o trecho estava.
+    arrived: Option<(Instant, (f32, f32))>,
+    /// O quadro anterior não tinha valor.
+    sliding: bool,
+}
+
+/// O que o indicador pinta com `indeterminate_motion`: o começo e o fim, como
+/// frações do trilho, e quanto da cor já é a da barra (0 a 1). `None`: a barra
+/// normal. `fraction` é a largura da barra neste quadro, já com a transição dela:
+/// as duas acabam no mesmo lugar, mesmo que o valor mude no caminho.
+fn slide_span(
+    key: ElementId,
+    fraction: Option<f32>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<(f32, f32, f32)> {
+    let now = crate::clock::instant();
+    let motion = window
+        .use_keyed_state(key, cx, |_, _| {
+            Rc::new(RefCell::new(SlideMotion {
+                since: now,
+                arrived: None,
+                sliding: false,
+            }))
+        })
+        .read(cx)
+        .clone();
+    let mut motion = motion.borrow_mut();
+    let still = cx.reduce_motion();
+    let Some(fraction) = fraction else {
+        if !motion.sliding {
+            motion.since = now;
+        }
+        motion.sliding = true;
+        motion.arrived = None;
+        if still {
+            return Some((0., 1., 0.));
+        }
+        let (start, end) = slide(now.saturating_duration_since(motion.since));
+        return Some((start, end, 0.));
+    };
+    if std::mem::take(&mut motion.sliding) && !still {
+        let (start, end) = slide(now.saturating_duration_since(motion.since));
+        // Fora do trilho, a barra cresce do começo.
+        let seen = if end <= 0. || start >= 1. {
+            (0., 0.)
+        } else {
+            (start.max(0.), end.min(1.))
+        };
+        motion.arrived = Some((now, seen));
+    }
+    let (at, (start, end)) = motion.arrived?;
+    let t = now.saturating_duration_since(at).as_secs_f32() / INDICATOR_TRANSITION.as_secs_f32();
+    if t >= 1. || still {
+        motion.arrived = None;
+        return None;
+    }
+    let t = ease(t);
+    Some((start * (1. - t), end + (fraction - end) * t, t))
+}
+
+/// O trecho de `start` a `end` (frações) recortado pelas pontas redondas do
+/// trilho, que têm o mesmo raio que as dele.
+fn paint_span(
+    window: &mut Window,
+    track: Bounds<Pixels>,
+    (start, end): (f32, f32),
+    color: crate::kit::Hsla,
+) {
+    let (width, height) = (track.size.width.as_f32(), track.size.height.as_f32());
+    let (left, right) = (start.max(0.) * width, end.min(1.) * width);
+    let seen = right - left;
+    if seen <= 0. {
+        return;
+    }
+    // Mais estreito que as duas pontas, sobra a lente em que as curvas se
+    // cruzam, mais baixa que o trilho.
+    let radius = height / 2.;
+    let inset = (radius - seen / 2.).max(0.);
+    let tall = 2. * (radius * radius - inset * inset).max(0.).sqrt();
+    let mut bounds = track;
+    bounds.origin.x += px(left);
+    bounds.origin.y += px((height - tall) / 2.);
+    bounds.size.width = px(seen);
+    bounds.size.height = px(tall);
+    window.paint_quad(fill(bounds, color).corner_radii(px(seen.min(tall) / 2.)));
+}
+
 /// `ProgressIndicator`: a parte cheia, `bg-primary transition-all
 /// duration-500`, da largura da porcentagem do `Progress` em volta.
 #[derive(IntoElement)]
@@ -386,16 +535,37 @@ impl RenderOnce for ProgressIndicator {
             .as_ref()
             .and_then(|context| context.percentage)
             .map(|percentage| percentage / 100.);
-        let fraction = match context.and_then(|context| context.id.clone()) {
+        let motion = context.as_ref().is_some_and(|context| context.motion);
+        let id = context.and_then(|context| context.id.clone());
+        let fraction = match id.clone() {
             Some(id) => indicator_fraction((id, "indicator").into(), target, window, cx),
             None => target,
         };
-        let color = cx.theme().primary;
+        let span = match id.filter(|_| motion) {
+            Some(id) => slide_span((id, "slide").into(), fraction, window, cx),
+            None if motion => slide_span_without_id(fraction, cx),
+            None => None,
+        };
+        let (color, muted) = (cx.theme().primary, cx.theme().muted_foreground);
+        let still = cx.reduce_motion();
         // `height: inherit` (a altura do trilho) e `width: N%`, pintados com o
         // recorte das pontas do trilho (ver `indicator_corners`).
         canvas(
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
+                if let Some((start, end, arrived)) = span {
+                    let color = if still {
+                        with_alpha(muted, STILL_OPACITY)
+                    } else {
+                        // Fora da vista, não pede quadros.
+                        if window.content_mask().bounds.intersects(&bounds) {
+                            window.request_animation_frame();
+                        }
+                        lerp_color(muted, color, arrived)
+                    };
+                    paint_span(window, bounds, (start, end), color);
+                    return;
+                }
                 let Some(fraction) = fraction else {
                     return;
                 };
@@ -487,7 +657,19 @@ impl RenderOnce for ProgressValue {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_percentage, indicator_corners, percentage};
+    use super::{Duration, SLIDE, format_percentage, indicator_corners, percentage, slide};
+
+    #[test]
+    fn the_slide_crosses_the_track_and_starts_over() {
+        let near = |(start, end): (f32, f32), at: f32| {
+            assert!((start - at).abs() < 1e-3, "{start} {at}");
+            assert!((end - at - 1. / 3.).abs() < 1e-3);
+        };
+        near(slide(Duration::ZERO), -1. / 3.);
+        near(slide(SLIDE / 2), 1. / 3.);
+        near(slide(SLIDE - SLIDE / 100_000), 1.);
+        near(slide(SLIDE * 3), -1. / 3.);
+    }
 
     #[test]
     fn value_becomes_a_clamped_percentage() {

@@ -100,7 +100,7 @@ Progress::new(Some(value))
         "Note: If you add children to `Progress`, you must also include `ProgressTrack` and `ProgressIndicator` inside it. Without them, the bar will not display. When no children are provided, a default track and indicator are rendered for you.",
     ),
     Block::Text(
-        "The parts read the value from the `Progress` around them, like the Base UI context, at any depth. `None` is the indeterminate state: only the track shows. Give the progress an `id` to animate the indicator width (`transition-all duration-500`).",
+        "The parts read the value from the `Progress` around them, like the Base UI context, at any depth. `None` is the indeterminate state: only the track shows, unless you ask for `indeterminate_motion`. Give the progress an `id` to animate the indicator width (`transition-all duration-500`).",
     ),
     Block::H2("API Reference"),
     Block::H3("Progress"),
@@ -129,6 +129,18 @@ Progress::new(Some(value))
                 "impl Into<SharedString>",
                 "-",
                 "aria-label of the progress bar",
+            ],
+            &[
+                "indeterminate_motion",
+                "bool",
+                "false",
+                "Without a value, a piece slides across the track",
+            ],
+            &[
+                "indeterminate_text",
+                "impl Into<SharedString>",
+                "\"indeterminate progress\"",
+                "What a screen reader hears when there is no value",
             ],
             &[
                 "Styled, ParentElement",
@@ -205,6 +217,33 @@ Progress::new(Some(502.))
                         })),
                 )
                 .child(ProgressTrack::new().child(ProgressIndicator::new()))
+                .into_any_element()
+        },
+    }),
+    Block::H3("Without a Value"),
+    Block::Text(
+        "Not part of coss ui, where a progress without a value is just the track. With `indeterminate_motion`, a third of the track slides across it in a loop. When a value arrives, that piece turns into the bar. With reduced motion, the whole track is filled and still. `indeterminate_text` is what a screen reader hears in place of the percentage.",
+    ),
+    Block::Preview(Preview {
+        id: "progress-indeterminate",
+        width: Some(256.),
+        code: r#"Progress::new(None)
+    .id("signing-in")
+    .indeterminate_motion(true)
+    .accessibility_label("Signing in")
+    .indeterminate_text("Waiting for the browser")
+    .child(ProgressTrack::new().h(px(4.)).child(ProgressIndicator::new())) // gpui: 4 px tall"#,
+        render: |_, _, _| {
+            Progress::new(None)
+                .id("progress-indeterminate-bar")
+                .indeterminate_motion(true)
+                .accessibility_label("Signing in")
+                .indeterminate_text("Waiting for the browser")
+                .child(
+                    ProgressTrack::new()
+                        .h(px(4.)) // gpui: exemplo da extensão, sem original
+                        .child(ProgressIndicator::new()),
+                )
                 .into_any_element()
         },
     }),
