@@ -129,6 +129,7 @@ pub struct Progress {
     min: f32,
     max: f32,
     accessibility_label: Option<SharedString>,
+    value_text: Option<SharedString>,
     indeterminate_text: SharedString,
     motion: bool,
     style: StyleRefinement,
@@ -144,6 +145,7 @@ impl Progress {
             min: 0.,
             max: 100.,
             accessibility_label: None,
+            value_text: None,
             indeterminate_text: "indeterminate progress".into(),
             motion: false,
             style: StyleRefinement::default(),
@@ -185,6 +187,14 @@ impl Progress {
         self
     }
 
+    /// `getAriaValueText`: o que o leitor de tela ouve no lugar da porcentagem
+    /// quando há valor ("45%, faltam 2 min"). O padrão arredonda como o Base UI: 99,5
+    /// já é "100%".
+    pub fn value_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.value_text = Some(text.into());
+        self
+    }
+
     /// O que o leitor de tela ouve no lugar da porcentagem quando não há valor
     /// (padrão `"indeterminate progress"`, o do Base UI).
     pub fn indeterminate_text(mut self, text: impl Into<SharedString>) -> Self {
@@ -213,7 +223,7 @@ impl RenderOnce for Progress {
             .filter(|value| value.is_finite())
             .map(|value| value.clamp(self.min, self.max));
         let text = match percentage {
-            Some(percentage) => format_percentage(percentage),
+            Some(percentage) => (self.value_text).unwrap_or_else(|| format_percentage(percentage)),
             None => self.indeterminate_text,
         };
         let children = if self.children.is_empty() {
