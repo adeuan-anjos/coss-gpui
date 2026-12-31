@@ -269,7 +269,7 @@ pub use toggle::{Toggle, ToggleSize, ToggleVariant};
 pub use toggle_group::{ToggleGroup, ToggleGroupItem};
 pub use toolbar::{Toolbar, ToolbarGroup, ToolbarSeparator};
 pub use tooltip::Tooltip;
-pub use tree_grid::{TreeColumn, TreeGrid, TreeLabels, TreeRow};
+pub use tree_grid::{TreeColumn, TreeGrid, TreeGridEvent, TreeGridState, TreeLabels, TreeRow};
 pub use zoom_controls::{ZoomControls, ZoomLabels};
 
 /// Família da fonte do coss ui: Cal Sans, versão `calsans-cossui` (OFL-1.1),

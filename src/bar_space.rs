@@ -36,9 +36,13 @@ use crate::painted::{Frame, Prim};
 use crate::probe::Part;
 
 /// Exceções: áreas (pelo começo da chave do dono) que o coss desenha com o
-/// conteúdo por baixo da barra de propósito, com o motivo. Vazia: nada no
-/// coss-gpui nem no Zapzap precisou de uma.
-pub const EXCEPTIONS: &[(&str, &str)] = &[];
+/// conteúdo por baixo da barra de propósito, com o motivo.
+pub const EXCEPTIONS: &[(&str, &str)] = &[(
+    "tree-grid-many",
+    "`TreeGrid::branch_bands`: as faixas vão de borda a borda e a barra passa por cima \
+     delas, como no app de origem; as colunas ficam fora do espaço da barra (decisão do \
+     usuário de 31/12/2026, só para esta opção)",
+)];
 
 /// Tolerância: meio pixel lógico.
 const TOL: f32 = 0.5;

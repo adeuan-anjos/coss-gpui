@@ -221,10 +221,14 @@ fn ai_family_is_built_from_ported_parts() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut problems = Vec::new();
     for (name, source) in sources() {
-        if !name.starts_with("ai/") {
+        // A `TreeGrid` é uma extensão em vários arquivos; só o primeiro se apresenta.
+        let tree = name.starts_with("tree_grid/");
+        if !name.starts_with("ai/") && !tree {
             continue;
         }
-        if !module_doc(&source).contains("**Não existe no coss ui**") {
+        if (!tree || name.ends_with("/mod"))
+            && !module_doc(&source).contains("**Não existe no coss ui**")
+        {
             problems.push(format!(
                 "src/{name}.rs não diz \"**Não existe no coss ui**\""
             ));
@@ -387,7 +391,12 @@ fn doc_pages() -> Vec<std::path::PathBuf> {
 fn sources() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for (dir, prefix) in [("src", ""), ("src/chat", "chat/"), ("src/ai", "ai/")] {
+    for (dir, prefix) in [
+        ("src", ""),
+        ("src/chat", "chat/"),
+        ("src/ai", "ai/"),
+        ("src/tree_grid", "tree_grid/"),
+    ] {
         for entry in fs::read_dir(root.join(dir)).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_none_or(|ext| ext != "rs") {

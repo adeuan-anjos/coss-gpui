@@ -10,8 +10,8 @@ use coss_gpui::kit::{
 };
 use coss_gpui::{
     ActiveTheme as _, Align, Avatar, AvatarGroup, Badge, BadgeSize, Button, ButtonSize,
-    ButtonVariant, ContextMenu, Icon, IconName, Item, ItemContent, ItemGroup, ItemMedia, ItemSize,
-    ItemVariant, Menu, MenuItem, SidebarMenuAction,
+    ButtonVariant, ContextMenu, Frame, FramePanel, Icon, IconName, Item, ItemContent, ItemGroup,
+    ItemMedia, ItemSize, ItemVariant, Menu, MenuItem, Separator, SidebarMenuAction,
 };
 
 use crate::page::{Block, Preview};
@@ -533,6 +533,41 @@ Item::new("xs").variant(ItemVariant::Outline).size(ItemSize::Xs) /* … */"#,
             group.into_any_element()
         },
     }),
+    Block::H3("In a panel"),
+    Block::Text(
+        "Rows that touch the edges of a FramePanel: the highlight and the focus ring round only at the ends.",
+    ),
+    Block::Preview(Preview {
+        id: "item-flush",
+        width: Some(384.),
+        code: r#"FramePanel::new().padding(0.).child(column(rows.map(|(ix, row)| {
+    Item::new(ix).flush(ix == 0, ix == last).on_click(/* … */)
+})))"#,
+        render: |_, _, _| {
+            let rows = [
+                ("Appearance", "Theme, font and density."),
+                ("Notifications", "Sounds and badges."),
+                ("Storage", "Where your files are."),
+            ];
+            let mut list = div().flex().flex_col();
+            for (ix, (title, text)) in rows.into_iter().enumerate() {
+                if ix > 0 {
+                    list = list.child(Separator::horizontal());
+                }
+                list = list.child(
+                    Item::new(("item-flush-row", ix))
+                        .flush(ix == 0, ix == 2)
+                        .accessibility_label(title)
+                        .content(ItemContent::new().title(title).description(text))
+                        .action(Icon::new(IconName::ChevronRight).size(16.))
+                        .on_click(|_, window, _| window.refresh()),
+                );
+            }
+            Frame::new()
+                .panel(FramePanel::new().padding(0.).child(list))
+                .into_any_element()
+        },
+    }),
     Block::H3("Avatar group"),
     Block::Preview(Preview {
         id: "item-avatar-group",
@@ -622,6 +657,12 @@ Item::new("xs").variant(ItemVariant::Outline).size(ItemSize::Xs) /* … */"#,
                 "Default, Outline (FramePanel surface) or Muted (Frame background)",
             ],
             &["size", "ItemSize", "Default", "Default, Sm or Xs"],
+            &[
+                "flush",
+                "first, last: bool",
+                "-",
+                "A row that touches the edges of a panel; rounds only at the ends of the list",
+            ],
             &[
                 "header / footer",
                 "impl IntoElement",

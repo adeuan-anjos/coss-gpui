@@ -101,7 +101,7 @@
       "reason": "a miniatura da faixa é a peça dona do gesto de escolher a mídia (ThumbnailStrip): a própria imagem é o alvo, sem a aparência de um Button"
     },
     {
-      "file": "src/tree_grid.rs",
+      "file": "src/tree_grid/row.rs",
       "role": "botao",
       "reason": "a linha da TreeGrid é a peça dona do gesto (abrir o ramo, marcar a folha, estender com Shift): tem papel de linha, foco e colunas da árvore, que o Item e o Button não têm"
     },

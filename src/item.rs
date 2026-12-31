@@ -190,6 +190,7 @@ pub struct Item {
     accessibility_label: Option<SharedString>,
     title_action: Option<TitleAction>,
     context_menu: Option<(ElementId, MenuBuilder)>,
+    flush: Option<(bool, bool)>,
 }
 
 /// O que vai no fim da linha do título e depende do grupo da linha
@@ -218,6 +219,7 @@ impl Item {
             accessibility_label: None,
             title_action: None,
             context_menu: None,
+            flush: None,
         }
     }
 
@@ -228,6 +230,16 @@ impl Item {
 
     pub fn size(mut self, size: ItemSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Uma linha de uma lista que encosta nas bordas de um [`crate::FramePanel`] sem
+    /// `padding`, uma embaixo da outra ou com um [`Separator`] entre elas: o destaque e
+    /// o anel de foco vão de borda a borda, e só arredondam em cima na primeira
+    /// (`first`) e embaixo na última (`last`), por dentro da borda do painel. O anel
+    /// fica por dentro da linha, onde a vizinha não o cobre.
+    pub fn flush(mut self, first: bool, last: bool) -> Self {
+        self.flush = Some((first, last));
         self
     }
 
@@ -513,6 +525,12 @@ impl RenderOnce for Item {
             crate::style::focus_ring(&theme)
         };
 
+        let flush = self.flush;
+        let focus_shadows = match flush {
+            Some(_) => crate::style::ring_2_inset(theme.ring),
+            None => focus_shadows,
+        };
+
         let mut children: Vec<AnyElement> = Vec::new();
         if let Some(header) = self.header {
             children.push(full_row(header));
@@ -597,6 +615,11 @@ impl RenderOnce for Item {
                     .rounded(px(PANEL_RADIUS))
                     .border_1()
                     .border_color(transparent_black()),
+            })
+            .when_some(flush, |this, (first, last)| {
+                // O raio do painel, menos a borda dele.
+                let round = |on: bool| px(if on { PANEL_RADIUS - 1. } else { 0. });
+                this.rounded_t(round(first)).rounded_b(round(last))
             })
             .when(checked, |this| {
                 this.bg(checked_bg)

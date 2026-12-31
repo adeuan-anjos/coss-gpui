@@ -1,7 +1,9 @@
 //! Página Tree Grid (extensão: o coss ui não tem árvore com colunas).
 
-use coss_gpui::kit::{AnyElement, IntoElement, ParentElement as _, Styled as _, div, px};
-use coss_gpui::{IconName, MenuItem, TreeColumn, TreeGrid, TreeRow};
+use coss_gpui::kit::{
+    AnyElement, App, AppContext as _, IntoElement, ParentElement as _, Styled as _, Window, div, px,
+};
+use coss_gpui::{IconName, MenuItem, TreeColumn, TreeGrid, TreeGridState, TreeRow};
 
 use crate::page::{Block, Preview};
 
@@ -50,6 +52,56 @@ fn disks() -> AnyElement {
         .into_any_element()
 }
 
+/// Quantos arquivos há no primeiro disco do exemplo grande.
+const MANY: usize = 100_000;
+
+fn many() -> Vec<TreeRow> {
+    let files = |disk: &'static str, count: usize| {
+        (0..count).map(move |ix| {
+            TreeRow::new(format!("{disk}-{ix}"), format!("Database {}", ix + 1))
+                .icon(IconName::Database)
+                .cell(format!("{}", 900 + ix * 37 % 9000))
+                .cell(format!("{}.{} MB", ix % 90 + 1, ix % 10))
+        })
+    };
+    vec![
+        disk("big", "NVMe", "412 GB free", "1.2 TB")
+            .badge("Default")
+            .children(files("big", MANY)),
+        disk("other", "Archive", "1.8 TB free", "6.4 GB").children(files("other", 40)),
+        disk("empty", "Backup", "931 GB free", "").branch(),
+    ]
+}
+
+fn bands(window: &mut Window, cx: &mut App) -> AnyElement {
+    // Num app, o estado fica com o resto da tela, e as linhas são dadas quando mudam.
+    let kept = window.use_keyed_state("tree-grid-many-state", cx, |window, cx| {
+        let state = cx.new(TreeGridState::new);
+        state.update(cx, |state, cx| {
+            state.set_rows(many(), cx);
+            state.set_expanded(["big"], window, cx);
+        });
+        state
+    });
+    let state = kept.read(cx).clone();
+    div()
+        .w_full()
+        .h(px(380.)) // gpui: a altura do exemplo
+        .child(
+            TreeGrid::new("tree-grid-many")
+                .state(&state)
+                .accessibility_label("Storage")
+                .column(TreeColumn::new("Name"))
+                .column(TreeColumn::new("Games").width(80.).text_right())
+                .column(TreeColumn::new("Size").width(80.).text_right())
+                .row_height(36.)
+                .branch_bands(true)
+                .sticky_branches(true)
+                .info_selection(true),
+        )
+        .into_any_element()
+}
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Tree Grid",
@@ -84,7 +136,7 @@ pub const BLOCKS: &[Block] = &[
         render: |_, _, _| disks(),
     }),
     Block::Text(
-        "Not part of coss ui. Built from the Item List, the Table measures, the Checkbox, the Button, the Badge and the Context Menu.",
+        "Not part of coss ui. Built from the Scroll Area, the Table measures, the Checkbox, the Button, the Badge and the Context Menu.",
     ),
     Block::H2("Installation"),
     Block::Text("Part of `coss-gpui`; see the Button page for the dependency."),
@@ -101,6 +153,38 @@ TreeGrid::new("storage")
     .on_expand(|branches, _, cx| { /* every open branch */ })
     .on_select(|leaves, _, cx| { /* every chosen leaf */ })"#,
     ),
+    Block::H3("Many rows"),
+    Block::Text(
+        "With a state that the app keeps, the rows are given once and not on every frame. Drawing, scrolling, walking and choosing a leaf cost the same with ten rows or a hundred thousand. A branch opens and closes in motion, and only what is seen moves.",
+    ),
+    Block::Preview(Preview {
+        id: "tree-grid-many",
+        width: Some(600.),
+        code: r#"// Once, and again when the data changes.
+let state = cx.new(TreeGridState::new);
+state.update(cx, |state, cx| state.set_rows(rows, cx));
+cx.subscribe(&state, |this, state, event, cx| match event {
+    TreeGridEvent::Selected => this.count = state.read(cx).selected_count(),
+    TreeGridEvent::Expanded => {}
+})
+.detach();
+
+// On every frame.
+TreeGrid::new("storage")
+    .state(&state)
+    .column(TreeColumn::new("Name"))
+    .column(TreeColumn::new("Size").width(80.).text_right())
+    .row_height(36.)
+    .branch_bands(true)
+    .sticky_branches(true)
+    .info_selection(true)"#,
+        render: |_, window, cx| bands(window, cx),
+    }),
+    Block::Bullets(&[
+        "What is open and what is chosen follow the keys. A leaf that leaves the rows, in a search, stays chosen and comes back with them.",
+        "`update_row` changes the texts of one row, such as the progress of a copy, without touching the rest.",
+        "`branch_bands` runs the rows from edge to edge, with the branches as bands. The columns stay clear of the scrollbar.",
+    ]),
     Block::H2("API Reference"),
     Block::H3("TreeGrid"),
     Block::Table {
@@ -113,6 +197,12 @@ TreeGrid::new("storage")
                 "A column; the first one is the name and takes the free width",
             ],
             &["row / rows", "TreeRow", "-", "The first level"],
+            &[
+                "state",
+                "&Entity<TreeGridState>",
+                "-",
+                "Rows, open branches and choice kept by the application, for many rows",
+            ],
             &["expanded", "keys", "-", "Controlled open branches"],
             &[
                 "default_expanded",
@@ -122,6 +212,24 @@ TreeGrid::new("storage")
             ],
             &["selected", "keys", "-", "Controlled chosen leaves"],
             &["row_height", "f32", "32.", "Height of each row"],
+            &[
+                "branch_bands",
+                "bool",
+                "false",
+                "Branches as bands, and rows from edge to edge",
+            ],
+            &[
+                "sticky_branches",
+                "bool",
+                "false",
+                "A branch stays on top while its rows scroll",
+            ],
+            &[
+                "info_selection",
+                "bool",
+                "false",
+                "The chosen rows in the info color",
+            ],
             &["surface", "Hsla", "background", "The color behind the tree"],
             &[
                 "accessibility_label",
@@ -152,6 +260,30 @@ TreeGrid::new("storage")
                 "Fn(&SharedString, …)",
                 "-",
                 "Enter or a double click on a leaf",
+            ],
+        ],
+    },
+    Block::H3("TreeGridState"),
+    Block::Table {
+        head: &["Method", "Description"],
+        rows: &[
+            &[
+                "set_rows",
+                "The rows of the first level, with the ones inside",
+            ],
+            &[
+                "update_row",
+                "New texts, icon and menu for one row, by its key",
+            ],
+            &["expanded / set_expanded / is_expanded", "The open branches"],
+            &[
+                "selected / set_selected / is_selected",
+                "The chosen leaves; `is_selected` also takes a branch",
+            ],
+            &["selected_count", "How many leaves are chosen"],
+            &[
+                "TreeGridEvent",
+                "`Selected` and `Expanded`, when the person changes them",
             ],
         ],
     },

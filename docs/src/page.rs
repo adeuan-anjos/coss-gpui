@@ -326,12 +326,12 @@ impl News {
     pub const PAGE: Self = Self(&[]);
 }
 
-/// As novidades mais recentes, os trechos do texto que chega e o rascunho das
-/// perguntas: a barra lateral as marca. **Quando uma versão traz peças novas, troque a
+/// As novidades mais recentes, a árvore com muitas linhas e a linha num painel: a
+/// barra lateral as marca. **Quando uma versão traz peças novas, troque a
 /// lista pela delas** (skill `coss-release`).
 const NEWS: &[(PageId, News)] = &[
-    (PageId::StreamingText, News(&["Links, bold and lists"])),
-    (PageId::AgentQuestions, News(&["Keeping the draft"])),
+    (PageId::TreeGrid, News(&["Many rows"])),
+    (PageId::Item, News(&["In a panel"])),
 ];
 
 /// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam

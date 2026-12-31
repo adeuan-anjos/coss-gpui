@@ -8,6 +8,7 @@
 # Com -Table -Bars, células com barras, em -Columns colunas; com -Plain também, os
 # mesmos textos sem elas, para comparar. Com -Full, mede a rolagem para os lados.
 # Com -Chart, os gráficos (docs/src/bench_chart.rs) com o ponteiro passando.
+# Com -Tree, a TreeGrid (docs/src/bench_tree.rs) com -Rows folhas em três ramos.
 # Com -Wheel, a RadialMenu e o menu de grupo (docs/src/bench_wheel.rs).
 # Com -Tabs, a FolderTabs (docs/src/bench_tabs.rs) com -Rows abas.
 #
@@ -24,6 +25,7 @@ param(
     [string]$Only = '',
     [switch]$Chart,
     [switch]$Wheel,
+    [switch]$Tree,
     [switch]$Full,
     [int]$Columns,
     [switch]$Bars,
@@ -38,8 +40,8 @@ $exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
-$log = Join-Path $out ($Ai ? 'ai-bench.txt' : $Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
-$rowsVar = $Ai ? 'COSS_DOCS_BENCH_AI' : $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
+$log = Join-Path $out ($Ai ? 'ai-bench.txt' : $Tree ? 'tree-bench.txt' : $Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
+$rowsVar = $Ai ? 'COSS_DOCS_BENCH_AI' : $Tree ? 'COSS_DOCS_BENCH_TREE' : $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
 $env:COSS_DOCS_OFFSCREEN = '1'
 # Os quadros reais dos componentes de IA precisam de uma janela que o sistema
 # apresente: fora da tela, mas não camuflada.
