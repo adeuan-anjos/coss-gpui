@@ -5,6 +5,27 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.19 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `ebdc5f7` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API, salvo o `AiText` montado campo por campo (abaixo).
+
+- `CommandDialogPopup::height`: altura fixa, com o painel no meio e o rodapé no pé, para passos que trocam só as linhas. Numa janela baixa, ela cede.
+- `Command::start_addon` troca o ícone do campo, e `Command::start_button` (também no `Autocomplete`) faz dele um botão, como a seta de voltar, sem tirar o foco do campo.
+- `CommandFooter` cresce com o que há nele, e a lista cede o espaço. `CommandFooter::action` recebe um botão pequeno sem aumentar o rodapé.
+- `Command` e `Autocomplete`: acima de 40 linhas, só as que aparecem são montadas. Com mil itens, andar com as setas custa ~0,5 ms por quadro, onde eram 7,5; o que ainda cresce com o total é a busca. No popup do `Autocomplete`, cada linha é montada uma vez para dar a largura, só ao abrir, e outra busca não a mede de novo. Outra busca começa do alto; com a mesma, linhas que entram ou saem não mexem no que está à vista.
+- `Command` e `Autocomplete`: quando a lista muda, o destaque posto pela pessoa segue o item, e um clique só vale se a linha é a mesma em que o botão desceu. Antes, Enter ou o clique podiam escolher o item que tomou o lugar.
+- `Command::max_length` e `Autocomplete::max_length`: o limite de letras do campo; do que foi digitado ou colado, entra só o que cabe, e o que já estava não é cortado (GPUI novo; no oficial, cortar recomeça o desfazer). Vale também com uma validação própria do campo e com teclados que compõem o texto (japonês, chinês), mesmo saindo do campo no meio da palavra.
+- `Command` e `Autocomplete`: `on_select` e `on_value_change` podem mudar o próprio estado (limpar o campo, por exemplo), o que antes derrubava o app, e guardá-lo não o prende mais na memória.
+- `Command` e `Autocomplete`: o leitor de tela ouve a linha destacada enquanto se anda pela lista, como no `Combobox`.
+- `MenuItem`, `MenuCheckboxItem` e `MenuRadioItem`: `description`, uma segunda linha menor, lida depois do nome; os dois últimos também ganham `icon`.
+- `ModelSelector::providers`: em vez do menu, um popup com os provedores (`ModelProvider`, com o logo do app), busca em todos, `favorites` com estrela, Ctrl/⌘+1 a 9, "mostrar mais" para os modelos `secondary`, o esforço ao lado e a velocidade (`speed`) no pé. Nada se mexe com ele aberto: o que um modelo não tem fica apagado no lugar, e o popup não acompanha a largura do botão. `compact` deixa só o logo no botão. Sem `providers`, tudo continua como era.
+- `AiText`: os textos do seletor de modelos (`search_models`, `favorites`, `speed`...). Quem monta o `AiText` campo por campo, sem `..AiText::default()`, precisa dos novos.
+- `Toggle`, `ToggleGroup` e `SegmentedControl`: o leitor de tela ouve o texto do item. Antes, sem `accessibility_label`, ouvia só "botão".
+- `Radio::note`: um texto menor ao lado do nome, na mesma linha.
+- `ToggleGroupItem::child`: outro elemento no item, como um logo.
+- `Progress::value_text`: o que o leitor de tela ouve no lugar da porcentagem ("45%, faltam 2 min").
+- Medida nova: `tools/dev.ps1 bench-command`.
+
 ## v0.15.18 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `76b4022` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.

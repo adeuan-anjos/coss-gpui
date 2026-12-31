@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.18"
+version = "0.15.19"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -77,6 +77,18 @@ required-features = ["headless"]
 
 [[test]]
 name = "button_name"
+required-features = ["headless"]
+
+[[test]]
+name = "command"
+required-features = ["headless"]
+
+[[test]]
+name = "model_selector"
+required-features = ["headless"]
+
+[[test]]
+name = "menu_items"
 required-features = ["headless"]
 
 [[test]]
@@ -268,9 +280,9 @@ opt-level = 1
 
 # GPUI modificado (eixos de fonte variável etc.): ver README, "Modified GPUI".
 [patch.crates-io]
-gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76b402258254923415810fd49fb221fe3b3ec864" }
-gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76b402258254923415810fd49fb221fe3b3ec864" }
-gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76b402258254923415810fd49fb221fe3b3ec864" }
-gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76b402258254923415810fd49fb221fe3b3ec864" }
-gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76b402258254923415810fd49fb221fe3b3ec864" }
-gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "76b402258254923415810fd49fb221fe3b3ec864" }
+gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
+gpui_platform_windows = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
+gpui_renderer_d3d11 = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
+gpui_platform_apple = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
+gpui_renderer_wgpu = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
+gpui-base = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
