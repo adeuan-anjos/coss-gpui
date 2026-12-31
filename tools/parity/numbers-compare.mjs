@@ -63,7 +63,11 @@ const oneSide = (alpha, bw) => alpha <= 0.004 && bw.filter((w) => w > 0).length 
 /// janela, não no exemplo: a página do site e a documentação põem o exemplo
 /// em lugares diferentes da janela. `shift` = origem do exemplo no site −
 /// origem do nosso; o que sai da margem depois do ajuste não conta.
+///
+/// O que está num `positioner` do Base UI não: ele segue o gatilho, também
+/// quando usa `position: fixed` (a lista do Select por cima do gatilho).
 export function anchorFixed(n, shift, size) {
+  const toWindow = (i) => i.fixed && !/-positioner(?:[~/:]|$)/.test(i.path ?? '');
   if (!shift || !n.boxes.concat(n.texts, n.icons, n.images ?? []).some((i) => i.fixed)) return n;
   const M = 96;
   const move = (r) => { const q = rectOf(r); return { x: q.x + shift.x, y: q.y + shift.y, w: q.w, h: q.h }; };
@@ -71,15 +75,15 @@ export function anchorFixed(n, shift, size) {
   // pixel, e o que no site passa a borda por uma fração (−115,9 + 20) aqui
   // fica rente a ela, fora da captura.
   const keep = (r) => {
-    const i = inter(r, { x: -M, y: -M, w: size.w + 2 * M, h: size.h + 2 * M });
+    const i = inter(rectOf(r), { x: -M, y: -M, w: size.w + 2 * M, h: size.h + 2 * M });
     return !!i && i.w >= 0.5 && i.h >= 0.5;
   };
   return {
     ...n,
-    boxes: n.boxes.map((b) => (b.fixed ? { ...b, rect: move(b.rect) } : b)).filter((b) => !b.fixed || keep(b.rect)),
-    texts: n.texts.map((t) => (t.fixed ? { ...t, ink: move(t.ink), line: move(t.line) } : t)).filter((t) => !t.fixed || keep(t.ink)),
-    icons: n.icons.map((i) => (i.fixed ? { ...i, rect: move(i.rect) } : i)).filter((i) => !i.fixed || keep(i.rect)),
-    images: (n.images ?? []).map((i) => (i.fixed ? { ...i, rect: move(i.rect) } : i)).filter((i) => !i.fixed || keep(i.rect)),
+    boxes: n.boxes.map((b) => (toWindow(b) ? { ...b, rect: move(b.rect) } : b)).filter((b) => !b.fixed || keep(b.rect)),
+    texts: n.texts.map((t) => (toWindow(t) ? { ...t, ink: move(t.ink), line: move(t.line) } : t)).filter((t) => !t.fixed || keep(t.ink)),
+    icons: n.icons.map((i) => (toWindow(i) ? { ...i, rect: move(i.rect) } : i)).filter((i) => !i.fixed || keep(i.rect)),
+    images: (n.images ?? []).map((i) => (toWindow(i) ? { ...i, rect: move(i.rect) } : i)).filter((i) => !i.fixed || keep(i.rect)),
   };
 }
 export const shiftOf = (n, scene) => (n.origin && scene?.region ? { x: n.origin.x - scene.region[0], y: n.origin.y - scene.region[1] } : null);
@@ -137,6 +141,12 @@ export function solidStrip(image, rect) {
 
 /// Os itens do site numa amostra.
 export function siteItems(n, page) {
+  // Irmãos com o mesmo caminho (dois campos num exemplo) se distinguem pela
+  // ordem das caixas, e não pela ordem entre as que têm sombra naquele
+  // instante: a sombra do segundo não vira "a do primeiro" quando o foco tira
+  // a do primeiro.
+  const twins = new Map();
+  n = { ...n, boxes: n.boxes.map((b) => { const k = twins.get(b.path) ?? 0; twins.set(b.path, k + 1); return k ? { ...b, path: `${b.path}~${k}` } : b; }) };
   const items = [];
   for (const b of n.boxes) {
     const rect = rectOf(b.rect);
@@ -225,14 +235,20 @@ export function siteItems(n, page) {
   }
   for (const t of texts) {
     items.push({
-      type: 'text', id: t.path, slot: t.text, still: t.still, rect: rectOf(t.ink), lineBox: rectOf(t.line),
+      type: 'text', id: t.path, slot: t.text, still: t.still, field: t.field, rect: rectOf(t.ink), lineBox: rectOf(t.line),
       color: over([...t.color.slice(0, 3), t.color[3] * (t.opacity ?? 1)], page), size: t.font.size, weight: t.font.weight, text: t.text, features: t.features ?? null,
       raw: t.color, opacity: t.opacity ?? 1,
     });
   }
+  // Um ícone da Lucide tem `viewBox` quadrado: numa caixa que não é
+  // (`size-3 h-lh`), o desenho fica no meio dela, no lado menor.
+  const drawn = (i) => {
+    const r = rectOf(i.rect), side = Math.min(r.w, r.h);
+    return i.name && Math.abs(r.w - r.h) > 0.5 ? { x: r.x + (r.w - side) / 2, y: r.y + (r.h - side) / 2, w: side, h: side } : r;
+  };
   for (const i of n.icons) {
     if (!i.color) continue;
-    items.push({ type: 'icon', id: i.path, slot: i.name ?? i.slot, still: i.still, rect: rectOf(i.rect), name: i.name, color: over([...i.color.slice(0, 3), i.color[3] * (i.opacity ?? 1)], page), raw: i.color, opacity: i.opacity ?? 1 });
+    items.push({ type: 'icon', id: i.path, slot: i.name ?? i.slot, still: i.still, rect: drawn(i), name: i.name, color: over([...i.color.slice(0, 3), i.color[3] * (i.opacity ?? 1)], page), raw: i.color, opacity: i.opacity ?? 1 });
   }
   stackFills(items, n.size, page);
   visibleInk(items, page, 'site', n.size);
@@ -241,6 +257,8 @@ export function siteItems(n, page) {
   for (const i of n.images) items.push({ type: 'image', id: i.path, slot: 'img', rect: rectOf(i.rect), radius: i.radius });
   // O caminho por slots se repete entre irmãos (`/group/button` em cada botão):
   // a ordem de ocorrência o torna único (a mesma em todas as amostras).
+  // `caminho~1:shadow0` fica `caminho:shadow0~1`, como nas diferenças aceitas.
+  for (const i of items) i.id = i.id.replace(/^(.*?)~(\d+)((?:::?[^/~]+)+)$/, '$1$3~$2');
   const seen = new Map();
   for (const i of items) { const n = seen.get(i.id) ?? 0; seen.set(i.id, n + 1); if (n) i.id = `${i.id}~${n}`; }
   return items;
@@ -361,8 +379,16 @@ function stackFills(items, size, page) {
 }
 
 /// Os glifos (sprites com fonte) juntados em linhas: mesma fonte, tamanho e
-/// cor, na mesma faixa vertical e com folga menor que meio em.
+/// cor, na mesma faixa vertical e com folga menor que meio em. Um texto coberto
+/// (o do gatilho, sob a lista do Select) não se junta ao que o cobre, também
+/// quando os dois dizem o mesmo no mesmo lugar.
 function textLines(glyphs) {
+  // Há um fundo opaco entre os dois, que cobre o de baixo? Um texto coberto só
+  // em parte (o menu sobre o fim de "10:42") continua um só.
+  const apart = (a, b) => {
+    const [low, high] = a.o <= b.o ? [a, b] : [b, a];
+    return low.over.some((o) => o < high.o);
+  };
   // Pela ordem horizontal: um glifo baixo (o "+" de "+2") entra na linha do
   // vizinho alto, na mesma faixa vertical.
   const sorted = [...glyphs].sort((a, b) => a.v.x - b.v.x || a.v.y - b.v.y);
@@ -379,7 +405,7 @@ function textLines(glyphs) {
     // glifo de reserva monocromático (fonte "?") junta com a mesma cor.
     const emoji = /Emoji/.test(String(g.font)) || g.poly;
     const sameFont = (l) => l.font === g.font || g.font === '?' || l.font === '?';
-    const line = lines.find((l) => l.size === g.size
+    const line = lines.find((l) => l.size === g.size && !apart(l, g)
       && (emoji || (!l.poly && sameFont(l) && colorDiff(l.c, g.c) < 1 && Math.abs((l.c[3] ?? 1) - (g.c[3] ?? 1)) < 0.01))
       && (Math.abs(l.cy - cy) < g.size * 0.45 || (g.v.y < l.rect.y + l.rect.h && g.v.y + g.v.h > l.rect.y && Math.abs(l.cy - cy) < g.size * 0.8))
       && g.v.x - (l.rect.x + l.rect.w) < g.size * 0.6);
@@ -388,10 +414,11 @@ function textLines(glyphs) {
       line.rect.x = Math.min(line.rect.x, g.v.x); line.rect.y = Math.min(line.rect.y, g.v.y);
       line.rect.w = x1 - line.rect.x; line.rect.h = y1 - line.rect.y;
       line.count++;
+      line.over.push(...g.over);
       // A linha fica com a fonte e a cor do texto, não as do emoji.
       if ((line.poly || line.font === '?') && !g.poly && g.font !== '?') { line.font = g.font; line.c = g.c; line.poly = false; }
     } else {
-      lines.push({ size: g.size, font: g.font, c: g.c, cy, rect: { ...g.v }, count: 1, poly: !!g.poly });
+      lines.push({ size: g.size, font: g.font, c: g.c, cy, rect: { ...g.v }, count: 1, poly: !!g.poly, o: g.o, over: [...g.over] });
     }
   }
   return lines;
@@ -557,6 +584,10 @@ export function ourItems(scene, page) {
   // A camada do exemplo: a primeira em que algo dele é desenhado. O que cobre
   // o exemplo numa camada de cima (o fundo de uma gaveta) é do exemplo.
   const own = Math.min(...scene.prims.filter((p) => p.k === 'q' && (() => { const b = rectOf(p.b); return b.x >= -0.5 && b.y >= -0.5 && b.x + b.w <= rw + 0.5 && b.y + b.h <= rh + 0.5; })()).map((p) => p.o), Infinity);
+  // Quem está atrás de um fundo opaco pintado depois.
+  const opaque = scene.prims.filter((p) => p.k === 'q' && (p.bg?.[3] ?? 0) >= 0.99).map((p) => ({ o: p.o, v: rectOf(p.v) }));
+  const hiders = (o, r) => opaque.filter((q) => q.o > o && q.v.x <= r.x + 0.5 && q.v.y <= r.y + 0.5
+    && q.v.x + q.v.w >= r.x + r.w - 0.5 && q.v.y + q.v.h >= r.y + r.h - 0.5).map((q) => q.o);
   // As caixas de layout (`k: "l"`, `painted::layout_box`) não pintam: dão só a
   // borda transparente do quad na mesma caixa (`layoutBw`).
   const layoutOf = (b) => scene.prims.find((l) => l.k === 'l' && l.b.every((v, i) => Math.abs(v - b[i]) < 0.01));
@@ -646,7 +677,7 @@ export function ourItems(scene, page) {
       // tinta inteira de uma linha que entra na margem, então aqui também.
       const v = rectOf(p.v), M = 96, e = 0.01;
       const atMargin = Math.abs(v.x + M) < e || Math.abs(v.y + M) < e || Math.abs(v.x + v.w - rw - M) < e || Math.abs(v.y + v.h - rh - M) < e;
-      glyphs.push({ v: atMargin ? rectOf(p.b) : v, size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1], poly: !p.c });
+      glyphs.push({ v: atMargin ? rectOf(p.b) : v, o: p.o, over: hiders(p.o, v), size: p.size, font: p.font, c: p.c ?? [0, 0, 0, 1], poly: !p.c });
     } else if (p.k === 'i' && (p.c?.[3] ?? 1) < 0.004) {
       // Ícone de alfa 0 (a barra de ações escondida, `opacity-0`): invisível, como no site.
       continue;
@@ -902,7 +933,14 @@ const TRACK_TOL = { x: TOL.pos, y: TOL.pos, w: TOL.box, h: TOL.box, cx: TOL.pos,
 /// Linha: folga só no comprimento (as pontas dentro dos cantos, como em
 /// `comparePair`); a espessura e a posição perpendicular ficam justas, e o
 /// lado tem de ser o mesmo.
-const trackTols = (s) => (!s.line ? TRACK_TOL : (s.bw[0] > 0 || s.bw[2] > 0)
+/// Um campo com um número (`$0.00`, `-20`): o valor é do JavaScript, e a linha
+/// do tempo do site só volta as animações de CSS. Enquanto o extrator espera as
+/// atrasadas com o botão apertado, o NumberField já repetiu um passo, e o texto
+/// centrado muda de largura e de começo. Só isso não se acompanha; a altura, a
+/// cor, a opacidade e a presença, sim, e o valor se confere no estado final.
+const numberInField = (s) => Boolean(s.field) && /\d/.test(s.slot ?? '') && !/\p{L}/u.test(s.slot);
+const { x: _x, w: _w, ...NUMBER_TOL } = TRACK_TOL;
+const trackTols = (s) => (numberInField(s) ? NUMBER_TOL : !s.line ? TRACK_TOL : (s.bw[0] > 0 || s.bw[2] > 0)
   ? { ...TRACK_TOL, x: TOL.pos + 1, w: 2.5, side: 0 }
   : { ...TRACK_TOL, y: TOL.pos + 1, h: 2.5, side: 0 });
 

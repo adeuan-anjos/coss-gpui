@@ -45,13 +45,16 @@ const hash = (...parts) => {
   return h.digest('hex').slice(0, 16);
 };
 
+/// Tudo o que decide o que se mede.
+const EXTRACTOR = ['numbers-probe.js', 'site-lib.mjs', 'numbers-extract.mjs', 'cdp.mjs'];
+
 /// A chave da extração de uma página e tema.
 export function extractionKey(pageKey, config, theme, edge = null) {
   const sha = (() => {
     try { return execFileSync('git', ['-C', COSS_SRC, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return 'sem-coss'; }
   })();
   const lock = existsSync(join(COSS_SRC, 'bun.lock')) ? hash(readFileSync(join(COSS_SRC, 'bun.lock'))) : 'sem-lock';
-  const tools = ['numbers-probe.js', 'site-lib.mjs', 'numbers-extract.mjs', 'cdp.mjs']
+  const tools = EXTRACTOR
     .map((f) => readFileSync(join(root, 'tools/parity', f), 'utf8'));
   return {
     coss: sha, lock, edge, view: { ...VIEW, width: config.width ?? VIEW.width, dpr: 2 }, theme,
@@ -62,12 +65,36 @@ export function extractionKey(pageKey, config, theme, edge = null) {
 
 export { numbersFile };
 
+/// Extratores antigos cuja medição continua valendo: o de agora mede o mesmo e
+/// só acrescenta o que aquelas páginas não têm. Medir de novo derrubaria as
+/// diferenças aceitas, que valem para uma medição exata.
+///
+/// `9ec09bc2a2e6b9e3` → texto centrado num campo, `::before` no fluxo como único
+/// conteúdo de um flex, exemplo de vários elementos (`previews:N`) e idioma
+/// fixo. Conferido em 30/12/2026: os 233 trechos das 38 páginas, em repouso, iguais com
+/// as duas sondas (menos o Spinner, que gira entre as duas leituras) e o mesmo
+/// texto nos dois idiomas; o Avatar medido inteiro, com os estados, igual byte
+/// a byte. O Drawer fica de fora (`except`): nele, a alça (`DrawerBar`) passou a
+/// entrar.
+///
+/// A prova vale para o extrator inteiro, este arquivo também (menos a linha da
+/// própria prova): mudou a espera, um gesto ou a leitura, a equivalência cai
+/// sozinha.
+const SAME_RESULT = { extractors: ['9ec09bc2a2e6b9e3'], except: ['drawer'], proof: '95e638ee3fb61a50' };
+export const toolsProof = (read = (f) => readFileSync(join(root, 'tools/parity', f), 'utf8')) =>
+  hash(...EXTRACTOR.map((f) => read(f).replace(/\r\n/g, '\n').replace(/^const SAME_RESULT = .*$/m, '')));
+
+/// A medição guardada, de um extrator antigo, vale como a de agora?
+export const sameResult = (pageKey, extractor, proof = toolsProof()) => SAME_RESULT.extractors.includes(extractor)
+  && !SAME_RESULT.except.includes(pageKey) && proof === SAME_RESULT.proof;
+
 /// Os números guardados ainda valem para esta chave? (o Edge só confere se
 /// a chave guardada o tem).
 export function cached(pageKey, config, theme) {
   const data = readNumbers(pageKey, theme);
   if (!data) return null;
   const key = extractionKey(pageKey, config, theme, data.key?.edge ?? null);
+  if (sameResult(pageKey, data.key?.extractor)) key.extractor = data.key.extractor;
   return JSON.stringify(key) === JSON.stringify(data.key) ? data : null;
 }
 
