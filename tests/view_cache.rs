@@ -603,3 +603,90 @@ fn the_highlight_follows_what_moves_under_a_still_pointer(cx: &mut TestAppContex
         assert!(blue(&mut page), "acende de novo, grupo: {group}");
     }
 }
+
+/// Uma view que o app às vezes guarda em cache, e às vezes não, com outra em cache
+/// dentro dela.
+struct Shell {
+    neighbor: Entity<Counted>,
+    outer: Entity<Counted>,
+    cached: bool,
+}
+
+impl Render for Shell {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let full = StyleRefinement::default().size_full();
+        let place = || div().w(px(WIDTH)).h_full().flex_shrink_0();
+        let outer = self.outer.clone();
+        div()
+            .size_full()
+            .flex()
+            .child(place().child(self.neighbor.clone()))
+            .child(match self.cached {
+                true => place().child(outer.cached(full)),
+                false => place().child(outer),
+            })
+    }
+}
+
+/// O que a view de dentro guardou é de um quadro antigo quando a de fora foi
+/// reaproveitada: usado depois, ele derrubava a janela.
+#[gpui::test]
+fn a_view_inside_a_cached_one_survives_without_the_outer_cache(cx: &mut TestAppContext) {
+    cx.update(coss_gpui::init);
+    let count = Rc::new(Cell::new(60usize));
+    let rows = count.clone();
+    let clicks = Rc::new(Cell::new(0));
+    let clicked = clicks.clone();
+    let counted = |cx: &mut TestAppContext, build| cx.new(|_| Counted { build, drawn: 0 });
+    let neighbor = counted(
+        cx,
+        build(move |_, _| {
+            let row = |ix| Button::new(("row", ix)).label("Row");
+            div().children((0..rows.get()).map(row)).into_any_element()
+        }),
+    );
+    let inner = counted(
+        cx,
+        build(move |_, _| {
+            let clicked = clicked.clone();
+            Button::new("inner")
+                .label("Inner")
+                .on_click(move |_, _, _| clicked.set(clicked.get() + 1))
+                .into_any_element()
+        }),
+    );
+    let outer = counted(
+        cx,
+        build(move |_, _| {
+            let full = StyleRefinement::default().size_full();
+            let inner = inner.clone().cached(full);
+            div().size_full().child(inner).into_any_element()
+        }),
+    );
+    let shell = Shell {
+        neighbor: neighbor.clone(),
+        outer,
+        cached: true,
+    };
+    let (shell, cx) = cx.add_window_view(move |_, _| shell);
+    cx.simulate_resize(size(px(1200.), px(600.)));
+    cx.run_until_parked();
+    let mut expected = 0;
+    for rows in [1, 80, 3] {
+        for extra in 0..3 {
+            count.set(rows + extra);
+            neighbor.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        for cached in [false, false, true] {
+            shell.update(cx, |shell, cx| {
+                shell.cached = cached;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            cx.simulate_click(at(WIDTH + 20., 12.), Modifiers::none());
+            expected += 1;
+            assert_eq!(clicks.get(), expected, "{rows} linhas, em cache: {cached}");
+        }
+    }
+}

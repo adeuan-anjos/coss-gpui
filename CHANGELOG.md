@@ -5,6 +5,13 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.17 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `73c5185` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.
+
+- Uma barra de título dentro de uma view em cache (`Entity::cached`) continua arrastando a janela, e os botões dela continuam valendo, quando a view é reaproveitada. O GPUI oficial tem o mesmo defeito.
+- Uma view em cache dentro de outra: desenhar a de fora sem cache, depois de alguns quadros em que ela foi reaproveitada, não derruba mais o app ("range end index out of range") nem repete pedaços de outra view.
+
 ## v0.15.16 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b`, como na v0.15.15. Sem quebra de API.
