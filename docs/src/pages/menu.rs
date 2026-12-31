@@ -180,6 +180,12 @@ pub const BLOCKS: &[Block] = &[
         rows: &[
             &["icon", "IconName", "-", "16 px icon before the text"],
             &["shortcut", "SharedString", "-", "MenuShortcut at the end"],
+            &[
+                "detail",
+                "SharedString",
+                "-",
+                "A text at the end that is not a shortcut, read after the name (extension)",
+            ],
             &["destructive", "-", "-", "variant=\"destructive\""],
             &["inset", "-", "-", "32 px start padding"],
             &[

@@ -124,6 +124,7 @@ pub struct MenuItem {
     label: SharedString,
     icon: Option<IconName>,
     shortcut: Option<SharedString>,
+    detail: Option<SharedString>,
     variant: MenuItemVariant,
     inset: bool,
     disabled: bool,
@@ -138,6 +139,7 @@ impl MenuItem {
             label: label.into(),
             icon: None,
             shortcut: None,
+            detail: None,
             variant: MenuItemVariant::Default,
             inset: false,
             disabled: false,
@@ -156,6 +158,14 @@ impl MenuItem {
     /// Atalho à direita (MenuShortcut).
     pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
         self.shortcut = Some(shortcut.into());
+        self
+    }
+
+    /// Um texto de apoio à direita que não é um atalho: o espaço livre de um disco, o
+    /// motivo de o item estar desabilitado. Extensão do coss-gpui. O leitor de tela o
+    /// ouve depois do nome.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
         self
     }
 
@@ -959,6 +969,21 @@ pub(crate) fn shortcut(text: &SharedString, theme: &Theme) -> AnyElement {
         .into_any_element()
 }
 
+/// [`MenuItem::detail`]: `ms-auto ps-4 text-muted-foreground text-xs tabular-nums`.
+fn detail_part(text: &SharedString, theme: &Theme) -> AnyElement {
+    div()
+        .ml_auto()
+        .pl(px(16.))
+        .flex_shrink_0()
+        .whitespace_nowrap()
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(theme.muted_foreground)
+        .font_features(crate::style::tabular_nums())
+        .child(text.clone())
+        .into_any_element()
+}
+
 /// A marca de seleção do coss ui (`M5.252 12.7 10.2 18.63 18.748 5.37`).
 fn check_mark(color: Hsla) -> AnyElement {
     div()
@@ -1171,6 +1196,9 @@ fn render_level(
                     .when_some(bg, |this, bg| this.bg(bg))
                     .when_some(item.icon, |this, icon| this.child(icon_part(icon, fg)))
                     .child(item.label.clone())
+                    .when_some(item.detail.as_ref(), |this, text| {
+                        this.child(detail_part(text, theme))
+                    })
                     .when_some(item.shortcut.as_ref(), |this, text| {
                         this.child(shortcut(text, theme))
                     });
@@ -1180,7 +1208,10 @@ fn render_level(
                         level: level.clone(),
                         index,
                         role: Role::MenuItem,
-                        label: item.label,
+                        label: match item.detail {
+                            Some(detail) => format!("{}, {detail}", item.label).into(),
+                            None => item.label,
+                        },
                         checked: None,
                         current: is_current(index),
                         press: press.clone(),

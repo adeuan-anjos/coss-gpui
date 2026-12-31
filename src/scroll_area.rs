@@ -1377,16 +1377,25 @@ pub(crate) fn paint_fade(
         if length <= px(0.) {
             continue;
         }
+        // Mais baixo que o canto redondo, o degradê não caberia na curva dele: o
+        // retângulo vai até o fim do canto, e a cor acaba onde acabaria.
+        let round = match side {
+            0 => corners.top_left.max(corners.top_right),
+            1 => corners.bottom_left.max(corners.bottom_right),
+            2 => corners.top_left.max(corners.bottom_left),
+            _ => corners.top_right.max(corners.bottom_right),
+        };
+        let reach = length.max(round);
         let area = match side {
-            0 => Bounds::new(bounds.origin, size(bounds.size.width, length)),
+            0 => Bounds::new(bounds.origin, size(bounds.size.width, reach)),
             1 => Bounds::new(
-                point(bounds.left(), bounds.bottom() - length),
-                size(bounds.size.width, length),
+                point(bounds.left(), bounds.bottom() - reach),
+                size(bounds.size.width, reach),
             ),
-            2 => Bounds::new(bounds.origin, size(length, bounds.size.height)),
+            2 => Bounds::new(bounds.origin, size(reach, bounds.size.height)),
             _ => Bounds::new(
-                point(bounds.right() - length, bounds.top()),
-                size(length, bounds.size.height),
+                point(bounds.right() - reach, bounds.top()),
+                size(reach, bounds.size.height),
             ),
         };
         let mut quad = fill(
@@ -1394,7 +1403,7 @@ pub(crate) fn paint_fade(
             linear_gradient(
                 angle,
                 linear_color_stop(surface, 0.),
-                linear_color_stop(with_alpha(surface, 0.), 1.),
+                linear_color_stop(with_alpha(surface, 0.), length / reach),
             ),
         );
         let r = corners;
