@@ -736,6 +736,8 @@ pub struct ScrollArea {
     known_heights: bool,
     list_handle: Option<UniformListScrollHandle>,
     scroll_fade: bool,
+    /// O desbotado vale também para a esquerda e a direita.
+    fade_sides: bool,
     scrollbar_gutter: bool,
     fill: bool,
     clamp_content_min_width: bool,
@@ -764,6 +766,7 @@ impl ScrollArea {
             known_heights: false,
             list_handle: None,
             scroll_fade: false,
+            fade_sides: true,
             scrollbar_gutter: false,
             fill: false,
             clamp_content_min_width: true,
@@ -829,6 +832,13 @@ impl ScrollArea {
     /// Desbota as bordas onde ainda há conteúdo para rolar (`scrollFade`).
     pub fn scroll_fade(mut self, fade: bool) -> Self {
         self.scroll_fade = fade;
+        self
+    }
+
+    /// O [`Self::scroll_fade`] só em cima e embaixo, para o código: a linha que
+    /// continua ao lado aparece até a borda.
+    pub(crate) fn fade_y_only(mut self) -> Self {
+        self.fade_sides = false;
         self
     }
 
@@ -1353,6 +1363,7 @@ impl ScrollArea {
                 fade: self
                     .scroll_fade
                     .then(|| self.surface.unwrap_or(theme.background)),
+                fade_sides: self.fade_sides,
                 corners: crate::kit::Corners {
                     top_left: (corners.top_left - border).max(px(0.)),
                     top_right: (corners.top_right - border).max(px(0.)),
@@ -1378,6 +1389,7 @@ struct Overlay {
     bars: Rc<RefCell<BarState>>,
     thumb: Hsla,
     fade: Option<Hsla>,
+    fade_sides: bool,
     /// Os cantos de dentro da área (o raio menos a borda), por canto.
     corners: crate::kit::Corners<Pixels>,
     /// A margem de cima da barra vertical ([`ScrollArea::scrollbar_top`]).
@@ -1625,7 +1637,11 @@ impl Element for Overlay {
         // Desbotado: `mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))]`
         // e os demais lados, como degradê da superfície por cima do conteúdo.
         if let Some(surface) = self.fade {
-            let distances = [-offset.y, max.y + offset.y, -offset.x, max.x + offset.x];
+            let [left, right] = match self.fade_sides {
+                true => [-offset.x, max.x + offset.x],
+                false => [px(0.); 2],
+            };
+            let distances = [-offset.y, max.y + offset.y, left, right];
             paint_fade(window, bounds, distances, surface, self.corners);
         }
 

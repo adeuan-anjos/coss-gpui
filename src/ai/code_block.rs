@@ -492,6 +492,7 @@ impl RenderOnce for CodeBlock {
                 ScrollArea::new((self.id, "scroll"))
                     .max_height(self.max_height)
                     .scroll_fade(true)
+                    .fade_y_only()
                     .surface(surface)
                     .vertical(self.wrap)
                     .clamp_content_min_width(self.wrap)

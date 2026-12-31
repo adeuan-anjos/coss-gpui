@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use coss_gpui::ai::{CodeBlock, Terminal};
 use coss_gpui::kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Hsla, InteractiveElement as _, IntoElement,
     Keystroke, ParentElement as _, Render, Rgba, ScrollHandle, Styled as _, Window, div, point, px,
@@ -211,5 +212,45 @@ fn the_detail_of_a_menu_item_is_heard(cx: &mut TestAppContext) {
         .expect("sem árvore");
     for name in ["\"Archive, 175.8 GB free\"", "\"Backup, Read only\""] {
         assert!(tree.contains(name), "{tree}");
+    }
+}
+
+/// O código que passa dos lados aparece até a borda: só o alto e o pé desbotam.
+#[test]
+fn code_fades_only_at_the_top_and_bottom() {
+    let text = format!("{}\n", "palavra ".repeat(60)).repeat(80);
+    for terminal in [false, true] {
+        let text = text.clone();
+        let build = move |_: &mut Window, _: &mut App| {
+            let block = match terminal {
+                true => Terminal::new("block", "ls")
+                    .output(text.clone())
+                    .max_height(150.)
+                    .into_any_element(),
+                false => CodeBlock::new("block", text.clone())
+                    .max_height(150.)
+                    .into_any_element(),
+            };
+            div().w(px(200.)).child(block).into_any_element()
+        };
+        let (prims, _) = scene(build, |_, _| {});
+        let fades: Vec<_> = prims
+            .iter()
+            .filter_map(|prim| match prim {
+                Prim::Quad {
+                    bounds,
+                    background: None,
+                    ..
+                } if bounds.size.width >= 20. && bounds.size.height >= 20. => Some(*bounds),
+                _ => None,
+            })
+            .collect();
+        assert!(!fades.is_empty(), "o pé desbota");
+        for fade in fades {
+            assert!(
+                fade.size.width > fade.size.height,
+                "desbotado do lado: {fade:?}"
+            );
+        }
     }
 }
