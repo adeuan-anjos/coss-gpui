@@ -305,6 +305,65 @@ pub const BLOCKS: &[Block] = &[
                 .into_any_element()
         },
     }),
+    Block::H3("With Icon and Description"),
+    Block::Text(
+        "Not part of coss ui. `MenuItem`, `MenuCheckboxItem` and `MenuRadioItem` take an `icon` and a `description` in a second line. A screen reader hears the name and the description.",
+    ),
+    Block::Preview(Preview {
+        id: "menu-description",
+        width: None,
+        code: r#"Menu::new("menu", trigger)
+    .radio_group(MenuRadioGroup::new()
+        .default_value("ask")
+        .item(MenuRadioItem::new("ask", "Supervised")
+            .icon(IconName::Lock)
+            .description("Asks before acting"))
+        .item(MenuRadioItem::new("edit", "Edits allowed")
+            .icon(IconName::Pencil)
+            .description("Changes files, asks before running commands"))
+        .item(MenuRadioItem::new("all", "Full access")
+            .icon(IconName::ShieldAlert)
+            .description("Never asks")))
+    .separator()
+    .checkbox(MenuCheckboxItem::new("Remember")
+        .description("For every new conversation"))
+    .item(MenuItem::new("Rules")
+        .icon(IconName::Settings)
+        .description("What the agent may never do"))"#,
+        render: |_, _, _| {
+            Menu::new("menu-description-menu", trigger("menu-description-trigger"))
+                .default_open(crate::pages::util::opened("menu-description-menu"))
+                .radio_group(
+                    MenuRadioGroup::new()
+                        .default_value("ask")
+                        .item(
+                            MenuRadioItem::new("ask", "Supervised")
+                                .icon(IconName::Lock)
+                                .description("Asks before acting"),
+                        )
+                        .item(
+                            MenuRadioItem::new("edit", "Edits allowed")
+                                .icon(IconName::Pencil)
+                                .description("Changes files, asks before running commands"),
+                        )
+                        .item(
+                            MenuRadioItem::new("all", "Full access")
+                                .icon(IconName::ShieldAlert)
+                                .description("Never asks"),
+                        ),
+                )
+                .separator()
+                .checkbox(
+                    MenuCheckboxItem::new("Remember").description("For every new conversation"),
+                )
+                .item(
+                    MenuItem::new("Rules")
+                        .icon(IconName::Settings)
+                        .description("What the agent may never do"),
+                )
+                .into_any_element()
+        },
+    }),
     Block::H3("With Link"),
     Block::Preview(Preview {
         id: "menu-link",
