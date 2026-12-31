@@ -2,12 +2,13 @@
 //! Model Selector.
 
 use coss_gpui::kit::{
-    AnyElement, App, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px,
+    AnyElement, App, AppContext as _, IntoElement, ParentElement as _, SharedString, Styled as _,
+    Window, div, px,
 };
 use coss_gpui::{
-    AgentQuestion, AgentQuestions, Button, ButtonSize, ButtonVariant, Checkpoint, CodeBlock,
-    Confirmation, ConfirmationAnswer, ContextUsage, IconName, InlineCitation, ModelOption,
-    ModelSelector, QuestionAnswer, Source, Sources, Suggestions,
+    AgentQuestion, AgentQuestions, AgentQuestionsState, Button, ButtonSize, ButtonVariant,
+    Checkpoint, CodeBlock, Confirmation, ConfirmationAnswer, ContextUsage, IconName,
+    InlineCitation, ModelOption, ModelSelector, QuestionAnswer, Source, Sources, Suggestions,
 };
 
 use crate::page::{Block, Preview};
@@ -100,6 +101,50 @@ fn questions_hero(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+fn questions_draft(window: &mut Window, cx: &mut App) -> AnyElement {
+    let draft = window.use_keyed_state("questions-draft-state", cx, |_, cx| {
+        (true, cx.new(AgentQuestionsState::new))
+    });
+    let (shown, state) = draft.read(cx).clone();
+    let questions = [AgentQuestion::new("What should I call the new page?")
+        .option("Preferences")
+        .option("Settings")];
+    col(12.)
+        .w_full()
+        .min_h(px(290.))
+        .child(
+            div().flex().child(coss_gpui::probe::wrap(
+                Button::new("questions-draft-toggle")
+                    .variant(ButtonVariant::Outline)
+                    .size(ButtonSize::Sm)
+                    .label(if shown {
+                        "Take it off"
+                    } else {
+                        "Bring it back"
+                    })
+                    .on_click(move |_, _, cx| {
+                        draft.update(cx, |draft, cx| {
+                            draft.0 = !draft.0;
+                            cx.notify();
+                        })
+                    }),
+                || "questions-draft/toggle".into(),
+                "question-control",
+                None,
+                true,
+            )),
+        )
+        .children(shown.then(|| {
+            AgentQuestions::new("questions-draft", questions)
+                .state(&state)
+                .on_submit(|_, window, _| {
+                    coss_gpui::probe::note("questions");
+                    window.refresh();
+                })
+        }))
+        .into_any_element()
+}
+
 pub const QUESTIONS: &[Block] = &[
     Block::Title {
         title: "Agent Questions",
@@ -157,11 +202,35 @@ pub const QUESTIONS: &[Block] = &[
             .into_any_element()
         },
     }),
+    Block::H3("Keeping the draft"),
+    Block::Text(
+        "In a virtual list, or behind another tab, the card leaves the screen. With a state that the app keeps, it comes back as it was: the question, the options and the text.",
+    ),
+    Block::Preview(Preview {
+        id: "agent-questions-draft",
+        width: WIDTH,
+        code: r#"// Kept with the message.
+let state = cx.new(AgentQuestionsState::new);
+
+AgentQuestions::new("name", questions)
+    .state(&state)
+    .on_submit(|answers, window, cx| agent.answer(answers, window, cx))"#,
+        render: |_, window, cx| questions_draft(window, cx),
+    }),
+    Block::Text(
+        "focus_handle of the state holds the focus of the whole card: give it to the list, so that the row stays while someone types.",
+    ),
     Block::H2("API Reference"),
     Block::H3("AgentQuestions"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
         rows: &[
+            &[
+                "state",
+                "&Entity<AgentQuestionsState>",
+                "-",
+                "Keeps the answers in the app; without it they last while the card is on the screen",
+            ],
             &[
                 "answers",
                 "Option<Vec<QuestionAnswer>>",

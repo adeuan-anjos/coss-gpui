@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.14"
+version = "0.15.15"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -72,6 +72,10 @@ windows = { version = "0.62", features = [
 ] }
 
 [[test]]
+name = "agent_questions"
+required-features = ["headless"]
+
+[[test]]
 name = "dialog"
 required-features = ["headless"]
 
@@ -92,7 +96,15 @@ name = "radio_group"
 required-features = ["headless"]
 
 [[test]]
+name = "scroll_focus"
+required-features = ["headless"]
+
+[[test]]
 name = "select"
+required-features = ["headless"]
+
+[[test]]
+name = "streaming_text"
 required-features = ["headless"]
 
 [[test]]

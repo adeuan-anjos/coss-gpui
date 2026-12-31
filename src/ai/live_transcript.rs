@@ -453,8 +453,7 @@ impl RenderOnce for LiveTranscript {
                         move |bounds, _, window, _| {
                             paint_caret(
                                 &caret,
-                                &layout,
-                                end,
+                                layout.position_for_index(end).filter(|_| end > 0),
                                 bounds,
                                 (diameter, color),
                                 (now, reduce),

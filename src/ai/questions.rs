@@ -22,9 +22,9 @@ use crate::icon::{Icon, IconName};
 use crate::item::{Item, ItemSize, ItemVariant};
 use crate::kbd::Kbd;
 use crate::kit::{
-    AnyElement, App, AppContext as _, ElementId, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext as _, Context, ElementId, Entity, FocusHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, SharedString,
+    Styled as _, WeakEntity, Window, div, prelude::FluentBuilder as _, px,
 };
 use crate::style::tabular_nums;
 use crate::theme::ActiveTheme;
@@ -122,11 +122,13 @@ pub struct AgentQuestions {
     questions: Rc<[AgentQuestion]>,
     answers: Option<Vec<QuestionAnswer>>,
     on_submit: Option<OnSubmit>,
+    state: Option<Entity<AgentQuestionsState>>,
 }
 
 impl AgentQuestions {
-    /// As respostas ficam guardadas por `id` até o envio: outras perguntas, outro
-    /// `id`.
+    /// As respostas ficam guardadas por `id` até o envio, enquanto o cartão está na
+    /// tela: outras perguntas, outro `id`. Para não perdê-las quando ele sai, veja
+    /// [`Self::state`].
     pub fn new(
         id: impl Into<ElementId>,
         questions: impl IntoIterator<Item = AgentQuestion>,
@@ -136,7 +138,16 @@ impl AgentQuestions {
             questions: questions.into_iter().collect(),
             answers: None,
             on_submit: None,
+            state: None,
         }
+    }
+
+    /// As respostas ficam neste estado, que o app guarda: o cartão pode sair da tela
+    /// (uma lista virtual, outro painel) e voltar igual. Outras perguntas, outro
+    /// estado.
+    pub fn state(mut self, state: &Entity<AgentQuestionsState>) -> Self {
+        self.state = Some(state.clone());
+        self
     }
 
     /// As respostas já dadas: em vez das perguntas, aparece a linha delas.
@@ -155,7 +166,10 @@ impl AgentQuestions {
     }
 }
 
-struct Asking {
+/// O que a pessoa já marcou e escreveu num [`AgentQuestions`], e a pergunta à vista.
+/// Crie com `cx.new(AgentQuestionsState::new)`, guarde junto da mensagem e passe em
+/// [`AgentQuestions::state`]. Um cartão por estado.
+pub struct AgentQuestionsState {
     /// A pergunta à vista, e a que sai.
     step: Slider,
     /// A posição de cada opção escolhida, com o nome dela: se o app muda a lista, a
@@ -170,7 +184,44 @@ struct Asking {
     answered: bool,
 }
 
-impl Asking {
+impl AgentQuestionsState {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            step: Slider::new(0),
+            picks: Vec::new(),
+            notes: Vec::new(),
+            focus: cx.focus_handle(),
+            height: HeightHandle::default(),
+            whole: HeightHandle::default(),
+            answered: false,
+        }
+    }
+
+    /// O foco do cartão, que contém o das opções, dos botões e do campo. Numa lista
+    /// virtual, é o que mantém a linha montada enquanto a pessoa responde
+    /// (`ListState::splice_focusable`).
+    pub fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+
+    /// O foco ainda é de uma parte do cartão que vive no estado, o próprio cartão ou um
+    /// dos campos.
+    fn holds_focus(&self, window: &Window, cx: &App) -> bool {
+        let notes = self.notes.iter().flatten();
+        self.focus.is_focused(window)
+            || notes
+                .into_iter()
+                .any(|note| note.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// O cartão voltou à tela: o que andava quando ele saiu já chegou.
+    fn settle(&mut self, answered: bool) {
+        self.step = Slider::new(self.step.now());
+        self.height = HeightHandle::default();
+        self.whole = HeightHandle::default();
+        self.answered = answered;
+    }
+
     /// Só o que está na tela: uma opção ou um campo que o app tirou não responde por
     /// ninguém.
     fn answer(&self, ix: usize, asked: &AgentQuestion, cx: &App) -> QuestionAnswer {
@@ -233,11 +284,14 @@ impl Asking {
     }
 }
 
+/// O estado do cartão que está na tela.
+struct Shown(Option<WeakEntity<AgentQuestionsState>>);
+
 /// O que os botões de uma pergunta fazem.
 #[derive(Clone)]
 struct Moves {
     id: ElementId,
-    state: Entity<Asking>,
+    state: Entity<AgentQuestionsState>,
     questions: Rc<[AgentQuestion]>,
     on_submit: Option<OnSubmit>,
 }
@@ -357,15 +411,34 @@ impl RenderOnce for AgentQuestions {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let count = self.questions.len();
         let answered = self.answers.is_some();
-        let state = window.use_keyed_state((self.id.clone(), "asking"), cx, |_, cx| Asking {
-            step: Slider::new(0),
-            picks: Vec::new(),
-            notes: Vec::new(),
-            focus: cx.focus_handle(),
-            height: HeightHandle::default(),
-            whole: HeightHandle::default(),
-            answered,
+        let state = match self.state {
+            Some(state) => {
+                crate::style::watch(&state, window, cx);
+                state
+            }
+            None => window.use_keyed_state((self.id.clone(), "asking"), cx, |_, cx| {
+                AgentQuestionsState::new(cx)
+            }),
+        };
+        // Um cartão que nasce ou volta aparece pronto, sem entrada.
+        let shown = window.use_keyed_state((self.id.clone(), "shown"), cx, |window, cx| {
+            // Fora da tela, o campo que vive no estado seguraria o foco, e o tomaria de
+            // volta com o cartão.
+            cx.on_release_in(window, |shown: &mut Shown, window, cx| {
+                if let Some(state) = shown.0.as_ref().and_then(WeakEntity::upgrade)
+                    && state.read(cx).holds_focus(window, cx)
+                {
+                    window.blur(cx);
+                }
+            })
+            .detach();
+            Shown(None)
         });
+        let here = Some(state.downgrade());
+        if shown.read(cx).0 != here {
+            shown.update(cx, |shown, _| shown.0 = here);
+            state.update(cx, |state, _| state.settle(answered));
+        }
         // Uma pergunta que chega depois ganha o lugar dela, e a que se via pode não
         // existir mais.
         state.update(cx, |state, _| {

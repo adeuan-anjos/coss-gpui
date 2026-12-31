@@ -5,6 +5,18 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.15 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b`, como na v0.15.14. Sem quebra de API.
+
+- `StreamingText::links`: trechos do texto que são botões no meio da frase, com o desenho do `Badge` secundário, e `active_link` para o de agora. Cada um sai inteiro, com a pontuação encostada nele, sem quebrar linha dentro e sem nada andar de lugar; vale também enquanto o texto chega. Tab na ordem do texto, Enter e Espaço. Com um leitor de tela, cada trecho é um botão com nome.
+- `StreamingText::strong` (trechos em semibold) e `StreamingText::blocks` com `TextBlock`: títulos e itens de lista com recuo pendurado, com o papel de cada um para o leitor de tela.
+- `StreamingText` com essas marcas mede só o parágrafo que cresce, e dele só o fim.
+- `AgentQuestionsState` e `AgentQuestions::state`: as opções, o texto dos campos e a pergunta à vista ficam num estado do app. O cartão que sai da tela volta igual, sem animar; `focus_handle` diz à lista virtual que ele tem o foco.
+- `Badge` clicável: o leitor de tela agora ouve o nome dele.
+- `ScrollArea`: anda até o controle que o Tab alcança, como no navegador. Antes, o foco ia para fora da vista. Precisa do `Root` na raiz da janela, que o `kit::open_window` já põe. Numa lista virtual, só as linhas montadas recebem o foco.
+- `StreamingText` em chinês e japonês: a última letra não desce mais de linha quando chega a pontuação dela.
+
 ## v0.15.14 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b`, como na v0.15.13. Sem quebra de API.

@@ -45,7 +45,9 @@ use std::time::{Duration, Instant};
 
 #[allow(unused_imports)]
 use crate::engine::prelude::*;
-use crate::kit::base::{StyledExt as _, TestSupportExt as _};
+use crate::kit::base::{
+    Scrollbar, ScrollbarAxis, ScrollbarHandle, StyledExt as _, TestSupportExt as _,
+};
 use crate::kit::{
     AnyElement, App, Bounds, BoxShadow, DispatchPhase, Element, ElementId, EntityId, FocusHandle,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
@@ -221,6 +223,50 @@ enum Scroller {
     Handle(ScrollHandle),
     List(ListScroll),
     Rows(RowScroll),
+}
+
+/// A área que o Tab faz andar até o controle que ganhou o foco, como o navegador faz.
+/// Quem acha o controle e pede é o GPUI Kit.
+struct FocusScroll(Scroller);
+
+/// O anel de foco e um respiro, em volta do controle.
+const FOCUS_ROOM: f32 = 4.;
+
+impl ScrollbarHandle for FocusScroll {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        match &self.0 {
+            Scroller::Handle(handle) => handle.bounds(),
+            Scroller::List(list) => list.viewport_bounds(),
+            Scroller::Rows(_) => Bounds::default(),
+        }
+    }
+
+    fn offset(&self) -> Point<Pixels> {
+        self.0.offset()
+    }
+
+    fn set_offset(&self, offset: Point<Pixels>) {
+        let (before, max) = (self.0.offset(), self.0.max_offset());
+        let roomy = |to: Pixels, from: Pixels, max: Pixels| {
+            let room = if to < from {
+                -FOCUS_ROOM
+            } else if to > from {
+                FOCUS_ROOM
+            } else {
+                0.
+            };
+            (to + px(room)).clamp(-max.max(px(0.)), px(0.))
+        };
+        self.0.set_offset(point(
+            roomy(offset.x, before.x, max.x),
+            roomy(offset.y, before.y, max.y),
+        ));
+    }
+
+    fn content_size(&self) -> Size<Pixels> {
+        let (view, max) = (self.0.view(), self.0.max_offset());
+        size(view.width + max.x, view.height + max.y)
+    }
 }
 
 impl Scroller {
@@ -1174,6 +1220,15 @@ impl ScrollArea {
             .capture_key_down({
                 let bars = bars.clone();
                 move |_, _, _| bars.borrow_mut().user_at = Some(crate::clock::instant())
+            })
+            .map(|this| match &handle {
+                // Quem desenha as linhas leva a ativa à vista.
+                Scroller::Rows(_) => this,
+                _ => Scrollbar::bind_scroll_parent(
+                    this,
+                    Rc::new(FocusScroll(handle.clone())),
+                    ScrollbarAxis::Both,
+                ),
             })
             .child(match &handle {
                 Scroller::Rows(_) => viewport,
