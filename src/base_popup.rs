@@ -110,7 +110,7 @@ fn has_nested_popup(state: &WeakEntity<PopoverState>, cx: &App) -> bool {
 /// contra a barra inteira). O elemento dono da caixa a registra a cada quadro
 /// com [`PopupReference::measure`]; até a primeira medida, vale o gatilho.
 #[derive(Clone, Default)]
-pub struct PopupReference(Rc<Cell<Option<Bounds<Pixels>>>>);
+pub struct PopupReference(Rc<Cell<Option<Bounds<Pixels>>>>, Rc<Cell<bool>>);
 
 impl PopupReference {
     pub fn new() -> Self {
@@ -120,6 +120,16 @@ impl PopupReference {
     /// The last measured box.
     pub fn bounds(&self) -> Option<Bounds<Pixels>> {
         self.0.get()
+    }
+
+    /// Fixes the box, for a popup that should not follow its trigger.
+    pub(crate) fn set(&self, bounds: Bounds<Pixels>) {
+        self.0.set(Some(bounds));
+        self.1.set(true);
+    }
+
+    fn is_fixed(&self) -> bool {
+        self.1.get()
     }
 
     /// An element that fills its parent (add it as a child of the reference
@@ -338,6 +348,7 @@ impl RenderOnce for Popup {
         let corner = Corner {
             anchor,
             position,
+            fixed: (self.reference.as_ref()).is_some_and(PopupReference::is_fixed),
             margin: self.margin,
             block: if self.pass_pointer {
                 HitboxBehavior::Normal
@@ -362,6 +373,8 @@ type CornerObserver = Box<dyn Fn(ResolvedPosition)>;
 struct Corner {
     anchor: Anchor,
     position: Rc<Cell<Point<Pixels>>>,
+    /// [`PopupReference::set`]: não acompanha o gatilho.
+    fixed: bool,
     margin: Pixels,
     block: HitboxBehavior,
     on_position: Option<CornerObserver>,
@@ -461,8 +474,19 @@ impl Element for Corner {
         // Antes do conteúdo: tapa o que está atrás do popup sem tapar o que
         // está nele.
         window.insert_hitbox(position.bounds, self.block);
-        let offset = position.bounds.origin - bounds.origin;
-        let offset = point(offset.x.round(), offset.y.round());
+        let offset = match self.fixed {
+            // O lugar é este, em pixels da tela, onde quer que o gatilho esteja.
+            true => {
+                let scale = window.scale_factor();
+                let snap = |at: Pixels| px((at.as_f32() * scale).round() / scale);
+                let origin = position.bounds.origin;
+                point(snap(origin.x), snap(origin.y)) - bounds.origin
+            }
+            false => {
+                let offset = position.bounds.origin - bounds.origin;
+                point(offset.x.round(), offset.y.round())
+            }
+        };
         window.with_element_offset(offset, |window| self.child.prepaint(window, cx));
     }
 

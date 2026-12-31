@@ -476,6 +476,15 @@ impl RenderOnce for SegmentedControl {
                 window,
                 cx,
             );
+            // O nome vem do texto, como no navegador.
+            let name = item.accessibility_label.clone().or_else(|| {
+                let texts = item.parts.iter().filter_map(|part| match part {
+                    Part::Label(text) => Some(text.as_ref()),
+                    _ => None,
+                });
+                let name = texts.collect::<Vec<_>>().join(" ");
+                (!name.trim().is_empty()).then(|| name.into())
+            });
             let parts: Vec<AnyElement> = item
                 .parts
                 .into_iter()
@@ -511,9 +520,7 @@ impl RenderOnce for SegmentedControl {
                         this.role(crate::kit::Role::Link).aria_selected(is_active)
                     }
                 })
-                .when_some(item.accessibility_label, |this, label| {
-                    this.accessibility_label(label)
-                })
+                .when_some(name, |this, label| this.accessibility_label(label))
                 .relative()
                 .flex()
                 .flex_shrink_0()
