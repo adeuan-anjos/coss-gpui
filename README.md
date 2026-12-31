@@ -25,7 +25,7 @@ Add the crate to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.20" }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.21" }
 ```
 
 It builds on the official GPUI. For blurred backdrops and rendering that matches coss ui, turn on the optional [modified GPUI](#modified-gpui).
@@ -127,7 +127,7 @@ To use it, enable the feature and patch GPUI in your app. Cargo only applies pat
 
 ```toml
 [dependencies]
-coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.20", features = ["gpui-anjos"] }
+coss-gpui = { git = "https://github.com/adeuan-anjos/coss-gpui", tag = "v0.15.21", features = ["gpui-anjos"] }
 
 [patch.crates-io]
 gpui = { git = "https://github.com/adeuan-anjos/gpui-anjos", rev = "ebdc5f72e8fc7a31f5b8467c4009aeb11985063d" }
