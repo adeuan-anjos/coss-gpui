@@ -40,7 +40,7 @@ pub const BLOCKS: &[Block] = &[
         "In CSS, `opacity` applies to the element as a whole: the browser composes background, border and text first, then fades the result once. GPUI multiplies the alpha of each layer instead. Where layers overlap, the result is wrong: a disabled button shows a light ring where the border sits on the background, and its text looks washed out.",
     ),
     Block::Text(
-        "coss-gpui computes the final colors itself with `theme::group_opacity` and paints them opaque. The math assumes the button sits on `--background`; use `Button::surface` when it sits on another color.",
+        "coss-gpui paints the background of a disabled button at 64%, which is right on any surface: a dialog, a field, a card. The text, the icon and the border go over it, so their colors are computed to give the same result. That math assumes `--background` behind the button; on another color only the ink is slightly off, and `Button::surface` makes it exact.",
     ),
     Block::Code(
         r#"// CSS: final = composed(element) * opacity + surface * (1 - opacity)

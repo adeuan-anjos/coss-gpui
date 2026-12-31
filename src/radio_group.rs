@@ -229,6 +229,12 @@ impl RadioGroup {
     }
 }
 
+/// O círculo em repouso, para a peça que tem o gesto dela (a folha da
+/// [`crate::TreeGrid`] de uma escolha só).
+pub(crate) fn mark(checked: bool, theme: &Theme) -> Div {
+    dot(checked, false, false, if checked { 0. } else { 1. }, theme)
+}
+
 /// O círculo. `shadow`: quanto da sombra está à vista (`transition-shadow`).
 fn dot(checked: bool, focused: bool, invalid: bool, shadow: f32, theme: &Theme) -> Div {
     let border = match (invalid, focused) {

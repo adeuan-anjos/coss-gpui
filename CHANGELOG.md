@@ -5,6 +5,14 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.21 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `ebdc5f7` (o mesmo da v0.15.19). Sem quebra de API.
+
+- `TreeGrid::single`: uma folha escolhida por vez, com a marca do Radio. Clicar numa, ou Espaço, solta a de antes; os ramos só abrem e fecham, e o cabeçalho não tem "selecionar tudo".
+- `TreeGridState::reveal`: abre os ramos em volta de uma linha, faz dela a ativa do teclado e rola até ela, também antes de a árvore aparecer.
+- `Button` desabilitado com fundo: a cor certa em qualquer lugar (Dialog, InputGroup, Card, Popover), sem precisar de `surface`. Antes saía pronta para o fundo da página, e ficava mais escura ou mais clara que o que havia em volta.
+
 ## v0.15.20 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `ebdc5f7` (o mesmo da v0.15.19). Sem quebra de API.

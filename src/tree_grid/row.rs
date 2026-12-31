@@ -122,8 +122,10 @@ impl Painter {
             .text_size(px(TEXT_SIZE))
             .line_height(px(20.));
         if line.notice {
+            // Numa escolha só, o ramo não tem o lugar da caixa.
+            let slots = if own.single { 0. } else { SLOT };
             return shape
-                .pl(indent + px(SLOT + 4.)) // gpui: onde começam os ícones do ramo
+                .pl(indent + px(slots + 4.)) // gpui: onde começam os ícones do ramo
                 .text_color(theme.muted_foreground)
                 .child(self.labels.empty.clone())
                 .into_any_element();
@@ -131,7 +133,10 @@ impl Painter {
         let part = |name: &str| (self.id.clone(), format!("{name}-{}", row.key));
         let check = own.model.check(line.node);
         let picked = own.model.is_picked(line.node);
-        let has_box = node.leaves > 0;
+        let single = own.single;
+        // Numa escolha só, o ramo não tem marca.
+        let has_box = node.leaves > 0 && !(single && row.branch);
+        let picked = picked && has_box;
         let open = own.model.open[line.node as usize];
 
         let arrow = row.branch.then(|| {
@@ -166,14 +171,19 @@ impl Painter {
                 .items_center()
                 .justify_center()
                 .size_full()
-                .child(CheckboxMark::new(check, self.surface).element());
+                .child(match single {
+                    true => crate::radio_group::mark(picked, &theme).into_any_element(),
+                    false => CheckboxMark::new(check, self.surface)
+                        .element()
+                        .into_any_element(),
+                });
             if leaving {
                 return slot.into_any_element();
             }
             let pick = self.act(
                 &row.key,
                 |state, node, event: &crate::kit::ClickEvent, window, cx| {
-                    if event.modifiers().shift {
+                    if event.modifiers().shift && !state.single {
                         state.extend(node, window, cx);
                     } else {
                         state.go(node, cx);
@@ -306,8 +316,11 @@ impl Painter {
         let slot = |content| super::slot(content);
         let shape = shape
             .when_some(still, |this, color| this.bg(color))
-            .child(slot(arrow))
-            .child(slot(mark))
+            // Numa escolha só, a marca da folha fica no lugar da seta do ramo.
+            .map(|this| match single {
+                true => this.child(slot(arrow.or(mark))),
+                false => this.child(slot(arrow)).child(slot(mark)),
+            })
             .child(name)
             .children(cells)
             .children(action);
@@ -335,7 +348,7 @@ impl Painter {
         let click = self.act(
             &row.key,
             move |state, node, event: &crate::kit::ClickEvent, window, cx| {
-                if event.modifiers().shift {
+                if event.modifiers().shift && !state.single {
                     return state.extend(node, window, cx);
                 }
                 state.go(node, cx);
@@ -385,7 +398,8 @@ impl Painter {
             .aria_position_in_set(node.position as usize)
             .aria_size_of_set(node.siblings as usize)
             .when(branch, |this| this.aria_expanded(open))
-            .when(has_box, |this| {
+            .when(has_box && single, |this| this.aria_selected(picked))
+            .when(has_box && !single, |this| {
                 this.aria_selected(picked).aria_toggled(match check {
                     CheckState::Unchecked => crate::kit::accesskit::Toggled::False,
                     CheckState::Checked => crate::kit::accesskit::Toggled::True,

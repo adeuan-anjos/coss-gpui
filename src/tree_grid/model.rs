@@ -69,6 +69,8 @@ pub(super) struct Model {
     /// As folhas escolhidas e todas elas, na árvore inteira: o cabeçalho as lê a cada
     /// quadro.
     total: (u32, u32),
+    /// A última folha escolhida: numa escolha só, é ela, sem procurar.
+    recent: Option<u32>,
     /// As chaves que vieram mais de uma vez.
     repeated: Vec<SharedString>,
     pub has_menu: bool,
@@ -332,6 +334,9 @@ impl Model {
             return false;
         }
         self.picked[node as usize] = on;
+        if on {
+            self.recent = Some(node);
+        }
         self.total.0 = if on {
             self.total.0 + 1
         } else {
@@ -344,6 +349,55 @@ impl Model {
             up = self.at(up).parent;
         }
         true
+    }
+
+    /// A primeira folha escolhida; sendo uma só, ela.
+    fn chosen(&self) -> Option<u32> {
+        let recent = self.recent.filter(|_| self.total.0 == 1);
+        let on = |node: &u32| self.picked.get(*node as usize) == Some(&true);
+        recent.filter(on).or_else(|| {
+            let any = self.total.0 > 0;
+            any.then(|| self.picked.iter().position(|on| *on))?
+                .map(|ix| ix as u32)
+        })
+    }
+
+    /// Escolhe só esta folha. Numa escolha que já é de uma só, não depende de quantas
+    /// linhas há.
+    pub fn pick_only(&mut self, node: u32) -> bool {
+        if !self.at(node).is_leaf() {
+            return false;
+        }
+        let mut changed = !std::mem::take(&mut self.stray_picked).is_empty();
+        if self.total.0 > 1 {
+            self.keep_one();
+            changed = true;
+        }
+        if let Some(other) = self.chosen().filter(|other| *other != node) {
+            changed |= self.pick(other, false);
+        }
+        self.pick(node, true) || changed
+    }
+
+    /// De uma escolha com várias, fica a primeira da árvore; sem nenhuma nela, a primeira
+    /// das que não estão.
+    pub fn keep_one(&mut self) {
+        if self.total.0 as usize + self.stray_picked.len() <= 1 {
+            return;
+        }
+        match self.chosen() {
+            Some(first) => {
+                self.stray_picked.clear();
+                let mut picked = vec![false; self.nodes.len()];
+                picked[first as usize] = true;
+                self.restore(picked);
+                self.recent = Some(first);
+            }
+            None => {
+                let first = self.stray_picked.pop_first();
+                self.stray_picked = first.into_iter().collect();
+            }
+        }
     }
 
     /// Escolhe ou solta tudo dentro de `node`.
@@ -593,6 +647,32 @@ mod tests {
         verify(&model);
         assert_eq!(model.selected(), keys(["y", "c", "gone", "a"]));
         assert_eq!(model.count(), (2, 5));
+    }
+
+    #[test]
+    fn a_single_choice_lets_go_of_the_one_before() {
+        let mut model = model();
+        let node = |model: &Model, key| model.node(key).unwrap();
+        let (a, x, c) = (node(&model, "a"), node(&model, "x"), node(&model, "c"));
+        assert!(model.pick_only(x) && !model.pick_only(x));
+        verify(&model);
+        assert!(model.pick_only(c) && !model.pick_only(a));
+        verify(&model);
+        assert_eq!(model.selected(), keys(["c"]));
+        // Várias de antes, dentro e fora da árvore.
+        model.set_picked(keys(["y", "x", "gone"]));
+        assert!(model.pick_only(x));
+        verify(&model);
+        assert_eq!(model.selected(), keys(["x"]));
+        model.set_picked(keys(["c", "y", "gone"]));
+        model.keep_one();
+        verify(&model);
+        assert_eq!(model.selected(), keys(["y"]));
+        model.set_picked(keys(["gone", "away"]));
+        model.keep_one();
+        assert_eq!(model.selected(), keys(["away"]));
+        assert!(model.pick_only(c));
+        assert_eq!(model.selected(), keys(["c"]));
     }
 
     #[test]
