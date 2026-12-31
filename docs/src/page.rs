@@ -328,12 +328,13 @@ impl News {
     pub const PAGE: Self = Self(&[]);
 }
 
-/// As novidades mais recentes, o aviso e a barra sem valor: a barra lateral as
-/// marca. **Quando uma versão traz peças novas, troque a
-/// lista pela delas** (skill `coss-release`).
+/// As novidades mais recentes, os passos do Command, a descrição no Menu e os
+/// provedores do Model Selector: a barra lateral as marca. **Quando uma versão
+/// traz peças novas, troque a lista pela delas** (skill `coss-release`).
 const NEWS: &[(PageId, News)] = &[
-    (PageId::Alert, News::PAGE),
-    (PageId::Progress, News(&["Without a Value"])),
+    (PageId::Command, News(&["Steps in the Same Window"])),
+    (PageId::Menu, News(&["With Icon and Description"])),
+    (PageId::ModelSelector, News(&["With Providers"])),
 ];
 
 /// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam

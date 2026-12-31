@@ -123,13 +123,13 @@ pub use ai::{
     ArtifactSplit, BotMood, BotShape, ChainOfThought, ChainStep, Checkpoint, CodeBlock, CodeDiff,
     ComposerVoice, ComposerVoiceMode, Confirmation, ConfirmationAnswer, ContextUsage,
     DictationButton, DictationState, FONT_MONO, FileTree, FileTreeNode, InlineCitation,
-    LiveTranscript, MatrixLoader, MatrixPattern, MicSelector, ModelOption, ModelSelector,
-    QuestionAnswer, Reasoning, Shimmer, Source, Sources, StackFrame, StackTrace, StatusSpinner,
-    StreamingText, Subagent, Suggestions, Terminal, TestCase, TestResults, TestSuite, TextBlock,
-    ThinkingIndicator, ThinkingStates, ToolCall, ToolStatus, Trace, TraceCollapsible, TraceLine,
-    Transcript, TranscriptLine, VoiceCall, VoiceCallBar, VoiceCaption, VoiceLevel, VoiceOption,
-    VoiceOrb, VoiceSelector, VoiceState, VoiceWave, VoiceWaveKind, follow_end, format_elapsed,
-    format_tokens,
+    LiveTranscript, MatrixLoader, MatrixPattern, MicSelector, ModelOption, ModelProvider,
+    ModelSelector, QuestionAnswer, Reasoning, Shimmer, Source, Sources, StackFrame, StackTrace,
+    StatusSpinner, StreamingText, Subagent, Suggestions, Terminal, TestCase, TestResults,
+    TestSuite, TextBlock, ThinkingIndicator, ThinkingStates, ToolCall, ToolStatus, Trace,
+    TraceCollapsible, TraceLine, Transcript, TranscriptLine, VoiceCall, VoiceCallBar, VoiceCaption,
+    VoiceLevel, VoiceOption, VoiceOrb, VoiceSelector, VoiceState, VoiceWave, VoiceWaveKind,
+    follow_end, format_elapsed, format_tokens,
 };
 pub use alert::{Alert, AlertDescription, AlertVariant};
 pub use alert_dialog::{
