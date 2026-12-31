@@ -8,6 +8,7 @@
 //! | linha de 1 px entre ramos | [`crate::Separator`] |
 //! | altura do cabeçalho, tom da linha com o ponteiro e escolhida, faixa do ramo | [`crate::table`] |
 //! | caixa de três estados | [`crate::checkbox::CheckboxMark`]; a do cabeçalho é o [`Checkbox`] |
+//! | marca de uma escolha só | a do [`crate::Radio`] |
 //! | "expandir tudo" e "⋯" | [`Button`] fantasma (`icon-xs`), o primeiro com [`crate::Tooltip`] |
 //! | selo | [`Badge`] `secondary` `sm` |
 //! | menu da linha | [`crate::ContextMenu`], o mesmo para o "⋯", o botão direito e a tecla Menu |
@@ -21,6 +22,9 @@
 //! Espaço marca; Shift com as setas estende a escolha; Home, End, Page Up e
 //! Page Down; Ctrl+A escolhe tudo; Enter abre ([`TreeGrid::on_open`]); Menu ou
 //! Shift+F10, o menu da linha. Os dois controles do cabeçalho vêm antes no Tab.
+//!
+//! Com [`TreeGrid::single`], uma folha por vez: os ramos não têm caixa, Espaço num ramo o
+//! abre ou fecha, e Shift e Ctrl+A não estendem.
 //!
 //! Com muitas linhas, o app guarda um [`TreeGridState`] e dá as linhas só quando elas
 //! mudam: as contas ficam em `model.rs`, e o que abre, fecha e fica preso no alto, em
@@ -313,6 +317,7 @@ pub struct TreeGrid {
     bands: bool,
     sticky: bool,
     info: bool,
+    single: bool,
     on_select: Option<SelectHandler>,
     on_expand: Option<ExpandHandler>,
     on_open: Option<OpenHandler>,
@@ -336,6 +341,7 @@ impl TreeGrid {
             bands: false,
             sticky: false,
             info: false,
+            single: false,
             on_select: None,
             on_expand: None,
             on_open: None,
@@ -429,6 +435,15 @@ impl TreeGrid {
     /// As linhas escolhidas na cor `--info`: mais forte num ramo todo escolhido.
     pub fn info_selection(mut self, info: bool) -> Self {
         self.info = info;
+        self
+    }
+
+    /// Uma folha escolhida por vez, com a marca do [`crate::Radio`] no lugar da caixa:
+    /// clicar numa, ou Espaço nela, solta a de antes, e a escolhida não se solta. Os ramos
+    /// só abrem e fecham, e o cabeçalho não tem "selecionar tudo". Shift e Ctrl+A não
+    /// estendem a escolha. De uma escolha com várias, dada pelo app, fica a primeira.
+    pub fn single(mut self, single: bool) -> Self {
+        self.single = single;
         self
     }
 
@@ -536,6 +551,7 @@ impl RenderOnce for TreeGrid {
             state.on_select = self.on_select;
             state.on_expand = self.on_expand;
             state.sticky = self.sticky;
+            state.single = self.single;
             state.controlled = match external {
                 true => (false, false),
                 false => (expanded.is_some(), selected.is_some()),
@@ -548,6 +564,9 @@ impl RenderOnce for TreeGrid {
                 if let Some(keys) = selected {
                     state.choose_only(keys);
                 }
+            }
+            if self.single {
+                state.model.keep_one();
             }
             state.measure(metrics);
         });
@@ -578,7 +597,7 @@ impl RenderOnce for TreeGrid {
                 .content(label)
                 .into_any_element()
         });
-        let pick = (leaves > 0).then(|| {
+        let pick = (leaves > 0 && !self.single).then(|| {
             let state = state.clone();
             Checkbox::new((id.clone(), "select-all"))
                 .checked(checked == CheckState::Checked)
@@ -618,7 +637,7 @@ impl RenderOnce for TreeGrid {
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.muted_foreground)
             .child(slot(toggle))
-            .child(slot(pick))
+            .when(!self.single, |this| this.child(slot(pick)))
             .children(titles)
             .when(has_menu, |this| this.child(div().flex_none().w(px(ACTION))));
 

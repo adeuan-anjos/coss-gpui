@@ -100,6 +100,8 @@ enum Reveal {
     Seen,
     /// No lugar dela na lista: quem anda pelo teclado segue a lista.
     Place,
+    /// Como está, se já se vê; senão, no meio da área, com o que há em volta.
+    Middle,
 }
 
 /// O que a árvore guarda. Num app com muitas linhas, crie um com
@@ -123,6 +125,8 @@ pub struct TreeGridState {
     /// O app decide o que está aberto e escolhido.
     pub(super) controlled: (bool, bool),
     pub(super) sticky: bool,
+    /// Uma folha escolhida por vez ([`crate::TreeGrid::single`]).
+    pub(super) single: bool,
     /// A linha em foco pediu para aparecer.
     reveal: Option<Reveal>,
     pub(super) on_select: Option<SelectHandler>,
@@ -145,6 +149,7 @@ impl TreeGridState {
             extended: None,
             controlled: (false, false),
             sticky: false,
+            single: false,
             reveal: None,
             on_select: None,
             on_expand: None,
@@ -221,6 +226,28 @@ impl TreeGridState {
     ) {
         self.choose_only(keys(leaves));
         cx.notify();
+    }
+
+    /// Leva a linha desta chave à vista: abre os ramos em volta dela, sem abrir nem fechar
+    /// outros, e faz dela a linha ativa do teclado, de onde as setas partem. Já à vista, a
+    /// lista não rola; senão, a linha vai ao meio. O foco da
+    /// janela e a escolha não mudam, e nenhum [`TreeGridEvent`] sai. Serve antes de a
+    /// árvore aparecer: ela já nasce nessa linha. Devolve se a chave existe.
+    pub fn reveal(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(node) = self.model.node(key) else {
+            return false;
+        };
+        let mut open = self.model.open.clone();
+        let mut up = self.model.at(node).parent;
+        while up != super::model::NONE {
+            open[up as usize] = true;
+            up = self.model.at(up).parent;
+        }
+        self.set_open(open, None, window, cx);
+        self.anchor = None;
+        self.go(node, cx);
+        self.reveal = Some(Reveal::Middle);
+        true
     }
 
     /// O foco das linhas, que é um só. Quem o move é a árvore.
@@ -760,7 +787,7 @@ impl TreeGridState {
         );
         let last = Some(line) == self.model.last();
         let node = self.model.lines[line].node;
-        let seen = reveal == Reveal::Seen
+        let seen = reveal != Reveal::Place
             && (self
                 .pins(parts)
                 .iter()
@@ -768,6 +795,9 @@ impl TreeGridState {
                 || top - above >= self.scroll.top() && top + slot <= self.scroll.top() + view);
         let moved = if seen {
             false
+        } else if reveal == Reveal::Middle {
+            self.scroll
+                .scroll_to(top - above - (view - above - slot).max(0.) / 2.)
         } else if line == 0 {
             self.scroll.scroll_to(0.)
         } else if top - above < self.scroll.top() {
@@ -882,9 +912,16 @@ impl TreeGridState {
         cx.notify();
     }
 
-    /// Marca ou desmarca a linha; um ramo, tudo o que há nele.
+    /// Marca ou desmarca a linha; um ramo, tudo o que há nele. Numa escolha só, a folha
+    /// fica no lugar da de antes, e o ramo abre ou fecha.
     pub(super) fn check(&mut self, node: u32, window: &mut Window, cx: &mut Context<Self>) {
         self.anchor = None;
+        if self.single {
+            return match self.model.at(node).row.branch {
+                true => self.toggle_open(node, window, cx),
+                false => self.choose(|state| state.model.pick_only(node), window, cx),
+            };
+        }
         let on = !self.model.is_picked(node);
         self.choose(|state| state.model.pick_under(node, on), window, cx);
     }
@@ -897,6 +934,9 @@ impl TreeGridState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.single {
+            return;
+        }
         self.anchor = None;
         self.choose(
             |state| {
@@ -983,6 +1023,9 @@ impl TreeGridState {
     }
 
     pub(super) fn extend_by(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.single {
+            return self.walk(by, cx);
+        }
         if let Some(line) = self.active() {
             self.scroll.moved_by_key();
             let to = self.model.beside(line, by);

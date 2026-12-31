@@ -396,6 +396,7 @@ fn extending_goes_on_when_the_first_row_is_gone(cx: &mut TestAppContext) {
 struct Kept {
     state: gpui::Entity<TreeGridState>,
     sticky: bool,
+    single: bool,
 }
 
 impl Render for Kept {
@@ -407,7 +408,8 @@ impl Render for Kept {
                     .column(TreeColumn::new("Name"))
                     .row_height(40.)
                     .branch_bands(true)
-                    .sticky_branches(self.sticky),
+                    .sticky_branches(self.sticky)
+                    .single(self.single),
             ),
         )
     }
@@ -433,6 +435,20 @@ fn kept<'a>(
     Events,
     &'a mut VisualTestContext,
 ) {
+    kept_as(cx, sizes, false, |_, _, _| {})
+}
+
+/// `before`: o que o app faz antes de a árvore aparecer.
+fn kept_as<'a>(
+    cx: &'a mut TestAppContext,
+    sizes: &[usize],
+    single: bool,
+    before: impl FnOnce(&mut TreeGridState, &mut Window, &mut Context<TreeGridState>),
+) -> (
+    gpui::Entity<TreeGridState>,
+    Events,
+    &'a mut VisualTestContext,
+) {
     cx.update(coss_gpui::init);
     let executor = cx.executor();
     coss_gpui::clock::set_source(Some(Box::new(move || executor.now())));
@@ -447,9 +463,13 @@ fn kept<'a>(
         cx.subscribe(&own, move |_, event, _| heard.borrow_mut().push(*event))
             .detach()
     });
-    let (_, cx) = cx.add_window_view(move |_, _| Kept {
-        state: own,
-        sticky: true,
+    let (_, cx) = cx.add_window_view(move |window, cx| {
+        own.update(cx, |state, cx| before(state, window, cx));
+        Kept {
+            state: own,
+            sticky: true,
+            single,
+        }
     });
     cx.simulate_resize(size(px(600.), px(440.)));
     tick(cx);
@@ -953,4 +973,199 @@ fn a_frame_does_not_pay_for_every_row(cx: &mut TestAppContext) {
     assert!(many < few * 3, "soltas: {few:?} e {many:?}");
     let (few, many) = (time(disks(&[1_000])), time(disks(&[400_000])));
     assert!(many < few * 3, "num ramo: {few:?} e {many:?}");
+}
+
+// ----------------------------------------------------------------- uma escolha só
+
+/// Numa escolha só, a marca fica no lugar da seta do ramo: no segundo nível, 28 adiante.
+const MARK: f32 = ARROW + 28.;
+
+#[gpui::test]
+fn one_leaf_takes_the_place_of_the_other(cx: &mut TestAppContext) {
+    let (log, cx) = open(cx, |grid| grid.single(true).default_expanded(["a", "b"]));
+    let (none, shift) = (Modifiers::default(), Modifiers::shift());
+    // a · a1 a2 a3 · b · b1 b2 · c
+    click(cx, row(NAME, 1), none);
+    assert_eq!(*log.selected.borrow(), "a1");
+    click(cx, row(MARK, 3), none);
+    assert_eq!(*log.selected.borrow(), "a3");
+    click(cx, row(NAME, 3), none);
+    assert_eq!(log.changes.get(), 2, "a escolhida não se solta nem avisa");
+    click(cx, row(NAME, 5), shift);
+    assert_eq!(*log.selected.borrow(), "b1", "Shift não estende");
+    // O ramo só abre e fecha, pelo nome, pela seta e com Shift.
+    for (x, modifiers) in [(NAME, none), (ARROW, none), (NAME, shift)] {
+        let before = log.expanded.borrow().clone();
+        click(cx, row(x, 0), modifiers);
+        assert_ne!(*log.expanded.borrow(), before);
+    }
+    assert_eq!(log.changes.get(), 3);
+}
+
+#[gpui::test]
+fn the_keys_choose_one_leaf(cx: &mut TestAppContext) {
+    let (log, cx) = open(cx, |grid| grid.single(true).default_expanded(["a", "b"]));
+    // Sem "selecionar tudo", só o botão de expandir vem antes.
+    for _ in 0..2 {
+        cx.update(|window, cx| window.focus_next(cx));
+        frame(cx);
+    }
+    keys(cx, "down space");
+    assert_eq!(*log.selected.borrow(), "a1");
+    keys(cx, "space ctrl-a shift-down shift-down");
+    assert_eq!((log.changes.get(), &**log.selected.borrow()), (1, "a1"));
+    keys(cx, "space");
+    assert_eq!(*log.selected.borrow(), "a3", "Shift com a seta só anda");
+    keys(cx, "enter");
+    assert_eq!(*log.opened.borrow(), "a3");
+    // Espaço num ramo o abre ou fecha.
+    keys(cx, "home space");
+    assert_eq!(*log.expanded.borrow(), "b");
+    assert_eq!((log.changes.get(), &**log.selected.borrow()), (2, "a3"));
+}
+
+#[gpui::test]
+fn a_double_click_chooses_once_and_opens(cx: &mut TestAppContext) {
+    let (log, cx) = open(cx, |grid| grid.single(true).default_expanded(["a"]));
+    let at = row(NAME, 2);
+    for count in [1, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            click_count: count,
+            ..Default::default()
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            click_count: count,
+            ..Default::default()
+        });
+        frame(cx);
+    }
+    assert_eq!((&**log.selected.borrow(), log.changes.get()), ("a2", 1));
+    assert_eq!(*log.opened.borrow(), "a2");
+}
+
+/// O app manda: a escolha dele vale, e de várias fica a primeira.
+#[gpui::test]
+fn a_single_choice_of_the_app_is_one(cx: &mut TestAppContext) {
+    let (log, cx) = open(cx, |grid| {
+        grid.single(true)
+            .default_expanded(["a"])
+            .selected(["a3", "a2", "b1"])
+    });
+    assert_eq!(json(cx).matches("\"selected\": true").count(), 1);
+    click(cx, row(NAME, 1), Modifiers::default());
+    assert_eq!(*log.selected.borrow(), "a1", "o pedido é de uma só");
+    let tree = json(cx);
+    let row = tree.split("\"accesskit_id\"");
+    let mut chosen = row.filter(|node| node.contains("\"selected\": true"));
+    assert!(
+        chosen.next().unwrap().contains("a2"),
+        "até o app a devolver"
+    );
+}
+
+/// Só a escolhida está escolhida, e nenhuma linha tem caixa, inteira ou pela metade.
+#[gpui::test]
+fn a_screen_reader_hears_one_choice(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, |grid| grid.single(true).default_expanded(["a", "b"]));
+    click(cx, row(NAME, 2), Modifiers::default());
+    let tree = json(cx);
+    assert_eq!(tree.matches("\"selected\": true").count(), 1);
+    let nodes = tree.split("\"accesskit_id\"");
+    let chosen: Vec<_> = nodes
+        .filter(|node| node.contains("\"selected\": true"))
+        .collect();
+    assert!(chosen[0].contains("a2, Games 10"), "{}", chosen[0]);
+    for gone in ["toggled", "Select all", "multiselectable"] {
+        assert!(!tree.contains(gone), "{gone} em {tree}");
+    }
+}
+
+/// Escolher outra solta também a que uma busca escondeu.
+#[gpui::test]
+fn a_hidden_choice_is_let_go(cx: &mut TestAppContext) {
+    let (state, events, cx) = kept_as(cx, &[3], true, |state, window, cx| {
+        state.set_expanded(["d0"], window, cx);
+        state.set_selected(["0-2"], cx);
+    });
+    give(&state, cx, flat(&["r1", "r2"]));
+    assert_eq!(chosen(&state, cx), "0-2");
+    press(cx, 200., 60.);
+    assert_eq!(chosen(&state, cx), "r2");
+    assert_eq!(*events.borrow(), [TreeGridEvent::Selected]);
+    assert_eq!(state.read_with(cx, |state, _| state.selected_count()), 1);
+}
+
+/// A janela já abre na linha: no primeiro quadro, sem animar nem avisar.
+#[gpui::test]
+fn the_tree_opens_at_the_row(cx: &mut TestAppContext) {
+    let (state, events, cx) = kept_as(cx, &[50, 100, 50], true, |state, window, cx| {
+        state.set_selected(["1-70"], cx);
+        assert!(state.reveal("1-70", window, cx));
+        assert!(!state.reveal("nada", window, cx));
+    });
+    let at = top("1-70").expect("à vista");
+    // No meio, entre o ramo preso (40) e o pé (399).
+    assert!((at - 199.5).abs() <= 1., "{at}");
+    rest(cx);
+    assert_eq!(top("1-70"), Some(at), "não anda depois");
+    assert!(events.borrow().is_empty());
+    let open = state.read_with(cx, |state, _| joined(&state.expanded()));
+    assert_eq!(open, "d1", "só o ramo em volta");
+    // As setas partem dela.
+    state.update_in(cx, |state, window, cx| {
+        let focus = state.focus_handle(cx);
+        window.focus(&focus, cx)
+    });
+    key(cx, "down");
+    key(cx, "space");
+    assert_eq!(chosen(&state, cx), "1-71");
+}
+
+/// Com a árvore à vista, o ramo abre e a lista vai até a linha; de novo, nada se mexe.
+#[gpui::test]
+fn a_row_comes_into_view_while_its_branch_opens(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[50, 50]);
+    let go = |cx: &mut VisualTestContext, key: &'static str| {
+        state.update_in(cx, |state, window, cx| state.reveal(key, window, cx));
+        rest(cx);
+        top(key).unwrap()
+    };
+    let at = go(cx, "0-45");
+    assert!((40. ..=360.).contains(&at), "{at}");
+    assert_eq!(go(cx, "0-45"), at);
+    // De baixo para cima, ela não fica embaixo do ramo preso.
+    assert!(go(cx, "0-3") >= 40.);
+    let at = go(cx, "1-49");
+    assert!((40. ..=360.).contains(&at), "{at}");
+    // Quem rola depois não é puxado de volta.
+    wheel(cx, -10_000.);
+    rest(cx);
+    assert!(top("0-0").is_some());
+}
+
+/// Trocar a escolhida custa o mesmo com mil folhas e com quatrocentas mil.
+#[gpui::test]
+fn choosing_one_does_not_pay_for_every_row(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept_as(cx, &[1], true, |_, _, _| {});
+    let mut time = |rows: Vec<TreeRow>| {
+        give(&state, cx, rows);
+        state.update_in(cx, |state, window, cx| {
+            state.set_expanded(["d0"], window, cx)
+        });
+        rest(cx);
+        let one = |ix: usize| {
+            let start = std::time::Instant::now();
+            press(cx, 200., if ix.is_multiple_of(2) { 60. } else { 100. });
+            start.elapsed()
+        };
+        let best = (0..30).map(one).min().unwrap();
+        assert_eq!(chosen(&state, cx), "0-1");
+        best
+    };
+    let (few, many) = (time(disks(&[1_000])), time(disks(&[400_000])));
+    assert!(many < few * 3, "{few:?} e {many:?}");
 }

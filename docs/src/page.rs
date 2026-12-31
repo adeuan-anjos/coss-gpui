@@ -336,6 +336,7 @@ const NEWS: &[(PageId, News)] = &[
     (PageId::FolderTabs, News(&["A grip for the whole panel"])),
     (PageId::Menu, News(&["With Icon and Description"])),
     (PageId::ModelSelector, News(&["With Providers"])),
+    (PageId::TreeGrid, News(&["One choice"])),
 ];
 
 /// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam

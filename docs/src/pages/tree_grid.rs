@@ -102,6 +102,47 @@ fn bands(window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+/// Escolher onde guardar: uma base só, e a lista já aberta nela.
+fn single(window: &mut Window, cx: &mut App) -> AnyElement {
+    const PLACES: [(&str, &str, usize); 3] = [
+        ("study", "Studies", 14),
+        ("club", "Club", 22),
+        ("archive", "Archive", 9),
+    ];
+    let kept = window.use_keyed_state("tree-grid-single-state", cx, |window, cx| {
+        let rows = PLACES.map(|(key, name, count)| {
+            let files = (1..=count).map(|ix| {
+                TreeRow::new(format!("{key}-{ix}"), format!("{name} {ix}"))
+                    .icon(IconName::Database)
+                    .cell(format!("{}", ix * 137 % 900 + 12))
+            });
+            TreeRow::new(key, name)
+                .icon(IconName::Folder)
+                .children(files)
+        });
+        let state = cx.new(TreeGridState::new);
+        state.update(cx, |state, cx| {
+            state.set_rows(rows, cx);
+            state.set_selected(["club-15"], cx);
+            state.reveal("club-15", window, cx);
+        });
+        state
+    });
+    let state = kept.read(cx).clone();
+    div()
+        .w_full()
+        .h(px(300.)) // gpui: a altura do exemplo
+        .child(
+            TreeGrid::new("tree-grid-single")
+                .state(&state)
+                .single(true)
+                .accessibility_label("Save in")
+                .column(TreeColumn::new("Name"))
+                .column(TreeColumn::new("Games").width(96.).text_right()),
+        )
+        .into_any_element()
+}
+
 pub const BLOCKS: &[Block] = &[
     Block::Title {
         title: "Tree Grid",
@@ -185,6 +226,26 @@ TreeGrid::new("storage")
         "`update_row` changes the texts of one row, such as the progress of a copy, without touching the rest.",
         "`branch_bands` runs the rows from edge to edge, with the branches as bands. The columns stay clear of the scrollbar.",
     ]),
+    Block::H3("One choice"),
+    Block::Text(
+        "With `single`, one leaf at a time, with the mark of a radio: choosing another lets go of the one before, and branches only open and close. `reveal` takes a row into view, also before the tree appears, so a window can open at the current choice.",
+    ),
+    Block::Preview(Preview {
+        id: "tree-grid-single",
+        width: Some(600.),
+        code: r#"state.update(cx, |state, cx| {
+    state.set_rows(rows, cx);
+    state.set_selected(["club-15"], cx);
+    state.reveal("club-15", window, cx);
+});
+
+TreeGrid::new("save-in")
+    .state(&state)
+    .single(true)
+    .column(TreeColumn::new("Name"))
+    .column(TreeColumn::new("Games").width(96.).text_right())"#,
+        render: |_, window, cx| single(window, cx),
+    }),
     Block::H2("API Reference"),
     Block::H3("TreeGrid"),
     Block::Table {
@@ -211,6 +272,12 @@ TreeGrid::new("storage")
                 "Branches open at first, when the tree keeps them",
             ],
             &["selected", "keys", "-", "Controlled chosen leaves"],
+            &[
+                "single",
+                "bool",
+                "false",
+                "One chosen leaf at a time, with the mark of a radio",
+            ],
             &["row_height", "f32", "32.", "Height of each row"],
             &[
                 "branch_bands",
@@ -282,6 +349,10 @@ TreeGrid::new("storage")
             ],
             &["selected_count", "How many leaves are chosen"],
             &[
+                "reveal",
+                "Opens the branches around a row, makes it the active one and scrolls to it",
+            ],
+            &[
                 "TreeGridEvent",
                 "`Selected` and `Expanded`, when the person changes them",
             ],
@@ -334,7 +405,7 @@ TreeGrid::new("storage")
     },
     Block::H2("Accessibility"),
     Block::Text(
-        "Follows the Treegrid pattern of the WAI-ARIA APG. The rows are one tab stop; the two controls of the header come before them. Screen readers hear the level, the position, whether a branch is open and whether the row is chosen.",
+        "Follows the Treegrid pattern of the WAI-ARIA APG. With `single`, Space on a branch opens or closes it, and Shift and Ctrl + A do not extend. The rows are one tab stop; the two controls of the header come before them. Screen readers hear the level, the position, whether a branch is open and whether the row is chosen.",
     ),
     Block::Table {
         head: &["Key", "Action"],
