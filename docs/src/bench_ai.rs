@@ -118,6 +118,35 @@ const SCENES: &[Scene] = &[
             .caret(true)
             .into_any_element()
     }),
+    (
+        "StreamingText com trechos, 2 mil parágrafos",
+        |data, at| {
+            let text = format!(
+                "{}{}",
+                "See file.rs:1 and then go on with the rest of it.\n".repeat(2000),
+                arrived(&data.long[..2000], at, 400.)
+            );
+            let links = (0..2000).map(|ix| ix * 50 + 4..ix * 50 + 13);
+            StreamingText::new("sr", text)
+                .streaming(true)
+                .links(links, |_, _, _, _| {})
+                .into_any_element()
+        },
+    ),
+    (
+        "StreamingText com trechos, um parágrafo de 100 mil letras",
+        |data, at| {
+            let text = format!(
+                "{}{}",
+                "a word and one more ".repeat(5000),
+                arrived(&data.long[..2000], at, 400.)
+            );
+            StreamingText::new("sp", text)
+                .streaming(true)
+                .links([], |_, _, _, _| {})
+                .into_any_element()
+        },
+    ),
     ("Reasoning, pensando", |data, at| {
         Reasoning::new("r", arrived(&data.long[..8000], at, 600.))
             .streaming(true)

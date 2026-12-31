@@ -12,20 +12,26 @@
 //!   para a outra;
 //! - **a altura**: uma linha nova desliza para dentro, e o cursor anda até a
 //!   palavra, em vez de os dois saltarem ([`super::motion`]).
+//!
+//! Com trechos clicáveis, negrito ou blocos, quem desenha é o [`super::rich_text`];
+//! o ritmo e a entrada são os mesmos.
 
 use std::ops::Range;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::kit::{
-    App, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
-    prelude::FluentBuilder as _,
+    AnyElement, App, Bounds, ClickEvent, ElementId, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Point, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
+    prelude::FluentBuilder as _, px,
 };
 use crate::style::{Transition, ease};
 use crate::theme::with_alpha;
 
 use super::caret::{BOX, CaretHandle, paint_caret};
 use super::motion::{HeightHandle, frame_now, smooth_height};
+use super::rich_text::{self, Link, Marks, OnLink, RichHandle, RichText, TextBlock};
 use super::tinted_text::TintedText;
 
 /// A entrada de uma palavra.
@@ -53,6 +59,10 @@ pub struct StreamingText {
     paced: bool,
     caret: bool,
     fade: Duration,
+    /// `None`: nada marcado, e o texto é um só do começo ao fim.
+    marks: Option<Marks>,
+    active: Option<Option<usize>>,
+    on_link: Option<OnLink>,
 }
 
 impl StreamingText {
@@ -65,6 +75,9 @@ impl StreamingText {
             paced: true,
             caret: false,
             fade: FADE,
+            marks: None,
+            active: None,
+            on_link: None,
         }
     }
 
@@ -93,6 +106,47 @@ impl StreamingText {
         self.fade = fade;
         self
     }
+
+    /// Trechos do texto que são botões, no meio da frase, com o desenho do
+    /// [`crate::Badge`] `Secondary`. Os intervalos são em bytes de `text`; `on_click`
+    /// recebe a posição do trecho em `ranges`.
+    ///
+    /// Um trecho sai inteiro, com a pontuação encostada nele, e a linha não quebra no
+    /// meio. **Enquanto ele chega, dê o intervalo até o fim do texto**: ele espera o
+    /// resto. O que já saiu não pode virar trecho depois sem andar de lugar.
+    ///
+    /// Num texto que pode ter trechos, chame também quando ainda não há nenhum: sem
+    /// isto, o texto é medido de outro jeito e poderia quebrar noutro lugar.
+    pub fn links(
+        mut self,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+        on_click: impl Fn(usize, &ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let links = ranges.into_iter().enumerate();
+        self.marks.get_or_insert_default().links = links.map(|(ix, range)| (range, ix)).collect();
+        self.on_link = Some(Rc::new(on_click));
+        self
+    }
+
+    /// O trecho de agora, pela posição dele em [`Self::links`]: o `Badge` `Default`.
+    /// O leitor de tela ouve qual é.
+    pub fn active_link(mut self, link: Option<usize>) -> Self {
+        self.active = Some(link);
+        self
+    }
+
+    /// Trechos em semibold, em bytes de `text`.
+    pub fn strong(mut self, ranges: impl IntoIterator<Item = Range<usize>>) -> Self {
+        self.marks.get_or_insert_default().strong = ranges.into_iter().collect();
+        self
+    }
+
+    /// As linhas que são título ou item de lista, pelo byte em que começam. As outras
+    /// são parágrafos.
+    pub fn blocks(mut self, blocks: impl IntoIterator<Item = (usize, TextBlock)>) -> Self {
+        self.marks.get_or_insert_default().blocks = blocks.into_iter().collect();
+        self
+    }
 }
 
 /// O que já saiu, e o que ainda está entrando.
@@ -115,6 +169,7 @@ struct Writer {
     height: HeightHandle,
     caret: CaretHandle,
     caret_shown: Transition,
+    rich: RichHandle,
 }
 
 impl Writer {
@@ -137,14 +192,15 @@ impl Writer {
                 Duration::ZERO,
                 ease,
             ),
+            rich: RichHandle::default(),
         }
     }
 
     /// O primeiro quadro da peça. Um texto comprido que ainda chega já estava
     /// na tela antes (a pessoa rolou para longe, ou fechou e abriu o
     /// raciocínio): o que há aparece pronto, e só o que vier depois entra.
-    fn mounted(text: SharedString, streaming: bool, now: Instant) -> Self {
-        let shown = ready_end(&text, streaming);
+    fn mounted(text: SharedString, streaming: bool, links: Option<&[Link]>, now: Instant) -> Self {
+        let shown = released(&text, 0, streaming, links);
         let mut writer = Self::new(text, streaming, now);
         if shown > JOINED {
             writer.shown = shown;
@@ -160,14 +216,16 @@ impl Writer {
         streaming: bool,
         paced: bool,
         fade: Duration,
+        links: Option<&[Link]>,
         now: Instant,
     ) -> bool {
         if *text != self.text {
             // Outra resposta (gerar de novo): recomeça.
             if !text.starts_with(&self.text[..self.shown]) {
-                let height = self.height.clone();
+                let (height, rich) = (self.height.clone(), self.rich.clone());
                 *self = Self::new(text.clone(), streaming, now);
                 self.height = height;
+                self.rich = rich;
             }
             // O que já está à vista não mudou: um pedaço de palavra não refaz a
             // cópia do texto inteiro.
@@ -178,7 +236,7 @@ impl Writer {
         self.fresh
             .retain(|(_, at)| now.saturating_duration_since(*at) < fade);
 
-        let ready = ready_end(&self.text, streaming).max(self.shown);
+        let ready = released(&self.text, self.shown, streaming, links).max(self.shown);
         let waiting = self.text[self.shown..ready].chars().count() as f32;
         if waiting == 0. {
             self.credit = 0.;
@@ -194,8 +252,15 @@ impl Writer {
             let wanted = (waiting / CATCH_UP).max(SLOWEST);
             self.rate += (wanted - self.rate) * (1. - (-elapsed / STEADY).exp());
             self.credit += self.rate * elapsed;
-            let start = self.shown;
-            for word in words(&self.text[start..ready]) {
+            while self.shown < ready {
+                let rest = &self.text[self.shown..ready];
+                let word = match links {
+                    Some(links) => {
+                        let end = rich_text::unit_end(&self.text, self.shown, links);
+                        &self.text[self.shown..end.min(ready)]
+                    }
+                    None => words(rest).next().unwrap_or(rest),
+                };
                 let length = word.chars().count() as f32;
                 if paced && self.credit < length {
                     break;
@@ -225,14 +290,29 @@ impl Writer {
         self.visible.clone()
     }
 
-    /// Mostra tudo, sem animar (movimento reduzido).
-    fn settle(&mut self, text: &SharedString) {
+    /// Mostra o que há, sem animar (movimento reduzido). Um trecho clicável que ainda
+    /// chega espera do mesmo jeito: pela metade, ele mudaria de tamanho.
+    fn settle(&mut self, text: &SharedString, streaming: bool, links: Option<&[Link]>) {
         if self.text != *text {
+            if !text.starts_with(&self.text[..self.shown]) {
+                self.shown = 0;
+            }
             self.text = text.clone();
             self.visible_to = usize::MAX;
         }
-        self.shown = text.len();
+        self.shown = match links {
+            Some(_) => released(text, self.shown, streaming, links).max(self.shown),
+            None => text.len(),
+        };
         self.fresh.clear();
+    }
+}
+
+/// Até onde o texto pode sair, sabendo que já saiu até `from`.
+fn released(text: &str, from: usize, streaming: bool, links: Option<&[Link]>) -> usize {
+    match links {
+        Some(links) if streaming => rich_text::ready_end(text, from, links),
+        _ => ready_end(text, streaming),
     }
 }
 
@@ -242,11 +322,30 @@ fn ready_end(text: &str, streaming: bool) -> usize {
     if !streaming {
         return text.len();
     }
-    text.char_indices()
-        .rev()
-        // Chinês e japonês não têm espaço: ali cada letra é um lugar de parar.
-        .find(|(_, c)| c.is_whitespace() || is_wide(*c))
-        .map_or(0, |(ix, c)| ix + c.len_utf8())
+    let mut after = None;
+    for (ix, c) in text.char_indices().rev() {
+        if c.is_whitespace() {
+            return ix + c.len_utf8();
+        }
+        // Chinês e japonês não têm espaço: ali o texto pode parar entre duas letras. A
+        // última espera a seguinte, que pode ser a pontuação que desce com ela.
+        if let Some((end, next)) = after
+            && splits(c, next)
+        {
+            return end;
+        }
+        after = Some((ix, c));
+    }
+    0
+}
+
+/// A linha pode quebrar entre estas duas letras de um texto sem espaços: antes de um
+/// ideograma ou do que abre um par, e nunca antes da pontuação, de um sinal que
+/// continua a sílaba, nem depois do que abre.
+pub(super) fn splits(before: char, c: char) -> bool {
+    let opens = |c: char| "（「『【《〈〔［｛“‘([{".contains(c);
+    let follows = |c: char| "ー々ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ".contains(c);
+    is_wide(c) && (opens(c) || c.is_alphanumeric() && !follows(c)) && !opens(before)
 }
 
 pub(super) fn is_wide(c: char) -> bool {
@@ -261,11 +360,13 @@ pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
             return None;
         }
         let mut space = false;
+        let mut before = '\0';
         let end = rest
             .char_indices()
             .find_map(|(ix, c)| {
-                let split = ix > 0 && ((space && !c.is_whitespace()) || is_wide(c));
+                let split = ix > 0 && ((space && !c.is_whitespace()) || splits(before, c));
                 space |= c.is_whitespace();
+                before = c;
                 split.then_some(ix)
             })
             .unwrap_or(rest.len());
@@ -280,17 +381,19 @@ impl RenderOnce for StreamingText {
         let now = frame_now(window, cx);
         let reduce = cx.reduce_motion();
         let (text, streaming) = (self.text, self.streaming);
+        let marks = self.marks.map(|marks| marks.tidy(&text, streaming));
+        let links = marks.as_ref().map(|marks| marks.links.as_slice());
         let state = window.use_keyed_state((self.id.clone(), "writer"), cx, |_, _| {
-            Writer::mounted(text.clone(), streaming, now)
+            Writer::mounted(text.clone(), streaming, links, now)
         });
         let wants_caret = self.caret;
-        let (visible, shown, fresh, moving, height, caret, caret_shown) =
+        let (visible, shown, fresh, moving, height, caret, caret_shown, rich) =
             state.update(cx, |state, _| {
                 let moving = if reduce {
-                    state.settle(&text);
+                    state.settle(&text, streaming, links);
                     false
                 } else {
-                    state.advance(&text, streaming, self.paced, self.fade, now)
+                    state.advance(&text, streaming, self.paced, self.fade, links, now)
                 };
                 let writing = streaming || state.shown < text.len();
                 let target = if wants_caret && writing { 1. } else { 0. };
@@ -303,6 +406,7 @@ impl RenderOnce for StreamingText {
                     state.height.clone(),
                     state.caret.clone(),
                     state.caret_shown.value(now),
+                    state.rich.clone(),
                 )
             });
         if moving {
@@ -317,18 +421,45 @@ impl RenderOnce for StreamingText {
             .map(|(range, at)| {
                 let t = now.saturating_duration_since(at).as_secs_f32()
                     / self.fade.as_secs_f32().max(1e-3);
-                (range, with_alpha(color, ease(t.min(1.))))
+                (range, ease(t.min(1.)))
             })
             .collect();
-        let first = fresh.first().map_or(usize::MAX, |(range, _)| range.start);
-        let styled = TintedText::new(visible, move |ix| {
-            if ix < first {
-                return None;
+        // Com blocos, o leitor de tela ouve um por vez, com o papel de cada um.
+        let outlined = marks.as_ref().is_some_and(|marks| !marks.blocks.is_empty());
+        type End = Box<dyn Fn(Bounds<Pixels>, Pixels) -> Option<Point<Pixels>>>;
+        let (styled, caret_at): (AnyElement, End) = match marks {
+            Some(marks) => {
+                let layout = rich.clone();
+                let text = RichText {
+                    id: self.id.clone(),
+                    text: visible,
+                    marks,
+                    layout: rich,
+                    fresh,
+                    active: self.active,
+                    on_link: self.on_link,
+                };
+                let at = move |bounds: Bounds<Pixels>, line: Pixels| {
+                    let (end, height) = layout.borrow().end()?;
+                    // No meio da altura da linha, também na de um título.
+                    Some(bounds.origin + end + point(px(0.), (height - line) / 2.))
+                };
+                (text.into_any_element(), Box::new(at))
             }
-            let word = fresh.partition_point(|(range, _)| range.end <= ix);
-            fresh.get(word).map(|(_, color)| *color)
-        });
-        let layout = styled.layout().clone();
+            None => {
+                let first = fresh.first().map_or(usize::MAX, |(range, _)| range.start);
+                let styled = TintedText::new(visible, move |ix| {
+                    if ix < first {
+                        return None;
+                    }
+                    let word = fresh.partition_point(|(range, _)| range.end <= ix);
+                    fresh.get(word).map(|(_, shown)| with_alpha(color, *shown))
+                });
+                let layout = styled.layout().clone();
+                let at = move |_, _| layout.position_for_index(end).filter(|_| end > 0);
+                (styled.into_any_element(), Box::new(at))
+            }
+        };
         let key = self.id.clone();
         let written = div()
             .relative()
@@ -347,8 +478,7 @@ impl RenderOnce for StreamingText {
                             }
                             paint_caret(
                                 &caret,
-                                &layout,
-                                end,
+                                caret_at(bounds, window.line_height()),
                                 bounds,
                                 (BOX, with_alpha(color, caret_shown)),
                                 (now, reduce),
@@ -370,9 +500,13 @@ impl RenderOnce for StreamingText {
             .relative()
             .w_full()
             .min_w_0()
-            .role(Role::Paragraph)
+            .role(if outlined {
+                Role::Group
+            } else {
+                Role::Paragraph
+            })
             // O leitor de tela lê o texto inteiro, não a palavra do momento.
-            .aria_label(text.clone())
+            .when(!outlined, |this| this.aria_label(text.clone()))
             .children(crate::probe::here(
                 || crate::probe::key(&key, "text"),
                 "streaming-text",
@@ -388,7 +522,7 @@ mod tests {
     use super::*;
 
     fn run(writer: &mut Writer, text: &str, streaming: bool, now: Instant) -> bool {
-        writer.advance(&text.to_string().into(), streaming, true, FADE, now)
+        writer.advance(&text.to_string().into(), streaming, true, FADE, None, now)
     }
 
     #[test]
@@ -396,9 +530,15 @@ mod tests {
         assert_eq!(ready_end("one two thr", true), 8);
         assert_eq!(ready_end("one two thr", false), 11);
         assert_eq!(ready_end("one", true), 0);
-        assert_eq!(ready_end("你好", true), "你好".len());
+        // A última letra espera a pontuação que pode vir com ela.
+        assert_eq!(ready_end("你好", true), "你".len());
+        assert_eq!(ready_end("你好。", true), "你".len());
+        assert_eq!(ready_end("你好。吗", true), "你好。".len());
+        assert_eq!(ready_end("走（你", true), "走".len());
         let split: Vec<_> = words("one  two\nthree 你好").collect();
         assert_eq!(split, ["one  ", "two\n", "three ", "你", "好"]);
+        let split: Vec<_> = words("你好。走「カード」吧").collect();
+        assert_eq!(split, ["你", "好。", "走", "「カー", "ド」", "吧"]);
     }
 
     #[test]
@@ -447,9 +587,12 @@ mod tests {
         // Voltar a uma resposta no meio não a escreve de novo.
         let long = "word ".repeat(50);
         assert_eq!(
-            Writer::mounted(long.clone().into(), true, now).shown,
+            Writer::mounted(long.clone().into(), true, None, now).shown,
             long.len()
         );
-        assert_eq!(Writer::mounted("first words ".into(), true, now).shown, 0);
+        assert_eq!(
+            Writer::mounted("first words ".into(), true, None, now).shown,
+            0
+        );
     }
 }

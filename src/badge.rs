@@ -9,8 +9,9 @@ use std::rc::Rc;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window,
-    base::StyledExt as _, div, hsla, prelude::FluentBuilder as _, px,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, base::StyledExt as _, div, hsla, prelude::FluentBuilder as _,
+    px,
 };
 use crate::theme::{ActiveTheme, Theme, group_opacity, over, radius, with_alpha};
 
@@ -184,6 +185,7 @@ pub struct Badge {
     parts: Vec<Part>,
     href: Option<SharedString>,
     on_click: Option<ClickHandler>,
+    pressed: Option<bool>,
     radius: Option<f32>,
     /// `opacity-*` de grupo e a superfície opaca por baixo.
     opacity: Option<(f32, Hsla)>,
@@ -207,6 +209,7 @@ impl Badge {
             parts: Vec::new(),
             href: None,
             on_click: None,
+            pressed: None,
             radius: None,
             opacity: None,
             style: StyleRefinement::default(),
@@ -263,6 +266,12 @@ impl Badge {
         self
     }
 
+    /// O leitor de tela ouve se este, entre vários, é o de agora (`aria-pressed`).
+    pub(crate) fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = Some(pressed);
+        self
+    }
+
     pub(crate) fn is_interactive(&self) -> bool {
         self.href.is_some() || self.on_click.is_some()
     }
@@ -301,6 +310,16 @@ impl RenderOnce for Badge {
         // que deslocava o número ~0,5 px para a esquerda do centro do
         // navegador; centralizado por `text-align`, ele usa a largura exata.
         let text_only = self.parts.len() == 1 && matches!(self.parts[0], Part::Label(_));
+        // Um botão sem nome não diz nada ao leitor de tela: o nome é o texto dele.
+        let name: Vec<&str> = self
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                Part::Label(text) => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect();
+        let name = name.join(" ");
         let parts: Vec<AnyElement> = self
             .parts
             .into_iter()
@@ -325,6 +344,7 @@ impl RenderOnce for Badge {
         let interactive = self.href.is_some() || self.on_click.is_some();
         let href = self.href;
         let on_click = self.on_click;
+        let pressed = self.pressed;
         let hover_bg = style.hover_bg;
         // `focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1`.
         let focus_ring = crate::style::focus_ring(&theme);
@@ -376,6 +396,8 @@ impl RenderOnce for Badge {
             parts,
         )
         .when(href.is_some(), |this| this.role(Role::Link))
+        .when_some(pressed, |this, pressed| this.aria_toggled(pressed.into()))
+        .when(!name.is_empty(), |this| this.accessibility_label(name))
         .cursor_pointer()
         .when_some(hover_bg, |this, bg| this.hover(move |s| s.bg(bg)))
         .focus_visible(move |s| s.shadow(focus_ring))

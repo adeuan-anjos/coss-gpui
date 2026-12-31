@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use crate::kit::{Bounds, Hsla, Pixels, TextLayout, Window, fill, point, px, size};
+use crate::kit::{Bounds, Hsla, Pixels, Point, Window, fill, point, px, size};
 
 use super::motion::Glide;
 
@@ -18,12 +18,11 @@ pub(super) struct Caret {
 
 pub(super) type CaretHandle = Rc<Cell<Option<Caret>>>;
 
-/// Pinta o ponto depois da letra `end` de `layout`, com `diameter` px. Pede
-/// quadros enquanto desliza.
+/// Pinta o ponto em `end`, o canto de cima do lugar depois da última letra, com
+/// `diameter` px. Pede quadros enquanto desliza.
 pub(super) fn paint_caret(
     caret: &CaretHandle,
-    layout: &TextLayout,
-    end: usize,
+    end: Option<Point<Pixels>>,
     bounds: Bounds<Pixels>,
     (diameter, color): (f32, Hsla),
     (now, reduce): (Instant, bool),
@@ -31,9 +30,9 @@ pub(super) fn paint_caret(
 ) {
     // Sem texto ainda, o ponto fica no começo da linha.
     let line = window.line_height();
-    let (at, gap) = match layout.position_for_index(end) {
-        Some(at) if end > 0 => (at, px(4.)),
-        _ => (bounds.origin, px(0.)),
+    let (at, gap) = match end {
+        Some(at) => (at, px(4.)),
+        None => (bounds.origin, px(0.)),
     };
     let x = f32::from(at.x + gap - bounds.origin.x);
     let y = f32::from(at.y - bounds.origin.y);

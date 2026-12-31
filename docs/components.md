@@ -54,7 +54,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | MatrixLoader, MatrixPattern | não existe no coss (extensão) | feito: grade de pontos com 7 padrões ou um próprio, em pixels inteiros da tela |
 | Shimmer | não existe no coss (extensão) | feito: brilho que corre no texto, só na cor |
 | ThinkingStates | não existe no coss (extensão) | feito: o estado do agente com troca animada, tempo e ✓ no fim |
-| StreamingText | não existe no coss (extensão) | feito: palavras em passo constante, com entrada desbotada e cursor; sem Markdown |
+| StreamingText, TextBlock | não existe no coss (extensão) | feito: palavras em passo constante, com entrada desbotada e cursor; trechos clicáveis no meio da frase, semibold, títulos e listas por intervalos; quem lê o Markdown é o app |
 | Appear | não existe no coss (extensão) | feito: um bloco que entra na conversa deslizando |
 | Trace, TraceLine, TraceCollapsible | não existe no coss (extensão) | feito: a linha de cada passo do agente, base das outras |
 | Reasoning | não existe no coss (extensão) | feito: abre enquanto pensa, segue o fim, fecha 1 s depois; quem clica manda |
@@ -64,7 +64,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 | Subagent | não existe no coss (extensão) | feito |
 | CodeBlock | não existe no coss (extensão) | feito: título, copiar, quebra, rolagem e cores dadas pelo app; sem números de linha, diff nem seleção |
 | Terminal | não existe no coss (extensão) | feito: comando, saída com as cores ANSI no tema, código de saída; sem a paleta de 256 cores |
-| AgentQuestions, AgentQuestion, QuestionAnswer | não existe no coss (extensão) | feito: perguntas do agente, uma por vez, com campo livre, pular, teclado; respondidas, viram uma linha |
+| AgentQuestions, AgentQuestion, AgentQuestionsState, QuestionAnswer | não existe no coss (extensão) | feito: perguntas do agente, uma por vez, com campo livre, pular, teclado; respondidas, viram uma linha; o rascunho pode ficar num estado do app |
 | Confirmation | não existe no coss (extensão) | feito: aprovar, sempre ou negar; respondida, vira uma linha |
 | Sources, InlineCitation | não existe no coss (extensão) | feito: lista de fontes e etiqueta com popover; a citação fica ao lado do parágrafo, não no meio da linha |
 | Suggestions | não existe no coss (extensão) | feito |

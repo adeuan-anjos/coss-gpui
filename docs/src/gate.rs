@@ -620,6 +620,17 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "data-table-menu", "Data Table", "light", Some("Row menu"), table,
         "expect-any menu-item absent; right-click-part data-table-menu/row-2 0.6 0.5; wait 100; expect-count menu-item ==3; expect data-table-menu/active == 2; expect data-table-menu/check-2 == 1; click-part data-table-menu-row-menu/menu-item-0; wait 100; expect-any menu-item absent; expect data-table-menu/done == 1; click-part data-table-menu/check-4; expect data-table-menu/check-4 == 1; right-click-part data-table-menu/check-4 0.5 0.5; wait 100; expect data-table-menu/check-2 == 1; expect data-table-menu/check-4 == 1; key escape; wait 100; expect-any menu-item absent; key shift-f10; wait 100; expect-count menu-item ==3; key end; key enter; wait 100; expect data-table-menu/done == 2; contracts".into(),
     ));
+    // Um trecho clicável no meio do texto: ele chega sem tranco, o clique vale, e
+    // só um fica aceso.
+    list.push(scenario(
+        "ai-streaming-links", "Streaming Text", "light", Some("Links, bold and lists"), None,
+        "wait 3000; expect streaming-marks-text/link-81 == 0; smooth streaming-text 8000 8; click-part streaming-marks-text/link-81; expect streaming-marks-text/link-81 == 1; click-part streaming-marks-text/link-232; expect streaming-marks-text/link-232 == 1; expect streaming-marks-text/link-81 == 0; contracts".into(),
+    ));
+    // O cartão que saiu da tela volta com o que já tinha.
+    list.push(scenario(
+        "ai-questions-draft", "Agent Questions", "dark", Some("Keeping the draft"), None,
+        "click-part questions-draft/option-0-1; down-part questions-draft/note-0; up-part questions-draft/note-0; type for the team; click-part questions-draft/toggle; expect questions-draft/card absent; click-part questions-draft/toggle; expect questions-draft/option-0-1 == 1; expect questions-draft/note-0 == 12; contracts".into(),
+    ));
     // Os componentes de agentes de IA: o movimento chega ao fim, e quem clica
     // manda.
     // O giro fecha em ✓ e em ✕, e recomeça.

@@ -8,7 +8,7 @@ use coss_gpui::kit::{
 };
 use coss_gpui::{
     ActiveTheme as _, AgentStatus, MatrixLoader, MatrixPattern, Shimmer, StatusSpinner,
-    StreamingText, ThinkingIndicator, ThinkingStates,
+    StreamingText, TextBlock, ThinkingIndicator, ThinkingStates,
 };
 
 use super::{Replay, named};
@@ -555,6 +555,69 @@ fn streaming_compare(window: &mut Window, cx: &mut App) -> AnyElement {
     )
 }
 
+const REVIEW: &str = "What broke the build\nThe lockfile is behind the manifest. The version went up in Cargo.toml:14, and nobody ran the install again, so ci.yml:31 stops at the first check.\n\nHow to fix it\nRun the install once on your machine. It writes Cargo.lock again, with the version from the manifest.\nCommit the two files together.\nPush, and look at ci.yml:31: it now finds them in agreement.\n\nBefore you push\nThe tests in tests/install.rs:8 cover this case.\nThey need the network.";
+const REVIEW_FILES: &[&str] = &[
+    "Cargo.toml:14",
+    "ci.yml:31",
+    "Cargo.lock",
+    "ci.yml:31",
+    "tests/install.rs:8",
+];
+
+/// O que o app faria: acha no texto que chegou os trechos que conhece. Um que está
+/// chegando vai até o fim do texto.
+fn review_links(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut from = 0;
+    REVIEW_FILES
+        .iter()
+        .map_while(|name| {
+            let start = from + REVIEW[from..].find(name)?;
+            from = start + name.len();
+            (start < text.len()).then(|| start..from.min(text.len()))
+        })
+        .collect()
+}
+
+fn streaming_marks(window: &mut Window, cx: &mut App) -> AnyElement {
+    let open = window.use_keyed_state("streaming-marks-open", cx, |_, _| None::<usize>);
+    let replay = Replay::new("streaming-marks", Duration::from_millis(9000), window, cx);
+    let text = replay.chunks(REVIEW, 500, 180);
+    let streaming = text.len() < REVIEW.len();
+    let line = |start: &str| REVIEW.find(start).unwrap_or(REVIEW.len());
+    let blocks = [
+        (0, TextBlock::Heading(2)),
+        (line("How to fix"), TextBlock::Heading(2)),
+        (line("Run the install"), TextBlock::number(1)),
+        (line("Commit the two"), TextBlock::number(2)),
+        (line("Push, and"), TextBlock::number(3)),
+        (line("Before you"), TextBlock::Heading(2)),
+        (line("The tests in"), TextBlock::bullet()),
+        (line("They need"), TextBlock::bullet()),
+    ];
+    let bold = |part: &str| line(part)..line(part) + part.len();
+    let active = *open.read(cx);
+    replay.frame(
+        440.,
+        div()
+            .min_h(px(320.))
+            .text_size(px(14.))
+            .line_height(px(22.))
+            .child(
+                StreamingText::new("streaming-marks-text", text.clone())
+                    .streaming(streaming)
+                    .links(review_links(&text), move |link, _, _, cx| {
+                        open.update(cx, |open, cx| {
+                            *open = Some(link);
+                            cx.notify();
+                        })
+                    })
+                    .active_link(active)
+                    .strong(["behind the manifest", "together"].map(bold))
+                    .blocks(blocks),
+            ),
+    )
+}
+
 pub const STREAMING: &[Block] = &[
     Block::Title {
         title: "Streaming Text",
@@ -590,6 +653,32 @@ pub const STREAMING: &[Block] = &[
         code: r#"StreamingText::new("answer", text).streaming(true).paced(true)"#,
         render: |_, window, cx| streaming_compare(window, cx),
     }),
+    Block::H3("Links, bold and lists"),
+    Block::Text(
+        "The app finds the parts of the text; the component draws them. A link is a Badge in the middle of the sentence: it comes in whole, with the punctuation next to it, and the line never breaks inside it.",
+    ),
+    Block::Preview(Preview {
+        id: "streaming-marks",
+        width: None,
+        code: r#"StreamingText::new("answer", text)
+    .streaming(true)
+    .links(files.ranges(), |file, _, window, cx| open(file, window, cx))
+    .active_link(opened)
+    .strong([behind])
+    .blocks([
+        (0, TextBlock::Heading(2)),
+        (how, TextBlock::Heading(2)),
+        (run, TextBlock::number(1)),
+        (commit, TextBlock::number(2)),
+    ])"#,
+        render: |_, window, cx| streaming_marks(window, cx),
+    }),
+    Block::Bullets(&[
+        "Ranges are in bytes of the text you give. While a link is still arriving, make its range reach the end of the text: it waits for the rest.",
+        "Call links from the start in a text that may have some, even with none yet, so that no line breaks differently later.",
+        "Each link is a button with a name. Tab follows the order of the text, and Enter or Space press it, also while the text arrives.",
+        "The marker of a list item is not part of the text, and the lines below the first align with the text. Links and lists are left to right only.",
+    ]),
     Block::H2("API Reference"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
@@ -613,8 +702,29 @@ pub const STREAMING: &[Block] = &[
                 "320 ms",
                 "How long a word takes to appear",
             ],
+            &[
+                "links",
+                "ranges, Fn(usize, …)",
+                "-",
+                "Parts of the text that are buttons",
+            ],
+            &[
+                "active_link",
+                "Option<usize>",
+                "None",
+                "The link of now, drawn as the default Badge",
+            ],
+            &["strong", "ranges", "-", "Parts in semibold"],
+            &[
+                "blocks",
+                "(usize, TextBlock)",
+                "-",
+                "The lines that are a heading or a list item, by the byte they start at",
+            ],
         ],
     },
     Block::H2("Not supported"),
-    Block::Bullets(&["Markdown: the text is plain. Code goes in a Code Block."]),
+    Block::Bullets(&[
+        "Markdown: the app reads it and says what is a link, bold, a heading or a list item. Code goes in a Code Block.",
+    ]),
 ];
