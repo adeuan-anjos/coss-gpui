@@ -5,6 +5,14 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.20 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `ebdc5f7` (o mesmo da v0.15.19). Sem quebra de API.
+
+- `FolderTabs::start` e `FolderTabs::end`: uma peça parada no começo e no fim da faixa, como a alça que leva o painel inteiro. As abas rolam ao lado dela, e ela não conta nas posições nem recebe o que se solta na faixa. A altura não muda.
+- `CodeBlock` e `Terminal`: o desbotado fica só em cima e embaixo; a linha comprida aparece até a borda.
+- `ChatCollapsibleMessage`: "Show more" abre a partir da prévia, com o texto parado e o desbotado sumindo junto; ao fechar, o inverso. Diferente do coss de propósito: lá, o texto some e volta crescendo do zero. Parado, continua igual ao site.
+
 ## v0.15.19 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `ebdc5f7` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API, salvo o `AiText` montado campo por campo (abaixo).
