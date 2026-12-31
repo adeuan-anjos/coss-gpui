@@ -411,6 +411,8 @@ pub struct FolderTabs {
     on_value_change: Option<ChangeHandler>,
     pages: Option<Pages>,
     attached: Edges<bool>,
+    /// O que fica parado no começo e no fim da faixa.
+    slots: [Option<AnyElement>; 2],
     on_reorder: Option<Reorder>,
     dnd: Option<Dnd>,
     drag_item: Option<Customize>,
@@ -436,6 +438,7 @@ impl FolderTabs {
             on_value_change: None,
             pages: None,
             attached: Edges::default(),
+            slots: [None, None],
             on_reorder: None,
             dnd: None,
             drag_item: None,
@@ -510,6 +513,22 @@ impl FolderTabs {
     /// `Edges::all(true)`, as abas ocupam um painel inteiro sem moldura.
     pub fn attached(mut self, sides: Edges<bool>) -> Self {
         self.attached = sides;
+        self
+    }
+
+    /// Uma peça parada antes da primeira aba, como a alça que leva o painel inteiro. As
+    /// abas rolam ao lado dela. Não é uma aba: tem a própria parada do Tab, antes das
+    /// abas, não conta nas posições de [`Self::on_reorder`] e [`Self::on_receive`], e
+    /// soltar nela não é soltar na faixa. A altura da faixa não muda: uma peça mais alta
+    /// é cortada.
+    pub fn start(mut self, element: impl IntoElement) -> Self {
+        self.slots[0] = Some(element.into_any_element());
+        self
+    }
+
+    /// Como [`Self::start`], no fim da faixa e depois das abas na ordem do Tab.
+    pub fn end(mut self, element: impl IntoElement) -> Self {
+        self.slots[1] = Some(element.into_any_element());
         self
     }
 
@@ -1522,6 +1541,9 @@ fn fade_alpha(x: f32, length: f32, solid: f32) -> f32 {
 enum Joint {
     /// Encostado na borda da faixa (ou a menos de [`MIN_GAP`]), ou cortado por ela.
     Edge,
+    /// Cortado pela parte que rola, longe da borda: ali começa o lugar do começo ou
+    /// do fim da faixa.
+    Cut,
     /// Um pé, com o raio dele.
     Foot(Pixels),
 }
@@ -1540,7 +1562,7 @@ impl TabShape {
     fn panel_corners(&self, radius: Pixels) -> [Pixels; 2] {
         self.joints.map(|joint| match joint {
             // A aba os cobre.
-            Joint::Edge => radius,
+            Joint::Edge | Joint::Cut => radius,
             Joint::Foot(foot) => foot,
         })
     }
@@ -1557,8 +1579,11 @@ fn device_stroke(width: f32, scale: f32) -> f32 {
 #[derive(Clone, Copy)]
 struct Folder {
     bounds: Bounds<Pixels>,
-    /// A parte que rola: na faixa de páginas, o "+" fica depois dela.
+    /// A parte que rola: antes e depois dela ficam o começo e o fim da faixa, e na de
+    /// páginas o "+".
     view: (Pixels, Pixels),
+    /// De que lado ainda há abas para rolar, com um lugar ali.
+    more: [bool; 2],
     /// Só a faixa, sem painel.
     page: bool,
     /// Os lados sem linha e sem canto redondo.
@@ -1585,6 +1610,7 @@ impl Folder {
         Self {
             view: (whole(view.left()), whole(view.right())),
             page: page.is_some(),
+            more: [false; 2],
             flat,
             bounds: Bounds::from_corners(
                 point(whole(bounds.left()), whole(bounds.top())),
@@ -1595,6 +1621,13 @@ impl Folder {
             colors,
             scale,
         }
+    }
+
+    /// Com um lugar no começo ou no fim: `view` é a parte que rola.
+    fn slotted(mut self, view: Bounds<Pixels>, more: [bool; 2]) -> Self {
+        self.view = (self.snap(view.left()), self.snap(view.right()));
+        self.more = more;
+        self
     }
 
     /// Os cantos da peça toda: retos onde um dos dois lados encosta.
@@ -1649,12 +1682,22 @@ impl Folder {
             return None;
         }
         // Cortada pela parte que rola; a borda da direita só conta depois do "+".
-        let end = if right > to + px(0.5) { to } else { b.right() };
-        let b = Bounds::from_corners(point(from, b.top()), point(end, b.bottom()));
+        let cut = [
+            left < from - px(0.5) || self.more[0],
+            right > to + px(0.5) || self.more[1],
+        ];
+        let start = if cut[0] || self.page { from } else { b.left() };
+        let end = if cut[1] { to } else { b.right() };
+        // Longe da borda, o corte não tem a linha nem o canto dela.
+        let inner = [
+            start > b.left() && !self.page,
+            end < b.right() && !self.page,
+        ];
+        let b = Bounds::from_corners(point(start, b.top()), point(end, b.bottom()));
         let (left, right) = (self.snap(left), self.snap(right));
-        let joint = |gap: Pixels, flat: bool| {
+        let joint = |gap: Pixels, flat: bool, inner: bool| {
             if gap < px(MIN_GAP) {
-                Joint::Edge
+                if inner { Joint::Cut } else { Joint::Edge }
             } else if flat {
                 Joint::Foot(self.radius.min(gap))
             } else {
@@ -1665,19 +1708,17 @@ impl Folder {
             }
         };
         let joints = [
-            joint(left - b.left(), self.flat.left),
-            joint(b.right() - right, self.flat.right),
+            joint(left - b.left(), self.flat.left, inner[0]),
+            joint(b.right() - right, self.flat.right, inner[1]),
         ];
         Some(TabShape {
-            left: if joints[0] == Joint::Edge {
-                b.left()
-            } else {
-                left
+            left: match joints[0] {
+                Joint::Foot(_) => left,
+                _ => b.left(),
             },
-            right: if joints[1] == Joint::Edge {
-                b.right()
-            } else {
-                right
+            right: match joints[1] {
+                Joint::Foot(_) => right,
+                _ => b.right(),
             },
             joints,
         })
@@ -1758,7 +1799,12 @@ impl Folder {
             right,
             joints,
         } = shape;
-        let [at_left, at_right] = joints.map(|joint| joint == Joint::Edge);
+        let [at_left, at_right] = joints.map(|joint| !matches!(joint, Joint::Foot(_)));
+        // O corte não tem linha nem canto, como o lado encostado.
+        let straight = [
+            self.flat.left || joints[0] == Joint::Cut,
+            self.flat.right || joints[1] == Joint::Cut,
+        ];
         // Até o fim da borda de cima do painel, que a aba cobre.
         let join = b.top() + self.bar + line;
         let clear = with_alpha(self.colors.panel, 0.);
@@ -1790,8 +1836,8 @@ impl Folder {
         let body = quad(
             Bounds::from_corners(point(left, b.top()), point(right, join)),
             Corners {
-                top_left: cut(at_left, self.flat.left),
-                top_right: cut(at_right, self.flat.right),
+                top_left: cut(at_left, straight[0]),
+                top_right: cut(at_right, straight[1]),
                 ..Default::default()
             },
             fill,
@@ -1802,12 +1848,12 @@ impl Folder {
                 } else {
                     width
                 },
-                left: if self.flat.left && at_left && ring.is_none() {
+                left: if straight[0] && at_left && ring.is_none() {
                     zero
                 } else {
                     width
                 },
-                right: if self.flat.right && at_right && ring.is_none() {
+                right: if straight[1] && at_right && ring.is_none() {
                     zero
                 } else {
                     width
@@ -1820,7 +1866,7 @@ impl Folder {
         if ring.is_some() {
             // O contorno para onde os pés começam.
             let foot = |joint: Joint| match joint {
-                Joint::Edge => join,
+                Joint::Edge | Joint::Cut => join,
                 Joint::Foot(r) => join - r,
             };
             let middle = left + tab_width / 2.;
@@ -1841,7 +1887,7 @@ impl Folder {
         for (joint, is_left) in joints.into_iter().zip([true, false]) {
             let Joint::Foot(r) = joint else {
                 // O canto do painel fica debaixo da aba.
-                if ring.is_none() && !page {
+                if ring.is_none() && !page && joint == Joint::Edge {
                     let flat = if is_left {
                         self.flat.left
                     } else {
@@ -1921,6 +1967,11 @@ impl Folder {
         let b = self.bounds;
         let (view_left, view_right) = self.view;
         let page = self.page;
+        // Só na borda da peça há um canto do painel embaixo.
+        let at_border = match side {
+            0 => view_left <= b.left(),
+            _ => view_right >= b.right(),
+        };
         let bottom = b.top() + self.bar + if page { self.stroke(1.) } else { self.radius };
         let mut column = |from: f32, to: f32, alpha: f32| {
             let (from, to) = (px(from / self.scale), px(to / self.scale));
@@ -1933,7 +1984,7 @@ impl Folder {
             let middle = b.top() + self.bar;
             // Só o canto do painel tem a faixa por trás: no resto, ela
             // escureceria o painel por baixo dele.
-            let corner = page || from < self.radius;
+            let corner = page || (at_border && from < self.radius);
             let bar_bottom = if corner { bottom } else { middle };
             let mut part = |top: Pixels, bottom: Pixels, paint: fn(&Self, f32, &mut Window)| {
                 let bounds = Bounds::from_corners(point(left, top), point(right, bottom));
@@ -3532,15 +3583,27 @@ impl RenderOnce for FolderTabs {
             },
             None => self.attached,
         };
+        let slotted = !paged && self.slots.iter().any(Option::is_some);
+        let has_slot = [self.slots[0].is_some(), self.slots[1].is_some()];
         // A faixa inteira, com o "+": as camadas de cima só cobrem as abas.
         let whole = state.read(cx).whole.clone();
         let measure_whole = whole.clone();
         let folder = {
-            let scroll = scroll.clone();
+            let (scroll, geometry) = (scroll.clone(), geometry.clone());
             move |bounds: Bounds<Pixels>, window: &Window| {
-                let bounds = whole.get().filter(|_| paged).unwrap_or(bounds);
+                let bounds = whole.get().filter(|_| paged || slotted).unwrap_or(bounds);
                 let page = paged.then(|| scroll.bounds());
-                Folder::new(bounds, bar, colors, window.scale_factor(), page, flat)
+                let folder = Folder::new(bounds, bar, colors, window.scale_factor(), page, flat);
+                if !slotted {
+                    return folder;
+                }
+                let position = -f32::from(scroll.offset().x);
+                let left = geometry.borrow().max - position;
+                let more = [position > pixel, left > pixel];
+                folder.slotted(
+                    scroll.bounds(),
+                    [has_slot[0] && more[0], has_slot[1] && more[1]],
+                )
             }
         };
         let lifted_folder = folder.clone();
@@ -3557,7 +3620,7 @@ impl RenderOnce for FolderTabs {
         let (extra, under_scroll) = (state.clone(), scroll.clone());
         let under = canvas(
             move |bounds, window, _| {
-                if measure_whole.replace(Some(bounds)) != Some(bounds) && paged {
+                if measure_whole.replace(Some(bounds)) != Some(bounds) && (paged || slotted) {
                     window.request_animation_frame();
                 }
                 // Os cliques ouvidos na captura só valem sem nada por cima da
@@ -3603,7 +3666,7 @@ impl RenderOnce for FolderTabs {
                 // A levantada também muda os cantos do painel, se é a ativa.
                 let lifted = lifted_at.filter(|(ix, ..)| active == Some(*ix)).and_then(
                     |(_, left, width)| {
-                        let left = bounds.left() + px(left);
+                        let left = under_scroll.bounds().left() + px(left);
                         folder.shape(left, left + px(width))
                     },
                 );
@@ -3919,10 +3982,46 @@ impl RenderOnce for FolderTabs {
             .refine_style(&self.style)
             .child(under)
             .when(dragging, |this| this.cursor_grabbing())
-            .child(Clip(rail.into_any_element()))
-            .children(lifted.into_iter().flatten())
-            .child(over_canvas)
-            .children(arrows)
+            .map(|this| {
+                let rail = Clip(rail.into_any_element());
+                let lifted = lifted.into_iter().flatten();
+                if !slotted {
+                    return this
+                        .child(rail)
+                        .children(lifted)
+                        .child(over_canvas)
+                        .children(arrows);
+                }
+                let [start, end] = self.slots;
+                let slot = |element: AnyElement| {
+                    div()
+                        .flex_shrink_0()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .overflow_hidden()
+                        .child(element)
+                };
+                let strip = div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .child(rail)
+                    .children(lifted)
+                    .child(over_canvas)
+                    .children(arrows);
+                this.child(
+                    div()
+                        .flex()
+                        .flex_shrink_0()
+                        .w_full()
+                        .h(px(bar))
+                        // O pé da primeira aba e o da última cabem ao lado.
+                        .children(start.map(|start| slot(start).pl(px(INSET)).pr(px(ADD_GAP))))
+                        .child(strip)
+                        .children(end.map(|end| slot(end).pl(px(ADD_GAP)).pr(px(INSET)))),
+                )
+            })
             .children(panel)
     }
 }
