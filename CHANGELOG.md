@@ -5,6 +5,17 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.18 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `76b4022` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.
+
+- `Alert`: o aviso do coss ui, com as variantes `Default`, `Error`, `Info`, `Success` e `Warning`, ícone, título, texto (`AlertDescription`) e botões. O leitor de tela lê o título e o texto juntos quando ele aparece, sem mudar o foco.
+- `Button`: o leitor de tela ouve o texto do botão. Antes, sem `accessibility_label`, ouvia só "botão". Com outro componente dentro, o nome junta o texto do botão e os textos acessíveis dele.
+- `Progress::indeterminate_motion`: sem valor, um trecho desliza pelo trilho em vez de só o trilho vazio, e vira a barra quando o valor chega. `indeterminate_text` troca o texto lido sem valor.
+- `ScrollArea::variable_list`: as linhas fora da tela são medidas com a janela parada, e não mais disputando com uma resposta chegando ou uma animação. Acima de 2.000 linhas, as que ainda não apareceram ficam com a altura média: com 100 mil, o app parado não desenha mais nada (eram ~240 quadros por segundo).
+- Numa lista de alturas variáveis, arrastar a barra até o fim mostra sempre a última linha (GPUI novo), e mudar a largura enquanto as linhas são medidas não interrompe a medição.
+- Mudar a largura de uma lista de alturas variáveis não depende mais do total de linhas (GPUI novo). Medida nova: `tools/dev.ps1 bench-list`.
+
 ## v0.15.17 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `73c5185` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API.
