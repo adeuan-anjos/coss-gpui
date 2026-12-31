@@ -138,6 +138,9 @@ pub fn group_opacity(color: Hsla, opacity: f32, surface: Hsla) -> Hsla"#,
     Block::Text(
         "Tooltip and Popover fade with Tailwind's `duration-150` and `cubic-bezier(0.4, 0, 0.2, 1)` (`style::ease`, solved like the browser); the Tooltip also fades out. The original also scales from 98%; GPUI cannot scale elements, so only the opacity animates. The Menu popup has no transition in the original and appears at once. Switch thumbs follow `[transition:translate_.15s,…]` with CSS `ease`. Scroll Area scrollbars use the original timings: 100 ms to show, 150 ms to hide after a 300 ms delay.",
     ),
+    Block::Text(
+        "`ChatCollapsibleMessage` opens differently on purpose. In coss, the preview turns invisible on the click and the panel grows from zero, so the text you were reading disappears and comes back. Here the text stays still: the height goes from the preview to the full text over the same 200 ms, and the fade leaves with it. At rest, open or closed, it matches the site.",
+    ),
     Block::H2("Native controls"),
     Block::Bullets(&[
         "Textarea: Tailwind's preflight gives `<textarea>` `resize: vertical`, so Chrome draws its resize grip. coss-gpui draws the same two lines (measured in Chrome) and handles the drag; inside an Input Group there is none (`resize-none`).",

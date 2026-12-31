@@ -67,6 +67,8 @@ coss.com). Detalhes: `docs/agents/plano-comparacao-numerica.md`.
 A base só guarda dois tipos (decisão do usuário de 01/12/2026), marcados em
 `kind`: `"não portado"` (componente que o exemplo usa e ainda não existe) e
 `"gpui"` (limitação comprovada, com a prova no motivo); o resto se corrige.
+Fora deles, só o que o usuário liberou caso a caso, como o "Show more" das
+mensagens longas (`"decisão"`, 31/12/2026).
 **Pixels** no `full`: só o que número não pega (forma da tinta, halos de
 sombra e desfoque), contra imagens guardadas do site
 (`tools/parity/inkdiff.mjs PÁGINA --stored`; regravar: `--store` com o site
