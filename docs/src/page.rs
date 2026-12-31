@@ -72,6 +72,7 @@ pub enum PageId {
     Introduction,
     Rendering,
     ActivityCalendar,
+    Alert,
     Autocomplete,
     Avatar,
     Badge,
@@ -198,6 +199,7 @@ pub const NAV: &[NavGroup] = &[
         name: "Components",
         pages: &[
             PageId::ActivityCalendar,
+            PageId::Alert,
             PageId::Autocomplete,
             PageId::Avatar,
             PageId::Badge,
@@ -326,12 +328,12 @@ impl News {
     pub const PAGE: Self = Self(&[]);
 }
 
-/// As novidades mais recentes, a árvore com muitas linhas e a linha num painel: a
-/// barra lateral as marca. **Quando uma versão traz peças novas, troque a
+/// As novidades mais recentes, o aviso e a barra sem valor: a barra lateral as
+/// marca. **Quando uma versão traz peças novas, troque a
 /// lista pela delas** (skill `coss-release`).
 const NEWS: &[(PageId, News)] = &[
-    (PageId::TreeGrid, News(&["Many rows"])),
-    (PageId::Item, News(&["In a panel"])),
+    (PageId::Alert, News::PAGE),
+    (PageId::Progress, News(&["Without a Value"])),
 ];
 
 /// O nome contém cada palavra da busca; os espaços e as maiúsculas não contam
@@ -362,6 +364,7 @@ impl PageId {
             Self::Introduction => "Introduction",
             Self::Rendering => "Browser vs GPUI",
             Self::ActivityCalendar => "Activity Calendar",
+            Self::Alert => "Alert",
             Self::Autocomplete => "Autocomplete",
             Self::Avatar => "Avatar",
             Self::Badge => "Badge",
@@ -480,6 +483,7 @@ impl PageId {
             Self::Introduction => crate::pages::introduction::BLOCKS,
             Self::Rendering => crate::pages::rendering::BLOCKS,
             Self::ActivityCalendar => crate::pages::activity_calendar::BLOCKS,
+            Self::Alert => crate::pages::alert::BLOCKS,
             Self::Autocomplete => crate::pages::autocomplete::BLOCKS,
             Self::Avatar => crate::pages::avatar::BLOCKS,
             Self::Badge => crate::pages::badge::BLOCKS,

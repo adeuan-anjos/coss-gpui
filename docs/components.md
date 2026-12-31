@@ -5,6 +5,7 @@ Situação detalhada de cada componente. A lista resumida está no `README.md`.
 
 | Componente | Origem no coss | Estado |
 |---|---|---|
+| Alert | `ui/alert.tsx` | feito: 5 variantes, ícone, título, texto que quebra linha, botões à direita (embaixo abaixo de 640 px); lido de uma vez pelo leitor de tela ao aparecer |
 | Autocomplete | `ui/autocomplete.tsx` | feito: filtro do Base UI (sem caixa e sem acentos), `autoHighlight`, `mode="both"`, `limit` com aviso, grupos com separadores, gatilho e limpar, tamanhos, ícone no início, busca assíncrona; falta o exemplo com formulário |
 | Avatar, AvatarGroup | `ui/avatar.tsx` | feito: tamanhos, raio, imagem com fallback (iniciais ou ícone), grupo com `topmost` (folga como anel da superfície) |
 | Badge | `ui/badge.tsx` | feito: 8 variantes, 3 tamanhos, ícone, link |

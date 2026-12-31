@@ -7,6 +7,7 @@
 pub use gpui_kit as kit;
 
 pub mod ai;
+pub mod alert;
 pub mod alert_dialog;
 pub mod autocomplete;
 pub mod avatar;
@@ -130,6 +131,7 @@ pub use ai::{
     VoiceOrb, VoiceSelector, VoiceState, VoiceWave, VoiceWaveKind, follow_end, format_elapsed,
     format_tokens,
 };
+pub use alert::{Alert, AlertDescription, AlertVariant};
 pub use alert_dialog::{
     AlertDialog, AlertDialogClose, AlertDialogDescription, AlertDialogFooter, AlertDialogHandle,
     AlertDialogHeader, AlertDialogPopup, AlertDialogTitle, AlertDialogTrigger,
