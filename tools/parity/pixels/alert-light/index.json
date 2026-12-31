@@ -1,0 +1,151 @@
+{
+ "_comment": "Capturas do site do coss (repouso e quadros das animações em loop) para a pista restrita de pixels: inkdiff.mjs --store grava, --stored compara. Não edite.",
+ "key": {
+  "coss": "106c20b698cad8f7a3f549fd55747a641c8cfd40",
+  "lock": "1121197ecd9d6e3e",
+  "theme": "light",
+  "regions": "bba07acccd11f6e3"
+ },
+ "regions": {
+  "alert-hero": {
+   "rect": {
+    "x": 353,
+    "y": 416,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "alert-with-icon": {
+   "rect": {
+    "x": 353,
+    "y": 416.0703125,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "alert-with-icon-and-action-buttons": {
+   "rect": {
+    "x": 353,
+    "y": 416.0703125,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "alert-info-alert": {
+   "rect": {
+    "x": 353,
+    "y": 416.0703125,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "alert-success-alert": {
+   "rect": {
+    "x": 353,
+    "y": 416.0703125,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "alert-warning-alert": {
+   "rect": {
+    "x": 353,
+    "y": 416.0703125,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  },
+  "alert-error-alert": {
+   "rect": {
+    "x": 353,
+    "y": 416.0703125,
+    "width": 686,
+    "height": 68
+   },
+   "m": {
+    "left": 96,
+    "top": 96,
+    "right": 96,
+    "bottom": 96
+   },
+   "loop": 0,
+   "frames": {},
+   "open": {},
+   "backdrop": {
+    "rest": []
+   }
+  }
+ }
+}

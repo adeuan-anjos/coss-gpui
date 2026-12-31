@@ -54,7 +54,7 @@ use crate::kit::{
     IntoElement, KeyBinding, LayoutId, ListOffset, ListSizingBehavior, ListState, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Position,
     RenderOnce, ScrollEvent, ScrollHandle, Size, StatefulInteractiveElement as _, Style,
-    StyleRefinement, Styled, UniformListScrollHandle, Window, div, fill, linear_color_stop,
+    StyleRefinement, Styled, Task, UniformListScrollHandle, Window, div, fill, linear_color_stop,
     linear_gradient, list, point, prelude::FluentBuilder as _, px, relative, size, uniform_list,
 };
 use crate::smooth_wheel::RowScroll;
@@ -69,12 +69,29 @@ pub const SCROLLBAR_MARGIN: f32 = 4.;
 pub const MIN_THUMB_SIZE: f32 = 16.;
 /// `[--fade-size:1.5rem]`.
 pub const FADE_SIZE: f32 = 24.;
-/// Linhas medidas por quadro numa lista de alturas variáveis que ainda tem
-/// linhas sem medida.
+/// Numa lista de alturas variáveis, as linhas fora da tela medidas de carona
+/// num quadro que outra coisa pediu, no máximo uma vez a cada [`MEASURE_IDLE`].
 const MEASURE_PER_FRAME: usize = 8;
 /// E o tempo delas: depois disso nenhuma outra começa. Um quadro a 240 Hz
 /// dura 4,2 ms; oito linhas da conversa (~0,3 ms cada) o estouravam sozinhas.
 const MEASURE_TIME: Duration = Duration::from_micros(800);
+/// Sem nenhum quadro alheio por este tempo, a janela está parada: a medição pede
+/// os próprios quadros, com um lote maior em cada.
+const MEASURE_IDLE: Duration = Duration::from_millis(100);
+const IDLE_PER_FRAME: usize = 64;
+const IDLE_TIME: Duration = Duration::from_millis(2);
+/// A pausa entre dois lotes com a janela parada.
+const MEASURE_NEXT: Duration = Duration::from_millis(1);
+/// Até tantas linhas sem nem uma altura estimada (uma página que entrou numa
+/// conversa), a medição não espera folga: acaba em poucos quadros, antes de o
+/// ponteiro chegar à barra.
+const MEASURE_NOW: usize = 300;
+/// Lotes seguidos sem mudar nada até a medição desistir.
+const MEASURE_STALLS: usize = 3;
+/// Acima disto, medir todas as linhas não compensa: as que ainda não apareceram
+/// ficam com a altura média de uma amostra.
+const MEASURE_LIMIT: usize = 2_000;
+const MEASURE_SAMPLE: usize = 64;
 /// `data-has-overflow-y:pe-2.5`.
 pub const GUTTER: f32 = 10.;
 
@@ -317,37 +334,12 @@ impl Scroller {
     /// linhas que vão aparecendo, para o polegar não fugir do ponteiro.
     fn drag_started(&self) {
         if let Self::List(list) = self {
-            if !list.known {
+            if list.is_long() {
+                list.estimate_unknown_heights();
+            } else if !list.known {
                 list.measure_unmeasured();
             }
             list.scrollbar_drag_started();
-        }
-    }
-
-    /// Lista de alturas variáveis com linhas ainda sem medida: mede algumas
-    /// por quadro, das mais perto da tela para fora (correção 31 do fork),
-    /// até não faltar nenhuma. A barra chega ao tamanho final sozinha, logo
-    /// depois de cada página entrar, e não muda quando o ponteiro chega
-    /// nela nem quando a pessoa pega o polegar (antes, medir tudo ao passar
-    /// o ponteiro encolhia o polegar na hora). Medir não move o que está na
-    /// tela. Parado durante o arrasto (a altura fica congelada).
-    fn measure_some(&self, last: &mut Option<usize>, window: &mut Window) {
-        let Self::List(list) = self else {
-            return;
-        };
-        // Quem usa já deu as alturas certas: medir montaria cada linha fora da
-        // tela (e pediria o que ela mostra, como a foto) sem mudar a barra.
-        if list.known {
-            return;
-        }
-        let left = list.unmeasured_count();
-        // Medir não diminuiu a conta desde o último pedido (linhas que a
-        // lista mantém provisórias): para, até a conta mudar por outro motivo.
-        let stuck = *last == Some(left);
-        if left > 0 && !stuck && !list.is_scrollbar_dragging() {
-            *last = Some(left);
-            list.measure_unmeasured_some(MEASURE_PER_FRAME, MEASURE_TIME);
-            window.request_animation_frame();
         }
     }
 
@@ -355,7 +347,7 @@ impl Scroller {
     /// variáveis).
     fn unmeasured(&self) -> usize {
         match self {
-            Self::List(list) if !list.known => list.unmeasured_count(),
+            Self::List(list) if !list.known && !list.is_long() => list.unmeasured_count(),
             _ => 0,
         }
     }
@@ -482,9 +474,7 @@ struct BarState {
     drag: Option<Drag>,
     fade: Fade,
     visible: bool,
-    /// Linhas sem medida no quadro anterior: se medir não diminuiu a conta
-    /// (linhas que a lista mantém provisórias), para de pedir quadros.
-    unmeasured: Option<usize>,
+    measuring: Measuring,
 }
 
 impl BarState {
@@ -509,7 +499,7 @@ impl BarState {
                 duration: HIDE,
             },
             visible: false,
-            unmeasured: None,
+            measuring: Measuring::new(),
         }
     }
 
@@ -607,6 +597,123 @@ struct VariableList {
 struct ListScroll {
     state: ListState,
     known: bool,
+}
+
+impl ListScroll {
+    /// Linhas demais para medir todas ([`MEASURE_LIMIT`]).
+    fn is_long(&self) -> bool {
+        !self.known && self.item_count() > MEASURE_LIMIT
+    }
+}
+
+/// O que falta medir: as linhas da lista, as que faltam e a largura. Outra
+/// largura desfaz as medidas, e um lote que ela desfez não conta como parado.
+type Pending = (usize, usize, Pixels);
+
+/// A medição das linhas fora da tela de uma lista de alturas variáveis, das mais
+/// perto da tela para fora (correção 31 do fork). A barra chega ao tamanho final
+/// sozinha, e não muda quando o ponteiro chega nela nem quando a pessoa pega o
+/// polegar. Medir não move o que está na tela.
+///
+/// Só com folga: enquanto outra coisa redesenha a janela (uma resposta chegando,
+/// a largura mudando, uma animação), ela não pede quadros e só pega carona de vez
+/// em quando; pede os seus quando a janela para. Poucas linhas sem altura nenhuma
+/// não esperam ([`MEASURE_NOW`]).
+struct Measuring {
+    /// O quadro que vem aí foi pedido pela medição.
+    ours: bool,
+    /// Como a lista estava quando a última medição foi pedida.
+    asked: Option<Pending>,
+    /// Medir não mudou nada tantas vezes seguidas (linhas que a lista mantém
+    /// provisórias): depois de [`MEASURE_STALLS`], para, até a lista mudar.
+    stalled: Option<(Pending, usize)>,
+    last: Option<Instant>,
+    wake: Option<Task<()>>,
+}
+
+impl Measuring {
+    fn new() -> Self {
+        Self {
+            // A lista acabou de aparecer: começa logo.
+            ours: true,
+            asked: None,
+            stalled: None,
+            last: None,
+            wake: None,
+        }
+    }
+
+    /// Depois de desenhar a lista: mede de carona, ou marca o próximo lote.
+    fn step(bars: &Rc<RefCell<BarState>>, list: &ListScroll, window: &mut Window, cx: &mut App) {
+        let mut state = bars.borrow_mut();
+        let this = &mut state.measuring;
+        let ours = std::mem::take(&mut this.ours);
+        let asked = this.asked.take();
+        // Um despertador por vez: cada quadro alheio adia o próximo lote.
+        this.wake = None;
+        // Quem usa já deu as alturas certas: medir montaria cada linha fora da
+        // tela (e pediria o que ela mostra, como a foto) sem mudar a barra.
+        // Durante o arrasto do polegar, a altura fica congelada.
+        if list.known || list.is_scrollbar_dragging() {
+            return;
+        }
+        let left = if list.is_long() {
+            let unknown = list.unknown_height_count();
+            if unknown > 0 && list.item_count() - unknown >= MEASURE_SAMPLE {
+                list.estimate_unknown_heights();
+                // A barra deste quadro ainda é a de antes.
+                window.request_animation_frame();
+                return;
+            }
+            unknown
+        } else {
+            list.unmeasured_count()
+        };
+        if left == 0 {
+            return;
+        }
+        let pending = (list.item_count(), left, list.viewport_bounds().size.width);
+        this.stalled = this.stalled.filter(|(at, _)| *at == pending);
+        if asked == Some(pending) {
+            let times = this.stalled.map_or(0, |(_, times)| times);
+            this.stalled = Some((pending, times + 1));
+        }
+        if (this.stalled).is_some_and(|(_, times)| times >= MEASURE_STALLS) {
+            return;
+        }
+        let now = crate::clock::instant();
+        if left <= MEASURE_NOW && list.unknown_height_count() > 0 {
+            list.measure_unmeasured_some(MEASURE_PER_FRAME, MEASURE_TIME);
+            this.asked = Some(pending);
+            this.last = Some(now);
+            window.request_animation_frame();
+            return;
+        }
+        let rested = |last| now.saturating_duration_since(last) >= MEASURE_IDLE;
+        if !ours && this.last.is_none_or(rested) {
+            list.measure_unmeasured_some(MEASURE_PER_FRAME, MEASURE_TIME);
+            this.asked = Some(pending);
+            this.last = Some(now);
+        }
+        let wait = if ours { MEASURE_NEXT } else { MEASURE_IDLE };
+        let view = window.current_view();
+        let (bars, list) = (Rc::downgrade(bars), list.clone());
+        this.wake = Some(window.spawn(cx, async move |cx| {
+            cx.background_executor().timer(wait).await;
+            let Some(bars) = bars.upgrade() else {
+                return;
+            };
+            cx.update(|_, cx| {
+                list.measure_unmeasured_some(IDLE_PER_FRAME, IDLE_TIME);
+                let this = &mut bars.borrow_mut().measuring;
+                this.ours = true;
+                this.asked = Some(pending);
+                this.last = Some(crate::clock::instant());
+                cx.notify(view);
+            })
+            .ok();
+        }));
+    }
 }
 
 impl std::ops::Deref for ListScroll {
@@ -1526,9 +1633,8 @@ impl Element for Overlay {
         let track_hitboxes = std::mem::take(track_hitboxes);
         // As linhas sem medida da lista, aos poucos, com ou sem ponteiro:
         // passar o ponteiro não pode mudar o tamanho da barra.
-        {
-            let mut bars = self.bars.borrow_mut();
-            self.handle.measure_some(&mut bars.unmeasured, window);
+        if let Scroller::List(list) = &self.handle {
+            Measuring::step(&self.bars, list, window, cx);
         }
         // O polegar vertical medido: os roteiros o arrastam (`drag-thumb`).
         if let Some(id) = &self.probe_id

@@ -30,7 +30,8 @@ use crate::icon::{Icon, IconName};
 use crate::kit::{
     AccessibleAction, AnyElement, App, BoxShadow, ClickEvent, ElementId, FontWeight, Hsla,
     InteractiveElement, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement, Styled, Text, Window, div, hsla, point,
+    prelude::FluentBuilder as _, px,
 };
 use std::time::Duration;
 
@@ -793,7 +794,8 @@ impl Button {
         self
     }
 
-    /// Nome lido por leitores de tela (obrigatório em botões só com ícone).
+    /// Nome lido por leitores de tela, no lugar do texto do botão (obrigatório
+    /// em botões só com ícone).
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
@@ -1081,10 +1083,29 @@ impl RenderOnce for Button {
                 scale_alpha(icon_fg, ICON_OPACITY),
             )
         };
+        // O nome vem do texto, como no navegador; o de um combobox não.
+        // Com outro componente dentro, quem compõe o nome é o AccessKit, a partir
+        // dos textos com papel: o do botão vira um deles, para não esconder os
+        // de dentro.
+        let composed = self.accessibility_label.is_none()
+            && self.combobox.is_none()
+            && self
+                .parts
+                .iter()
+                .any(|part| matches!(part, Part::Element(_)));
+        let name = self.accessibility_label.clone().or_else(|| {
+            let texts = self.parts.iter().filter_map(|part| match part {
+                Part::Label(text) => Some(text.as_ref()),
+                _ => None,
+            });
+            let name = texts.collect::<Vec<_>>().join(" ");
+            (self.combobox.is_none() && !composed && !name.trim().is_empty()).then(|| name.into())
+        });
         let parts: Vec<AnyElement> = self
             .parts
             .into_iter()
-            .map(|part| match part {
+            .enumerate()
+            .map(|(ix, part)| match part {
                 Part::Icon(name, size) => div()
                     .mx(px(-2.))
                     .when_some(self.icon_end, |this, margin| this.mr(px(margin)))
@@ -1099,6 +1120,9 @@ impl RenderOnce for Button {
                     .mx(px(-2.))
                     .flex_shrink_0()
                     .child(Spinner::new().size(metrics.icon_size).color(icon_color))
+                    .into_any_element(),
+                Part::Label(text) if composed => div()
+                    .child(Text::new(("label", ix).into(), text))
                     .into_any_element(),
                 Part::Label(text) => div().child(text).into_any_element(),
                 Part::Element(element) => element,
@@ -1140,9 +1164,7 @@ impl RenderOnce for Button {
             })
             .when_some(self.expanded, |this, open| this.aria_expanded(open))
             .when_some(self.toggled, |this, on| this.aria_toggled(on.into()))
-            .when_some(self.accessibility_label, |this, label| {
-                this.accessibility_label(label)
-            })
+            .when_some(name, |this, name| this.accessibility_label(name))
             .relative()
             .flex_shrink_0()
             .when(!self.auto_height, |this| this.h(px(metrics.height)))

@@ -12,7 +12,7 @@
 //! | `animate_offset_to` (teclado) | a rolagem do GPUI, sem animação |
 //! | `text_balance`, `text_min_content` | a quebra comum do texto |
 //! | `loading_delay` | o substituto do `img` aparece depois de 200 ms |
-//! | `item_top`, `measure_unmeasured*`, `anchor_cut_item_end` | só as linhas a partir do alto da tela; a barra se ajusta ao rolar |
+//! | `item_top`, `measure_unmeasured*`, `estimate_unknown_heights`, `anchor_cut_item_end` | só as linhas a partir do alto da tela; a barra se ajusta ao rolar |
 //! | `ScrollHandle::target_offset` | onde a rolagem está, no lugar de para onde ela vai |
 //! | `frame_time` | a hora de agora, no lugar do relógio do monitor |
 //! | mãos aberta e fechada no Windows | a mão de link ([`GRAB`], [`GRABBING`]) |
@@ -170,6 +170,10 @@ pub(crate) mod prelude {
         fn unmeasured_count(&self) -> usize {
             0
         }
+        fn unknown_height_count(&self) -> usize {
+            0
+        }
+        fn estimate_unknown_heights(&self) {}
         fn anchor_cut_item_end(self) -> Self {
             self
         }

@@ -175,7 +175,7 @@ pub const BLOCKS: &[Block] = &[
     }),
     Block::H2("Known heights"),
     Block::Bullets(&[
-        "`ItemList::variable` measures the rows outside the screen a few per frame, so the scrollbar settles on its own. When every row's height is already known (`reset_with_uniform_height` with `ItemList::row_height`), add `known_heights()`: only the rows on screen are built.",
+        "`ItemList::variable` measures the rows outside the screen while the window is still, so the scrollbar settles on its own. Past 2,000 rows, the ones not seen yet take the average height. When every row's height is already known (`reset_with_uniform_height` with `ItemList::row_height`), add `known_heights()`: only the rows on screen are built.",
     ]),
     Block::H2("Not ported"),
     Block::Bullets(&[
