@@ -14,6 +14,7 @@ mod bench_chart;
 mod bench_sort;
 mod bench_table;
 mod bench_tabs;
+mod bench_tree;
 mod bench_wheel;
 mod gate;
 #[cfg(test)]
@@ -92,6 +93,7 @@ fn main() {
             || bench_table::rows().is_some()
             || bench_tabs::tabs().is_some()
             || bench_ai::frames().is_some()
+            || bench_tree::rows().is_some()
             || bench_chart::on()
             || bench_wheel::on()
         {
@@ -119,6 +121,10 @@ fn main() {
             };
             if let Some(frames) = bench_ai::frames() {
                 bench_ai::open(frames, options, test_title, cx);
+                return;
+            }
+            if let Some(rows) = bench_tree::rows() {
+                bench_tree::open(rows, options, test_title, cx);
                 return;
             }
             if bench_wheel::on() {

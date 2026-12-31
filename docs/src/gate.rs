@@ -620,6 +620,11 @@ pub fn scenarios() -> Vec<DocsScenario> {
         "data-table-menu", "Data Table", "light", Some("Row menu"), table,
         "expect-any menu-item absent; right-click-part data-table-menu/row-2 0.6 0.5; wait 100; expect-count menu-item ==3; expect data-table-menu/active == 2; expect data-table-menu/check-2 == 1; click-part data-table-menu-row-menu/menu-item-0; wait 100; expect-any menu-item absent; expect data-table-menu/done == 1; click-part data-table-menu/check-4; expect data-table-menu/check-4 == 1; right-click-part data-table-menu/check-4 0.5 0.5; wait 100; expect data-table-menu/check-2 == 1; expect data-table-menu/check-4 == 1; key escape; wait 100; expect-any menu-item absent; key shift-f10; wait 100; expect-count menu-item ==3; key end; key enter; wait 100; expect data-table-menu/done == 2; contracts".into(),
     ));
+    // A árvore grande: marcar, prender o ramo no alto ao rolar e fechá-lo dali.
+    list.push(scenario(
+        "tree-grid-many", "Tree Grid", "dark", Some("Many rows"), None,
+        "expect tree-grid-many/row-big == 0; click-part tree-grid-many/row-big-1; expect tree-grid-many/row-big-1 == 2; expect tree-grid-many/row-big == 1; click-part tree-grid-many/row-big-1; expect tree-grid-many/row-big == 0; click-part tree-grid-many/row-big; wait 500; expect tree-grid-many/row-big-1 absent; expect tree-grid-many/row-other == 0; click-part tree-grid-many/row-other; wait 500; expect tree-grid-many/row-other-3 == 0; contracts".into(),
+    ));
     // Um trecho clicável no meio do texto: ele chega sem tranco, o clique vale, e
     // só um fica aceso.
     list.push(scenario(

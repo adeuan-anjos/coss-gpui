@@ -154,6 +154,7 @@
     "radial-keys": ["src/radial_menu.rs", "src/menu.rs", "src/button.rs", "src/base_popup.rs", "src/style.rs", "docs/src/pages/radial_menu.rs"],
     "ai-status": ["src/ai/mod.rs", "src/ai/status_spinner.rs", "docs/src/pages/ai/status.rs"],
     "ai-streaming": ["src/ai/mod.rs", "src/ai/streaming_text.rs", "docs/src/pages/ai/status.rs"],
+    "tree-grid-many": ["src/tree_grid/mod.rs", "src/tree_grid/model.rs", "src/tree_grid/state.rs", "src/tree_grid/body.rs", "src/tree_grid/row.rs", "docs/src/pages/tree_grid.rs"],
     "ai-streaming-links": ["src/ai/mod.rs", "src/ai/streaming_text.rs", "src/ai/rich_text.rs", "src/badge.rs", "docs/src/pages/ai/status.rs"],
     "ai-questions-draft": ["src/ai/mod.rs", "src/ai/questions.rs", "src/composer.rs", "docs/src/pages/ai/reply.rs"],
     "ai-thinking": ["src/ai/mod.rs", "src/ai/thinking_states.rs", "src/ai/status_spinner.rs", "src/ai/shimmer.rs", "src/ai/matrix_loader.rs", "docs/src/pages/ai/status.rs"],

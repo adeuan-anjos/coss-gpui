@@ -167,7 +167,7 @@ fn black(alpha: f32) -> Hsla {
     hsla(0., 0., 0., alpha)
 }
 
-fn scale_alpha(color: Hsla, factor: f32) -> Hsla {
+pub(crate) fn scale_alpha(color: Hsla, factor: f32) -> Hsla {
     Hsla {
         a: color.a * factor,
         ..color

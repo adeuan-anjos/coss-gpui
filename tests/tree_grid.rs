@@ -7,10 +7,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use coss_gpui::kit::{
-    Context, IntoElement, Modifiers, MouseButton, ParentElement as _, Pixels, Point, Render,
-    SharedString, Styled as _, Window, div, point, px, size,
+    AppContext as _, Context, IntoElement, Modifiers, MouseButton, ParentElement as _, Pixels,
+    Point, Render, SharedString, Styled as _, Window, div, point, px, size,
 };
-use coss_gpui::{MenuItem, TreeColumn, TreeGrid, TreeRow};
+use coss_gpui::{MenuItem, TreeColumn, TreeGrid, TreeGridEvent, TreeGridState, TreeRow};
 use gpui::{TestAppContext, VisualTestContext};
 
 type Build = fn(TreeGrid) -> TreeGrid;
@@ -388,4 +388,569 @@ fn extending_goes_on_when_the_first_row_is_gone(cx: &mut TestAppContext) {
     frame(cx);
     keys(cx, "shift-down");
     assert!(selected.borrow().contains("r3"), "{selected:?}");
+}
+
+// ------------------------------------------------- o estado do app e o movimento
+
+/// A árvore de um app que guarda o estado: `sizes` folhas em cada ramo.
+struct Kept {
+    state: gpui::Entity<TreeGridState>,
+    sticky: bool,
+}
+
+impl Render for Kept {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            div().w(px(600.)).h(px(440.)).child(
+                TreeGrid::new("kept")
+                    .state(&self.state)
+                    .column(TreeColumn::new("Name"))
+                    .row_height(40.)
+                    .branch_bands(true)
+                    .sticky_branches(self.sticky),
+            ),
+        )
+    }
+}
+
+fn disks(sizes: &[usize]) -> Vec<TreeRow> {
+    let disk = |(disk, size): (usize, &usize)| {
+        let leaf = |ix| TreeRow::new(format!("{disk}-{ix}"), format!("Leaf {disk}-{ix}"));
+        TreeRow::new(format!("d{disk}"), format!("Disk {disk}"))
+            .branch()
+            .children((0..*size).map(leaf))
+    };
+    sizes.iter().enumerate().map(disk).collect()
+}
+
+type Events = Rc<RefCell<Vec<TreeGridEvent>>>;
+
+fn kept<'a>(
+    cx: &'a mut TestAppContext,
+    sizes: &[usize],
+) -> (
+    gpui::Entity<TreeGridState>,
+    Events,
+    &'a mut VisualTestContext,
+) {
+    cx.update(coss_gpui::init);
+    let executor = cx.executor();
+    coss_gpui::clock::set_source(Some(Box::new(move || executor.now())));
+    coss_gpui::probe::enable();
+    let rows = disks(sizes);
+    let state = cx.new(TreeGridState::new);
+    state.update(cx, |state, cx| state.set_rows(rows, cx));
+    let events = Events::default();
+    let heard = events.clone();
+    let own = state.clone();
+    cx.update(|cx| {
+        cx.subscribe(&own, move |_, event, _| heard.borrow_mut().push(*event))
+            .detach()
+    });
+    let (_, cx) = cx.add_window_view(move |_, _| Kept {
+        state: own,
+        sticky: true,
+    });
+    cx.simulate_resize(size(px(600.), px(440.)));
+    tick(cx);
+    tick(cx);
+    (state, events, cx)
+}
+
+/// Um quadro só, de 16 ms.
+fn tick(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_millis(16));
+    coss_gpui::probe::clear();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx)
+    });
+    cx.run_until_parked();
+}
+
+fn rest(cx: &mut VisualTestContext) {
+    for _ in 0..40 {
+        tick(cx);
+    }
+}
+
+/// O alto de uma linha montada, contado da área (o cabeçalho tem 40, mais 1 da divisória).
+fn top(key: &str) -> Option<f32> {
+    coss_gpui::probe::parts()
+        .into_iter()
+        .find(|part| part.key == format!("kept/row-{key}"))
+        .map(|part| f32::from(part.bounds.top()) - 41.)
+}
+
+fn mounted() -> usize {
+    let parts = coss_gpui::probe::parts();
+    parts.iter().filter(|part| part.kind == "tree-row").count()
+}
+
+fn press(cx: &mut VisualTestContext, x: f32, y: f32) {
+    cx.simulate_click(point(px(x), px(41. + y)), Modifiers::default());
+    tick(cx);
+}
+
+fn wheel(cx: &mut VisualTestContext, by: f32) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: point(px(200.), px(300.)),
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-by))),
+        ..Default::default()
+    });
+    tick(cx);
+}
+
+#[gpui::test]
+fn the_app_keeps_the_state(cx: &mut TestAppContext) {
+    let (state, events, cx) = kept(cx, &[3, 2]);
+    press(cx, 200., 20.);
+    rest(cx);
+    assert_eq!(*events.borrow(), [TreeGridEvent::Expanded]);
+    press(cx, 200., 60.);
+    assert_eq!(events.borrow().last(), Some(&TreeGridEvent::Selected));
+    state.read_with(cx, |state, _| {
+        assert!(state.is_expanded("d0") && !state.is_expanded("d1"));
+        assert!(state.is_selected("0-0") && !state.is_selected("d0"));
+        assert_eq!(joined(&state.selected()), "0-0");
+    });
+    // O app muda sem se ouvir.
+    events.borrow_mut().clear();
+    state.update(cx, |state, cx| {
+        state.set_selected(["0-0", "0-1", "0-2", "1-1"], cx);
+        let row = TreeRow::new("0-1", "Moving");
+        assert!(state.update_row(row, cx) && !state.update_row(TreeRow::new("x", "x"), cx));
+    });
+    // Uma busca que esconde o resto não perde a escolha, nem quando se marca tudo.
+    state.update(cx, |state, cx| {
+        let found = TreeRow::new("d1", "Disk 1").child(TreeRow::new("1-0", "Leaf"));
+        state.set_rows([found], cx)
+    });
+    tick(cx);
+    assert!(events.borrow().is_empty());
+    press(cx, CHECK - 10., -20.);
+    state.read_with(cx, |state, _| {
+        assert_eq!(state.selected_count(), 5);
+        assert_eq!(joined(&state.selected()), "0-0 0-1 0-2 1-0 1-1");
+    });
+    let rows = disks(&[3, 2]);
+    state.update(cx, |state, cx| state.set_rows(rows, cx));
+    state.read_with(cx, |state, _| {
+        assert!(state.is_selected("d0") && state.is_selected("d1") && state.is_expanded("d0"));
+    });
+}
+
+#[gpui::test]
+fn a_branch_opens_and_closes_little_by_little(cx: &mut TestAppContext) {
+    let (_, _, cx) = kept(cx, &[4, 2]);
+    // Fechados: 40 da linha e 1 entre os ramos.
+    assert_eq!(top("d1"), Some(41.));
+    press(cx, 200., 20.);
+    let mut before = 41.;
+    let mut steps = Vec::new();
+    for _ in 0..25 {
+        let now = top("d1").unwrap();
+        assert!(now >= before, "voltou de {before} para {now}");
+        steps.push(now - before);
+        before = now;
+        tick(cx);
+    }
+    assert_eq!(before, 41. + 160.);
+    assert!(steps.iter().all(|step| *step < 30.), "saltou: {steps:?}");
+    assert_eq!(top("0-0"), Some(40.));
+    // No meio do caminho, voltar atrás continua de onde está.
+    press(cx, 200., 20.);
+    for _ in 0..9 {
+        tick(cx);
+    }
+    let half = top("d1").unwrap();
+    assert!(half > 60. && half < 190., "{half}");
+    press(cx, 200., 20.);
+    let back = top("d1").unwrap();
+    assert!((back - half).abs() < 12., "{half} e depois {back}");
+    rest(cx);
+    assert_eq!(top("d1"), Some(201.));
+}
+
+#[gpui::test]
+fn the_rows_that_leave_are_only_seen(cx: &mut TestAppContext) {
+    let (state, events, cx) = kept(cx, &[4, 2]);
+    cx.simulate_accessibility_activation();
+    press(cx, 200., 20.);
+    rest(cx);
+    assert!(json(cx).contains("Leaf 0-1"));
+    press(cx, 200., 20.);
+    tick(cx);
+    events.borrow_mut().clear();
+    let told = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("sem árvore");
+    assert!(!told.contains("Leaf 0-"), "{told}");
+    // Ainda há altura, mas o clique ali não marca nada.
+    assert!(top("d1").unwrap() > 100.);
+    press(cx, 200., 60.);
+    assert!(events.borrow().is_empty());
+    assert_eq!(state.read_with(cx, |state, _| state.selected_count()), 0);
+}
+
+#[gpui::test]
+fn with_reduced_motion_it_is_there_at_once(cx: &mut TestAppContext) {
+    let (_, _, cx) = kept(cx, &[4, 2]);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    press(cx, 200., 20.);
+    assert_eq!(top("d1"), Some(201.));
+    press(cx, 200., 20.);
+    assert_eq!(top("d1"), Some(41.));
+}
+
+#[gpui::test]
+fn the_branch_stays_on_top_while_its_rows_roll(cx: &mut TestAppContext) {
+    let (_, _, cx) = kept(cx, &[50, 50]);
+    press(cx, 200., 20.);
+    rest(cx);
+    wheel(cx, 700.);
+    assert_eq!(top("d0"), Some(0.), "preso no alto");
+    // O clique é dele, e não da folha que passa por baixo; ele fica onde estava.
+    press(cx, 200., 20.);
+    assert_eq!(top("d0"), Some(0.));
+    let mut before = f32::MAX;
+    for _ in 0..30 {
+        assert_eq!(top("d0"), Some(0.));
+        let now = top("d1").unwrap_or(400.);
+        assert!(now <= before);
+        before = now;
+        tick(cx);
+    }
+    assert_eq!(before, 41.);
+    // O ramo seguinte empurra o de antes para fora.
+    press(cx, 200., 20.);
+    rest(cx);
+    press(cx, 24., -20.);
+    rest(cx);
+    wheel(cx, 40. + 50. * 40. - 25.);
+    assert_eq!(top("d1"), Some(26.));
+    assert_eq!(top("d0"), Some(-15.));
+}
+
+#[gpui::test]
+fn the_arrows_do_not_hide_a_row_under_the_branch(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[50, 2]);
+    press(cx, 200., 20.);
+    rest(cx);
+    for _ in 0..30 {
+        cx.simulate_keystrokes("down");
+        tick(cx);
+    }
+    assert!(top("0-29").is_some_and(|at| at <= 360.));
+    for ix in (0..29).rev() {
+        cx.simulate_keystrokes("up");
+        tick(cx);
+        let at = top(&format!("0-{ix}")).unwrap();
+        assert!(at >= 40., "0-{ix} em {at}, embaixo do ramo");
+    }
+    cx.simulate_keystrokes("end");
+    tick(cx);
+    assert!(top("d1").is_some_and(|at| at <= 360.));
+    // Fechar com o foco dentro leva o foco ao ramo.
+    cx.simulate_keystrokes("up");
+    tick(cx);
+    state.update_in(cx, |state, window, cx| {
+        state.set_expanded(Vec::<String>::new(), window, cx)
+    });
+    rest(cx);
+    cx.simulate_keystrokes("space");
+    tick(cx);
+    assert!(state.read_with(cx, |state, _| state.is_selected("d0")));
+}
+
+/// Num ramo enorme só existe o que se vê, também enquanto ele abre e fecha, e o fim da
+/// animação não muda nada de lugar.
+#[gpui::test]
+fn a_huge_branch_mounts_only_what_is_seen(cx: &mut TestAppContext) {
+    let (_, _, cx) = kept(cx, &[20_000, 20_000]);
+    press(cx, 200., 20.);
+    for _ in 0..30 {
+        assert!(mounted() <= 14, "{}", mounted());
+        tick(cx);
+    }
+    assert_eq!(top("0-0"), Some(40.));
+    wheel(cx, 300_000.);
+    assert_eq!(top("d0"), Some(0.));
+    let seen: Vec<_> = (7490..7510).map(|ix| top(&format!("0-{ix}"))).collect();
+    assert!(seen.iter().flatten().count() >= 9);
+    // Fechar rolado no meio mostra o que se via, encolhendo.
+    press(cx, 200., 20.);
+    rest(cx);
+    assert_eq!((top("d0"), top("d1")), (Some(0.), Some(41.)));
+}
+
+/// Linhas novas acima do que se vê não empurram a tela.
+#[gpui::test]
+fn new_rows_do_not_move_what_is_seen(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[50, 50]);
+    press(cx, 24., -20.);
+    rest(cx);
+    wheel(cx, 2500.);
+    let before: Vec<_> = (0..50).map(|ix| top(&format!("1-{ix}"))).collect();
+    assert!(before.iter().flatten().count() > 5);
+    let rows = disks(&[80, 50]);
+    state.update(cx, |state, cx| state.set_rows(rows, cx));
+    tick(cx);
+    let after: Vec<_> = (0..50).map(|ix| top(&format!("1-{ix}"))).collect();
+    assert_eq!(after, before);
+}
+
+// ----------------------------------------------------- o que uma auditoria achou
+
+fn flat(names: &[&'static str]) -> Vec<TreeRow> {
+    names
+        .iter()
+        .map(|name| TreeRow::new(*name, *name))
+        .collect()
+}
+
+type State = gpui::Entity<TreeGridState>;
+
+fn give(state: &State, cx: &mut VisualTestContext, rows: Vec<TreeRow>) {
+    state.update(cx, |state, cx| state.set_rows(rows, cx));
+    tick(cx);
+}
+
+fn key(cx: &mut VisualTestContext, key: &str) {
+    cx.simulate_keystrokes(key);
+    tick(cx);
+}
+
+fn chosen(state: &State, cx: &mut VisualTestContext) -> String {
+    state.read_with(cx, |state, _| joined(&state.selected()))
+}
+
+fn heard(cx: &mut VisualTestContext) -> String {
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .expect("sem árvore")
+}
+
+const FOUR: [&str; 4] = ["r1", "r2", "r3", "r4"];
+
+/// Uma busca no meio não faz o Shift esquecer o que já estava escolhido, nem o que ela
+/// ainda esconde.
+#[gpui::test]
+fn extending_after_a_search_keeps_the_old_choice(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[1]);
+    give(&state, cx, flat(&FOUR));
+    press(cx, 200., 20.);
+    for step in ["space", "end", "space", "home", "shift-down"] {
+        key(cx, step);
+    }
+    assert_eq!(chosen(&state, cx), "r1 r2 r4");
+    give(&state, cx, flat(&FOUR[..2]));
+    key(cx, "shift-up");
+    assert_eq!(chosen(&state, cx), "r1 r4", "escondida, r4 continua");
+    give(&state, cx, flat(&FOUR));
+    key(cx, "shift-down");
+    key(cx, "shift-down");
+    assert_eq!(chosen(&state, cx), "r1 r2 r3 r4");
+}
+
+#[gpui::test]
+fn so_it_does_with_the_choice_of_the_app(cx: &mut TestAppContext) {
+    let (selected, rows, cx) = owned(cx);
+    keys(cx, "end space home shift-down");
+    assert_eq!(joined(&selected.borrow()), "r1 r2 r4");
+    rows.set([true, true, false, false]);
+    frame(cx);
+    rows.set([true; 4]);
+    frame(cx);
+    keys(cx, "shift-down");
+    assert_eq!(joined(&selected.borrow()), "r1 r2 r3 r4");
+}
+
+/// O ramo de dentro que fecha enquanto o de fora abre leva as linhas dele na hora.
+#[gpui::test]
+fn closing_inside_an_opening_branch_takes_its_rows(cx: &mut TestAppContext) {
+    for wait in [6, 10, 14] {
+        let mut cx = cx.clone();
+        let (state, _, cx) = kept(&mut cx, &[1]);
+        cx.simulate_accessibility_activation();
+        let inner = TreeRow::new("in", "Inner").children(flat(&["leaf-x", "leaf-y"]));
+        let outer = TreeRow::new("out", "Outer").child(inner);
+        give(&state, cx, vec![outer, TreeRow::new("end", "End")]);
+        state.update_in(cx, |state, window, cx| {
+            state.set_expanded(["in"], window, cx)
+        });
+        tick(cx);
+        press(cx, 200., 20.);
+        for _ in 0..wait {
+            tick(cx);
+        }
+        let (at, end) = (top("in").unwrap(), top("end").unwrap());
+        assert!(top("leaf-x").is_some());
+        press(cx, 200., at + 20.);
+        assert!(!state.read_with(cx, |state, _| state.is_expanded("in")));
+        for _ in 0..30 {
+            assert_eq!((top("leaf-x"), top("leaf-y")), (None, None));
+            assert!(!heard(cx).contains("leaf-x"));
+            assert!(
+                top("end").unwrap() <= end.max(82.),
+                "a linha de baixo saltou"
+            );
+            tick(cx);
+        }
+        assert_eq!((top("in"), top("end")), (Some(40.), Some(81.)));
+        assert_eq!(chosen(&state, cx), "");
+    }
+}
+
+/// End enquanto um ramo abre: a linha em foco está à vista quando ele acaba.
+#[gpui::test]
+fn the_focus_stays_in_view_while_a_branch_opens(cx: &mut TestAppContext) {
+    for wait in [1, 6, 15] {
+        let mut cx = cx.clone();
+        let (state, _, cx) = kept(&mut cx, &[50, 3]);
+        press(cx, 200., 20.);
+        for _ in 1..wait {
+            tick(cx);
+        }
+        key(cx, "end");
+        rest(cx);
+        assert_eq!(top("d1"), Some(359.), "End depois de {wait} quadros");
+        key(cx, "space");
+        assert_eq!(chosen(&state, cx), "1-0 1-1 1-2");
+        // Quem rola depois não é puxado de volta.
+        wheel(cx, -600.);
+        rest(cx);
+        assert_eq!(top("d1"), None);
+    }
+}
+
+/// A caixa, o "⋯" e o botão direito do ramo preso não mexem na rolagem.
+#[gpui::test]
+fn the_pinned_branch_does_not_roll_the_list(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[200, 3]);
+    let mut all = disks(&[200, 3]);
+    let first = all.remove(0).menu(|| vec![MenuItem::new("Go")]);
+    all.insert(0, first);
+    give(&state, cx, all);
+    press(cx, 200., 20.);
+    rest(cx);
+    wheel(cx, 3000.);
+    let seen = || {
+        let leaf = |ix| top(&format!("0-{ix}"));
+        (0..200).map(leaf).collect::<Vec<_>>()
+    };
+    let before = seen();
+    assert!(before[0].is_none() && before.iter().flatten().count() > 5);
+    press(cx, 52., 20.);
+    assert!(state.read_with(cx, |state, _| state.is_selected("d0")));
+    assert_eq!(seen(), before, "a caixa");
+    let at = point(px(200.), px(61.));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    tick(cx);
+    assert_eq!(seen(), before, "o menu");
+    key(cx, "escape");
+    // Pelo teclado, Home vai mesmo ao começo.
+    key(cx, "home");
+    assert_eq!(top("0-0"), Some(40.));
+}
+
+/// A linha em foco que uma busca escondeu recebe o foco de volta.
+#[gpui::test]
+fn the_focus_comes_back_with_its_row(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[1]);
+    give(&state, cx, flat(&FOUR));
+    press(cx, 200., 100.);
+    key(cx, "space");
+    // Duas buscas seguidas, a segunda só com os textos trocados.
+    give(&state, cx, flat(&FOUR[..2]));
+    give(&state, cx, flat(&FOUR[..2]));
+    give(&state, cx, flat(&FOUR));
+    key(cx, "space");
+    assert_eq!(chosen(&state, cx), "r3");
+    // Quem andou no meio da busca fica onde andou.
+    give(&state, cx, flat(&FOUR[..2]));
+    key(cx, "down");
+    give(&state, cx, flat(&FOUR));
+    key(cx, "space");
+    assert_eq!(chosen(&state, cx), "r2 r3");
+}
+
+#[gpui::test]
+fn so_it_does_without_a_state(cx: &mut TestAppContext) {
+    let (selected, rows, cx) = owned(cx);
+    keys(cx, "down down");
+    rows.set([true, true, false, true]);
+    frame(cx);
+    rows.set([true; 4]);
+    frame(cx);
+    keys(cx, "space");
+    assert_eq!(joined(&selected.borrow()), "r3");
+}
+
+/// O botão "⋯" de uma linha que sai é só desenho.
+#[gpui::test]
+fn the_button_of_a_leaving_row_is_not_heard(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[1]);
+    cx.simulate_accessibility_activation();
+    let leaf = TreeRow::new("leaf", "Leaf").menu(|| vec![MenuItem::new("Go")]);
+    give(&state, cx, vec![TreeRow::new("a", "A").child(leaf)]);
+    press(cx, 200., 20.);
+    rest(cx);
+    assert!(heard(cx).contains("Actions for Leaf"));
+    press(cx, 200., 20.);
+    for _ in 0..10 {
+        assert!(!heard(cx).contains("Leaf"));
+        tick(cx);
+    }
+}
+
+/// Com a mesma chave em duas linhas, só a primeira existe, e o app fica sabendo.
+#[gpui::test]
+fn a_repeated_key_never_acts_on_another_row(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[1]);
+    let rows = [("k", "One"), ("k", "Two"), ("z", "Three")];
+    give(
+        &state,
+        cx,
+        rows.map(|(key, name)| TreeRow::new(key, name)).into(),
+    );
+    press(cx, 200., 60.);
+    assert_eq!(
+        chosen(&state, cx),
+        "z",
+        "a segunda linha é a terceira do app"
+    );
+    key(cx, "ctrl-a");
+    state.read_with(cx, |state, _| {
+        assert_eq!(state.repeated_keys(), ["k"]);
+        assert_eq!((state.selected_count(), state.selected().len()), (2, 2));
+    });
+    give(&state, cx, flat(&FOUR));
+    assert!(state.read_with(cx, |state, _| state.repeated_keys().is_empty()));
+}
+
+/// O quadro custa o mesmo com mil folhas e com quatrocentas mil, soltas ou num ramo.
+#[gpui::test]
+fn a_frame_does_not_pay_for_every_row(cx: &mut TestAppContext) {
+    let (state, _, cx) = kept(cx, &[1]);
+    let mut time = |rows: Vec<TreeRow>| {
+        give(&state, cx, rows);
+        state.update_in(cx, |state, window, cx| {
+            state.set_expanded(["d0"], window, cx)
+        });
+        rest(cx);
+        let one = |_| {
+            let start = std::time::Instant::now();
+            tick(cx);
+            start.elapsed()
+        };
+        (0..30).map(one).min().unwrap()
+    };
+    let loose = |count: usize| {
+        let row = |ix| TreeRow::new(format!("k{ix}"), "Leaf");
+        (0..count).map(row).collect::<Vec<_>>()
+    };
+    let (few, many) = (time(loose(1_000)), time(loose(400_000)));
+    assert!(many < few * 3, "soltas: {few:?} e {many:?}");
+    let (few, many) = (time(disks(&[1_000])), time(disks(&[400_000])));
+    assert!(many < few * 3, "num ramo: {few:?} e {many:?}");
 }

@@ -66,6 +66,25 @@ pub fn row_tint(theme: &Theme, base: Hsla, hovered: bool, selected: bool) -> Opt
     Some(over(hsla(0., 0., light, amount), base))
 }
 
+/// O fundo de uma faixa que separa grupos de linhas: `bg-muted`, e `bg-input` com o
+/// ponteiro.
+pub(crate) fn band_tint(theme: &Theme, base: Hsla, hovered: bool) -> Hsla {
+    over(if hovered { theme.input } else { theme.muted }, base)
+}
+
+/// A linha escolhida com a cor de `--info`: a 16% numa faixa inteira, a 8% numa linha.
+pub(crate) fn chosen_tint(theme: &Theme, base: Hsla, band: bool) -> Hsla {
+    over(
+        crate::theme::with_alpha(theme.info, if band { 0.16 } else { 0.08 }),
+        base,
+    )
+}
+
+/// `hover:bg-accent` numa linha que vai de borda a borda.
+pub(crate) fn accent_tint(theme: &Theme, base: Hsla) -> Hsla {
+    over(theme.accent, base)
+}
+
 /// Como uma linha da [`crate::DataTable`] está.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct RowLook {
