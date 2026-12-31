@@ -5,6 +5,19 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.16 — 2026-12-31
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b`, como na v0.15.15. Sem quebra de API.
+
+- `TreeGrid` com muitas linhas: `TreeGridState`, guardado pelo app e passado em `TreeGrid::state`, recebe as linhas só quando elas mudam (`set_rows`, ou `update_row` para os textos de uma). Desenhar, rolar, andar com as setas e marcar uma folha não dependem mais do total: com 100 mil folhas, ~0,6 ms por quadro, onde eram 30 a 48. As mudanças da pessoa saem como `TreeGridEvent`. Medida nova: `tools/dev.ps1 bench-tree`.
+- `TreeGrid`: abrir e fechar um ramo anima a altura, a opacidade e um deslize de 8 px, em 350 ms, com a seta girando junto; num ramo enorme só se move o que se vê, e com movimento reduzido nada anima. As linhas que saem ficam fora do foco e do leitor de tela.
+- `TreeGrid::branch_bands` (ramos em faixas e linhas de borda a borda), `sticky_branches` (o ramo fica preso no alto enquanto o que há nele rola) e `info_selection` (as linhas escolhidas na cor `--info`).
+- `TreeGrid`: das linhas com a mesma chave, só a primeira aparece (`TreeGridState::repeated_keys` diz quais se repetiram). Antes, um clique numa podia agir na outra.
+- `TreeGrid`: fechar o ramo em que está a linha com o foco leva o foco ao ramo, e não à primeira linha.
+- `Item::flush`: a linha que encosta nas bordas de um `FramePanel`, com o destaque e o anel de foco arredondados só nas pontas da lista.
+- `MenuItem::detail`: um texto de apoio à direita que não é atalho, lido depois do nome.
+- `ScrollArea` com `scroll_fade` num canto redondo: perto do fim da rolagem, o desbotado não passa mais da curva.
+
 ## v0.15.15 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `a94c10b`, como na v0.15.14. Sem quebra de API.
