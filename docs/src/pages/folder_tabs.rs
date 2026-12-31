@@ -94,6 +94,8 @@ struct Board {
     dnd: Dnd,
     strips: [Vec<&'static str>; 2],
     dropped: Option<SharedString>,
+    /// A ordem dos painéis que se arrastam inteiros.
+    panes: [usize; 2],
 }
 
 fn board(id: &'static str, window: &mut Window, cx: &mut App) -> Entity<Board> {
@@ -105,6 +107,7 @@ fn board(id: &'static str, window: &mut Window, cx: &mut App) -> Entity<Board> {
                 vec!["members", "billing"],
             ],
             dropped: None,
+            panes: [0, 1],
         }
     })
 }
@@ -195,6 +198,79 @@ fn between(window: &mut Window, cx: &mut App) -> AnyElement {
                     }
                 })
                 .child(content),
+        )
+        .into_any_element()
+}
+
+/// Dois painéis lado a lado, cada um com a alça no começo da faixa.
+fn panes(window: &mut Window, cx: &mut App) -> AnyElement {
+    const IDS: [&str; 2] = ["folder-tabs-pane-a", "folder-tabs-pane-b"];
+    let state = board("folder-tabs-panes", window, cx);
+    let (dnd, order) = (state.read(cx).dnd.clone(), state.read(cx).panes);
+    let theme = *cx.theme();
+    let row = [0, 1].map(|at| {
+        let pane = order[at];
+        let id = IDS[pane];
+        let tabs = movable(id, pane, &state, cx)
+            .dnd(&dnd)
+            .accept_with(|source| source.data::<DraggedTab>().is_some())
+            .start(dnd.handle(SharedString::from(format!("{id}-pane"))))
+            .attached(Edges::all(true))
+            .size_full();
+        dnd.sortable(
+            SharedString::from(format!("{id}-pane")),
+            "folder-tabs-panes",
+            at,
+        )
+        .accept_with(|source| source.data::<DraggedTab>().is_none())
+        .label(if pane == 0 {
+            "First panel"
+        } else {
+            "Second panel"
+        })
+        .overlay(move |_, cx| {
+            let theme = *cx.theme();
+            div()
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(coss_gpui::theme::radius::LG))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.popover)
+                .text_size(px(14.))
+                .text_color(theme.popover_foreground)
+                .child(if pane == 0 { "4 tabs" } else { "2 tabs" })
+                .into_any_element()
+        })
+        .flex_1()
+        .min_w_0()
+        .child(tabs)
+    });
+    let [first, second] = row;
+    let swapping = state.clone();
+    div()
+        .w_full()
+        .child(
+            DndArea::new("folder-tabs-panes-area", &dnd)
+                .on_end(move |event, _, cx| {
+                    let tab = event.source.data::<DraggedTab>().is_some();
+                    let other =
+                        (event.target.as_ref()).is_some_and(|target| target.id != event.source.id);
+                    if !event.canceled && !tab && other {
+                        swapping.update(cx, |board, _| board.panes.reverse());
+                    }
+                })
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(160.))
+                        .flex()
+                        .border_1()
+                        .border_color(theme.border)
+                        .child(first)
+                        .child(Separator::vertical())
+                        .child(second),
+                ),
         )
         .into_any_element()
 }
@@ -303,6 +379,25 @@ FolderTabs::new("large").size(TabsSize::Lg)"#,
             }),
     )"#,
         render: |_, window, cx| between(window, cx),
+    }),
+    Block::H3("A grip for the whole panel"),
+    Block::Text(
+        "`start` puts a piece before the first tab, and `end` one after the last. They stay in place while the tabs scroll beside them, have their own Tab stops, and are not tabs: they don't count in `on_reorder` and `on_receive`, and a drop on them is not a drop on the rail. Here, drag the dots to swap the panels.",
+    ),
+    Block::Preview(Preview {
+        id: "folder-tabs-panes-example",
+        width: None,
+        code: r#"self.dnd
+    .draggable("panel")
+    .label("Panel")
+    .child(
+        FolderTabs::new("tabs")
+            .dnd(&self.dnd)
+            .start(self.dnd.handle("panel"))
+            .attached(Edges::all(true))
+            .size_full(),
+    )"#,
+        render: |_, window, cx| panes(window, cx),
     }),
     Block::H2("Behavior"),
     Block::Text(

@@ -17,11 +17,18 @@
 //! chevron `size-3.5` (`text-foreground/80 hover:text-foreground` nas
 //! enviadas, `text-muted-foreground hover:text-foreground` nas recebidas).
 //!
+//! **Diferente do original**, por decisão do usuário (31/12/2026): no coss, a prévia
+//! some no clique e o painel cresce do zero, então o texto que já se lia desaparece e
+//! volta. Aqui o texto fica parado: a altura vai da prévia ao texto inteiro (nos mesmos
+//! 200 ms do Collapsible), e o desbotado some junto; ao fechar, o inverso. Parado,
+//! aberto ou fechado, é igual ao site.
+//!
 //! O desbotado é um `mask-image` (`black calc(100% - 3rem)` → transparente);
 //! sem máscara no GPUI, um degradê de 48 px da cor final do balão (o fundo
 //! do balão sobre `--popover`) cobre o fim da prévia (página "Browser vs
 //! GPUI").
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -29,7 +36,7 @@ use crate::collapsible::Collapsible;
 use crate::icon::{Icon, IconName};
 use crate::kit::{
     AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
+    Window, canvas, div, linear_color_stop, linear_gradient, prelude::FluentBuilder as _, px,
 };
 use crate::style::{TRANSITION, Transition, ease};
 use crate::theme::{ActiveTheme, lerp_color, over, with_alpha};
@@ -39,6 +46,8 @@ use super::chat_message_text::ChatMessageText;
 use super::{ChatSide, MESSAGE_LINE_HEIGHT};
 
 type RenderText = Rc<dyn Fn(SharedString) -> AnyElement>;
+/// As alturas da prévia e do texto inteiro no último quadro.
+type Heights = Rc<Cell<[f32; 2]>>;
 type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// `splitChatMessagePreview`: corta em `max` caracteres, de preferência num
@@ -92,6 +101,21 @@ pub fn split_chat_message_preview(text: &str, max: usize) -> (String, Option<Str
         preview,
         (!remainder.is_empty()).then(|| remainder.to_string()),
     )
+}
+
+/// Anota a altura da caixa em que está.
+fn measured(heights: &Heights, ix: usize) -> impl IntoElement {
+    let heights = heights.clone();
+    canvas(
+        move |bounds, _, _| {
+            let mut now = heights.get();
+            now[ix] = bounds.size.height.as_f32();
+            heights.set(now);
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// ChatCollapsibleMessage.
@@ -230,37 +254,60 @@ impl RenderOnce for ChatCollapsibleMessage {
             window.request_animation_frame();
         }
         let trigger_color = lerp_color(rest, hover, t);
+        let heights = window.use_keyed_state((id, "heights"), cx, |_, _| Heights::default());
+        let heights = heights.read(cx).clone();
         root.flex()
             .min_w_0()
             .flex_col()
             .content(move |state, _, _| {
                 let open = state.is_open();
+                let progress = state.progress();
+                let moving = state.is_mounted() && !(open && progress >= 1.);
+                let fade = |opacity: f32| {
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        // gpui: sem `mask-image`; degradê dos 3rem finais.
+                        .h(px(48.))
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(with_alpha(fade_to, 0.), 0.),
+                            linear_color_stop(with_alpha(fade_to, opacity), 1.),
+                        ))
+                };
+                let [preview_height, full_height] = heights.get();
                 let preview_el = div()
                     .col_start(1)
                     .row_start(1)
                     .self_start()
                     .relative()
-                    .when(open, |this| this.invisible())
+                    .when(state.is_mounted(), |this| this.invisible())
                     .child(render_text(preview.into()))
-                    .child(
-                        div()
+                    .child(measured(&heights, 0))
+                    .when(!state.is_mounted(), |this| this.child(fade(1.)));
+                let full = state.is_mounted().then(|| {
+                    let full = div()
+                        .relative()
+                        .w_full()
+                        .min_w_0()
+                        .child(render_text(text.clone()))
+                        .child(measured(&heights, 1));
+                    match moving {
+                        // Por cima da célula, que tem a altura do momento.
+                        true => div()
                             .absolute()
-                            .left_0()
-                            .right_0()
-                            .bottom_0()
-                            // gpui: sem `mask-image`; degradê dos 3rem finais.
-                            .h(px(48.))
-                            .bg(linear_gradient(
-                                180.,
-                                linear_color_stop(with_alpha(fade_to, 0.), 0.),
-                                linear_color_stop(fade_to, 1.),
-                            )),
-                    );
-                let panel = state.panel().col_start(1).row_start(1).min_w_0().child(
-                    div()
-                        .when(!open, |this| this.invisible())
-                        .child(render_text(text.clone())),
-                );
+                            .inset_0()
+                            .overflow_hidden()
+                            .child(full.absolute().top_0().left_0())
+                            .child(fade(1. - progress)),
+                        false => full.col_start(1).row_start(1),
+                    }
+                });
+                // Sem a medida do texto inteiro (o primeiro quadro), a da prévia.
+                let height = (moving && full_height > 0.)
+                    .then_some(preview_height + (full_height - preview_height) * progress);
                 div()
                     .flex()
                     .min_w_0()
@@ -269,9 +316,11 @@ impl RenderOnce for ChatCollapsibleMessage {
                         div()
                             .grid()
                             .grid_cols(1)
+                            .relative()
                             .min_h(px(MESSAGE_LINE_HEIGHT))
+                            .when_some(height, |this, height| this.h(px(height)))
                             .child(preview_el)
-                            .child(panel),
+                            .children(full),
                     )
                     .child(
                         state

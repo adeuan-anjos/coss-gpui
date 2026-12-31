@@ -142,6 +142,11 @@ impl CollapsibleState {
         self.open || self.progress > 0.
     }
 
+    /// Quanto do painel se vê, de 0 a 1, já com a curva.
+    pub(crate) fn progress(&self) -> f32 {
+        self.progress
+    }
+
     /// Alterna, como um clique no gatilho.
     pub fn toggle(&self, window: &mut Window, cx: &mut App) {
         (self.toggle)(window, cx);

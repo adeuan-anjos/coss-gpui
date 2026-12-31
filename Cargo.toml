@@ -1,6 +1,6 @@
 [package]
 name = "coss-gpui"
-version = "0.15.19"
+version = "0.15.20"
 edition = "2024"
 description = "Port não oficial do coss ui (coss.com/ui) para GPUI"
 license = "MIT"
@@ -105,6 +105,10 @@ required-features = ["headless"]
 
 [[test]]
 name = "folder_tabs"
+required-features = ["headless"]
+
+[[test]]
+name = "chat_collapsible"
 required-features = ["headless"]
 
 [[test]]

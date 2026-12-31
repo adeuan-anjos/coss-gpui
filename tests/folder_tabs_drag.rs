@@ -13,7 +13,8 @@ use coss_gpui::kit::{
     px, size,
 };
 use coss_gpui::{
-    Dnd, DndArea, DndEvent, DraggedTab, FolderTabs, IconName, TabsPanel, TabsTab, probe,
+    Button, ButtonSize, Dnd, DndArea, DndEvent, DraggedTab, FolderTabs, IconName, TabsPanel,
+    TabsTab, probe,
 };
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -35,6 +36,8 @@ struct App {
     vertical: bool,
     /// Quem está em volta das faixas ouve o clique.
     clicks: bool,
+    /// A alça que leva a faixa `a` inteira, no começo dela, e um botão no fim.
+    grip: bool,
     /// O que mais muda numa faixa.
     change: Change,
     log: Vec<String>,
@@ -118,7 +121,20 @@ impl Render for View {
             .flex_col()
             .items_start()
             .gap(px(50.))
-            .child(strip(app, "a"))
+            .child(match (app.borrow().grip, app.borrow().dnd.clone()) {
+                (true, Some(dnd)) => dnd
+                    .draggable("whole")
+                    .label("the panel")
+                    .child(
+                        strip(app, "a").start(dnd.handle("whole")).end(
+                            Button::new("more")
+                                .icon(IconName::Plus)
+                                .size(ButtonSize::IconSm),
+                        ),
+                    )
+                    .into_any_element(),
+                _ => strip(app, "a").into_any_element(),
+            })
             .child(strip(app, "b"));
         let clicked = app.clone();
         let strips = strips.id("strips").when(app.borrow().clicks, move |this| {
@@ -171,6 +187,7 @@ fn open(
         detached: false,
         vertical: false,
         clicks: false,
+        grip: false,
         change: Rc::new(|_, tabs| tabs),
         log: Vec::new(),
     };
@@ -1144,4 +1161,132 @@ fn any_use_leaves_the_strips_sound(cx: &mut TestAppContext) {
             );
         }
     }
+}
+
+fn with_grip(app: &mut App) {
+    with_dnd(app);
+    app.grip = true;
+}
+
+/// A alça e o botão ficam ao lado das abas, parados, e a faixa não muda de altura.
+#[gpui::test]
+fn a_piece_at_the_start_stays_put(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, with_dnd);
+    let plain = part("a/list").unwrap();
+    let (other, first) = (part("b/list").unwrap(), left("a", 0));
+    let mut cx = cx.new_app();
+    let (app, cx) = open(&mut cx, |app| {
+        with_grip(app);
+        app.a.extend((0..8).map(|ix| format!("Another tab {ix}")));
+    });
+    let list = part("a/list").unwrap();
+    assert_eq!(
+        (list.top(), list.size.height),
+        (plain.top(), plain.size.height)
+    );
+    assert_eq!(
+        part("b/list").unwrap(),
+        other,
+        "o painel de baixo não desce"
+    );
+    let grip = part("whole/handle").unwrap();
+    assert!(grip.left() >= px(0.) && grip.right() <= list.left());
+    // As abas começam depois dela, e as setas também.
+    near(left("a", 0), f32::from(list.left()));
+    assert!(left("a", 0) > first + 30.);
+    assert!(part("a/previous").is_none());
+    let next = part("a/next").unwrap();
+    assert!(next.right() <= list.right() && list.right() < px(470.));
+
+    // Rolada, a alça não sai do lugar, e a seta da esquerda não a cobre.
+    let middle = next.center();
+    cx.simulate_click(middle, Modifiers::default());
+    settle(cx);
+    assert!(left("a", 0) < f32::from(grip.left()));
+    assert_eq!(part("whole/handle").unwrap(), grip);
+    assert!(part("a/previous").unwrap().left() >= list.left());
+    // Uma aba que rolou para trás dela não recebe o clique.
+    cx.simulate_click(grip.center(), Modifiers::default());
+    settle(cx);
+    assert!(log(&app).iter().all(|line| !line.starts_with("move")));
+}
+
+/// As posições continuam as das abas, dentro da faixa e vindo de outra.
+#[gpui::test]
+fn a_piece_at_the_start_does_not_count(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, with_grip);
+    let from = left("a", 0);
+    press(cx, from + 10., A);
+    drag_to(cx, left("a", 2) + 5., A);
+    // Levantada, ela segue o ponteiro, e as outras abrem espaço no lugar certo.
+    near(left("a", 1), from);
+    let x = left("a", 2) + 5.;
+    release(cx, x, A);
+    assert_eq!(log(&app)[0], "move a 0 1");
+    near(left("a", 0), from);
+
+    press(cx, left("b", 0) + 10., B);
+    drag_to(cx, from + 5., A);
+    release(cx, from + 5., A);
+    assert_eq!(log(&app)[0], "receive a One 0");
+}
+
+/// Em cima da alça ou do botão não é em cima da faixa.
+#[gpui::test]
+fn a_drop_on_the_start_is_not_on_the_strip(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, with_grip);
+    for key in ["whole/handle", "end"] {
+        let x = match key {
+            "end" => 480.,
+            _ => f32::from(part(key).unwrap().center().x),
+        };
+        press(cx, left("b", 0) + 10., B);
+        drag_to(cx, x, A);
+        release(cx, x, A);
+        assert_eq!(log(&app), ["end nothing"], "{key}");
+    }
+}
+
+/// A alça leva o painel, e as abas continuam a sair uma a uma.
+#[gpui::test]
+fn the_grip_takes_the_whole_panel(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, with_grip);
+    let grip = part("whole/handle").unwrap().center();
+    press(cx, grip.x.into(), grip.y.into());
+    let dnd = app.borrow().dnd.clone().unwrap();
+    drag_to(cx, 60., PLACE);
+    assert!(dnd.is_source(&"whole".into()));
+    release(cx, 60., PLACE);
+    assert_eq!(log(&app), ["end place"]);
+
+    press(cx, left("a", 1) + 20., A);
+    drag_to(cx, 60., PLACE);
+    assert!(!dnd.is_source(&"whole".into()));
+    assert_eq!(cards(cx), 1);
+    release(cx, 60., PLACE);
+    assert_eq!(log(&app), ["end place"]);
+}
+
+/// Tab: a alça, a aba aberta, o botão do fim e o painel; e nenhum dos dois é uma aba.
+#[gpui::test]
+fn the_start_comes_before_the_tabs(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, with_grip);
+    cx.simulate_accessibility_activation();
+    let mut heard = Vec::new();
+    for _ in 0..4 {
+        cx.update(|window, cx| window.focus_next(cx));
+        settle(cx);
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap();
+        // O papel do nó em foco.
+        let after = |text: &str, key: &str| {
+            let rest = text.split_once(key).unwrap().1;
+            rest.split('"').next().unwrap().to_string()
+        };
+        let focus = after(&tree, "\"gpui_focus\": \"");
+        let node = tree.split_once(&format!("\"{focus}\": {{")).unwrap().1;
+        heard.push(after(node, "\"role\": \""));
+    }
+    assert_eq!(heard, ["Button", "Tab", "Button", "TabPanel"]);
 }
