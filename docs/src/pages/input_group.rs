@@ -537,5 +537,7 @@ InputGroup::new("password")
         },
     }),
     Block::H2("Not ported"),
-    Block::Bullets(&["\"With Number Field\" (p-input-group-6): NumberField is not ported yet."]),
+    Block::Bullets(&[
+        "\"With Number Field\" (p-input-group-6): InputGroup takes an Input; the NumberField draws its own frame.",
+    ]),
 ];

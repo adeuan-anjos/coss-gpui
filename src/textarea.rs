@@ -203,7 +203,7 @@ impl RenderOnce for Textarea {
             .px(px(metrics.padding_x))
             .py(px(padding_y))
             .line_height(px(LINE_HEIGHT))
-            .text_color(theme.foreground)
+            .text_color(crate::engine::undimmed(theme.foreground, self.disabled))
             .child(self.state.clone());
         if self.unstyled {
             return control.into_any_element();

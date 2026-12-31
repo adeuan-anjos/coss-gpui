@@ -175,6 +175,7 @@ impl DialogNavigation {
         let nav = self.clone();
         let mut popup = DialogPopup::new()
             .show_close_button(page.close_button)
+            .close_label(page.close_label)
             .header(header)
             .on_escape(Rc::new(move |window, cx| nav.back(window, cx)));
         for part in page.body {
@@ -201,6 +202,7 @@ pub struct DialogPage {
     description: Option<SharedString>,
     back_label: SharedString,
     close_button: bool,
+    close_label: SharedString,
     action: Option<AnyElement>,
     body: Vec<Body>,
     footer: Option<DialogFooter>,
@@ -213,6 +215,7 @@ impl DialogPage {
             description: None,
             back_label: "Back".into(),
             close_button: true,
+            close_label: "Close".into(),
             action: None,
             body: Vec::new(),
             footer: None,
@@ -233,6 +236,12 @@ impl DialogPage {
     /// O X do Dialog (padrão `true`).
     pub fn close_button(mut self, show: bool) -> Self {
         self.close_button = show;
+        self
+    }
+
+    /// O nome acessível do X (padrão "Close").
+    pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.close_label = label.into();
         self
     }
 

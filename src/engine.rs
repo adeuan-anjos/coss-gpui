@@ -16,7 +16,8 @@
 //! | `ScrollHandle::target_offset` | onde a rolagem está, no lugar de para onde ela vai |
 //! | `frame_time` | a hora de agora, no lugar do relógio do monitor |
 //! | mãos aberta e fechada no Windows | a mão de link ([`GRAB`], [`GRABBING`]) |
-//! | `set_caret_height`, `set_dim_when_disabled`, `rewrap` | os padrões do GPUI Kit |
+//! | `set_dim_when_disabled` | as cores do editor desabilitado compensadas ([`undimmed`]) |
+//! | `set_caret_height`, `rewrap` | os padrões do GPUI Kit |
 //!
 //! Os métodos têm os mesmos nomes nos dois casos: um componente importa
 //! `crate::engine::prelude::*` e não sabe qual GPUI está por baixo.
@@ -56,6 +57,20 @@ pub(crate) fn icon_color(window: &crate::kit::Window) -> Option<crate::kit::Hsla
 #[cfg(feature = "gpui-anjos")]
 pub(crate) mod prelude {
     pub(crate) use crate::kit::ScrollAnimationKind;
+}
+
+/// A cor de um texto do editor do Kit, que no GPUI oficial cai pela metade no
+/// campo desabilitado. A moldura já esmaece o campo inteiro, e o texto ficaria
+/// apagado duas vezes: aqui vai o dobro, e a metade dele é a cor pedida.
+pub(crate) fn undimmed(color: crate::kit::Hsla, disabled: bool) -> crate::kit::Hsla {
+    if disabled && cfg!(not(feature = "gpui-anjos")) {
+        crate::kit::Hsla {
+            a: color.a * 2.,
+            ..color
+        }
+    } else {
+        color
+    }
 }
 
 #[cfg(feature = "gpui-anjos")]

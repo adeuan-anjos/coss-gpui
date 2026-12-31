@@ -2,8 +2,8 @@
 
 use coss_gpui::kit::{IntoElement, ParentElement as _};
 use coss_gpui::{
-    Button, ButtonSize, ButtonVariant, IconName, ToggleGroup, ToggleGroupItem, Toolbar,
-    ToolbarGroup, ToolbarSeparator, Tooltip,
+    Button, ButtonSize, ButtonVariant, IconName, Select, SelectItem, ToggleGroup, ToggleGroupItem,
+    Toolbar, ToolbarGroup, ToolbarSeparator, Tooltip,
 };
 
 use crate::page::{Block, Preview};
@@ -34,7 +34,19 @@ Toolbar::new("toolbar")
                 .accessibility_label("Format as percent"), "Format as percent")),
     )
     .child(ToolbarSeparator::vertical())
-    // The font Select goes here once Select is ported.
+    .child(ToolbarGroup::new("font").child(tip(
+        "font-tip",
+        Select::new("font")
+            .default_value("helvetica")
+            .accessibility_label("Font")
+            .items([
+                SelectItem::new("helvetica", "Helvetica"),
+                SelectItem::new("arial", "Arial"),
+                SelectItem::new("times-new-roman", "Times New Roman"),
+            ]),
+        "Select a different font",
+    )))
+    .child(ToolbarSeparator::vertical())
     .child(ToolbarGroup::new("save").child(Button::new("save").label("Save")))"#;
 
 pub const BLOCKS: &[Block] = &[
@@ -87,6 +99,24 @@ pub const BLOCKS: &[Block] = &[
                             IconName::Percent,
                             "Format as percent",
                         )),
+                )
+                .child(ToolbarSeparator::vertical())
+                .child(
+                    ToolbarGroup::new("toolbar-hero-font").child(
+                        Tooltip::new(
+                            "toolbar-hero-font-tip",
+                            Select::new("toolbar-hero-select")
+                                .default_value("helvetica")
+                                .accessibility_label("Font")
+                                .items([
+                                    SelectItem::new("helvetica", "Helvetica"),
+                                    SelectItem::new("arial", "Arial"),
+                                    SelectItem::new("times-new-roman", "Times New Roman"),
+                                ]),
+                        )
+                        .content("Select a different font")
+                        .side_offset(8.),
+                    ),
                 )
                 .child(ToolbarSeparator::vertical())
                 .child(
@@ -150,7 +180,6 @@ pub const BLOCKS: &[Block] = &[
     Block::Text("Not ported: see below."),
     Block::H2("Not ported"),
     Block::Bullets(&[
-        "The font `Select` of the example: Select is not ported yet.",
         "`ToolbarLink` and `ToolbarInput`: links and inputs are added as ordinary children; there is no dedicated wrapper.",
         "`Toolbar.Group`'s `disabled`: a group cannot disable its children (GPUI has no context to pass it down).",
         "`TooltipProvider`: tooltips do not share an open delay between triggers.",

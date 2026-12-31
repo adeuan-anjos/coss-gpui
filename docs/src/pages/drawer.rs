@@ -385,6 +385,12 @@ Drawer::new(&drawer)
                 "false",
                 "A close button in the top-right corner",
             ],
+            &[
+                "close_label",
+                "impl Into<SharedString>",
+                "\"Close\"",
+                "The accessible name of the close button",
+            ],
             &["show_bar", "bool", "false", "A drag bar indicator"],
             &[
                 "height",

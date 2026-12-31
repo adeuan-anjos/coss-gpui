@@ -60,6 +60,8 @@ enum Body {
 pub struct ItemList {
     id: ElementId,
     body: Body,
+    surface: Option<crate::kit::Hsla>,
+    keys: bool,
 }
 
 impl ItemList {
@@ -100,6 +102,8 @@ impl ItemList {
                 }),
                 handle: None,
             },
+            surface: None,
+            keys: true,
         }
     }
 
@@ -117,7 +121,22 @@ impl ItemList {
                 render: Box::new(render),
                 known: false,
             },
+            surface: None,
+            keys: true,
         }
+    }
+
+    /// Cor por trás da lista ([`ScrollArea::surface`]).
+    pub(crate) fn surface(mut self, color: crate::kit::Hsla) -> Self {
+        self.surface = Some(color);
+        self
+    }
+
+    /// Sem foco nem teclas de rolagem próprios: quem está em volta cuida do
+    /// teclado ([`crate::TreeGrid`]).
+    pub(crate) fn no_keys(mut self) -> Self {
+        self.keys = false;
+        self
     }
 
     /// Lista variável em que quem usa já deu ao `ListState` a altura das
@@ -167,7 +186,12 @@ impl RenderOnce for ItemList {
         // última linha não deixa uma altura medida velha).
         let edge = ItemList::PADDING - ItemList::GAP / 2.;
         let id = self.id.clone();
-        let area = ScrollArea::new(self.id).content_padding(edge);
+        let mut area = ScrollArea::new(self.id)
+            .content_padding(edge)
+            .list(!self.keys);
+        if let Some(color) = self.surface {
+            area = area.surface(color);
+        }
         // O foco que chega pelo Tab a uma linha fora da vista a traz à vista,
         // como o navegador faz com o foco (`focus()` rola até o elemento). A
         // tecla solta já chega pelo caminho do foco novo.

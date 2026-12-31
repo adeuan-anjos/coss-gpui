@@ -101,6 +101,11 @@
       "reason": "a miniatura da faixa é a peça dona do gesto de escolher a mídia (ThumbnailStrip): a própria imagem é o alvo, sem a aparência de um Button"
     },
     {
+      "file": "src/tree_grid.rs",
+      "role": "botao",
+      "reason": "a linha da TreeGrid é a peça dona do gesto (abrir o ramo, marcar a folha, estender com Shift): tem papel de linha, foco e colunas da árvore, que o Item e o Button não têm"
+    },
+    {
       "file": "src/folder_tabs.rs",
       "role": "lista-rolavel",
       "reason": "a faixa de abas rola só para os lados, sem barra: as setas e o desbotado (que segue a rolagem e cobre a borda do painel) fazem o papel dela; a ScrollArea entraria na ordem do Tab e tomaria as setas do teclado"

@@ -72,6 +72,34 @@ windows = { version = "0.62", features = [
 ] }
 
 [[test]]
+name = "dialog"
+required-features = ["headless"]
+
+[[test]]
+name = "folder_tabs"
+required-features = ["headless"]
+
+[[test]]
+name = "number_field"
+required-features = ["headless"]
+
+[[test]]
+name = "page_tabs"
+required-features = ["headless"]
+
+[[test]]
+name = "radio_group"
+required-features = ["headless"]
+
+[[test]]
+name = "select"
+required-features = ["headless"]
+
+[[test]]
+name = "tree_grid"
+required-features = ["headless"]
+
+[[test]]
 name = "popover_hover"
 required-features = ["headless"]
 

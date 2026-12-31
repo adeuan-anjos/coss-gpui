@@ -9,10 +9,44 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::kit::{
-    Anchor, AnyElement, App, Bounds, Context, ElementId, Entity, IntoElement, ParentElement,
-    Pixels, RenderOnce, Styled, Task, Window, base, canvas, deferred, div, point,
+    Anchor, AnyElement, App, Bounds, Context, ElementId, Entity, FocusHandle, IntoElement,
+    ParentElement, Pixels, RenderOnce, Styled, Task, Window, base, canvas, deferred, div, point,
     prelude::FluentBuilder as _, px,
 };
+
+/// O Tab do `Root` a partir do foco atual, dentro do modal que o prende, sem
+/// parar no popup que acabou de fechar: a ordem do quadro na tela ainda o tem.
+pub(crate) fn tab_past(
+    closed: Option<&FocusHandle>,
+    back: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let trap = base::active_focus_trap(window, cx);
+    let start = window.focused(cx);
+    let mut visited = Vec::new();
+    loop {
+        if back {
+            window.focus_prev(cx);
+        } else {
+            window.focus_next(cx);
+        }
+        let stale = closed.is_some_and(|popup| popup.contains_focused(window, cx));
+        let trapped = (trap.as_ref()).is_none_or(|trap| trap.contains_focused(window, cx));
+        if !stale && trapped {
+            return;
+        }
+        let focused = window.focused(cx);
+        // Uma volta inteira sem outro lugar: fica onde estava.
+        if visited.contains(&focused) {
+            if let Some(start) = start {
+                window.focus(&start, cx);
+            }
+            return;
+        }
+        visited.push(focused);
+    }
+}
 
 /// Lado do gatilho onde o popup aparece.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -522,6 +556,21 @@ impl SidePopup {
         self.content = Some(content.into_any_element());
         self
     }
+}
+
+/// Um popup num ponto da janela, sem se ajustar a ela: quem chama já o pôs
+/// dentro (a lista do [`crate::Select`] por cima do gatilho).
+pub(crate) fn popup_at(
+    corner: crate::kit::Point<Pixels>,
+    content: impl IntoElement,
+) -> impl IntoElement {
+    deferred(
+        crate::kit::anchored()
+            .position_mode(crate::kit::AnchoredPositionMode::Window)
+            .position(corner)
+            .child(crate::kit::InteractiveElement::occlude(div()).child(content)),
+    )
+    .with_priority(base::POPUP_PRIORITY)
 }
 
 impl RenderOnce for SidePopup {

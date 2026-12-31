@@ -197,7 +197,7 @@ impl CheckboxMark {
     }
 
     /// A caixa como elemento, do tamanho dela.
-    fn element(self) -> crate::kit::Canvas<()> {
+    pub(crate) fn element(self) -> crate::kit::Canvas<()> {
         canvas(
             |_, _, _| {},
             move |bounds, _, window, cx| {

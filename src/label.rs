@@ -40,6 +40,11 @@ impl Label {
         }
     }
 
+    /// O texto próprio, para dar nome ao campo.
+    pub(crate) fn text(&self) -> Option<SharedString> {
+        self.text.clone()
+    }
+
     /// Label sem texto próprio, só com filhos.
     pub fn empty() -> Self {
         Self {

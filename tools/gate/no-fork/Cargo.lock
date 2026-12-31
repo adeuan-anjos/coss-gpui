@@ -1189,6 +1189,7 @@ version = "0.0.0"
 dependencies = [
  "coss-gpui",
  "gpui",
+ "gpui_platform_windows",
 ]
 
 [[package]]
@@ -2993,6 +2994,7 @@ dependencies = [
  "find-msvc-tools",
  "gpui",
  "gpui_util",
+ "image",
  "itertools 0.14.0",
  "log",
  "parking_lot",

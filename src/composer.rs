@@ -2327,7 +2327,7 @@ impl RenderOnce for Composer {
             .py(px(INPUT_PADDING_Y))
             .text_size(px(14.))
             .line_height(px(LINE_HEIGHT))
-            .text_color(theme.foreground)
+            .text_color(crate::engine::undimmed(theme.foreground, disabled))
             // O texto foca o campo; a Scroll Area em volta (focável) não
             // toma o foco em seguida.
             .when(!disabled, |this| {
