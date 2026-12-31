@@ -10,6 +10,7 @@
 # Com -Chart, os gráficos (docs/src/bench_chart.rs) com o ponteiro passando.
 # Com -Tree, a TreeGrid (docs/src/bench_tree.rs) com -Rows folhas em três ramos.
 # Com -List, a lista de alturas variáveis (docs/src/bench_list.rs) com -Rows linhas.
+# Com -Command, o Command (docs/src/bench_command.rs) com -Rows itens.
 # Com -Wheel, a RadialMenu e o menu de grupo (docs/src/bench_wheel.rs).
 # Com -Tabs, a FolderTabs (docs/src/bench_tabs.rs) com -Rows abas.
 #
@@ -28,6 +29,7 @@ param(
     [switch]$Wheel,
     [switch]$Tree,
     [switch]$List,
+    [switch]$Command,
     [switch]$Full,
     [int]$Columns,
     [switch]$Bars,
@@ -42,8 +44,8 @@ $exe = Join-Path $targetDir "$profile\coss-gpui-docs.exe"
 if (-not (Test-Path $exe)) { throw "Compile antes: cargo build -p coss-gpui-docs --$profile ($exe)" }
 $out = Join-Path $root 'target\parity'
 New-Item -ItemType Directory -Force $out | Out-Null
-$log = Join-Path $out ($Ai ? 'ai-bench.txt' : $Tree ? 'tree-bench.txt' : $List ? 'list-bench.txt' : $Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
-$rowsVar = $Ai ? 'COSS_DOCS_BENCH_AI' : $Tree ? 'COSS_DOCS_BENCH_TREE' : $List ? 'COSS_DOCS_BENCH_LIST' : $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
+$log = Join-Path $out ($Ai ? 'ai-bench.txt' : $Tree ? 'tree-bench.txt' : $List ? 'list-bench.txt' : $Command ? 'command-bench.txt' : $Wheel ? 'wheel-bench.txt' : $Chart ? 'chart-bench.txt' : $Tabs ? 'tabs-bench.txt' : $Table ? 'table-bench.txt' : 'sort-bench.txt')
+$rowsVar = $Ai ? 'COSS_DOCS_BENCH_AI' : $Tree ? 'COSS_DOCS_BENCH_TREE' : $List ? 'COSS_DOCS_BENCH_LIST' : $Command ? 'COSS_DOCS_BENCH_COMMAND' : $Wheel ? 'COSS_DOCS_BENCH_WHEEL' : $Chart ? 'COSS_DOCS_BENCH_CHART' : $Tabs ? 'COSS_DOCS_BENCH_TABS' : $Table ? 'COSS_DOCS_BENCH_TABLE' : 'COSS_DOCS_BENCH_SORT'
 $env:COSS_DOCS_OFFSCREEN = '1'
 # Os quadros reais dos componentes de IA precisam de uma janela que o sistema
 # apresente: fora da tela, mas não camuflada.
