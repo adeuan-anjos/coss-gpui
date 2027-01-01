@@ -306,3 +306,59 @@ fn dragging_to_the_end_of_a_long_list_shows_its_last_row(cx: &mut gpui::TestAppC
     redraw(cx, 5);
     assert_eq!(end(&list), Some(px(400.)));
 }
+
+/// Um giro lento numa lista de 260 mil px: cada passo é menor do que um `f32` guarda
+/// àquela distância do começo, e a animação parava achando que chegou à borda.
+#[gpui::test]
+fn a_slow_wheel_moves_a_very_tall_list(cx: &mut gpui::TestAppContext) {
+    cx.update(coss_gpui::init);
+    let list = ListState::new(2600, ListAlignment::Top, px(100.)).measure_all();
+    let heights = Rc::new(RefCell::new(vec![100.; 2600]));
+    let (_, cx) = cx.add_window_view({
+        let (list, heights) = (list.clone(), heights.clone());
+        move |_, _| View { list, heights }
+    });
+    cx.simulate_resize(size(px(400.), px(400.)));
+    frame(cx);
+    for up in [false, true] {
+        let start = ListOffset {
+            item_ix: 2550,
+            offset_in_item: px(if up { 1. } else { 99. }),
+        };
+        list.scroll_to(start);
+        frame(cx);
+        let sign = if up { 1. } else { -1. };
+        cx.simulate_event(ScrollEvent {
+            position: point(px(200.), px(200.)),
+            delta: ScrollDelta::Lines(point(0., 0.06 * sign)),
+            ..Default::default()
+        });
+        for _ in 0..1000 {
+            cx.executor().advance_clock(Duration::from_micros(300));
+            cx.update(|window, cx| {
+                window.simulate_next_frame(cx);
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+        }
+        // 2 px, passando de uma linha para a outra.
+        let now = list.logical_scroll_top();
+        let at = |place: ListOffset| {
+            (place.item_ix as f32 - 2550.) * 100. + f32::from(place.offset_in_item)
+        };
+        let moved = at(now) - at(start);
+        assert!((moved + 2. * sign).abs() < 0.05, "andou {moved} px");
+    }
+    // Na borda, para nela.
+    list.scroll_to_end();
+    frame(cx);
+    cx.simulate_event(ScrollEvent {
+        position: point(px(200.), px(200.)),
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        ..Default::default()
+    });
+    for _ in 0..30 {
+        frame(cx);
+    }
+    assert_eq!(to_end(&list), px(0.));
+}

@@ -27,11 +27,16 @@ use crate::kit::{
     prelude::FluentBuilder as _, px,
 };
 use crate::style::{Transition, ease};
-use crate::theme::with_alpha;
+use crate::theme::{ActiveTheme as _, with_alpha};
 
 use super::caret::{BOX, CaretHandle, paint_caret};
+use super::matches::{self, Matches};
 use super::motion::{HeightHandle, frame_now, smooth_height};
-use super::rich_text::{self, Link, Marks, OnLink, RichHandle, RichText, TextBlock};
+use super::rich_text::{
+    self, Extras, Link, Marks, OnContext, OnLink, RichHandle, RichText, TextBlock, TextLinkStyle,
+    Tip,
+};
+use super::text_selection::TextSelection;
 use super::tinted_text::TintedText;
 
 /// A entrada de uma palavra.
@@ -63,6 +68,11 @@ pub struct StreamingText {
     marks: Option<Marks>,
     active: Option<Option<usize>>,
     on_link: Option<OnLink>,
+    link_style: Option<Box<dyn Fn(usize) -> TextLinkStyle>>,
+    on_context: Option<OnContext>,
+    tip: Option<Tip>,
+    selection: Option<(TextSelection, i64)>,
+    matches: Matches,
 }
 
 impl StreamingText {
@@ -78,6 +88,11 @@ impl StreamingText {
             marks: None,
             active: None,
             on_link: None,
+            link_style: None,
+            on_context: None,
+            tip: None,
+            selection: None,
+            matches: Matches::default(),
         }
     }
 
@@ -125,6 +140,54 @@ impl StreamingText {
         let links = ranges.into_iter().enumerate();
         self.marks.get_or_insert_default().links = links.map(|(ix, range)| (range, ix)).collect();
         self.on_link = Some(Rc::new(on_click));
+        self
+    }
+
+    /// O desenho de cada trecho de [`Self::links`], pela posição dele: a etiqueta
+    /// (padrão) ou letras sublinhadas. O sublinhado chega palavra por palavra, sem
+    /// esperar o trecho inteiro.
+    pub fn link_style(mut self, style: impl Fn(usize) -> TextLinkStyle + 'static) -> Self {
+        self.link_style = Some(Box::new(style));
+        self
+    }
+
+    /// A dica de um trecho, com o ponteiro parado nele: o endereço.
+    pub fn link_tooltip(mut self, tip: impl Fn(usize) -> Option<SharedString> + 'static) -> Self {
+        self.tip = Some(Rc::new(tip));
+        self
+    }
+
+    /// Avisa, a cada aperto do botão direito, o trecho embaixo do ponteiro, antes de o
+    /// menu em volta abrir. Fora dos trechos, `None`, também com o ponteiro longe do
+    /// texto: guarde o que vier por último.
+    pub fn on_context_menu(
+        mut self,
+        handler: impl Fn(Option<usize>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_context = Some(Rc::new(handler));
+        self
+    }
+
+    /// Deixa selecionar o texto, junto com os outros do mesmo grupo. `order` é o lugar
+    /// dele entre eles, e não pode mudar enquanto a conversa cresce: uma mensagem antiga
+    /// que entra acima ganha um número menor. Os trechos continuam clicáveis; arrastar
+    /// por cima deles seleciona. O texto é medido como o que tem [`Self::links`]: da
+    /// esquerda para a direita.
+    pub fn selectable(mut self, selection: &TextSelection, order: i64) -> Self {
+        self.marks.get_or_insert_default();
+        self.selection = Some((selection.clone(), order));
+        self
+    }
+
+    /// Os trechos achados por uma busca, em bytes de `text`, com o fundo marcado.
+    /// `current` é a posição, em `ranges`, do trecho de agora, que fica mais forte.
+    /// Marcar não muda nem quebra o texto.
+    pub fn matches(
+        mut self,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+        current: Option<usize>,
+    ) -> Self {
+        self.matches = Matches::new(ranges, current);
         self
     }
 
@@ -381,7 +444,16 @@ impl RenderOnce for StreamingText {
         let now = frame_now(window, cx);
         let reduce = cx.reduce_motion();
         let (text, streaming) = (self.text, self.streaming);
-        let marks = self.marks.map(|marks| marks.tidy(&text, streaming));
+        let marks = self.marks.map(|mut marks| {
+            if let Some(style) = &self.link_style {
+                let drawn = |(_, ix): &Link| style(*ix) == TextLinkStyle::Badge;
+                (marks.links, marks.anchors) = marks.links.into_iter().partition(drawn);
+            }
+            marks.tidy(&text, streaming)
+        });
+        if let Some((selection, order)) = &self.selection {
+            selection.mount(&self.id, *order, &text, window, cx);
+        }
         let links = marks.as_ref().map(|marks| marks.links.as_slice());
         let state = window.use_keyed_state((self.id.clone(), "writer"), cx, |_, _| {
             Writer::mounted(text.clone(), streaming, links, now)
@@ -426,10 +498,16 @@ impl RenderOnce for StreamingText {
             .collect();
         // Com blocos, o leitor de tela ouve um por vez, com o papel de cada um.
         let outlined = marks.as_ref().is_some_and(|marks| !marks.blocks.is_empty());
+        let theme = *cx.theme();
+        let mut spans = self.matches.colors(&visible, 0..visible.len(), &theme);
         type End = Box<dyn Fn(Bounds<Pixels>, Pixels) -> Option<Point<Pixels>>>;
         let (styled, caret_at): (AnyElement, End) = match marks {
             Some(marks) => {
                 let layout = rich.clone();
+                if let Some((selection, order)) = &self.selection {
+                    let range = selection.range(*order, visible.len(), cx);
+                    spans.push((range, crate::field::selection_color(&theme)));
+                }
                 let text = RichText {
                     id: self.id.clone(),
                     text: visible,
@@ -438,6 +516,12 @@ impl RenderOnce for StreamingText {
                     fresh,
                     active: self.active,
                     on_link: self.on_link,
+                    extras: Extras {
+                        on_context: self.on_context,
+                        tip: self.tip,
+                        selection: self.selection,
+                        spans,
+                    },
                 };
                 let at = move |bounds: Bounds<Pixels>, line: Pixels| {
                     let (end, height) = layout.borrow().end()?;
@@ -448,6 +532,7 @@ impl RenderOnce for StreamingText {
             }
             None => {
                 let first = fresh.first().map_or(usize::MAX, |(range, _)| range.start);
+                let marked = visible.clone();
                 let styled = TintedText::new(visible, move |ix| {
                     if ix < first {
                         return None;
@@ -456,8 +541,19 @@ impl RenderOnce for StreamingText {
                     fresh.get(word).map(|(_, shown)| with_alpha(color, *shown))
                 });
                 let layout = styled.layout().clone();
+                let place = layout.clone();
                 let at = move |_, _| layout.position_for_index(end).filter(|_| end > 0);
-                (styled.into_any_element(), Box::new(at))
+                if spans.is_empty() {
+                    (styled.into_any_element(), Box::new(at))
+                } else {
+                    // Antes das letras, e pintado quando elas já têm lugar.
+                    let paint = move |_, _, window: &mut Window, _: &mut App| {
+                        matches::paint(&place, &marked, &spans, window)
+                    };
+                    let behind = canvas(|_, _, _| {}, paint).absolute().size_0();
+                    let styled = div().child(behind).child(styled);
+                    (styled.into_any_element(), Box::new(at))
+                }
             }
         };
         let key = self.id.clone();

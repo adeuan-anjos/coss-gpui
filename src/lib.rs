@@ -83,6 +83,7 @@ pub mod progress;
 pub mod radial_menu;
 pub mod radio_group;
 pub mod resizable;
+mod reveal;
 #[cfg(feature = "script")]
 pub mod script;
 pub mod scroll_area;
@@ -122,14 +123,15 @@ pub use ai::{
     AgentStatus, AgentTask, AiText, AnswerVersions, Appear, ArtifactCard, ArtifactPanel,
     ArtifactSplit, BotMood, BotShape, ChainOfThought, ChainStep, Checkpoint, CodeBlock, CodeDiff,
     ComposerVoice, ComposerVoiceMode, Confirmation, ConfirmationAnswer, ContextUsage,
-    DictationButton, DictationState, FONT_MONO, FileTree, FileTreeNode, InlineCitation,
-    LiveTranscript, MatrixLoader, MatrixPattern, MicSelector, ModelOption, ModelProvider,
-    ModelSelector, QuestionAnswer, Reasoning, Shimmer, Source, Sources, StackFrame, StackTrace,
-    StatusSpinner, StreamingText, Subagent, Suggestions, Terminal, TestCase, TestResults,
-    TestSuite, TextBlock, ThinkingIndicator, ThinkingStates, ToolCall, ToolStatus, Trace,
-    TraceCollapsible, TraceLine, Transcript, TranscriptLine, VoiceCall, VoiceCallBar, VoiceCaption,
-    VoiceLevel, VoiceOption, VoiceOrb, VoiceSelector, VoiceState, VoiceWave, VoiceWaveKind,
-    follow_end, format_elapsed, format_tokens,
+    DictationButton, DictationState, DiffLine, DiffSide, FONT_MONO, FileTree, FileTreeNode,
+    InlineCitation, LiveTranscript, MatrixLoader, MatrixPattern, MicSelector, ModelOption,
+    ModelProvider, ModelSelector, QuestionAnswer, Reasoning, Shimmer, Source, Sources, StackFrame,
+    StackTrace, StatusSpinner, StreamingText, Subagent, Suggestions, Terminal, TestCase,
+    TestResults, TestSuite, TextBlock, TextLinkStyle, TextSelection, TextSelectionArea,
+    ThinkingIndicator, ThinkingStates, ToolCall, ToolStatus, Trace, TraceCollapsible, TraceLine,
+    Transcript, TranscriptLine, VoiceCall, VoiceCallBar, VoiceCaption, VoiceLevel, VoiceOption,
+    VoiceOrb, VoiceSelector, VoiceState, VoiceWave, VoiceWaveKind, follow_end, format_elapsed,
+    format_tokens,
 };
 pub use alert::{Alert, AlertDescription, AlertVariant};
 pub use alert_dialog::{
@@ -142,7 +144,7 @@ pub use autocomplete::{
 };
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
-pub use base_popup::PopupReference;
+pub use base_popup::{PopoverHandle, PopupReference};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::{
     Card, CardAction, CardDescription, CardFooter, CardFrame, CardFrameAction,

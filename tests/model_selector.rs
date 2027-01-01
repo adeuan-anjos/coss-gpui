@@ -8,8 +8,10 @@ use coss_gpui::kit::{
     Bounds, Context, IntoElement, Modifiers, MouseButton, ParentElement as _, Render, SharedString,
     Styled as _, Window, canvas, div, point, px, size,
 };
-use coss_gpui::{ModelOption, ModelProvider, ModelSelector, Side};
-use gpui::{TestAppContext, VisualTestContext};
+use coss_gpui::{
+    ModelOption, ModelProvider, ModelSelector, PopoverHandle, PopupReference, Side, Textarea,
+};
+use gpui::{AppContext as _, TestAppContext, VisualTestContext};
 
 struct App {
     model: SharedString,
@@ -643,4 +645,103 @@ fn a_low_window_still_shows_the_popup_inside(cx: &mut TestAppContext) {
         popup.origin.y >= 0. && popup.origin.y + popup.size.height <= 320.,
         "{popup:?}"
     );
+}
+
+/// O campo de um compositor, com o seletor embaixo dele, na mesma moldura.
+struct Frame {
+    field: gpui::Entity<coss_gpui::TextareaState>,
+    handle: PopoverHandle,
+    frame: PopupReference,
+    disabled: bool,
+}
+
+impl Render for Frame {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let options = (0..5).map(|ix| ModelOption::new(format!("m{ix}"), format!("M {ix}")));
+        let options = options.map(|option| option.provider("one"));
+        div().size_full().flex().flex_col().justify_end().child(
+            div()
+                .relative()
+                .w(px(700.))
+                .child(self.frame.measure())
+                .child(Textarea::new(&self.field))
+                .child(
+                    div().flex().justify_end().child(
+                        ModelSelector::new("selector")
+                            .handle(&self.handle)
+                            .anchor(self.frame.clone())
+                            .disabled(self.disabled)
+                            .providers([ModelProvider::new("one", "Um")])
+                            .models("m0", options, |_, _, _| {}),
+                    ),
+                ),
+        )
+    }
+}
+
+/// "/modelo" digitado no campo: abre com a busca no foco, acima da moldura inteira, e
+/// ao fechar o foco volta ao campo.
+#[gpui::test]
+fn it_opens_by_code_above_the_composer(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        coss_gpui::kit::init(cx);
+        coss_gpui::init(cx);
+    });
+    let executor = cx.executor();
+    coss_gpui::clock::set_source(Some(Box::new(move || executor.now())));
+    let (view, cx) = cx.add_window_view(|window, cx| Frame {
+        field: cx.new(|cx| coss_gpui::textarea_state(window, cx)),
+        handle: PopoverHandle::new(),
+        frame: PopupReference::new(),
+        disabled: false,
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    settle(cx);
+    let handle = view.read_with(cx, |view, _| view.handle.clone());
+    let field = view.read_with(cx, |view, _| view.field.clone());
+    let value = |cx: &mut VisualTestContext| {
+        let text: SharedString = field.read_with(cx, |field, _| field.value());
+        text.to_string()
+    };
+    cx.update(|window, cx| field.update(cx, |field, cx| field.focus(window, cx)));
+    settle(cx);
+    type_in(cx, "oi");
+    assert_eq!(value(cx), "oi");
+
+    for close_by_code in [false, true] {
+        cx.update(|window, cx| handle.open(window, cx));
+        settle(cx);
+        assert!(is_open(cx) && cx.update(|_, cx| handle.is_open(cx)));
+        let top = view.read_with(cx, |view, _| view.frame.bounds().unwrap());
+        let popup = popup(cx);
+        assert!(popup.bottom() <= top.top().as_f32(), "{popup:?} {top:?}");
+        // O que se digita vai para a busca.
+        type_in(cx, "M 3");
+        assert_eq!(rows(cx).len(), 1);
+        assert!(!value(cx).contains("M 3"));
+        if close_by_code {
+            cx.update(|window, cx| handle.close(window, cx));
+            settle(cx);
+        } else {
+            press(cx, "escape");
+            // O primeiro Esc pode só limpar a busca.
+            if is_open(cx) {
+                press(cx, "escape");
+            }
+        }
+        assert!(!is_open(cx) && !cx.update(|_, cx| handle.is_open(cx)));
+        type_in(cx, "!");
+    }
+    assert_eq!(value(cx), "oi!!", "o foco volta ao campo");
+
+    view.update(cx, |view, cx| {
+        view.disabled = true;
+        cx.notify();
+    });
+    settle(cx);
+    cx.update(|window, cx| handle.open(window, cx));
+    settle(cx);
+    assert!(!is_open(cx), "desabilitado, não abre");
 }

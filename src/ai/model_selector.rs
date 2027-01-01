@@ -6,6 +6,7 @@
 
 use std::rc::Rc;
 
+use crate::base_popup::{PopoverHandle, PopupReference};
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::icon::IconName;
 use crate::kit::{
@@ -178,6 +179,8 @@ pub struct ModelSelector {
     compact: bool,
     side: Side,
     disabled: bool,
+    anchor: Option<PopupReference>,
+    handle: Option<PopoverHandle>,
 }
 
 impl ModelSelector {
@@ -193,7 +196,25 @@ impl ModelSelector {
             // O compositor fica embaixo da conversa: o menu sobe.
             side: Side::Top,
             disabled: false,
+            anchor: None,
+            handle: None,
         }
+    }
+
+    /// Com [`Self::providers`]: abre e fecha por código, como um clique no botão, com a
+    /// busca no foco. Ao fechar, o foco volta a quem o tinha (o campo do compositor).
+    /// Desabilitado, não abre.
+    pub fn handle(mut self, handle: &PopoverHandle) -> Self {
+        self.handle = Some(handle.clone());
+        self
+    }
+
+    /// O popup se alinha à caixa de outro elemento, e não ao botão: o compositor
+    /// inteiro, para não cobrir o texto dele. Ponha [`PopupReference::measure`] dentro
+    /// desse elemento.
+    pub fn anchor(mut self, reference: PopupReference) -> Self {
+        self.anchor = Some(reference);
+        self
     }
 
     /// Os modelos e o escolhido.
@@ -344,12 +365,18 @@ impl RenderOnce for ModelSelector {
                     .into_any_element(),
                 false => trigger.into_any_element(),
             };
-            return super::model_picker::popover(offer, trigger, self.side, window, cx);
+            if let Some(handle) = self.handle.as_ref().filter(|_| self.disabled) {
+                handle.unlink();
+            }
+            let handle = self.handle.filter(|_| !self.disabled);
+            let place = (self.side, self.anchor, handle);
+            return super::model_picker::popover(offer, trigger, place, window, cx);
         }
         let both = self.model.is_some() && self.effort.is_some();
         Menu::new(self.id, trigger)
             .side(self.side)
             .align(Align::Start)
+            .when_some(self.anchor, |menu, anchor| menu.anchor(anchor))
             .when_some(self.model, |menu, model| model.add_to(model_title, menu))
             .when(both, |menu| menu.separator())
             .when_some(self.effort, |menu, effort| {

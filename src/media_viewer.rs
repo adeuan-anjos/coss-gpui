@@ -344,6 +344,8 @@ pub struct MediaViewer {
     header_height: f32,
     header_end: Option<AnyElement>,
     drag_region: bool,
+    avatar: bool,
+    fit: Option<SharedString>,
     on_intent: Option<IntentHandler>,
 }
 
@@ -366,8 +368,24 @@ impl MediaViewer {
             header_height: crate::media_header::HEADER_HEIGHT,
             header_end: None,
             drag_region: false,
+            avatar: true,
+            fit: None,
             on_intent: None,
         }
+    }
+
+    /// O cabeçalho sem o avatar: o que se abre não é de uma pessoa, e o nome do
+    /// [`ViewerSender`] é o do arquivo. Sem [`Self::sender`], ele já não aparece.
+    pub fn no_avatar(mut self) -> Self {
+        self.avatar = false;
+        self
+    }
+
+    /// O que os controles mostram no tamanho que cabe, no lugar de "100%"
+    /// ([`ZoomControls::fit_label`]).
+    pub fn fit_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.fit = Some(label.into());
+        self
     }
 
     /// A galeria da conversa e o item atual (as miniaturas e as setas).
@@ -490,6 +508,7 @@ impl RenderOnce for MediaViewer {
             .unwrap_or_default();
 
         // Cabeçalho: as ações não dependem do tipo do anexo.
+        let show_avatar = self.avatar && self.sender.is_some();
         let sender = self.sender.clone().unwrap_or_default();
         let (shown, total) = self.position.unwrap_or((index + 1, count));
         let position = (total > 1).then(|| {
@@ -512,7 +531,8 @@ impl RenderOnce for MediaViewer {
             .position(position)
             .height(self.header_height)
             .drag_region(self.drag_region)
-            .end(self.header_end);
+            .end(self.header_end)
+            .when(!show_avatar, MediaViewerHeader::no_avatar);
         if self.can_save {
             header = header.action(action(
                 "save",
@@ -563,6 +583,7 @@ impl RenderOnce for MediaViewer {
         let zoom_controls = || {
             let emit = emit.clone();
             ZoomControls::new(id.clone(), zoom)
+                .when_some(self.fit.clone(), |this, text| this.fit_label(text))
                 .labels(ZoomLabels {
                     zoom_in: labels.zoom_in.clone(),
                     zoom_out: labels.zoom_out.clone(),

@@ -13,7 +13,7 @@ use coss_gpui::kit::{
     Render, Styled as _, Window, base::Root, div, point, px, size,
 };
 use coss_gpui::{
-    AutoHighlight, AutocompleteFilter, Button, Combobox, ComboboxGroup, ComboboxItem,
+    Align, AutoHighlight, AutocompleteFilter, Button, Combobox, ComboboxGroup, ComboboxItem,
     ComboboxState, Form, SelectButton, probe,
 };
 use gpui::{TestAppContext, VisualTestContext};
@@ -288,6 +288,37 @@ fn a_narrow_trigger_still_opens_a_usable_popup(cx: &mut TestAppContext) {
     click(cx, "box/input");
     let search = part("box/search").expect("sem busca");
     assert!(search.size.width >= px(210.), "busca estreita: {search:?}");
+}
+
+/// Um botão na ponta direita, com a lista mais larga que ele: pelo fim, ela cresce para
+/// dentro. O padrão continua pelo começo.
+#[gpui::test]
+fn the_list_can_follow_the_end_of_the_trigger(cx: &mut TestAppContext) {
+    for (align, end) in [(None, false), (Some(Align::End), true)] {
+        let (_, cx) = open(cx, (900., 500.), move |state, _, _| {
+            let combobox = Combobox::new("box", state)
+                .trigger(Button::new("open").label("main"))
+                .items([ComboboxItem::new("a", "A")]);
+            let combobox = match align {
+                Some(align) => combobox.align(align),
+                None => combobox,
+            };
+            div().pl(px(400.)).flex().child(combobox).into_any_element()
+        });
+        click(cx, "box/input");
+        let trigger = part("box/input").unwrap();
+        let search = part("box/search").unwrap();
+        assert_eq!(
+            search.left() < trigger.left(),
+            end,
+            "{trigger:?} {search:?}"
+        );
+        assert_eq!(
+            search.right() > trigger.right(),
+            !end,
+            "{trigger:?} {search:?}"
+        );
+    }
 }
 
 /// Quem ouve a mudança pode ler e mudar o próprio estado.

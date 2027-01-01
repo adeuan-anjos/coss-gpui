@@ -19,6 +19,7 @@ use crate::autocomplete::{
     AutoHighlight, Autocomplete, AutocompleteFilter, AutocompleteItem, AutocompleteState,
     InlineList, Picking,
 };
+use crate::base_popup::PopoverHandle;
 use crate::base_popup::PopupReference;
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::composer::filter;
@@ -332,10 +333,11 @@ fn shown<'a>(open: &'a Open, expanded: bool, tab: &SharedString, query: &str) ->
 pub(super) fn popover(
     offer: Offer,
     trigger: impl IntoElement,
-    side: Side,
+    place: (Side, Option<PopupReference>, Option<PopoverHandle>),
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let (side, anchor, handle) = place;
     let offer = Rc::new(offer);
     let picker = window.use_keyed_state((offer.id.clone(), "picker"), cx, |window, cx| {
         Picker::new(window, cx)
@@ -366,7 +368,8 @@ pub(super) fn popover(
         );
     let (opening, opened) = (picker.clone(), offer.clone());
     Popover::new(offer.id.clone(), trigger)
-        .anchor(place)
+        .anchor(anchor.unwrap_or(place))
+        .when_some(handle, |this, handle| this.handle(&handle))
         .side(side)
         .align(Align::Start)
         .padding(0.)

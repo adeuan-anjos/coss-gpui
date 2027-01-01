@@ -64,6 +64,9 @@ pub use chat_message_layout::{
     ChatAlign, ChatMessageAvatar, ChatMessageContent, ChatMessageFooter, ChatMessageHeader,
     ChatMessageLayout,
 };
+pub(crate) use chat_message_text::{
+    CONTEXT as COPY_CONTEXT, CopySelection, grapheme_floor, line_range, row_spans, word_range,
+};
 pub use chat_message_text::{ChatMessageText, ChatTextTarget, link_ranges, link_url};
 
 /// Atalhos das peças do chat (Ctrl+C no texto selecionado). Chamado por

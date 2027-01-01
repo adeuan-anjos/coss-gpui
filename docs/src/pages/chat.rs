@@ -215,7 +215,7 @@ pub const BLOCKS: &[Block] = &[
     ),
     Block::H2("Scrolling and replies"),
     Block::Text(
-        "Pass the same `ChatScroll` to `ChatConversation`. It follows the end only while the reader is within 64 px of it; new messages, the typing row and expanding text keep the end in view. Call `set_at_bottom(true)` before appending a locally sent message. Incoming messages keep a reader's position when they are reviewing history. Use `reset` when changing rooms, not on every update. `on_reach_end` reports scrolling near the bottom, not proof that a recipient read each message.",
+        "Pass the same `ChatScroll` to `ChatConversation`. It follows the end only while the reader is within 64 px of it; new messages, the typing row and expanding text keep the end in view. Call `set_at_bottom(true)` before appending a locally sent message. Incoming messages keep a reader's position when they are reviewing history. Use `reset` when changing rooms, not on every update. With `release_on_scroll_up(true)` (not part of coss ui), going up by any amount lets go of the end, for text that arrives all the time. `on_reach_end` reports scrolling near the bottom, not proof that a recipient read each message.",
     ),
     Block::Text(
         "`ChatReplyReference::on_click` delegates quote navigation to the caller: locate the source, bring it into view, focus it, then set `highlighted` on its message for 420 ms.",

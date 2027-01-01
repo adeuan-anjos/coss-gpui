@@ -31,6 +31,9 @@ pub const ZOOM_STEP: f32 = 1.25;
 /// Largura da porcentagem ("800%" em `text-sm` cabe com folga).
 pub const PERCENT_WIDTH: f32 = 64.;
 
+/// A largura com um texto no lugar de "100%" ([`ZoomControls::fit_label`]).
+pub const FIT_WIDTH: f32 = 96.;
+
 /// O zoom seguinte (para cima ou para baixo), limitado.
 pub fn step_zoom(zoom: f32, up: bool) -> f32 {
     let next = if up {
@@ -71,6 +74,7 @@ pub struct ZoomControls {
     zoom: f32,
     disabled: bool,
     labels: ZoomLabels,
+    fit: Option<SharedString>,
     on_change: Option<Handler>,
 }
 
@@ -83,8 +87,16 @@ impl ZoomControls {
             zoom: zoom.clamp(ZOOM_MIN, ZOOM_MAX),
             disabled: false,
             labels: ZoomLabels::default(),
+            fit: None,
             on_change: None,
         }
+    }
+
+    /// O que aparece no zoom 1, no lugar de "100%": "Ajustada". A porcentagem conta a
+    /// partir do tamanho que cabe, e não do tamanho da imagem.
+    pub fn fit_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.fit = Some(label.into());
+        self
     }
 
     /// Tudo desabilitado (o conteúdo ainda não chegou).
@@ -112,6 +124,7 @@ impl RenderOnce for ZoomControls {
             zoom,
             disabled,
             labels,
+            fit,
             on_change,
         } = self;
         let set = |to: f32| {
@@ -123,12 +136,20 @@ impl RenderOnce for ZoomControls {
             }
         };
         let reset = set(1.);
+        let width = if fit.is_some() {
+            FIT_WIDTH
+        } else {
+            PERCENT_WIDTH
+        };
+        let text = fit
+            .filter(|_| zoom == 1.)
+            .unwrap_or_else(|| format!("{}%", (zoom * 100.).round() as u32).into());
         let percent = Button::new((id.clone(), "zoom-reset"))
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::Sm)
             .disabled(disabled || zoom == 1.)
             .accessibility_label(labels.reset.clone())
-            .label(format!("{}%", (zoom * 100.).round() as u32))
+            .label(text)
             .on_click(move |_, window, cx| reset(window, cx));
         let percent = crate::probe::wrap(
             percent,
@@ -157,7 +178,7 @@ impl RenderOnce for ZoomControls {
                 div()
                     .flex()
                     .flex_none()
-                    .w(px(PERCENT_WIDTH))
+                    .w(px(width))
                     .justify_center()
                     .font_features(tabular_nums())
                     .child(

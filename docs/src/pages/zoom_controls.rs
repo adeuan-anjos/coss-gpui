@@ -84,6 +84,12 @@ pub const BLOCKS: &[Block] = &[
                 "Every button disabled (nothing to zoom yet)",
             ],
             &[
+                "fit_label",
+                "impl Into<SharedString>",
+                "100%",
+                "What the size that fits is called",
+            ],
+            &[
                 "labels",
                 "ZoomLabels",
                 "English",

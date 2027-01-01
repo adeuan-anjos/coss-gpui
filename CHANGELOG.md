@@ -5,6 +5,23 @@ mudança que quebra a API sobe o número do meio (0.2 → 0.3); componente novo,
 correção ou ajuste visual sobe o último (0.2.0 → 0.2.1). Cada versão também
 fixa o commit do fork do GPUI (`gpui-anjos`) no `Cargo.lock`.
 
+## v0.15.22 — 2027-01-01
+
+GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `c16247f` (**novo**: troque o `rev` do `[patch.crates-io]`). Sem quebra de API, salvo o `AiText` montado campo por campo (abaixo).
+
+- `TextSelection`: a seleção que passa de um `StreamingText` ao outro, também numa lista virtual. `selection.area()` vai em volta dos textos, e cada um entra com `StreamingText::selectable(&selection, ordem)`. Arrastar, duplo e triplo clique, Shift+clique e Ctrl+C; arrastar para fora da lista rola. `text`, `bounds` e `is_selecting` servem à barra do app, `keep` a envolve para apertar nela não desfazer a seleção, e `clear` solta. A linha que sai da tela continua selecionada.
+- `StreamingText::link_style`: cada trecho é a etiqueta de sempre ou letras na cor de um link, sublinhadas, que podem quebrar entre duas linhas. `link_tooltip` dá a dica, e `on_context_menu` diz o trecho embaixo do botão direito.
+- `matches`, em `StreamingText`, `ChatMessageText`, `CodeBlock` e `Terminal`: marca o que uma busca achou, com o trecho de agora mais forte, sem medir nem quebrar o texto de novo. O código rola até o de agora. `Terminal::visible_text` é a saída sem os códigos de cor, em que se procura.
+- `CodeDiff::on_comment` e `CodeDiff::note`: um botão "+" na linha embaixo do ponteiro (ou pelo teclado), e uma peça do app, de altura livre, embaixo de uma linha. Sem eles, nada muda. Quem monta o `AiText` campo por campo ganha `diff_comment`.
+- `PopoverHandle`: abre e fecha um popover por código, com `Popover::handle` e `ModelSelector::handle` (com `providers`). O foco vai para dentro e, ao fechar, volta a quem o tinha: um "/modelo" digitado no compositor abre a busca.
+- `ModelSelector::anchor`: o popup se alinha a outro elemento, como o compositor inteiro, para não cobrir o texto dele.
+- `Combobox::align`: com um botão (`trigger`), a lista pode acompanhar o fim dele.
+- `MediaViewer::no_avatar`, e sem `sender` o avatar já não aparece. `MediaViewer::fit_label` e `ZoomControls::fit_label` trocam o "100%" do tamanho que cabe por um texto do app.
+- `ChatScroll::release_on_scroll_up`: subir, por pouco que seja, solta do fim. Desligado, vale a regra do coss (64 px).
+- `Collapsible`, `TraceCollapsible` e as outras peças que abrem: nascendo abertas, têm a altura do conteúdo já no primeiro quadro. Numa lista virtual, a linha aberta que voltava à tela empurrava o resto.
+- Rolar devagar numa lista de centenas de milhares de pixels: o passo curto se perdia, e a animação parava. Corrigido no `gpui-anjos` e, sem ele, na roda da `ScrollArea`.
+- `gpui-anjos`, no Windows: o primeiro emoji colorido travava um quadro de 10 a 30 ms. O que ele precisa agora é preparado ao abrir, fora da linha principal.
+
 ## v0.15.21 — 2026-12-31
 
 GPUI: oficial 0.3.0, GPUI Kit 1.2.0; `gpui-anjos` `ebdc5f7` (o mesmo da v0.15.19). Sem quebra de API.

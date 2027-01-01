@@ -125,6 +125,18 @@ struct ScrollState {
     /// Extensão: com `paused`, a lista ficou presa pelo alto (nada se move
     /// quando a área muda de altura).
     frozen: bool,
+    /// Extensão: subir solta do fim, por pouco que seja.
+    release_on_scroll_up: bool,
+    /// Lista virtual: onde a leitura estava no quadro anterior.
+    last_place: Option<crate::scroll_area::ListPlace>,
+}
+
+/// Para onde o leitor foi desde o quadro anterior.
+#[derive(Clone, Copy, PartialEq)]
+enum Moved {
+    Up,
+    Down,
+    Still,
 }
 
 impl ScrollState {
@@ -146,6 +158,52 @@ impl ScrollState {
             glide: None,
             last_distance: None,
             detached: false,
+            release_on_scroll_up: false,
+            last_place: None,
+        }
+    }
+
+    /// Para onde a leitura foi, sem contar o que cresceu ou encolheu em volta dela.
+    fn moved(&mut self, offset: Pixels, max: Pixels) -> Moved {
+        let expected = self.expected;
+        let Some(list) = &self.list else {
+            let shrank = self.last_max.is_some_and(|last| max < last) && offset >= max;
+            return match expected {
+                Some(at) if offset < at && !shrank => Moved::Up,
+                Some(at) if offset > at => Moved::Down,
+                _ => Moved::Still,
+            };
+        };
+        let place = crate::scroll_area::ListPlace::of(list);
+        let before = self
+            .last_place
+            .replace(place)
+            .filter(|_| expected.is_some());
+        match before {
+            Some(before) if !place.same(before) => {
+                if place.is_above(before) {
+                    Moved::Up
+                } else {
+                    Moved::Down
+                }
+            }
+            _ => Moved::Still,
+        }
+    }
+
+    /// O leitor rolou (`onScroll`): se ele ainda está no fim.
+    fn read_scroll(&mut self, reader: bool, moved: Moved, distance: Pixels) {
+        let near = distance < px(AT_BOTTOM) && !self.detached;
+        if !self.release_on_scroll_up {
+            if reader {
+                self.at_bottom = near;
+            }
+            return;
+        }
+        match moved {
+            Moved::Up => self.at_bottom = false,
+            Moved::Down => self.at_bottom = near,
+            Moved::Still => {}
         }
     }
 
@@ -237,6 +295,14 @@ impl ChatScroll {
     /// `paused`: não segue nem atualiza (um painel por cima tem a interação).
     pub fn paused(self, paused: bool) -> Self {
         self.0.borrow_mut().paused = paused;
+        self
+    }
+
+    /// Extensão: subir, por pouco que seja, solta do fim, e descer até perto dele
+    /// volta a segui-lo. Sem isto vale a regra do coss: a menos de 64 px do fim, o
+    /// texto que chega leva a leitura de volta.
+    pub fn release_on_scroll_up(self, release: bool) -> Self {
+        self.0.borrow_mut().release_on_scroll_up = release;
         self
     }
 
@@ -361,6 +427,8 @@ impl ChatScroll {
         if let Some(list) = state.list.clone() {
             if state.paused && !state.frozen {
                 state.frozen = true;
+                // Prender a lista não é o leitor subindo.
+                state.last_place = None;
                 if list.logical_scroll_top().item_ix >= list.item_count() {
                     freeze_top(&list);
                 }
@@ -374,7 +442,7 @@ impl ChatScroll {
                 if state.at_bottom {
                     list.scroll_to_end();
                     state.expected = None;
-                } else {
+                } else if !state.release_on_scroll_up {
                     state.at_bottom = max - offset < px(AT_BOTTOM) && !state.detached;
                 }
             }
@@ -448,9 +516,8 @@ impl ChatScroll {
             // leitura do leitor.
             let (offset, max) = state.position();
             let reader = state.expected.is_some_and(|expected| expected != offset);
-            if reader {
-                state.at_bottom = max - offset < px(AT_BOTTOM) && !state.detached;
-            }
+            let moved = state.moved(offset, max);
+            state.read_scroll(reader, moved, max - offset);
             state.expected = Some(offset);
             state.last_distance = Some(max - offset);
             let show = !state.at_bottom || state.detached;
@@ -481,12 +548,10 @@ impl ChatScroll {
             .as_ref()
             .is_some_and(|list| list.is_scrollbar_dragging());
         let reader = dragging || state.expected.is_some_and(|expected| expected != offset);
-        if reader {
-            // O leitor rolou.
-            state.at_bottom = distance < px(AT_BOTTOM) && !state.detached;
-            if state.at_bottom {
-                reach_end = state.on_reach_end.clone();
-            }
+        let moved = state.moved(offset, max);
+        state.read_scroll(reader, moved, distance);
+        if reader && state.at_bottom {
+            reach_end = state.on_reach_end.clone();
         }
         if std::mem::take(&mut state.reach_pending) {
             reach_end = state.on_reach_end.clone();

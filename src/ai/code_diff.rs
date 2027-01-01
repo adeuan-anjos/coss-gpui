@@ -6,8 +6,12 @@
 //! textos inteiros, e uma vez só. As linhas iguais longe de uma mudança ficam
 //! dobradas; numa linha trocada por outra parecida, o pedaço que mudou é mais forte.
 //! Só as linhas à vista viram texto: um arquivo de 5 mil custa o mesmo que um de 50.
+//!
+//! Embaixo de uma linha cabe uma nota do app ([`CodeDiff::note`]), com a altura que ela
+//! tiver. As notas vão no layout, e as linhas entre elas continuam pintadas à mão.
 
-use std::collections::{BTreeSet, HashMap};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::Instant;
@@ -17,10 +21,11 @@ use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::frame::frame_background;
 use crate::icon::IconName;
 use crate::kit::{
-    AnyElement, App, Bounds, ContentMask, ElementId, HighlightStyle, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TextAlign, TextRun, Window, canvas,
-    combine_highlights, div, fill, point, prelude::FluentBuilder as _, px, size,
+    AnyElement, App, Bounds, ContentMask, DispatchPhase, ElementId, Entity, HighlightStyle, Hitbox,
+    HitboxBehavior, Hsla, InteractiveElement as _, IntoElement, MouseMoveEvent, ParentElement as _,
+    Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _,
+    Styled as _, TextAlign, TextRun, Window, canvas, combine_highlights, div, fill, point,
+    prelude::FluentBuilder as _, px, size,
 };
 use crate::scroll_area::ScrollArea;
 use crate::style::tabular_nums;
@@ -63,6 +68,61 @@ struct Row {
     new: Option<usize>,
     /// O pedaço que mudou, em bytes da linha.
     mark: Option<Range<usize>>,
+}
+
+impl Row {
+    fn is(&self, at: DiffLine) -> bool {
+        let line = match at.side {
+            DiffSide::Old => self.old,
+            DiffSide::New => self.new,
+        };
+        line.is_some_and(|line| line + 1 == at.line)
+    }
+
+    /// Como o app a chama: uma linha igual dos dois lados é a do texto novo.
+    fn at(&self) -> Option<DiffLine> {
+        let (side, line) = match (self.new, self.old) {
+            (Some(line), _) => (DiffSide::New, line),
+            (None, Some(line)) => (DiffSide::Old, line),
+            _ => return None,
+        };
+        Some(DiffLine {
+            side,
+            line: line + 1,
+        })
+    }
+}
+
+/// De que texto é uma linha de um [`CodeDiff`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DiffSide {
+    /// O de antes: uma linha que saiu.
+    Old,
+    /// O de depois: uma linha que entrou, ou que não mudou.
+    New,
+}
+
+/// Uma linha de um [`CodeDiff`], com o número que aparece ao lado dela (a partir de 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DiffLine {
+    pub side: DiffSide,
+    pub line: usize,
+}
+
+impl DiffLine {
+    pub fn old(line: usize) -> Self {
+        Self {
+            side: DiffSide::Old,
+            line,
+        }
+    }
+
+    pub fn new(line: usize) -> Self {
+        Self {
+            side: DiffSide::New,
+            line,
+        }
+    }
 }
 
 /// As linhas de um texto, sem as quebras. Uma quebra no fim não é mais uma linha.
@@ -375,15 +435,17 @@ fn compare(old: &str, new: &str) -> Vec<Row> {
 }
 
 /// Dobra as linhas iguais longe de uma mudança. `open`: as dobras que a pessoa
-/// abriu, pela primeira linha antiga de cada uma.
-fn fold(rows: &[Row], context: usize, open: &BTreeSet<usize>) -> Vec<Row> {
+/// abriu, pelas linhas antigas que cada uma escondia. `noted`: as linhas com uma nota
+/// embaixo, que ficam à vista como as que mudaram.
+fn fold(rows: &[Row], context: usize, open: &[Range<usize>], noted: &[DiffLine]) -> Vec<Row> {
+    let quiet = |row: &Row| row.kind == Kind::Same && !noted.iter().any(|line| row.is(*line));
     let mut out = Vec::with_capacity(rows.len());
     let mut start = 0;
     while start < rows.len() {
-        let same = rows[start].kind == Kind::Same;
+        let same = quiet(&rows[start]);
         let end = rows[start..]
             .iter()
-            .position(|row| (row.kind == Kind::Same) != same)
+            .position(|row| quiet(row) != same)
             .map_or(rows.len(), |length| start + length);
         let run = &rows[start..end];
         // No começo e no fim do arquivo só há mudança de um lado.
@@ -391,7 +453,8 @@ fn fold(rows: &[Row], context: usize, open: &BTreeSet<usize>) -> Vec<Row> {
         let after = if end == rows.len() { 0 } else { context };
         let hidden = run.len().saturating_sub(before + after);
         let first = run.get(before).and_then(|row| row.old).unwrap_or(0);
-        if same && hidden >= FOLD && !open.contains(&first) {
+        let opened = open.iter().any(|lines| lines.contains(&first));
+        if same && hidden >= FOLD && !opened {
             out.extend_from_slice(&run[..before]);
             out.push(Row {
                 kind: Kind::Fold(hidden, first),
@@ -409,6 +472,7 @@ fn fold(rows: &[Row], context: usize, open: &BTreeSet<usize>) -> Vec<Row> {
 }
 
 type OnDecide = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type OnComment = Rc<dyn Fn(DiffLine, &mut Window, &mut App)>;
 
 /// A diferença entre dois textos.
 #[derive(IntoElement)]
@@ -424,6 +488,8 @@ pub struct CodeDiff {
     highlights: (Rc<Runs>, Rc<Runs>),
     decision: Option<bool>,
     on_decide: Option<OnDecide>,
+    on_comment: Option<OnComment>,
+    notes: Vec<(DiffLine, AnyElement)>,
 }
 
 impl CodeDiff {
@@ -446,7 +512,29 @@ impl CodeDiff {
             highlights: Default::default(),
             decision: None,
             on_decide: None,
+            on_comment: None,
+            notes: Vec::new(),
         }
+    }
+
+    /// Deixa comentar uma linha: com o ponteiro nela, um botão "+" no começo do código.
+    /// Pelo teclado, o Tab chega a ele, e as setas para cima e para baixo o levam de
+    /// linha em linha.
+    pub fn on_comment(
+        mut self,
+        handler: impl Fn(DiffLine, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_comment = Some(Rc::new(handler));
+        self
+    }
+
+    /// Uma peça embaixo de uma linha, na largura do que se vê e com a altura que ela
+    /// tiver: o campo de comentar, ou o comentário pronto. A linha dela não fica
+    /// dobrada. Duas na mesma linha ficam uma embaixo da outra; uma linha que não existe
+    /// não mostra nada.
+    pub fn note(mut self, at: DiffLine, element: impl IntoElement) -> Self {
+        self.notes.push((at, element.into_any_element()));
+        self
     }
 
     /// O nome do arquivo.
@@ -529,26 +617,46 @@ fn lag(opening: &[Opening], ix: usize) -> f32 {
         .sum()
 }
 
+/// As notas: embaixo de que linha da peça, em ordem, e a altura de cada uma.
+type Heights = Vec<(usize, f32)>;
+
+/// Quanto as notas empurram a linha `ix` para baixo.
+fn pushed(notes: &[(usize, f32)], ix: usize) -> f32 {
+    let above = notes.iter().take_while(|(row, _)| *row < ix);
+    above.map(|(_, height)| height).sum()
+}
+
 /// As linhas entre `top` e `top + tall` (em px do conteúdo), com o lugar de cada uma em
 /// relação a `top`. Só percorre as que se veem, por maior que seja a dobra que se abre.
-fn on_screen(count: usize, opening: &[Opening], top: f32, tall: f32) -> Vec<(usize, f32)> {
+fn on_screen(
+    count: usize,
+    opening: &[Opening],
+    notes: &[(usize, f32)],
+    top: f32,
+    tall: f32,
+) -> Vec<(usize, f32)> {
     let mut out = Vec::new();
-    let mut ix = (top.max(0.) / CODE_LINE) as usize;
+    let above = (top - pushed(notes, count)).max(0.);
+    let mut ix = (above / CODE_LINE) as usize;
+    let place = |ix: usize| ix as f32 * CODE_LINE - lag(opening, ix) + pushed(notes, ix) - top;
     while ix < count {
-        let y = ix as f32 * CODE_LINE - lag(opening, ix) - top;
+        let y = place(ix);
         if y >= tall {
             break;
         }
         // As que a dobra revela ficam atrás das de depois, até elas descerem.
         let behind = opening.iter().find(|one| {
-            let edge = one.end as f32 * CODE_LINE - lag(opening, one.end) - top;
+            let edge = place(one.end);
             ix < one.end && y + CODE_LINE > edge + 0.5
         });
         if let Some(one) = behind {
             ix = one.end;
         } else if y + CODE_LINE <= 0. {
             // Acima do que se vê: direto à primeira que aparece.
-            ix += ((-y / CODE_LINE) as usize).max(1);
+            // Uma nota no caminho pode ser alta: a conta para nela.
+            let next = notes.iter().find(|(row, _)| *row >= ix);
+            let free = next.map_or(usize::MAX, |(row, _)| row + 1 - ix);
+            ix += ((-y / CODE_LINE) as usize).min(free).max(1);
         } else {
             out.push((ix, y));
             ix += 1;
@@ -568,7 +676,14 @@ struct State {
     /// Onde cada linha começa em cada texto.
     lines: Rc<BothLines>,
     counts: (usize, usize),
-    open: BTreeSet<usize>,
+    /// As dobras abertas, pelas linhas antigas que cada uma escondia.
+    open: Vec<Range<usize>>,
+    /// As linhas com nota, e a altura da nota de cada uma no último quadro.
+    noted: Vec<DiffLine>,
+    tall: HashMap<DiffLine, f32>,
+    /// A linha do botão de comentar, e se o ponteiro está nela.
+    active: Option<usize>,
+    hovered: bool,
     /// A largura da linha mais comprida e a de um algarismo.
     width: f32,
     digit: f32,
@@ -581,9 +696,17 @@ struct State {
 impl State {
     fn read(&mut self, diff: &CodeDiff, window: &Window) {
         let same_text = self.ready && self.old == diff.old && self.new == diff.new;
-        if same_text && self.context == diff.context && self.family == diff.font_family {
+        let noted: Vec<DiffLine> = diff.notes.iter().map(|(at, _)| *at).collect();
+        if same_text
+            && self.context == diff.context
+            && self.family == diff.font_family
+            && self.noted == noted
+        {
             return;
         }
+        self.tall.retain(|at, _| noted.contains(at));
+        self.noted = noted;
+        let active = self.active.and_then(|ix| self.rows.get(ix)?.at());
         if !same_text {
             self.all = compare(&diff.old, &diff.new);
             self.lines = Rc::new((lines(&diff.old), lines(&diff.new)));
@@ -610,6 +733,7 @@ impl State {
         self.family = diff.font_family.clone();
         self.ready = true;
         self.fold();
+        self.active = active.and_then(|at| self.rows.iter().position(|row| row.is(at)));
         let rows = self.rows.clone();
         let mut ends = ends.into_iter();
         self.opening
@@ -646,11 +770,12 @@ impl State {
                 Kind::Fold(count, start) if start == first => Some((at, count)),
                 _ => None,
             });
-        self.open.insert(first);
-        self.fold();
         let Some((at, count)) = place else {
             return;
         };
+        self.open.push(first..first + count);
+        self.fold();
+        self.active = None;
         let more = count.saturating_sub(1);
         for one in &mut self.opening {
             if one.end > at {
@@ -667,7 +792,7 @@ impl State {
     }
 
     fn fold(&mut self) {
-        self.rows = Rc::new(fold(&self.all, self.context, &self.open));
+        self.rows = Rc::new(fold(&self.all, self.context, &self.open, &self.noted));
     }
 
     fn line(&self, row: &Row) -> &str {
@@ -721,6 +846,8 @@ struct Paint {
     digit: f32,
     gutter: f32,
     opening: Rc<Vec<Opening>>,
+    /// Medidas neste quadro, antes de pintar.
+    notes: Rc<RefCell<Heights>>,
     old: SharedString,
     new: SharedString,
     lines: Rc<BothLines>,
@@ -733,12 +860,25 @@ impl Paint {
     /// quadro: lida ao pintar, e não ao montar, nada fica um quadro atrás, nem numa
     /// rolagem que pula milhares de linhas.
     fn visible(&self, bounds: Bounds<Pixels>) -> Vec<(Pixels, &Row)> {
-        let top = -f32::from(self.scroll.offset().y);
-        let tall = f32::from(bounds.size.height);
-        on_screen(self.rows.len(), &self.opening, top, tall)
+        self.seen(bounds)
             .into_iter()
             .map(|(ix, y)| (bounds.top() + px(y), &self.rows[ix]))
             .collect()
+    }
+
+    fn seen(&self, bounds: Bounds<Pixels>) -> Vec<(usize, f32)> {
+        let top = -f32::from(self.scroll.offset().y);
+        let tall = f32::from(bounds.size.height);
+        let notes = self.notes.borrow();
+        on_screen(self.rows.len(), &self.opening, &notes, top, tall)
+    }
+
+    /// A linha de código em que `y` cai.
+    fn row_at(&self, bounds: Bounds<Pixels>, y: Pixels) -> Option<usize> {
+        let y = f32::from(y - bounds.top());
+        let mut seen = self.seen(bounds).into_iter();
+        let (ix, _) = seen.find(|(_, top)| (*top..top + CODE_LINE).contains(&y))?;
+        self.rows[ix].at().map(|_| ix)
     }
 
     /// As cores de uma linha: as do app e o pedaço que mudou.
@@ -889,8 +1029,139 @@ impl Paint {
     }
 }
 
+/// Guarda a linha embaixo do ponteiro, também quando é o código que anda e o ponteiro
+/// fica parado.
+fn track_row(
+    paint: &Paint,
+    state: &Entity<State>,
+    bounds: Bounds<Pixels>,
+    hitbox: Hitbox,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let update = {
+        let (paint, state) = (paint.clone(), state.clone());
+        move |window: &mut Window, cx: &mut App| {
+            let y = window.mouse_position().y;
+            let row = hitbox
+                .is_hovered(window)
+                .then(|| paint.row_at(bounds, y))
+                .flatten();
+            let now = state.read(cx);
+            if now.hovered != row.is_some() || row.is_some() && now.active != row {
+                state.update(cx, |state, cx| {
+                    state.hovered = row.is_some();
+                    state.active = row.or(state.active);
+                    cx.notify();
+                });
+            }
+        }
+    };
+    let later = update.clone();
+    window.defer(cx, move |window, cx| {
+        // Com o teclado, a linha é a que as setas escolheram.
+        if !window.last_input_was_keyboard() {
+            later(window, cx);
+        }
+    });
+    window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+        if phase == DispatchPhase::Bubble {
+            update(window, cx);
+        }
+    });
+}
+
+/// O botão que comenta uma linha. É um só, que muda de linha: o foco não se perde.
+struct Comment {
+    id: ElementId,
+    state: Entity<State>,
+    row: usize,
+    at: DiffLine,
+    label: SharedString,
+    hovered: bool,
+    top: f32,
+    left: f32,
+    max_height: f32,
+    paint: Paint,
+    on_comment: OnComment,
+}
+
+impl Comment {
+    /// Cabe na linha.
+    const SIZE: f32 = 18.;
+
+    fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let (focus, focused) =
+            crate::popup::focus_visible_within((self.id.clone(), "comment"), window, cx);
+        let visible = self.hovered || focused;
+        let (key, line) = (self.id.clone(), self.at.line);
+        let (on_comment, at) = (self.on_comment.clone(), self.at);
+        let button = Button::new((self.id.clone(), "comment-button"))
+            .size(ButtonSize::Xs)
+            .icon_sized(IconName::Plus, 12.)
+            // 12 px do ícone, 2 de folga e 1 de borda de cada lado.
+            .h_auto()
+            .padding_x(2.)
+            .padding_y(2.)
+            .radius(radius::SM)
+            .accessibility_label(self.label.clone())
+            .on_click(move |_, window, cx| on_comment(at, window, cx));
+        div()
+            .absolute()
+            .top(px(self.top + (CODE_LINE - Self::SIZE) / 2.))
+            .left(px(self.left - Self::SIZE / 2.))
+            .size(px(Self::SIZE))
+            .track_focus(&focus)
+            .when(!visible, |this| this.opacity(0.))
+            .on_key_down(move |event, _, cx| {
+                let down = match event.keystroke.key.as_str() {
+                    "up" => false,
+                    "down" => true,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                self.step(down, cx);
+            })
+            .child(crate::probe::wrap(
+                button,
+                move || crate::probe::key(&key, "comment"),
+                "diff-comment",
+                Some(if visible { line as f32 } else { 0. }),
+                true,
+            ))
+            .into_any_element()
+    }
+
+    /// Leva o botão à linha de código seguinte, ou à anterior, e a põe na vista.
+    fn step(&self, down: bool, cx: &mut App) {
+        let rows = &self.paint.rows;
+        let is_code = |ix: &usize| rows[*ix].at().is_some();
+        let next = if down {
+            (self.row + 1..rows.len()).find(is_code)
+        } else {
+            (0..self.row).rev().find(is_code)
+        };
+        let Some(row) = next else {
+            return;
+        };
+        let top = row as f32 * CODE_LINE - lag(&self.paint.opening, row)
+            + pushed(&self.paint.notes.borrow(), row);
+        let scroll = &self.paint.scroll;
+        let from = -f32::from(scroll.offset().y);
+        let tall = f32::from(scroll.bounds().size.height).min(self.max_height);
+        let to = from.min(top).max(top + CODE_LINE - tall);
+        if to != from {
+            scroll.set_offset(point(scroll.offset().x, px(-to)));
+        }
+        self.state.update(cx, |state, cx| {
+            state.active = Some(row);
+            cx.notify();
+        });
+    }
+}
+
 impl RenderOnce for CodeDiff {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
         let background = frame_background(&theme);
         let state = window.use_keyed_state((self.id.clone(), "diff"), cx, |_, _| State {
@@ -902,7 +1173,11 @@ impl RenderOnce for CodeDiff {
             rows: Rc::default(),
             lines: Rc::default(),
             counts: (0, 0),
-            open: BTreeSet::new(),
+            open: Vec::new(),
+            noted: Vec::new(),
+            tall: HashMap::new(),
+            active: None,
+            hovered: false,
             width: 0.,
             digit: 0.,
             opening: Vec::new(),
@@ -928,7 +1203,19 @@ impl RenderOnce for CodeDiff {
         let digits = lines.0.len().max(lines.1.len()).to_string().len();
         let gutter = gutter(digits, read.digit);
         let width = read.width;
-        let height = rows.len() as f32 * CODE_LINE - lag(&opening, usize::MAX);
+        // As notas de cada linha, e a altura que tinham no último quadro.
+        let mut notes: BTreeMap<usize, (DiffLine, Vec<AnyElement>)> = BTreeMap::new();
+        for (at, element) in std::mem::take(&mut self.notes) {
+            if let Some(ix) = rows.iter().position(|row| row.is(at)) {
+                let same = notes.entry(ix).or_insert_with(|| (at, Vec::new()));
+                same.1.push(element);
+            }
+        }
+        let heights: Heights = notes
+            .iter()
+            .map(|(ix, (at, _))| (*ix, read.tall.get(at).copied().unwrap_or(0.)))
+            .collect();
+        let (active, hovered, digit) = (read.active, read.hovered, read.digit);
         let paint = Paint {
             rows: rows.clone(),
             scroll: scroll.clone(),
@@ -937,6 +1224,7 @@ impl RenderOnce for CodeDiff {
             digit: read.digit,
             gutter,
             opening: Rc::new(opening.clone()),
+            notes: Rc::new(RefCell::new(heights.clone())),
             old: self.old.clone(),
             new: self.new.clone(),
             lines: lines.clone(),
@@ -951,16 +1239,27 @@ impl RenderOnce for CodeDiff {
         let shown: Vec<(usize, f32)> = on_screen(
             rows.len(),
             &opening,
+            &heights,
             top - SPARE,
             self.max_height + 2. * SPARE,
         )
         .into_iter()
         .map(|(ix, y)| (ix, y + top - SPARE))
         .collect();
-        let folds: Vec<(f32, usize, usize)> = shown
+        let first_seen = shown
             .iter()
-            .filter_map(|(ix, y)| match rows[*ix].kind {
-                Kind::Fold(count, first) => Some((*y, count, first)),
+            .find(|(ix, y)| *y >= top && rows[*ix].at().is_some());
+        let first_seen = first_seen.map(|(ix, _)| *ix);
+        // As linhas entre duas notas são um bloco do layout. O lugar de uma linha é
+        // contado a partir do bloco dela.
+        let place = |ix: usize| ix as f32 * CODE_LINE - lag(&opening, ix);
+        let block = |ix: usize| heights.partition_point(|(row, _)| *row < ix);
+        let start = |block: usize| block.checked_sub(1).map_or(0, |last| heights[last].0 + 1);
+        let within = |ix: usize| place(ix) - place(start(block(ix)));
+        let folds: Vec<(usize, f32, usize, usize)> = shown
+            .iter()
+            .filter_map(|(ix, _)| match rows[*ix].kind {
+                Kind::Fold(count, first) => Some((block(*ix), within(*ix), count, first)),
                 _ => None,
             })
             .collect();
@@ -969,7 +1268,7 @@ impl RenderOnce for CodeDiff {
             shown
                 .into_iter()
                 .filter(|(ix, _)| !matches!(rows[*ix].kind, Kind::Fold(..)))
-                .map(|(ix, y)| {
+                .map(|(ix, _)| {
                     let row = &rows[ix];
                     let text = line_of(row, &self.old, &self.new, &lines);
                     let label = match (row.kind, row.new, row.old) {
@@ -978,26 +1277,27 @@ impl RenderOnce for CodeDiff {
                         (_, Some(line), _) => (words.diff_line)(line + 1, text),
                         _ => text.to_string().into(),
                     };
-                    div()
+                    let line = div()
                         .id(("line", ix))
                         .role(Role::Paragraph)
                         .aria_label(label)
                         .absolute()
-                        .top(px(y))
+                        .top(px(within(ix)))
                         .left_0()
                         .w_full()
-                        .h(px(CODE_LINE))
+                        .h(px(CODE_LINE));
+                    (block(ix), line.into_any_element())
                 })
                 .collect()
         } else {
             Vec::new()
         };
-        let unfold = |(y, count, first): (f32, usize, usize)| {
+        let unfold = |(block, y, count, first): (usize, f32, usize, usize)| {
             let state = state.clone();
             let part = format!("fold-{first}");
             let key = crate::probe::key(&self.id, &part);
             let label = (words.diff_unchanged)(count);
-            div()
+            let line = div()
                 .absolute()
                 .top(px(y))
                 .left(px(gutter - PAD))
@@ -1027,19 +1327,100 @@ impl RenderOnce for CodeDiff {
                     "diff-fold",
                     Some(count as f32),
                     true,
-                ))
+                ));
+            (block, line.into_any_element())
         };
-        let folds: Vec<_> = folds.into_iter().map(unfold).collect();
+        let mut over: Vec<(usize, AnyElement)> = spoken;
+        over.extend(folds.into_iter().map(unfold));
+        if let Some(on_comment) = self.on_comment.clone() {
+            let shown = active.filter(|ix| rows[*ix].at().is_some());
+            let on = shown.or(first_seen);
+            over.extend(on.and_then(|ix| {
+                let button = Comment {
+                    id: self.id.clone(),
+                    state: state.clone(),
+                    row: ix,
+                    at: rows[ix].at()?,
+                    label: (words.diff_comment)(rows[ix].at()?),
+                    hovered: hovered && shown.is_some(),
+                    top: within(ix),
+                    // A coluna dos sinais, que não anda para os lados.
+                    left: gutter - PAD - digit / 2. - f32::from(scroll.offset().x),
+                    max_height: self.max_height,
+                    paint: paint.clone(),
+                    on_comment,
+                };
+                Some((block(ix), button.render(window, cx)))
+            }));
+        }
         let scale = window.scale_factor();
         // Só o tamanho do código, para a rolagem, e o que se clica.
-        let content = mono(div(), self.font_family.clone())
-            .relative()
-            .w_full()
-            .min_w(px(gutter + width + 24.))
-            .h(px((height * scale).round() / scale))
-            .overflow_y_hidden()
-            .children(spoken)
-            .children(folds);
+        let mut blocks: Vec<Vec<AnyElement>> = Vec::new();
+        blocks.resize_with(heights.len() + 1, Vec::new);
+        for (block, element) in over {
+            blocks[block].push(element);
+        }
+        let end = |block: usize| match heights.get(block) {
+            Some((row, _)) => place(row + 1),
+            None => rows.len() as f32 * CODE_LINE - lag(&opening, usize::MAX),
+        };
+        let code = |(ix, children): (usize, Vec<AnyElement>)| {
+            let height = (end(ix) - place(start(ix))).max(0.);
+            mono(div(), self.font_family.clone())
+                .relative()
+                .w_full()
+                .min_w(px(gutter + width + 24.))
+                .h(px((height * scale).round() / scale))
+                .overflow_y_hidden()
+                .children(children)
+        };
+        let mut codes = blocks.into_iter().enumerate().map(code);
+        let content = if notes.is_empty() {
+            div().children(codes).into_any_element()
+        } else {
+            let mut content = div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .children(codes.next().map(|code| code.flex_none()));
+            let view = scroll.bounds().size.width;
+            for (ix, (at, elements)) in notes.into_values().enumerate() {
+                let (state, heights) = (state.clone(), paint.notes.clone());
+                let handle = scroll.clone();
+                let measure = canvas(
+                    move |bounds, window, cx| {
+                        let height = f32::from(bounds.size.height);
+                        heights.borrow_mut()[ix].1 = height;
+                        let before = state.update(cx, |state, _| state.tall.insert(at, height));
+                        // A largura da área só se sabe depois do layout.
+                        if before != Some(height) || handle.bounds().size.width != view {
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                );
+                let note = div()
+                    .relative()
+                    // Na largura do que se vê, e parada quando o código anda para os lados.
+                    .left(-scroll.offset().x)
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .map(|this| match view > px(0.) {
+                        true => this.w(view),
+                        false => this.w(px(0.)).min_w_full(),
+                    })
+                    .children(elements)
+                    .child(measure.absolute().inset_0());
+                content = content
+                    .child(note)
+                    .children(codes.next().map(|code| code.flex_none()));
+            }
+            content.into_any_element()
+        };
 
         let name = self
             .title
@@ -1129,6 +1510,7 @@ impl RenderOnce for CodeDiff {
                     ))
             });
         let key = self.id.clone();
+        let comments = self.on_comment.is_some();
         div()
             .id(self.id.clone())
             .role(Role::Region)
@@ -1165,8 +1547,14 @@ impl RenderOnce for CodeDiff {
                     .child(
                         // Embaixo da rolagem: as barras dela ficam por cima.
                         canvas(
-                            |_, _, _| {},
-                            move |bounds: Bounds<Pixels>, _, window, cx| {
+                            move |bounds, window, _| {
+                                comments
+                                    .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal))
+                            },
+                            move |bounds: Bounds<Pixels>, hitbox, window, cx| {
+                                if let Some(hitbox) = hitbox {
+                                    track_row(&paint, &state, bounds, hitbox, window, cx);
+                                }
                                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
                                     paint.paint(bounds, window, cx)
                                 });
@@ -1288,12 +1676,9 @@ mod tests {
         let new = old.replace("\n3\n", "\nx\n").replace("\n20\n", "\ny\n");
         let rows = check(&old, &new);
         let diff = CodeDiff::new("x", "", "").context(usize::MAX);
-        assert_eq!(
-            fold(&rows, diff.context, &BTreeSet::new()).len(),
-            rows.len()
-        );
+        assert_eq!(fold(&rows, diff.context, &[], &[]).len(), rows.len());
         for context in 0..12 {
-            let folded = fold(&rows, context, &BTreeSet::new());
+            let folded = fold(&rows, context, &[], &[]);
             let hidden: usize = folded
                 .iter()
                 .map(|row| match row.kind {
@@ -1338,7 +1723,7 @@ mod tests {
         }];
         // A dobra de cem mil linhas acaba de se abrir: antes dela 10 linhas, e logo depois
         // as que já estavam ali.
-        let seen: Vec<_> = on_screen(200_000, &opening, 0., 320.)
+        let seen: Vec<_> = on_screen(200_000, &opening, &[], 0., 320.)
             .into_iter()
             .map(|(ix, _)| ix)
             .collect();
@@ -1350,7 +1735,7 @@ mod tests {
                 .glide
                 .toward(full, start + std::time::Duration::from_millis(ms));
             for top in [0., 137., 90_000., 1_999_000.] {
-                let seen = on_screen(200_000, &opening, top, 320.);
+                let seen = on_screen(200_000, &opening, &[], top, 320.);
                 assert!(seen.len() <= 19, "{} linhas", seen.len());
                 assert!(
                     seen.windows(2)
@@ -1401,7 +1786,7 @@ mod tests {
         let old: String = (0..100).map(|ix| format!("{ix}\n")).collect();
         let new = old.replace("\n50\n", "\nfifty\n");
         let rows = check(&old, &new);
-        let folded = fold(&rows, 3, &BTreeSet::new());
+        let folded = fold(&rows, 3, &[], &[]);
         let folds: Vec<_> = folded
             .iter()
             .filter_map(|row| match row.kind {
@@ -1412,10 +1797,10 @@ mod tests {
         // 3 linhas de cada lado de uma troca, e as duas pontas dobradas.
         assert_eq!(folds, [(47, 0), (46, 54)]);
         assert_eq!(folded.len(), 2 + 3 + 2 + 3);
-        let opened = fold(&rows, 3, &BTreeSet::from([0]));
+        let opened = fold(&rows, 3, std::slice::from_ref(&(0..47)), &[]);
         assert_eq!(opened.len(), 47 + 3 + 2 + 3 + 1);
         // Iguais: uma dobra só, e nenhuma se são poucas linhas.
-        assert_eq!(fold(&check(&old, &old), 3, &BTreeSet::new()).len(), 1);
-        assert_eq!(fold(&check("a\nb", "a\nb"), 3, &BTreeSet::new()).len(), 2);
+        assert_eq!(fold(&check(&old, &old), 3, &[], &[]).len(), 1);
+        assert_eq!(fold(&check("a\nb", "a\nb"), 3, &[], &[]).len(), 2);
     }
 }

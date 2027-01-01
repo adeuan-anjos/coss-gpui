@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::kit::{App, Global, SharedString};
 
+use super::code_diff::{DiffLine, DiffSide};
 use super::test_results::format_test_time;
 use super::{ToolStatus, VoiceState, format_elapsed, format_tokens};
 
@@ -109,6 +110,8 @@ pub struct AiText {
     /// As linhas dobradas.
     pub diff_unchanged: fn(usize) -> SharedString,
     pub diff_show_unchanged: fn(usize) -> SharedString,
+    /// O botão que comenta uma linha.
+    pub diff_comment: fn(DiffLine) -> SharedString,
     pub diff_accept: SharedString,
     pub diff_reject: SharedString,
     pub diff_accepted: SharedString,
@@ -226,6 +229,10 @@ impl Default for AiText {
             diff_line: |line, code| format!("Line {line}: {code}").into(),
             diff_unchanged: |count| format!("{count} unchanged line{}", s(count)).into(),
             diff_show_unchanged: |count| format!("Show {count} unchanged line{}", s(count)).into(),
+            diff_comment: |at| match at.side {
+                DiffSide::New => format!("Comment on line {}", at.line).into(),
+                DiffSide::Old => format!("Comment on removed line {}", at.line).into(),
+            },
             diff_accept: "Accept".into(),
             diff_reject: "Reject".into(),
             diff_accepted: "Accepted".into(),
