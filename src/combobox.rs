@@ -1120,6 +1120,7 @@ pub struct Combobox {
     multiple: bool,
     trigger: Option<ComboboxTrigger>,
     full_width: bool,
+    align: Align,
     size: InputSize,
     disabled: bool,
     required: bool,
@@ -1150,6 +1151,7 @@ impl Combobox {
             multiple: false,
             trigger: None,
             full_width: false,
+            align: Align::Start,
             size: InputSize::Default,
             disabled: false,
             required: false,
@@ -1195,6 +1197,13 @@ impl Combobox {
     /// [`Button`] ou um [`SelectButton`].
     pub fn trigger(mut self, trigger: impl Into<ComboboxTrigger>) -> Self {
         self.trigger = Some(trigger.into());
+        self
+    }
+
+    /// Com [`Self::trigger`]: que ponta do botão a lista acompanha (padrão: o começo).
+    /// Numa ponta direita, `Align::End` deixa uma lista larga crescer para dentro.
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
         self
     }
 
@@ -2209,7 +2218,7 @@ impl RenderOnce for Combobox {
         let border = if inside || self.multiple { 0. } else { 1. };
         let mut root = SidePopup::new((self.id.clone(), "anchor"), field)
             .side(Side::Bottom)
-            .align(Align::Start)
+            .align(if inside { self.align } else { Align::Start })
             // A âncora do campo é o `<input>`, dentro da borda de 1 px.
             .align_offset(border)
             .side_offset(SIDE_OFFSET - border);

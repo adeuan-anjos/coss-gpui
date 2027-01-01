@@ -142,7 +142,7 @@ pub use autocomplete::{
 };
 pub use avatar::{Avatar, AvatarGroup, Topmost};
 pub use badge::{Badge, BadgeSize, BadgeVariant};
-pub use base_popup::PopupReference;
+pub use base_popup::{PopoverHandle, PopupReference};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::{
     Card, CardAction, CardDescription, CardFooter, CardFrame, CardFrameAction,

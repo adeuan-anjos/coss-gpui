@@ -13,7 +13,7 @@
 //!
 //! O estado de aberto e do foco (`PopoverState`) é o do Kit.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use crate::kit::base::{
@@ -22,9 +22,9 @@ use crate::kit::base::{
 };
 use crate::kit::{
     Anchor, AnyElement, App, Bounds, ClickEvent, Context, Decorations, Display, Div, Edges,
-    Element, ElementId, FocusHandle, Focusable as _, Global, GlobalElementId, HitboxBehavior,
-    InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, Position, RenderOnce, Role, Size,
+    Element, ElementId, Entity, EntityId, FocusHandle, Focusable as _, Global, GlobalElementId,
+    HitboxBehavior, InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Position, RenderOnce, Role, Size,
     StatefulInteractiveElement, Style, StyleRefinement, Styled, WeakEntity, Window, canvas,
     deferred, div, point, prelude::FluentBuilder as _, px,
 };
@@ -507,6 +507,51 @@ impl Element for Corner {
 type OpenChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 /// Onde foi o aperto que fechou o popover por fora.
 type ClosingPress = Rc<Cell<Option<Point<Pixels>>>>;
+/// Abre e fecha um popover por código, como um clique no gatilho: um comando digitado,
+/// um atalho. Barato de clonar; guarde-o na view. O foco vai para dentro do popup e, ao
+/// fechar, volta a quem o tinha. Sem o popover na tela, não faz nada.
+#[derive(Clone, Default)]
+pub struct PopoverHandle(Rc<RefCell<Option<LinkedPopover>>>);
+
+/// O estado de um popover e a view que o desenha.
+type LinkedPopover = (WeakEntity<PopoverState>, EntityId);
+
+impl PopoverHandle {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn state(&self) -> Option<(Entity<PopoverState>, EntityId)> {
+        let linked = self.0.borrow();
+        let (state, view) = linked.as_ref()?;
+        Some((state.upgrade()?, *view))
+    }
+
+    pub fn is_open(&self, cx: &App) -> bool {
+        self.state()
+            .is_some_and(|(state, _)| state.read(cx).is_open())
+    }
+
+    pub fn open(&self, window: &mut Window, cx: &mut App) {
+        if let Some((state, view)) = self.state() {
+            state.update(cx, |state, cx| state.show(window, cx));
+            cx.notify(view);
+        }
+    }
+
+    pub fn close(&self, window: &mut Window, cx: &mut App) {
+        if let Some((state, view)) = self.state() {
+            state.update(cx, |state, cx| state.dismiss(window, cx));
+            cx.notify(view);
+        }
+    }
+
+    /// Solta o popover: desabilitado, ele não abre por código.
+    pub(crate) fn unlink(&self) {
+        self.0.take();
+    }
+}
+
 type TriggerBuilder = Box<dyn FnOnce(bool, &Window, &App) -> AnyElement>;
 type ContentBuilder =
     Box<dyn FnOnce(&mut PopoverState, &mut Window, &mut Context<PopoverState>) -> AnyElement>;
@@ -533,6 +578,7 @@ pub struct Popover {
     mouse_button: MouseButton,
     overlay_closable: bool,
     on_open_change: Option<OpenChangeHandler>,
+    handle: Option<PopoverHandle>,
 }
 
 impl Popover {
@@ -553,7 +599,13 @@ impl Popover {
             mouse_button: MouseButton::Left,
             overlay_closable: true,
             on_open_change: None,
+            handle: None,
         }
+    }
+
+    pub fn handle(mut self, handle: PopoverHandle) -> Self {
+        self.handle = Some(handle);
+        self
     }
 
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
@@ -685,6 +737,9 @@ impl RenderOnce for Popover {
             return div().id("empty").into_any_element();
         };
         let parent_view_id = window.current_view();
+        if let Some(linked) = &self.handle {
+            linked.0.replace(Some((state.downgrade(), parent_view_id)));
+        }
         let popup = Popup::new(self.id, trigger(open, window, cx))
             .refine_style(&self.style)
             .anchor(self.anchor)

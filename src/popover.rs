@@ -80,6 +80,7 @@ pub struct Popover {
     pin_on_click: bool,
     on_open_change: Vec<OpenChange>,
     anchor_to: Option<crate::base_popup::PopupReference>,
+    handle: Option<crate::base_popup::PopoverHandle>,
 }
 
 type OpenChange = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -104,7 +105,15 @@ impl Popover {
             pin_on_click: true,
             on_open_change: Vec::new(),
             anchor_to: None,
+            handle: None,
         }
+    }
+
+    /// Abre e fecha por código ([`crate::PopoverHandle`]). Não vale com
+    /// [`Self::open_on_hover`].
+    pub fn handle(mut self, handle: &crate::base_popup::PopoverHandle) -> Self {
+        self.handle = Some(handle.clone());
+        self
     }
 
     /// `anchor` do Base UI: o popup se posiciona contra a caixa de outro
@@ -419,6 +428,7 @@ impl RenderOnce for Popover {
             .default_open(self.default_open)
             .flex()
             .when_some(self.anchor_to, |this, reference| this.reference(reference))
+            .when_some(self.handle, |this, handle| this.handle(handle))
             .anchor(anchor)
             .offset(px(self.side_offset))
             .margin(px(crate::popup::COLLISION_PADDING))

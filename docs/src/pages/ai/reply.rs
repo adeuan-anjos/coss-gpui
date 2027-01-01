@@ -945,6 +945,18 @@ pub const MODEL: &[Block] = &[
             &["speed", "bool, Fn(bool, …)", "-", "Standard or fast"],
             &["compact", "bool", "false", "Only the logo in the button"],
             &["side", "Side", "Top", "Where the menu opens"],
+            &[
+                "handle",
+                "&PopoverHandle",
+                "-",
+                "Opens and closes it by code, with the focus in the search; closing gives the focus back",
+            ],
+            &[
+                "anchor",
+                "PopupReference",
+                "-",
+                "Lines up with another element, such as the whole composer, and not the button",
+            ],
             &["disabled", "bool", "false", "Cannot be changed now"],
             &["ModelOption::disabled", "bool", "false", "Cannot be picked"],
             &["ModelOption::provider", "&str", "-", "Who offers it"],
