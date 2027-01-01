@@ -121,6 +121,12 @@ CodeBlock::new("error", message).wrap(true).destructive(true)"#,
                 "-",
                 "Syntax colors, in order",
             ],
+            &[
+                "matches",
+                "ranges, Option<usize>",
+                "-",
+                "Marks what a search found, and scrolls to the current one",
+            ],
             &["wrap", "bool", "false", "Breaks long lines"],
             &[
                 "destructive",

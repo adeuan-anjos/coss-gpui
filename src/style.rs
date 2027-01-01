@@ -564,6 +564,12 @@ pub fn focus_visible_ring<E: crate::kit::InteractiveElement>(this: E, theme: &Th
     this.focus_visible(move |style| style.shadow(ring.clone()))
 }
 
+/// O anel do foco sempre à vista: o pedaço de um link que continua noutra linha, com o
+/// foco no primeiro.
+pub(crate) fn ringed<E: Styled>(this: E, theme: &Theme) -> E {
+    this.shadow(focus_ring(theme))
+}
+
 /// `tabular-nums` do Tailwind (`font-variant-numeric: tabular-nums`): todos
 /// os algarismos com a mesma largura (recurso `tnum` da fonte), para contagens
 /// e números que mudam não sacudirem o que está ao lado. Use com

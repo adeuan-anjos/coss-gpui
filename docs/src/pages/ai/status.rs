@@ -679,6 +679,59 @@ pub const STREAMING: &[Block] = &[
         "Each link is a button with a name. Tab follows the order of the text, and Enter or Space press it, also while the text arrives.",
         "The marker of a list item is not part of the text, and the lines below the first align with the text. Links and lists are left to right only.",
     ]),
+    Block::H3("Links as text"),
+    Block::Text(
+        "A link can also be the letters themselves, colored and underlined, and break between two lines. Rest the pointer for the address; the right button says which link is under it.",
+    ),
+    Block::Preview(Preview {
+        id: "streaming-links",
+        width: Some(480.),
+        code: r#"ContextMenu::new(
+    "menu",
+    StreamingText::new("answer", text)
+        .links(files.ranges(), |file, _, window, cx| open(file, window, cx))
+        .link_style(|_| TextLinkStyle::Underline)
+        .link_tooltip(|file| Some(paths[file].clone()))
+        .on_context_menu(|file, _, cx| remember(file, cx)),
+)
+.item(MenuItem::new("Open"))"#,
+        render: |_, window, cx| super::reading::links(window, cx),
+    }),
+    Block::H3("Selection across paragraphs"),
+    Block::Text(
+        "Each paragraph is a text of its own. A TextSelection joins them: drag from one to another, and Ctrl+C copies.",
+    ),
+    Block::Preview(Preview {
+        id: "streaming-selection",
+        width: Some(480.),
+        code: r#"let selection = TextSelection::new("selection", window, cx);
+
+selection.area().child(conversation); // around all the texts
+
+StreamingText::new(id, text).selectable(&selection, order)
+
+// The app's bar: pressing it keeps the selection.
+if let Some(text) = selection.text(cx).filter(|_| !selection.is_selecting(cx)) {
+    let at = selection.bounds(cx); // where it is, in the window
+    selection.keep(bar(text, at));
+}"#,
+        render: |_, window, cx| super::reading::selection(window, cx),
+    }),
+    Block::Bullets(&[
+        "The order is the place of the text among the others. It must not change while the conversation grows: an old message that enters above gets a smaller number.",
+        "A row that leaves the screen stays selected. In a virtual list, dragging past the edge scrolls.",
+        "Copy takes every text that has been on screen. For the ones a selection reaches without showing them, give source to the area.",
+    ]),
+    Block::H3("Search"),
+    Block::Text(
+        "The matches get a mark behind the letters, and the current one is stronger. Going from one to the next does not measure or break the text again. Chat Text, Code Block and Terminal have the same method.",
+    ),
+    Block::Preview(Preview {
+        id: "streaming-search",
+        width: Some(480.),
+        code: r#"StreamingText::new("answer", text).matches(found, Some(current))"#,
+        render: |_, window, cx| super::reading::search(window, cx),
+    }),
     Block::H2("API Reference"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
@@ -713,6 +766,36 @@ pub const STREAMING: &[Block] = &[
                 "Option<usize>",
                 "None",
                 "The link of now, drawn as the default Badge",
+            ],
+            &[
+                "link_style",
+                "Fn(usize) -> TextLinkStyle",
+                "Badge",
+                "How each link is drawn: a Badge, or underlined letters",
+            ],
+            &[
+                "link_tooltip",
+                "Fn(usize) -> Option<SharedString>",
+                "-",
+                "What appears when the pointer rests on a link",
+            ],
+            &[
+                "on_context_menu",
+                "Fn(Option<usize>, …)",
+                "-",
+                "On right press: the link under the pointer, before the menu opens",
+            ],
+            &[
+                "selectable",
+                "&TextSelection, i64",
+                "-",
+                "Joins a selection, at this place among the other texts",
+            ],
+            &[
+                "matches",
+                "ranges, Option<usize>",
+                "-",
+                "Marks what a search found, and which one is current",
             ],
             &["strong", "ranges", "-", "Parts in semibold"],
             &[

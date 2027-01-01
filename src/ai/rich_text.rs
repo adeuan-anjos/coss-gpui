@@ -3,7 +3,7 @@
 //!
 //! | Parte | Componente portado |
 //! |---|---|
-//! | trecho clicável | [`crate::Badge`] |
+//! | trecho clicável | [`crate::Badge`], ou o `Link` do GPUI Kit por cima das letras |
 //! | letras | pintadas uma a uma, como no [`super::tinted_text`] |
 //!
 //! O GPUI não põe uma peça no meio de uma linha de texto. Aqui cada parágrafo é uma
@@ -22,15 +22,20 @@ use std::sync::Arc;
 
 use crate::badge::{Badge, BadgeSize, BadgeVariant};
 use crate::kit::{
-    AnyElement, App, AvailableSpace, Bounds, ClickEvent, Element, ElementId, Font, FontWeight,
-    GlobalElementId, Hsla, InspectorElementId, InteractiveElement as _, IntoElement, LayoutId,
-    LineLayout, ParentElement as _, Pixels, Point, Role, SharedString, Size,
-    StatefulInteractiveElement as _, Style, Styled as _, TextRun, Window, div, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, ClickEvent, CursorStyle, DispatchPhase, Element,
+    ElementId, Font, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    InteractiveElement as _, IntoElement, LayoutId, LineLayout, MouseButton, MouseDownEvent,
+    ParentElement as _, Pixels, Point, Role, SharedString, Size, StatefulInteractiveElement as _,
+    Style, Styled as _, TextRun, UnderlineStyle, Window, div, fill, point,
+    prelude::FluentBuilder as _, px, size,
 };
-use crate::theme::with_alpha;
+use crate::theme::{ActiveTheme as _, Theme, over, radius, with_alpha};
+use crate::tooltip::Tooltip;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::streaming_text::splits;
+use super::text_selection::TextSelection;
+use crate::chat::grapheme_floor;
 
 /// O tamanho de um pedaço de texto medido de uma vez, em bytes.
 const CHUNK: usize = 256;
@@ -88,6 +93,17 @@ impl TextBlock {
     }
 }
 
+/// O desenho de um trecho clicável do [`super::StreamingText`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextLinkStyle {
+    /// Uma etiqueta ([`crate::Badge`]): sai inteira, e a linha não quebra dentro dela.
+    #[default]
+    Badge,
+    /// As letras do próprio texto, na cor de um link e sublinhadas. A linha pode
+    /// quebrar no meio.
+    Underline,
+}
+
 /// Um trecho clicável, com a posição dele na lista do app.
 pub(super) type Link = (Range<usize>, usize);
 
@@ -95,7 +111,10 @@ pub(super) type Link = (Range<usize>, usize);
 /// cima do outro.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Marks {
+    /// Os que são etiquetas.
     pub links: Vec<Link>,
+    /// Os que são letras do texto: não mudam a medida dele.
+    pub anchors: Vec<Link>,
     pub strong: Vec<Range<usize>>,
     pub blocks: Vec<(usize, TextBlock)>,
 }
@@ -113,7 +132,7 @@ impl Marks {
             };
             at(range.start)..at(range.end.max(range.start))
         };
-        for (range, _) in &mut self.links {
+        for (range, _) in self.links.iter_mut().chain(&mut self.anchors) {
             *range = inside(range);
             let label = &text[range.clone()];
             let label = &label[..label.find('\n').unwrap_or(label.len())];
@@ -125,16 +144,23 @@ impl Marks {
             }
             range.start = range.end - text[range.clone()].trim_start().len();
         }
-        self.links.retain(|(range, _)| !range.is_empty());
-        self.links.sort_by_key(|(range, _)| range.start);
-        let mut last = 0;
-        self.links.retain(|(range, _)| {
-            let free = range.start >= last;
-            if free {
-                last = range.end;
-            }
-            free
-        });
+        let apart = |links: &mut Vec<Link>| {
+            links.retain(|(range, _)| !range.is_empty());
+            links.sort_by_key(|(range, _)| range.start);
+            let mut last = 0;
+            links.retain(|(range, _)| {
+                let free = range.start >= last;
+                if free {
+                    last = range.end;
+                }
+                free
+            });
+        };
+        apart(&mut self.links);
+        let links = &self.links;
+        self.anchors
+            .retain(|(range, _)| touching(links, range.clone()).is_empty());
+        apart(&mut self.anchors);
         for range in &mut self.strong {
             *range = inside(range);
         }
@@ -169,6 +195,11 @@ impl Marks {
         &self.links[from..to.max(from)]
     }
 
+    /// Os trechos de letras que tocam em `range`.
+    fn anchors_in(&self, range: Range<usize>) -> &[Link] {
+        touching(&self.anchors, range)
+    }
+
     fn strong_in(&self, range: Range<usize>) -> impl Iterator<Item = Range<usize>> + '_ {
         let from = self.strong.partition_point(|part| part.end <= range.start);
         self.strong[from..]
@@ -181,6 +212,12 @@ impl Marks {
         let ix = self.blocks.binary_search_by_key(&start, |(at, _)| *at);
         ix.ok().map(|ix| &self.blocks[ix].1)
     }
+}
+
+fn touching(links: &[Link], range: Range<usize>) -> &[Link] {
+    let from = links.partition_point(|(link, _)| link.end <= range.start);
+    let to = links.partition_point(|(link, _)| link.start < range.end);
+    &links[from..to.max(from)]
 }
 
 /// O fim da unidade que começa em `start`: uma palavra com os espaços depois dela,
@@ -315,6 +352,8 @@ struct Line {
     size: Pixels,
     height: f32,
     baseline: f32,
+    /// A altura das letras: do alto da mais alta ao pé da mais baixa.
+    letters: f32,
     pieces: Vec<Piece>,
     /// Onde a linha poderia ser cortada se uma unidade não coubesse: cada letra e
     /// cada trecho, com o lugar dele.
@@ -360,6 +399,7 @@ impl Line {
             size,
             height,
             baseline: (height - ascent - descent) / 2. + ascent,
+            letters: ascent + descent,
             pieces: Vec::new(),
             stops: Vec::new(),
             width: 0.,
@@ -596,6 +636,8 @@ pub(super) struct RichLayout {
     lines: Vec<Line>,
     /// O trecho com o foco no último quadro: ele continua montado fora da vista.
     focused: Option<usize>,
+    /// O trecho de letras embaixo do ponteiro, e em qual pedaço dele.
+    hovered: Option<(usize, usize)>,
     /// Quantas vezes o texto foi trocado por outro.
     round: usize,
     /// Quantos parágrafos foram medidos (para os testes).
@@ -606,10 +648,14 @@ pub(super) struct RichLayout {
 pub(super) type RichHandle = Rc<RefCell<RichLayout>>;
 
 /// Um trecho que precisa de um botão neste quadro.
+#[derive(Clone)]
 struct Place {
     range: Range<usize>,
     link: usize,
     bounds: Bounds<Pixels>,
+    style: TextLinkStyle,
+    /// Um trecho de letras que quebra tem um pedaço por linha.
+    part: usize,
 }
 
 impl RichLayout {
@@ -686,14 +732,23 @@ impl RichLayout {
 
     /// Os trechos que ganham um botão. Fora da vista bastam os que o Tab alcança a
     /// seguir; com um leitor de tela, todos.
-    fn places(&self, bounds: Bounds<Pixels>, clip: Bounds<Pixels>, all: bool) -> Vec<Place> {
+    fn places(
+        &self,
+        marks: &Marks,
+        bounds: Bounds<Pixels>,
+        clip: Bounds<Pixels>,
+        all: bool,
+    ) -> Vec<Place> {
         let mut lines: Vec<usize> = if all {
             (0..self.lines.len()).collect()
         } else {
             let page = f32::from(clip.size.height);
             let from = f32::from(clip.top() - bounds.top());
             let near = self.between(from - page, from + 2. * page);
-            let has = |ix: &usize| !self.lines[*ix].links.is_empty();
+            let has = |ix: &usize| {
+                let line = &self.lines[*ix];
+                !line.links.is_empty() || !marks.anchors_in(line.range.clone()).is_empty()
+            };
             let count = self.lines.len();
             let focused = self.focused.map(|at| {
                 let ix = self.lines.partition_point(|line| line.range.end <= at);
@@ -714,10 +769,25 @@ impl RichLayout {
         let tall = BadgeSize::Default.metrics().height;
         let snap = |value: f32| self.look.as_ref().map_or(value, |look| look.snap(value));
         let width = f32::from(bounds.size.width);
-        lines
-            .into_iter()
-            .filter_map(|ix| self.lines.get(ix))
-            .flat_map(|line| {
+        let mut places = Vec::new();
+        for line in lines.into_iter().filter_map(|ix| self.lines.get(ix)) {
+            for (range, link) in marks.anchors_in(line.range.clone()) {
+                let rects = self.rects(range, f32::NEG_INFINITY, f32::INFINITY);
+                for (part, rect) in rects.into_iter().enumerate() {
+                    let y = f32::from(rect.top()) + (line.height - line.letters) / 2.;
+                    places.push(Place {
+                        range: range.start..range.end.min(line.range.end),
+                        link: *link,
+                        bounds: Bounds::new(
+                            bounds.origin + point(rect.left(), px(y)),
+                            size(rect.size.width, px(line.letters)),
+                        ),
+                        style: TextLinkStyle::Underline,
+                        part,
+                    });
+                }
+            }
+            places.extend({
                 let links = line.pieces.iter().filter(|piece| piece.letters.is_none());
                 links.map(move |piece| {
                     let ix = line.row_of(piece.range.start);
@@ -736,10 +806,85 @@ impl RichLayout {
                             ),
                             size(px(wide), px(tall)),
                         ),
+                        style: TextLinkStyle::Badge,
+                        part: 0,
                     }
                 })
-            })
-            .collect()
+            });
+        }
+        // O Tab segue a ordem do texto.
+        places.sort_by_key(|place| (place.range.start, place.part));
+        places
+    }
+
+    /// Os retângulos das letras de `range`, um por linha, contados do canto do texto.
+    /// Só os das linhas entre `from` e `to`.
+    pub(super) fn rects(&self, range: &Range<usize>, from: f32, to: f32) -> Vec<Bounds<Pixels>> {
+        let mut out = Vec::new();
+        for line in &self.lines[self.between(from, to)] {
+            if line.range.end <= range.start {
+                continue;
+            }
+            if line.range.start >= range.end {
+                break;
+            }
+            let row_at = |y: f32| ((y - line.top) / line.height).floor().max(0.) as usize;
+            let first = line
+                .rows
+                .partition_point(|row| row.bytes.end <= range.start);
+            for ix in first.max(row_at(from))..line.rows.len() {
+                let row = &line.rows[ix];
+                let y = line.top + line.height * ix as f32;
+                if row.bytes.start >= range.end || y >= to {
+                    break;
+                }
+                let start = line.x_at(range.start.max(row.bytes.start));
+                // O espaço em que a linha quebrou não aparece.
+                let end = line.x_at(range.end.min(row.bytes.end)).min(row.right);
+                if end > start {
+                    out.push(Bounds::new(
+                        point(px(line.indent + start - row.left), px(y)),
+                        size(px(end - start), px(line.height)),
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// O byte em `at`, contado do canto do texto: o lugar entre duas letras mais perto
+    /// (`nearest`), ou o começo da letra embaixo. Fora do texto, vale a borda dele.
+    pub(super) fn index_at(&self, at: Point<Pixels>, nearest: bool) -> usize {
+        let (x, y) = (f32::from(at.x), f32::from(at.y));
+        let line = self
+            .lines
+            .partition_point(|line| line.top + line.tall() <= y)
+            .min(self.lines.len().saturating_sub(1));
+        let Some(line) = self.lines.get(line) else {
+            return 0;
+        };
+        let row = ((y - line.top) / line.height).max(0.) as usize;
+        let Some(row) = line.rows.get(row.min(line.rows.len().saturating_sub(1))) else {
+            return line.range.start;
+        };
+        let letters = &self.text[row.bytes.clone()];
+        let last = row.bytes.start + letters.trim_end().len();
+        let x = x - line.indent + row.left;
+        let from = line.stops.partition_point(|(at, _)| *at < row.bytes.start);
+        let to = line.stops.partition_point(|(at, _)| *at < last);
+        let stops = &line.stops[from..to.max(from)];
+        let after = stops.partition_point(|(_, left)| *left <= x);
+        let Some((start, left)) = after.checked_sub(1).map(|ix| stops[ix]) else {
+            return row.bytes.start;
+        };
+        let (end, right) = stops.get(after).copied().unwrap_or((last, row.right));
+        let ix = if nearest && x > (left + right) / 2. {
+            end
+        } else {
+            start
+        };
+        // Um emoji feito de vários não se corta.
+        row.bytes.start + grapheme_floor(letters, ix - row.bytes.start)
     }
 
     /// Depois da última letra, contado do canto do texto, com a altura da linha dela.
@@ -758,6 +903,7 @@ impl RichLayout {
         bounds: Bounds<Pixels>,
         color: Hsla,
         tint: impl Fn(usize) -> Option<f32>,
+        ink: impl Fn(usize) -> Option<Hsla>,
         window: &mut Window,
     ) {
         let clip = window.content_mask().bounds;
@@ -771,7 +917,7 @@ impl RichLayout {
                 let x = line.indent - gap - f32::from(marker.width);
                 let at = bounds.origin + point(px(x), px(line.top + line.baseline));
                 let shown = tint(line.range.start);
-                paint_letters(marker, at, color, |_| Some(shown), window);
+                paint_letters(marker, at, color, |_| Some((shown, None)), window);
             }
             for ix in row_at(from)..=last {
                 let row = &line.rows[ix];
@@ -791,7 +937,7 @@ impl RichLayout {
                     let start = piece.range.start;
                     let shown = |glyph: usize| {
                         let byte = start + glyph;
-                        row.bytes.contains(&byte).then(|| tint(byte))
+                        row.bytes.contains(&byte).then(|| (tint(byte), ink(byte)))
                     };
                     paint_letters(letters, at, color, shown, window);
                 }
@@ -800,22 +946,23 @@ impl RichLayout {
     }
 }
 
-/// Pinta as letras a partir de `at`, na linha de base. `shown` diz quais, e quanto
-/// cada uma já apareceu.
+/// Pinta as letras a partir de `at`, na linha de base. `shown` diz quais, quanto cada
+/// uma já apareceu e a cor dela, se não for a do texto.
 fn paint_letters(
     letters: &LineLayout,
     at: Point<Pixels>,
     color: Hsla,
-    shown: impl Fn(usize) -> Option<Option<f32>>,
+    shown: impl Fn(usize) -> Option<(Option<f32>, Option<Hsla>)>,
     window: &mut Window,
 ) {
     for run in &letters.runs {
         for glyph in run.glyphs.iter() {
-            let Some(fade) = shown(glyph.index) else {
+            let Some((fade, ink)) = shown(glyph.index) else {
                 continue;
             };
             let at = at + glyph.position;
             let painted = if !glyph.is_emoji {
+                let color = ink.unwrap_or(color);
                 let color = fade.map_or(color, |fade| with_alpha(color, fade));
                 window.paint_glyph(at, run.font_id, glyph.id, letters.font_size, color)
             } else if fade.is_none_or(|fade| fade >= color.a / 2.) {
@@ -830,6 +977,19 @@ fn paint_letters(
 }
 
 pub(super) type OnLink = Rc<dyn Fn(usize, &ClickEvent, &mut Window, &mut App)>;
+pub(super) type OnContext = Rc<dyn Fn(Option<usize>, &mut Window, &mut App)>;
+pub(super) type Tip = Rc<dyn Fn(usize) -> Option<SharedString>>;
+
+/// O que o app liga nos trechos e no texto, além do clique.
+#[derive(Default)]
+pub(super) struct Extras {
+    pub on_context: Option<OnContext>,
+    pub tip: Option<Tip>,
+    /// O grupo de seleção e o lugar deste texto nele.
+    pub selection: Option<(TextSelection, i64)>,
+    /// Os fundos atrás das letras, em ordem: a busca e a seleção.
+    pub spans: Vec<(Range<usize>, Hsla)>,
+}
 
 pub(super) struct RichText {
     pub id: ElementId,
@@ -841,6 +1001,14 @@ pub(super) struct RichText {
     /// `None`: o app não diz qual trecho é o de agora.
     pub active: Option<Option<usize>>,
     pub on_link: Option<OnLink>,
+    pub extras: Extras,
+}
+
+/// O que o [`RichText`] guarda entre preparar e pintar.
+pub(super) struct Ready {
+    children: Vec<AnyElement>,
+    places: Vec<Place>,
+    hitbox: Option<Hitbox>,
 }
 
 impl RichText {
@@ -852,12 +1020,138 @@ impl RichText {
         self.fresh.get(ix).map(|(_, shown)| *shown)
     }
 
-    fn link(&self, place: &Place) -> AnyElement {
+    /// O clique num trecho, sem o de quem arrastou por cima dele.
+    fn click(&self, link: usize) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let on_link = self.on_link.clone();
+        let selection = self.extras.selection.clone();
+        move |event, window, cx| {
+            let dragged = selection
+                .as_ref()
+                .is_some_and(|(selection, _)| selection.was_dragged(cx));
+            if dragged && matches!(event, ClickEvent::Mouse(_)) {
+                return;
+            }
+            if let Some(on_link) = &on_link {
+                on_link(link, event, window, cx);
+            }
+        }
+    }
+
+    /// Um pedaço de um trecho de letras: elas são pintadas com o texto, e por cima vai
+    /// só o que recebe o ponteiro e o foco.
+    fn anchor(&self, place: &Place, window: &Window, cx: &App) -> AnyElement {
+        let theme = cx.theme();
+        let start = place.range.start;
+        let layout = self.layout.borrow();
+        let id = SharedString::from(format!("anchor-{}-{start}-{}", layout.round, place.part));
+        let first = place.part == 0;
+        let ringed = !first && layout.focused == Some(start) && window.last_input_was_keyboard();
+        let theme = *theme;
+        let (rich, view) = (self.layout.clone(), window.current_view());
+        let here = (start, place.part);
+        crate::kit::base::Link::new((self.id.clone(), id))
+            .size_full()
+            .rounded(px(radius::SM))
+            .cursor_pointer()
+            .tab_stop(first)
+            .when(first, |this| {
+                this.accessibility_label(self.text[place.range.clone()].trim_end().to_string())
+            })
+            .map(|this| crate::style::focus_visible_ring(this, &theme))
+            .when(ringed, |this| crate::style::ringed(this, &theme))
+            .on_hover(move |over, _, cx| {
+                let hovered = &mut rich.borrow_mut().hovered;
+                if *over {
+                    *hovered = Some(here);
+                } else if *hovered == Some(here) {
+                    *hovered = None;
+                }
+                cx.notify(view);
+            })
+            .on_activate(self.click(place.link))
+            .into_any_element()
+    }
+
+    fn link(&self, place: &Place, window: &Window, cx: &App) -> AnyElement {
+        let element = match place.style {
+            TextLinkStyle::Badge => self.badge(place, cx.theme()),
+            TextLinkStyle::Underline => self.anchor(place, window, cx),
+        };
+        let start = place.range.start;
+        let tip = self.extras.tip.as_ref().and_then(|tip| tip(place.link));
+        let id = SharedString::from(format!("tip-{start}-{}", place.part));
+        let sized = |element: AnyElement| {
+            div()
+                .w(place.bounds.size.width)
+                .h(place.bounds.size.height)
+                .child(element)
+        };
+        let element = match tip {
+            Some(tip) => Tooltip::new((self.id.clone(), id), sized(element))
+                .content(tip)
+                .into_any_element(),
+            None => element,
+        };
+        let on = self.active.flatten() == Some(place.link);
+        let part = match place.part {
+            0 => format!("link-{start}"),
+            part => format!("link-{start}-{part}"),
+        };
+        let key = crate::probe::key(&self.id, &part);
+        div()
+            .relative()
+            .size_full()
+            .opacity(self.shown(start).unwrap_or(1.))
+            .child(element)
+            .children(crate::probe::here_interactive(
+                move || key,
+                "text-link",
+                crate::probe::square(),
+                Some(if on { 1. } else { 0. }),
+            ))
+            .into_any_element()
+    }
+
+    /// O sublinhado de um trecho de letras: acompanha a entrada de cada palavra.
+    fn underline(&self, place: &Place, bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+        let layout = self.layout.borrow();
+        let mut at = place.range.start;
+        while at < place.range.end {
+            let next = self.fresh.partition_point(|(word, _)| word.end <= at);
+            let (to, shown) = match self.fresh.get(next) {
+                Some((word, shown)) if word.start <= at => (word.end, *shown),
+                Some((word, _)) => (word.start, 1.),
+                None => (place.range.end, 1.),
+            };
+            let to = to.min(place.range.end);
+            for rect in layout.rects(&(at..to), f32::NEG_INFINITY, f32::INFINITY) {
+                let line = layout.lines.partition_point(|line| line.range.end < at);
+                let Some(line) = layout.lines.get(line) else {
+                    continue;
+                };
+                // `underline-offset-4` do coss: 4 px abaixo da linha de base.
+                let origin = bounds.origin + rect.origin + point(px(0.), px(line.baseline + 4.));
+                window.paint_underline(
+                    origin,
+                    rect.size.width,
+                    &UnderlineStyle {
+                        thickness: px(1.),
+                        color: Some(with_alpha(color, shown)),
+                        wavy: false,
+                    },
+                );
+            }
+            at = to;
+        }
+    }
+
+    fn badge(&self, place: &Place, theme: &Theme) -> AnyElement {
         let label = self.text[place.range.clone()].trim_end().to_string();
         let Place {
             range,
             link,
             bounds,
+            ..
         } = place;
         let (link, start) = (*link, range.start);
         let on = self.active.flatten() == Some(link);
@@ -877,22 +1171,21 @@ impl RichText {
         if self.active.is_some() {
             badge = badge.pressed(on);
         }
-        if let Some(on_link) = self.on_link.clone() {
-            badge = badge.on_click(move |event, window, cx| on_link(link, event, window, cx));
+        // O marca-texto e a seleção entram no fundo da etiqueta, atrás das letras.
+        let marked = |(part, _): &&(Range<usize>, Hsla)| {
+            part.start < range.end && part.end > range.start && !part.is_empty()
+        };
+        let own = if on { theme.primary } else { theme.secondary };
+        let ground = self.extras.spans.iter().filter(marked);
+        if let Some(ground) = ground.fold(None, |ground, (_, color)| {
+            Some(over(*color, ground.unwrap_or(own)))
+        }) {
+            badge = badge.bg(ground);
         }
-        let key = crate::probe::key(&self.id, &format!("link-{start}"));
-        div()
-            .relative()
-            .size_full()
-            .opacity(self.shown(start).unwrap_or(1.))
-            .child(badge)
-            .children(crate::probe::here_interactive(
-                move || key,
-                "text-link",
-                crate::probe::square(),
-                Some(if on { 1. } else { 0. }),
-            ))
-            .into_any_element()
+        if self.on_link.is_some() {
+            badge = badge.on_click(self.click(link));
+        }
+        badge.into_any_element()
     }
 
     /// Para o leitor de tela: cada título, item e parágrafo no lugar dele.
@@ -948,7 +1241,7 @@ impl RichText {
 
 impl Element for RichText {
     type RequestLayoutState = ();
-    type PrepaintState = Vec<AnyElement>;
+    type PrepaintState = Ready;
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -995,7 +1288,7 @@ impl Element for RichText {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Vec<AnyElement> {
+    ) -> Ready {
         let clip = window.content_mask().bounds;
         let reader = window.is_a11y_active();
         let (places, outline) = {
@@ -1006,8 +1299,14 @@ impl Element for RichText {
             } else {
                 Vec::new()
             };
-            (layout.places(bounds, clip, reader), outline)
+            (layout.places(&self.marks, bounds, clip, reader), outline)
         };
+        let extras = &self.extras;
+        let hitbox = (extras.selection.is_some() || extras.on_context.is_some())
+            .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
+        if let Some(((selection, order), hitbox)) = extras.selection.as_ref().zip(hitbox.as_ref()) {
+            selection.place(*order, bounds, hitbox, &self.layout, window, cx);
+        }
         let mut children = Vec::new();
         for (top, size, mut element) in outline {
             let origin = bounds.origin + point(px(0.), px(top));
@@ -1016,7 +1315,11 @@ impl Element for RichText {
         }
         let mut focused = None;
         for place in &places {
-            let mut element = self.link(place);
+            // O leitor de tela ouve o trecho inteiro uma vez só.
+            if reader && place.part > 0 {
+                continue;
+            }
+            let mut element = self.link(place, window, cx);
             let space = place.bounds.size.map(AvailableSpace::Definite);
             if element
                 .prepaint_as_root(place.bounds.origin, space, window, cx)
@@ -1035,7 +1338,11 @@ impl Element for RichText {
         {
             window.request_autoscroll(place.bounds);
         }
-        children
+        Ready {
+            children,
+            places,
+            hitbox,
+        }
     }
 
     fn paint(
@@ -1044,20 +1351,81 @@ impl Element for RichText {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        children: &mut Vec<AnyElement>,
+        ready: &mut Ready,
         window: &mut Window,
         cx: &mut App,
     ) {
         let color = window.text_style().color;
+        let link = cx.theme().info_foreground;
+        let hovered = self.layout.borrow().hovered.map(|(start, _)| start);
+        // Embaixo do ponteiro, o sublinhado fica cheio.
+        let line = |start: usize| {
+            if hovered == Some(start) {
+                link
+            } else {
+                with_alpha(link, 0.4)
+            }
+        };
+        let clip = window.content_mask().bounds;
+        let from = f32::from(clip.top() - bounds.top());
+        let to = f32::from(clip.bottom() - bounds.top());
         window.paint_layer(|window| {
+            for (range, color) in &self.extras.spans {
+                for rect in self.layout.borrow().rects(range, from, to) {
+                    let rect = Bounds::new(bounds.origin + rect.origin, rect.size);
+                    window.paint_quad(fill(rect, *color));
+                }
+            }
+        });
+        let ink = |byte: usize| {
+            (!self.marks.anchors.is_empty() && !self.marks.anchors_in(byte..byte + 1).is_empty())
+                .then_some(link)
+        };
+        window.paint_layer(|window| {
+            let shown = |byte| self.shown(byte);
             self.layout
                 .borrow()
-                .paint(bounds, color, |byte| self.shown(byte), window);
+                .paint(bounds, color, shown, ink, window);
         });
-        for child in children {
+        let anchors = |place: &&Place| place.style == TextLinkStyle::Underline && place.part == 0;
+        for place in ready.places.iter().filter(anchors) {
+            self.underline(place, bounds, line(place.range.start), window);
+        }
+        if let Some(hitbox) = &ready.hitbox {
+            if self.extras.selection.is_some() {
+                window.set_cursor_style(CursorStyle::IBeam, hitbox);
+            }
+            if let Some(on_context) = self.extras.on_context.clone() {
+                context_target(on_context, hitbox.clone(), ready.places.clone(), window);
+            }
+        }
+        for child in &mut ready.children {
             child.paint(window, cx);
         }
     }
+}
+
+/// Avisa, a cada aperto do botão direito, o trecho embaixo do ponteiro, antes de o menu
+/// em volta abrir. Fora dos trechos, `None`: o alvo que o app guarda nunca é o de um
+/// clique anterior. Os `None` vão na captura, para o texto do trecho falar por último.
+fn context_target(on_context: OnContext, hitbox: Hitbox, places: Vec<Place>, window: &mut Window) {
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        if event.button != MouseButton::Right {
+            return;
+        }
+        match phase {
+            DispatchPhase::Capture => on_context(None, window, cx),
+            DispatchPhase::Bubble if hitbox.is_hovered(window) => {
+                let place = places
+                    .iter()
+                    .find(|place| place.bounds.contains(&event.position));
+                if let Some(place) = place {
+                    on_context(Some(place.link), window, cx);
+                }
+            }
+            DispatchPhase::Bubble => {}
+        }
+    });
 }
 
 #[cfg(test)]
@@ -1132,11 +1500,14 @@ mod tests {
             links: vec![(7..999, 0), (0..2, 1), (3..8, 2), (5..5, 3), (900..950, 4)],
             strong: vec![(8..10), (0..3), (2..6), (40..50)],
             blocks: vec![(15, TextBlock::bullet()), (99, TextBlock::bullet())],
+            // Um por cima de uma etiqueta não vale.
+            anchors: vec![(4..12, 5), (9..12, 6)],
         }
         .tidy(text, false);
         // Um trecho não passa da linha, um intervalo no meio de uma letra recua, e dos
         // que se cruzam fica o primeiro.
         assert_eq!(marks.links, [(0..1, 1), (3..8, 2)]);
+        assert_eq!(marks.anchors, [(8..12, 6)]);
         assert_eq!(marks.strong, [0..6, 8..10]);
         assert_eq!(marks.blocks.len(), 1);
         assert_eq!(marks.blocks[0].0, text.find("line").unwrap());

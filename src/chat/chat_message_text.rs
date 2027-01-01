@@ -45,6 +45,7 @@ use std::rc::Rc;
 
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use crate::ai::Matches;
 use crate::kit::{
     App, Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, Element, ElementId, Entity,
     FocusHandle, FontWeight, GlobalElementId, HighlightStyle, Hitbox, HitboxBehavior,
@@ -57,7 +58,7 @@ use crate::theme::ActiveTheme as _;
 
 use super::{MESSAGE_LINE_HEIGHT, chrome_baseline_shift};
 
-const CONTEXT: &str = "CossChatText";
+pub(crate) const CONTEXT: &str = "CossChatText";
 
 crate::kit::actions!(
     coss_chat_text,
@@ -101,6 +102,7 @@ pub struct ChatMessageText {
     selectable: bool,
     on_link_click: Option<LinkHandler>,
     on_context_menu: Option<ContextHandler>,
+    matches: Matches,
 }
 
 impl ChatMessageText {
@@ -113,7 +115,20 @@ impl ChatMessageText {
             selectable: false,
             on_link_click: None,
             on_context_menu: None,
+            matches: Matches::default(),
         }
+    }
+
+    /// Extensão: os trechos achados por uma busca, em bytes do texto, com o fundo
+    /// marcado; `current` é a posição, em `ranges`, do trecho de agora, que fica mais
+    /// forte. Marcar não muda nem quebra o texto.
+    pub fn matches(
+        mut self,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+        current: Option<usize>,
+    ) -> Self {
+        self.matches = Matches::new(ranges, current);
+        self
     }
 
     /// `mentions`: os nomes (sem `@`) que podem ser destacados.
@@ -173,7 +188,10 @@ impl ChatMessageText {
     }
 
     fn interactive(&self) -> bool {
-        self.selectable || self.on_link_click.is_some() || self.on_context_menu.is_some()
+        self.selectable
+            || self.on_link_click.is_some()
+            || self.on_context_menu.is_some()
+            || !self.matches.is_empty()
     }
 }
 
@@ -410,7 +428,7 @@ fn url_ranges(text: &str) -> Vec<Range<usize>> {
 }
 
 /// O início do grafema que contém `ix` (nunca no meio de um emoji composto).
-fn grapheme_floor(text: &str, ix: usize) -> usize {
+pub(crate) fn grapheme_floor(text: &str, ix: usize) -> usize {
     // O fim do texto já é um limite (o último grafema fica inteiro).
     if ix >= text.len() {
         return text.len();
@@ -507,7 +525,11 @@ fn link_under(
 /// As caixas de uma faixa do texto, uma por linha (quebrada ou não): o
 /// fundo da seleção e o lugar onde os roteiros clicam num link. Uma quebra
 /// de linha (`\n`) selecionada não tem largura.
-fn row_spans(layout: &TextLayout, text: &str, range: &Range<usize>) -> Vec<Bounds<Pixels>> {
+pub(crate) fn row_spans(
+    layout: &TextLayout,
+    text: &str,
+    range: &Range<usize>,
+) -> Vec<Bounds<Pixels>> {
     let mut out = Vec::new();
     let mut ix = range.start;
     while ix < range.end {
@@ -848,6 +870,7 @@ impl RenderOnce for ChatMessageText {
             probe: crate::probe::enabled().then(|| id.to_string()),
             selection: if self.selectable { selection } else { 0..0 },
             hovered,
+            matches: self.matches.colors(&self.text, 0..self.text.len(), &theme),
             selection_color: crate::field::selection_color(&theme),
         };
         let copy_state = state.downgrade();
@@ -893,6 +916,7 @@ struct TextHost {
     /// kerning entre as letras de cada lado mudaria a largura do texto.
     selection: Range<usize>,
     selection_color: crate::kit::Hsla,
+    matches: Vec<(Range<usize>, crate::kit::Hsla)>,
     hovered: Option<usize>,
 }
 
@@ -1142,6 +1166,7 @@ impl Element for TextHost {
             });
         }
 
+        crate::ai::paint_matches(&layout, &self.text, &self.matches, window);
         if !self.selection.is_empty() {
             for row in row_spans(&layout, &self.text, &self.selection) {
                 window.paint_quad(crate::kit::fill(row, self.selection_color));

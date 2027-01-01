@@ -293,6 +293,12 @@ pub const BLOCKS: &[Block] = &[
                 "Turns http(s) URLs into links; a click without dragging calls it with the URL",
             ],
             &[
+                "matches",
+                "ranges, Option<usize>",
+                "-",
+                "Marks what a search found, and which one is current",
+            ],
+            &[
                 "on_context_menu",
                 "Fn(&ChatTextTarget, &mut Window, &mut App)",
                 "-",

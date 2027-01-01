@@ -319,6 +319,19 @@ pub const DIFF: &[Block] = &[
     .on_decide(|accepted, window, cx| { /* … */ })"#,
         render: |_, window, cx| diff_decide(window, cx),
     }),
+    Block::H3("Comment on a line"),
+    Block::Text(
+        "Point at a line and press the plus. With the keyboard, Tab reaches it and the up and down arrows take it from line to line. What goes below a line is the app's, with any height.",
+    ),
+    Block::Preview(Preview {
+        id: "code-diff-comments",
+        width: WIDTH,
+        code: r#"CodeDiff::new("retry", before, after)
+    .on_comment(|at, window, cx| start_writing(at, window, cx))
+    .note(DiffLine::old(4), comment)
+    .note(DiffLine::new(2), field)"#,
+        render: |_, window, cx| super::reading::comments(window, cx),
+    }),
     Block::H2("API Reference"),
     Block::Table {
         head: &["Method", "Type", "Default", "Description"],
@@ -355,6 +368,18 @@ pub const DIFF: &[Block] = &[
                 "What the person decided",
             ],
             &["on_decide", "Fn(bool, …)", "-", "Shows Accept and Reject"],
+            &[
+                "on_comment",
+                "Fn(DiffLine, …)",
+                "-",
+                "Shows a plus on the line under the pointer",
+            ],
+            &[
+                "note",
+                "DiffLine, impl IntoElement",
+                "-",
+                "Something below a line, which is then never folded",
+            ],
         ],
     },
 ];

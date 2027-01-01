@@ -15,13 +15,15 @@ use crate::icon::IconName;
 use crate::kit::{
     AnyElement, App, ClipboardItem, ElementId, FontFallbacks, HighlightStyle, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, ScrollHandle,
-    SharedString, Styled as _, StyledText, Window, div, prelude::FluentBuilder as _, px,
+    SharedString, Styled as _, StyledText, Window, canvas, div, point, prelude::FluentBuilder as _,
+    px,
 };
 use crate::scroll_area::ScrollArea;
 use crate::theme::{ActiveTheme, over, radius};
 
 use super::AiText;
 use super::ansi::Runs;
+use super::matches::{self, Matches};
 use super::motion::{Glide, follow_end, frame_now};
 
 /// A fonte do código: a Cascadia Mono vem com o Windows 11. Sem ela, valem as
@@ -51,6 +53,7 @@ pub struct CodeBlock {
     surface: Option<Hsla>,
     /// A rolagem de fora, e se ela acompanha o fim.
     follow: Option<(ScrollHandle, bool)>,
+    matches: Matches,
 }
 
 impl CodeBlock {
@@ -68,7 +71,20 @@ impl CodeBlock {
             font_family: FONT_MONO.into(),
             surface: None,
             follow: None,
+            matches: Matches::default(),
         }
+    }
+
+    /// Os trechos achados por uma busca, em bytes do código, com o fundo marcado.
+    /// `current` é a posição, em `ranges`, do trecho de agora: fica mais forte, e o
+    /// bloco rola até ele quando ele muda.
+    pub fn matches(
+        mut self,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+        current: Option<usize>,
+    ) -> Self {
+        self.matches = Matches::new(ranges, current);
+        self
     }
 
     /// O que vai em cima: o nome do arquivo, a linguagem.
@@ -134,6 +150,11 @@ impl CodeBlock {
         self
     }
 
+    pub(super) fn shared_matches(mut self, matches: Matches) -> Self {
+        self.matches = matches;
+        self
+    }
+
     /// Acompanha o fim enquanto `growing` (o [`super::Terminal`]): cada linha nova
     /// desliza para dentro.
     pub(super) fn follow(mut self, scroll: &ScrollHandle, growing: bool) -> Self {
@@ -162,6 +183,8 @@ struct Lines {
     /// A área acompanha o fim: cresce, ou ainda termina de crescer.
     following: bool,
     scroll: ScrollHandle,
+    /// O trecho da busca já mostrado, pelo byte em que começa.
+    found: Option<usize>,
 }
 
 /// Quanto uma linha ocupa, em colunas: letras chinesas e japonesas valem duas, e
@@ -225,6 +248,15 @@ pub(super) fn rows_on_screen(top: f32, height: f32, count: usize) -> Range<usize
     let first = (top.max(0.) / CODE_LINE) as usize;
     let first = first.min(count.saturating_sub(rows)).saturating_sub(SPARE);
     first..(first + rows + 2 * SPARE).min(count)
+}
+
+/// Rola até a linha que começa em `y` ficar na vista, no meio dela.
+fn bring(scroll: &ScrollHandle, y: f32, height: f32) {
+    let top = -f32::from(scroll.offset().y);
+    if y < top || y + CODE_LINE > top + height {
+        let middle = (y - (height - CODE_LINE) / 2.).max(0.);
+        scroll.set_offset(point(scroll.offset().x, px(-middle)));
+    }
 }
 
 /// Os trechos com cor que caem em `part` de `code`, contados a partir do começo
@@ -372,6 +404,7 @@ impl RenderOnce for CodeBlock {
             height: None,
             following: false,
             scroll: ScrollHandle::default(),
+            found: None,
         });
         let (scroll, growing) = match self.follow {
             Some((scroll, growing)) => (scroll, growing),
@@ -399,6 +432,21 @@ impl RenderOnce for CodeBlock {
             }
             (lines.starts.clone(), lines.width, shown, following)
         });
+        // A busca foi a outro trecho: a linha dele entra na vista já neste quadro.
+        let current = self.matches.current();
+        let start = current.as_ref().map(|range| range.start);
+        let reveal = lines.update(cx, |lines, _| {
+            let before = std::mem::replace(&mut lines.found, start);
+            current.filter(|_| before != start)
+        });
+        if let Some(range) = reveal.as_ref().filter(|_| !self.wrap) {
+            let line = starts.partition_point(|start| *start <= range.start);
+            bring(
+                &scroll,
+                line.saturating_sub(1) as f32 * CODE_LINE,
+                self.max_height,
+            );
+        }
         let at_end = following && follow_end(&scroll);
         let left = f32::from(scroll.max_offset().y + scroll.offset().y);
         let count = starts.len();
@@ -420,12 +468,57 @@ impl RenderOnce for CodeBlock {
                 .map_or(self.code.len(), |start| start - 1);
         let whole = shown.len() == count;
         let highlights = runs_in(&self.code, &self.highlights, part.clone());
+        let marked = self.matches.colors(&self.code, part.clone(), &theme);
+        let reveal = reveal
+            .filter(|range| range.start >= part.start && range.end <= part.end)
+            .map(|range| range.start - part.start..range.end - part.start);
         let visible = if whole {
             self.code
         } else {
             self.code[part].to_string().into()
         };
-        let content = StyledText::new(visible).with_highlights(highlights);
+        let content = StyledText::new(visible.clone()).with_highlights(highlights);
+        let content = if marked.is_empty() {
+            content.into_any_element()
+        } else {
+            let (layout, scroll) = (content.layout().clone(), scroll.clone());
+            let behind = canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    matches::paint(&layout, &visible, &marked, window);
+                    let found = reveal.as_ref().and_then(|range| {
+                        let rows = crate::chat::row_spans(&layout, &visible, range);
+                        rows.first().copied()
+                    });
+                    let Some(found) = found else {
+                        return;
+                    };
+                    // Nas duas direções, também numa linha comprida ou quebrada.
+                    let view = scroll.bounds();
+                    let away = |from, to, low: crate::kit::Pixels, high: crate::kit::Pixels| {
+                        if from < low {
+                            low - from + px(CODE_LINE)
+                        } else if to > high {
+                            high - to - px(CODE_LINE)
+                        } else {
+                            px(0.)
+                        }
+                    };
+                    let by = point(
+                        away(found.left(), found.right(), view.left(), view.right()),
+                        away(found.top(), found.bottom(), view.top(), view.bottom()),
+                    );
+                    if by != point(px(0.), px(0.)) {
+                        scroll.set_offset(scroll.offset() + by);
+                        window.request_animation_frame();
+                    }
+                },
+            );
+            div()
+                .child(behind.absolute().size_0())
+                .child(content)
+                .into_any_element()
+        };
         let text = mono(div(), self.font_family)
             .w_full()
             .min_w_0()

@@ -328,14 +328,16 @@ impl News {
     pub const PAGE: Self = Self(&[]);
 }
 
-/// As novidades mais recentes, os passos do Command, a descrição no Menu e os
-/// provedores do Model Selector: a barra lateral as marca. **Quando uma versão
+/// As novidades mais recentes, a leitura de uma resposta (selecionar, abrir um link,
+/// procurar) e o comentário no diff: a barra lateral as marca. **Quando uma versão
 /// traz peças novas, troque a lista pela delas** (skill `coss-release`).
 const NEWS: &[(PageId, News)] = &[
-    (PageId::Command, News(&["Steps in the Same Window"])),
+    (PageId::CodeDiff, News(&["Comment on a line"])),
     (PageId::FolderTabs, News(&["A grip for the whole panel"])),
-    (PageId::Menu, News(&["With Icon and Description"])),
-    (PageId::ModelSelector, News(&["With Providers"])),
+    (
+        PageId::StreamingText,
+        News(&["Links as text", "Selection across paragraphs", "Search"]),
+    ),
     (PageId::TreeGrid, News(&["One choice"])),
 ];
 

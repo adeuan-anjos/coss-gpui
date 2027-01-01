@@ -12,9 +12,11 @@ use crate::kit::{
     Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 use crate::theme::ActiveTheme;
+use std::ops::Range;
 
 use super::ansi::Output;
 use super::code_block::{CodeBlock, FONT_MONO, mono};
+use super::matches::Matches;
 use super::{AgentStatus, AiText, StatusSpinner};
 
 /// Um comando e a saída dele.
@@ -28,6 +30,7 @@ pub struct Terminal {
     max_height: f32,
     font_family: SharedString,
     surface: Option<Hsla>,
+    matches: Matches,
 }
 
 impl Terminal {
@@ -41,7 +44,26 @@ impl Terminal {
             max_height: 220.,
             font_family: FONT_MONO.into(),
             surface: None,
+            matches: Matches::default(),
         }
+    }
+
+    /// O que aparece de uma saída, sem os códigos de cor: é nele que uma busca procura.
+    pub fn visible_text(output: impl Into<SharedString>, cx: &App) -> SharedString {
+        let mut read = Output::default();
+        read.feed(&output.into(), cx.theme());
+        read.text().clone()
+    }
+
+    /// Os trechos achados por uma busca, em bytes do que aparece
+    /// ([`Self::visible_text`]), como no [`CodeBlock::matches`].
+    pub fn matches(
+        mut self,
+        ranges: impl IntoIterator<Item = Range<usize>>,
+        current: Option<usize>,
+    ) -> Self {
+        self.matches = Matches::new(ranges, current);
+        self
     }
 
     /// Tudo o que o programa escreveu até agora, com os códigos de cor.
@@ -114,6 +136,7 @@ impl RenderOnce for Terminal {
         CodeBlock::new(self.id.clone(), output)
             .title(title)
             .shared_highlights(colors)
+            .shared_matches(self.matches)
             .max_height(self.max_height)
             .font_family(self.font_family)
             .follow(&scroll, self.running)

@@ -29,10 +29,9 @@ use crate::engine::prelude::*;
 use crate::kit::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement,
     RenderOnce, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
-    base::{MotionReveal, StyledExt as _},
-    div,
-    prelude::FluentBuilder as _,
+    base::StyledExt as _, div, prelude::FluentBuilder as _,
 };
+use crate::reveal::Reveal;
 use crate::style::{Transition, ease};
 
 /// `duration-200` do painel.
@@ -344,7 +343,7 @@ impl RenderOnce for CollapsiblePanel {
             .refine_style(&self.style)
             .when(mounted, |this| {
                 let content = div().w_full().children(self.children).into_any_element();
-                this.child(MotionReveal::new(self.id, self.progress, content))
+                this.child(Reveal::new(self.id, self.progress, content))
             })
     }
 }

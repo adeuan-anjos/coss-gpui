@@ -191,6 +191,22 @@ pub fn scroll_list_by(list: &ListState, delta: Pixels) {
     let max = list.max_offset_for_scrollbar().y;
     let top = -list.scroll_px_offset_for_scrollbar().y;
     let goal = (top.min(max) + delta).max(px(0.)).min(max);
+    // Dentro da mesma linha, a conta é a partir dela: a posição desde o começo é um
+    // `f32`, e numa lista de centenas de milhares de pixels um passo curto se perde.
+    let at = list.logical_scroll_top();
+    let inside = at.offset_in_item + delta;
+    if goal > px(0.)
+        && goal < max
+        && let (Some(start), Some(end)) = (list.item_top(at.item_ix), list.item_top(at.item_ix + 1))
+        && inside >= px(0.)
+        && inside < end - start
+    {
+        list.scroll_to(ListOffset {
+            item_ix: at.item_ix,
+            offset_in_item: inside,
+        });
+        return;
+    }
     list.set_offset_from_scrollbar(point(px(0.), -goal));
 }
 
@@ -226,6 +242,11 @@ impl ListPlace {
     pub fn same_in_row(self, other: Self) -> bool {
         (self.from_start - other.from_start).abs() <= px(0.5)
             || (self.to_end - other.to_end).abs() <= px(0.5)
+    }
+
+    /// A leitura subiu desde `other`.
+    pub fn is_above(self, other: Self) -> bool {
+        (self.item_ix, self.from_start) < (other.item_ix, other.from_start)
     }
 
     pub fn same(self, other: Self) -> bool {
